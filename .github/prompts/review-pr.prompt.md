@@ -1,1 +1,1 @@
-../../prompt/commands/review-pr.md
+../../prompt/skills/review-pr/SKILL.md

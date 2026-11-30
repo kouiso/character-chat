@@ -8,6 +8,13 @@
       "skillPath": "plugins/llm-application-dev/skills/hybrid-search-implementation/SKILL.md",
       "computedHash": "9c2de36a9f82940de449fa550bbad7d6be9d53b5ecd5e9f2d93c548c3fa6cfaf"
     },
+    "prompt-engineer": {
+      "source": "Jeffallan/claude-skills",
+      "commit": "47f0a14aa42f379014a655b7e556d7fe36ed904c",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/prompt-engineer/SKILL.md",
+      "computedHash": "9dd4ee7ff67b52368e0cf0fa1073122d3583adc0aaffc4d5337a7820e1d39980"
+    },
     "rag-implementation": {
       "source": "wshobson/agents",
       "commit": "c96b5f6552dba32e4492307493ee613581430715",
