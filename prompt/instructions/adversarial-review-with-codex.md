@@ -22,6 +22,9 @@ WHEN 次のいずれかを行う
 THEN 現在の head に対して Devin Review が走っとる状態にし、Devin Review が挙げた指摘を
 全部直すか、成立せん理由を返信で示してスレッドを resolve してから進む。
 
+PR を作る前の最終確認では PR がまだ無いので、Devin Review は要らん。ここは自分の確認と
+手元の検査で足りる。Devin Review の合格は、PR を作ってからマージするまでの条件や。
+
 マージ前の合格条件:
 
 - Devin Review が **現在の head** で走っとる。古い head への指摘は数えん。push したら

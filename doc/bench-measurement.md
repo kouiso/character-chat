@@ -86,6 +86,9 @@
 
 ## 敵対レビュー
 
+マージ判定の合格根拠は Devin Review（`prompt/instructions/adversarial-review-with-codex.md`）。
+以下の Codex は、数値主張を壊すための追加の確認として任意で使う。マージ判定の代わりにはならん。
+
 `prompt/instructions/adversarial-review-with-codex.md` の要求は「別エンジンに反証させる」。
 やり方は3つある。**codex は GitHub 側で動く**（ChatGPT Codex connector が
 「draft を ready にした」「`@codex review` とコメントした」で走る）。コンテナに CLI が
