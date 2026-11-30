@@ -431,6 +431,30 @@ describe("createTurnGraph", () => {
     expect(done.savedAt).toBeGreaterThan(1_000_000_000_000);
   });
 
+  test("生成に時間がかかっても、sendAt は先頭 0 のままで savedAt は生成後の保存時点になる", async () => {
+    const store = createMemoryTurnStore();
+    const model = new FakeListChatModel({
+      responses: [VALID_XML, VALID_XML_SECOND],
+      sleep: 3,
+    });
+    const graph = createTurnGraph({ model, store, extendBelowRatio: 0 });
+    const startedAt = Date.now();
+    const stream = await graph.stream(
+      { conversationId: "conv-1", userText: "こんにちは", character },
+      { streamMode: "custom", configurable: { thread_id: "conv-1" } },
+    );
+    const events: TurnEvent[] = [];
+    for await (const event of stream) events.push(event as TurnEvent);
+
+    const done = events.find((event) => event.type === "done");
+    if (done?.type !== "done") throw new Error("done が無い");
+    const texts = events.filter(isChunkEvent).map((event) => event.text);
+    // 生成待ちの分は予定に入らず、間は読み時間だけ。保存時刻は生成が終わった後。
+    expect(done.sendAt?.[0]).toBe(0);
+    expect(done.sendAt?.[1]).toBe(chunkGapMs(texts[0]));
+    expect(done.savedAt).toBeGreaterThanOrEqual(startedAt + 100);
+  });
+
   test("token* → chunk+ → done の順でイベントが流れ、store に1ターン保存される", async () => {
     const store = createMemoryTurnStore();
     const model = new FakeListChatModel({ responses: [VALID_XML, VALID_XML_SECOND] });

@@ -134,24 +134,7 @@ describe("scheduleReveal", () => {
     cancel();
   });
 
-  // 生成の 60 秒は保存より前なので、done の経過（保存から配るまで）には入らん。間は崩れない。
-  it("生成に 60 秒かかっても、保存直後に配った done なら間は崩れない", () => {
-    const savedAt = 9_000_000;
-    vi.advanceTimersByTime(60_000);
-    const baseAt = revealBaseAt({ savedAt, serverNow: savedAt + 30 });
-    const cancel = scheduleReveal(
-      ["一", "二", "三"],
-      [0, 1000, 3000],
-      (text, more) => revealed.push({ text, more }),
-      baseAt,
-    );
-    expect(revealed).toHaveLength(1);
-    vi.advanceTimersByTime(969);
-    expect(revealed).toHaveLength(1);
-    vi.advanceTimersByTime(1);
-    expect(revealed).toHaveLength(2);
-    cancel();
-  });
+  // 生成に時間がかかっても間が崩れんことは、保存時刻の側（packages/engine の graph.test.ts）で守る。
 
   it.each([5 * 60_000, -5 * 60_000])(
     "端末の時計が %i ms ずれても、基準はサーバどうしの差だけで決まる",
@@ -165,6 +148,13 @@ describe("scheduleReveal", () => {
   it("経過が付かん done（旧形式）は受け取った今が基準", () => {
     expect(revealBaseAt({})).toBe(Date.now());
     expect(revealBaseAt({ savedAt: 1 })).toBe(Date.now());
+    expect(revealBaseAt({ serverNow: 1 })).toBe(Date.now());
+  });
+
+  it("sendAt が空配列なら塊は予定なしで即出る", () => {
+    const cancel = start(["一", "二"], []);
+    expect(revealed.map((item) => item.text)).toEqual(["一", "二"]);
+    cancel();
   });
 
   it("待たせた分が間より短い時は、残りの間だけ待つ", () => {

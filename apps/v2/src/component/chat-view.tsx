@@ -1553,8 +1553,15 @@ export const ChatView = ({
       setError,
       setImageBusy,
       setBubbles,
-      flushRevealRest,
+      flushRevealRest: flushRevealRestForImage,
     });
+
+  // 残りを出し切ったら phase も idle に戻す。戻さんと arriving のまま停止ボタンが残る。
+  function flushRevealRestForImage(): boolean {
+    const flushed = flushRevealRest();
+    if (flushed) setPhase("idle");
+    return flushed;
+  }
 
   const requestI2i = () => {
     if (!i2iTarget || !i2iInstruction.trim()) return;
@@ -1571,7 +1578,7 @@ export const ChatView = ({
       setError,
       setImageBusy,
       setBubbles,
-      flushRevealRest,
+      flushRevealRest: flushRevealRestForImage,
     });
     setI2iTarget(null);
     setI2iInstruction("");

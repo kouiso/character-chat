@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { DEFAULT_CONTEXT_BUDGET } from "@v2/engine";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
 
@@ -115,6 +115,10 @@ describe("POST /api/chat の履歴予算設定", () => {
 });
 
 describe("done の配信（#195）", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   // 開き直しで再生された done も、サーバが「配った瞬間」の時刻を付けて経過を画面に出させる。
   // 端末の時計は使わんので、保存から何分たったかがずれずに伝わる。
   it("保存済みの done には配る時のサーバ時刻 serverNow が付き、保存はされん", async () => {
@@ -144,6 +148,41 @@ describe("done の配信（#195）", () => {
       serverNow: 2_000_000,
     });
     expect(stored).not.toHaveProperty("serverNow");
+  });
+
+  it("生成の途中から流れてくる done にも、その時点のサーバ時刻 serverNow が付く", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(5_000_000);
+    const chunk = { type: "token", text: "こん" };
+    const liveDone = {
+      type: "done",
+      conversationId: "conv",
+      turn: 1,
+      generationId: null,
+      sendAt: [0, 700],
+      savedAt: 5_000_000,
+    };
+    // 1 回目は生成中の出来事だけ、2 回目で終わりの done が届く（ライブの待ちを再現）。
+    roomWaitEvents
+      .mockImplementationOnce(async () => ({
+        events: [{ id: 1, event: chunk }],
+        status: "running",
+        hasMore: false,
+      }))
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(5_000_400);
+        return { events: [{ id: 2, event: liveDone }], status: "succeeded", hasMore: false };
+      });
+    submit.mockResolvedValue({ status: "accepted", requestId: "r1", created: true });
+    platform.env = envWith({});
+    const body = await (await post()).text();
+    const doneLine = body
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => JSON.parse(line.slice(5)))
+      .find((data) => data.sendAt !== undefined);
+    expect(doneLine).toMatchObject({ sendAt: [0, 700], savedAt: 5_000_000, serverNow: 5_000_400 });
+    expect(liveDone).not.toHaveProperty("serverNow");
   });
 });
 

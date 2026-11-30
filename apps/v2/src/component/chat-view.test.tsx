@@ -1255,6 +1255,14 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
     done(turn, ',"sendAt":[0,60000,60000]');
   const quickReply = (text: string, turn: number) => chunk(0, text) + done(turn, "");
 
+  const deferred = () => {
+    let release = () => {};
+    const promise = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { promise, release };
+  };
+
   const bubbleTexts = () =>
     Array.from(document.querySelectorAll(".v2-message-turn")).map((node) => node.textContent ?? "");
 
@@ -1268,7 +1276,11 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
   // 送った本文ごとに返す流れを決める（再接続で POST が重なっても取り違えんため）。
   const posted: string[] = [];
   // 履歴は送った分だけ積む（固定の台詞を返すと並びの比較が飾りになる）。
-  const stubReplies = (replies: Record<string, string>) => {
+  // hold に入れた発言は、その Promise が解けるまで返事を返さん（返事待ちの最中の画面を覗くため）。
+  const stubReplies = (
+    replies: Record<string, string>,
+    hold: Record<string, Promise<void>> = {},
+  ) => {
     posted.length = 0;
     vi.stubGlobal(
       "fetch",
@@ -1278,6 +1290,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
         if (init?.method === "POST") {
           const body = JSON.parse(String(init.body)) as { text: string };
           posted.push(body.text);
+          await hold[body.text];
           return new Response(replies[body.text]);
         }
         const history = posted.flatMap((text, index) => [
@@ -1305,13 +1318,21 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
   };
 
   it("小出しの最中に次を送ると、前の返信の残りは新しい発言の前に出て、「…」の枠も残らない", async () => {
-    stubReplies({ 最初の発言: slowReply("前", 1), 次の発言: quickReply("次の返事", 2) });
+    const gate = deferred();
+    stubReplies(
+      { 最初の発言: slowReply("前", 1), 次の発言: quickReply("次の返事", 2) },
+      { 次の発言: gate.promise },
+    );
     render(<ChatView characterId="a" characterName="案内役" />);
     sendMessage("最初の発言");
     await screen.findByText("前一");
     expect(screen.queryByText("前二")).not.toBeInTheDocument();
 
     sendMessage("次の発言");
+    // 返事が返る前の時点で、残りの塊は新しい発言より前に出し切られている。
+    await screen.findByText("前三");
+    expectOrder(["前一", "前二", "前三", "次の発言"]);
+    gate.release();
     await screen.findByText("次の返事");
 
     expectOrder(["前一", "前二", "前三", "次の発言", "次の返事"]);
@@ -1319,17 +1340,29 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
   });
 
   it("小出しの最中に 2 回続けて送っても、並びは送った順のまま「…」も残らない", async () => {
-    stubReplies({
-      発言1: slowReply("前", 1),
-      発言2: slowReply("中", 2),
-      発言3: quickReply("最後の返事", 3),
-    });
+    const gate2 = deferred();
+    const gate3 = deferred();
+    stubReplies(
+      {
+        発言1: slowReply("前", 1),
+        発言2: slowReply("中", 2),
+        発言3: quickReply("最後の返事", 3),
+      },
+      { 発言2: gate2.promise, 発言3: gate3.promise },
+    );
     render(<ChatView characterId="a" characterName="案内役" />);
     sendMessage("発言1");
     await screen.findByText("前一");
     sendMessage("発言2");
+    // 2 回目の返事が返る前に、1 つ目の返信の残り（2 つ）が発言2 の前に出し切られている。
+    await screen.findByText("前三");
+    expectOrder(["前一", "前二", "前三", "発言2"]);
+    gate2.release();
     await screen.findByText("中一");
     sendMessage("発言3");
+    await screen.findByText("中三");
+    expectOrder(["前三", "発言2", "中一", "中二", "中三", "発言3"]);
+    gate3.release();
     await screen.findByText("最後の返事");
 
     expectOrder(["前一", "前二", "前三", "発言2", "中一", "中二", "中三", "発言3", "最後の返事"]);
@@ -1372,6 +1405,8 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
     fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
     fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
     await screen.findByText("前一前二前三");
+    // 残りを出し切ったあとは phase が idle に戻り、送信ボタンが「止める」のまま残らん。
+    expect(screen.getByRole("button", { name: "送信" })).toBeInTheDocument();
     const before = bubbleTexts();
     // 予定（300ms）が過ぎても、残りの塊が履歴の後ろへ足されたり「…」が出たりせん。
     await new Promise((resolve) => setTimeout(resolve, 600));
