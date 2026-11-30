@@ -204,10 +204,10 @@ WHEN 当該認証情報が 1Password に存在する可能性がある (Google �
 AND 以下の探索が同ターン内で未試行:
 1. `ToolSearch query="1password"` で MCP 確認
 2. `which op` で 1Password CLI 確認
-3. WSL: `source /home/kouiso/ghq/getozinc/.envrc` / macOS: `source /Users/kouiso/ghq/getozinc/.envrc` でサービスアカウントトークン load → その後 `op item list --format=json` でアイテム検索
+3. WSL: `source /home/kouiso/ghq/<別の作業のフォルダ>/.envrc` / macOS: `source /Users/kouiso/ghq/<別の作業のフォルダ>/.envrc` でサービスアカウントトークン load → その後 `op item list --format=json` でアイテム検索
 4. `op item get <ID> --fields password --reveal` で取得
 
-**⛔ STOP GATE (step 2 失敗後)**: `op` が "not signed in" / "desktop app is not running" を返しても、ユーザーに聞く前に **必ず step 3 を試す**。WSL 環境では `source /home/kouiso/ghq/getozinc/.envrc` でサービスアカウントトークンが有効化され `op` が使えるようになる（2026-06-24 実証: RUNWARE_API_KEY 取得成功）。「op が応答しない = ユーザー介入必須」は誤り — step 3 で解決できる。
+**⛔ STOP GATE (step 2 失敗後)**: `op` が "not signed in" / "desktop app is not running" を返しても、ユーザーに聞く前に **必ず step 3 を試す**。WSL 環境では `source /home/kouiso/ghq/<別の作業のフォルダ>/.envrc` でサービスアカウントトークンが有効化され `op` が使えるようになる（2026-06-24 実証: RUNWARE_API_KEY 取得成功）。「op が応答しない = ユーザー介入必須」は誤り — step 3 で解決できる。
 BECAUSE 1Password CLI/MCP で 1 コマンド (`op item get <ID> --vault <V> --fields password --reveal`) で取得できる情報をユーザー介入経由で取らせるのは Zero User Burden 違反。手動入力は最終手段。
 
 詳細は `~/.claude/rules/credential-lookup-1password-first.md` と同 skill (`~/.claude/skills/credential-lookup-1password-first/SKILL.md`) を参照。
