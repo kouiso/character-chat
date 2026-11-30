@@ -70,8 +70,10 @@ const replay = await post(body);
 assert.equal(replay.status, 200);
 const transcript = await replay.text();
 assert.ok(transcript.includes("event: done"));
+// serverNow は配信のたびに付く揮発値なので、同一性の判定からは外す。
+const maskServerNow = (t) => t.replace(/"serverNow":\d+/g, '"serverNow":0');
 const repeated = await post(body);
-assert.equal(await repeated.text(), transcript);
+assert.equal(maskServerNow(await repeated.text()), maskServerNow(transcript));
 const conflict = await post({ ...body, text: "同じ受付番号で別の内容" });
 assert.equal(conflict.status, 409);
 const finalHistory = await (
