@@ -8,21 +8,10 @@ import { FakeListChatModel } from "@langchain/core/utils/testing";
 import { PROMPT_VERSION } from "@v2/prompt";
 import { createDb, loadCharacter } from "@v2/db";
 import { judgeChunk, extractVoice } from "@v2/judge";
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import {
-  openLocalD1,
-  type LocalD1,
-} from "../../../../packages/db/src/test/local-d1";
+import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
 import type { ChatSseEvent } from "../lib/sse-events";
 import type * as EngineModule from "@v2/engine";
@@ -62,10 +51,7 @@ vi.mock("./platform", () => ({
 const summary = vi.hoisted(() => ({
   calls: 0,
   impl: undefined as
-    | ((input: {
-        signal?: AbortSignal;
-        conversationId: string;
-      }) => Promise<string>)
+    | ((input: { signal?: AbortSignal; conversationId: string }) => Promise<string>)
     | undefined,
 }));
 
@@ -105,8 +91,7 @@ const { handleChatRequest, handleHistoryRequest, handleWithdrawRequest } =
 const HistoryBodySchema = z
   .object({ turn: z.number(), storedTurn: z.unknown().optional() })
   .passthrough();
-const historyBody = async (response: Response) =>
-  HistoryBodySchema.parse(await response.json());
+const historyBody = async (response: Response) => HistoryBodySchema.parse(await response.json());
 
 type SqlValue = string | number | null;
 
@@ -146,8 +131,7 @@ const createDurableState = () => {
         scheduled = null;
       },
     },
-    waitUntil: (promise: Promise<unknown>) =>
-      void promise.catch(() => undefined),
+    waitUntil: (promise: Promise<unknown>) => void promise.catch(() => undefined),
   };
 };
 
@@ -155,10 +139,7 @@ let state: ReturnType<typeof createDurableState>;
 
 // 履歴は 1 回の batch か、v2_message を読む 1 つの select で読む。どちらでも、その読み込みが
 // 済んだ所で 1 回だけ onRead を走らせる D1 を作る（受付と alarm の競り合いを再現する）。
-const interruptAfterHistoryRead = (
-  d1: D1Database,
-  onRead: () => Promise<void>,
-) => {
+const interruptAfterHistoryRead = (d1: D1Database, onRead: () => Promise<void>) => {
   const progress = { armed: true };
   const interrupt = async <T>(result: T): Promise<T> => {
     if (progress.armed) {
@@ -167,10 +148,7 @@ const interruptAfterHistoryRead = (
     }
     return result;
   };
-  const watch = (
-    statement: D1PreparedStatement,
-    query: string,
-  ): D1PreparedStatement =>
+  const watch = (statement: D1PreparedStatement, query: string): D1PreparedStatement =>
     new Proxy(statement, {
       get(target, property) {
         const value = Reflect.get(target, property, target);
@@ -181,8 +159,7 @@ const interruptAfterHistoryRead = (
           ["all", "raw", "first"].includes(String(property)) &&
           /from\s+(?:"v2_message"|v2_message)/i.test(query)
         )
-          return async (...args: unknown[]) =>
-            interrupt(await value.apply(target, args));
+          return async (...args: unknown[]) => interrupt(await value.apply(target, args));
         return value.bind(target);
       },
     });
@@ -191,8 +168,7 @@ const interruptAfterHistoryRead = (
       if (property === "batch")
         return async (statements: D1PreparedStatement[]) =>
           interrupt(await target.batch(statements));
-      if (property === "prepare")
-        return (query: string) => watch(target.prepare(query), query);
+      if (property === "prepare") return (query: string) => watch(target.prepare(query), query);
       const value = Reflect.get(target, property, target);
       return typeof value === "function" ? value.bind(target) : value;
     },
@@ -246,23 +222,15 @@ describe("ChatRoom", () => {
     // 子の表から消す（v2_chunk → v2_message → … → v2_conversation の FK 順）。
     for (const id of conversationIds) {
       await local.d1.batch([
-        local.d1
-          .prepare("DELETE FROM v2_memory WHERE conversation_id = ?")
-          .bind(id),
+        local.d1.prepare("DELETE FROM v2_memory WHERE conversation_id = ?").bind(id),
         local.d1
           .prepare(
             "DELETE FROM v2_chunk WHERE message_id IN (SELECT id FROM v2_message WHERE conversation_id = ?)",
           )
           .bind(id),
-        local.d1
-          .prepare("DELETE FROM v2_message WHERE conversation_id = ?")
-          .bind(id),
-        local.d1
-          .prepare("DELETE FROM v2_ledger WHERE conversation_id = ?")
-          .bind(id),
-        local.d1
-          .prepare("DELETE FROM v2_generation WHERE conversation_id = ?")
-          .bind(id),
+        local.d1.prepare("DELETE FROM v2_message WHERE conversation_id = ?").bind(id),
+        local.d1.prepare("DELETE FROM v2_ledger WHERE conversation_id = ?").bind(id),
+        local.d1.prepare("DELETE FROM v2_generation WHERE conversation_id = ?").bind(id),
         local.d1.prepare("DELETE FROM v2_conversation WHERE id = ?").bind(id),
       ]);
     }
@@ -303,9 +271,7 @@ describe("ChatRoom", () => {
       text: "私は紅茶が好きです。",
     });
     expect(result.status).toBe("succeeded");
-    expect(state.alarms.some((alarm) => alarm >= startedAt + 30_000)).toBe(
-      true,
-    );
+    expect(state.alarms.some((alarm) => alarm >= startedAt + 30_000)).toBe(true);
     const calls = replies.calls;
     offline = false;
     await room.alarm();
@@ -438,9 +404,7 @@ describe("ChatRoom", () => {
       sendAt: [],
     });
     expect(replies.calls).toBe(1);
-    expect(
-      (await loadHistory({ characterId, conversationId })).history,
-    ).toEqual(stored.history);
+    expect((await loadHistory({ characterId, conversationId })).history).toEqual(stored.history);
   });
 
   it("最後の試行が保存した直後に止まった job は、試行上限で失敗にせず保存済みの返事で成功にする", async () => {
@@ -540,30 +504,18 @@ describe("ChatRoom", () => {
       .prepare(
         "INSERT INTO jobs (id,character_id,conversation_id,text,digest,turn,status,created_at) VALUES (?,?,?,?,?,?,'queued',?)",
       )
-      .run(
-        "req-6b",
-        characterId,
-        conversationId,
-        "後",
-        "digest",
-        2,
-        Date.now() + 1000,
-      );
+      .run("req-6b", characterId, conversationId, "後", "digest", 2, Date.now() + 1000);
     state.alarms.length = 0;
 
     await room.alarm();
     expect(room.readEvents("req-6a", 0).status).toBe("succeeded");
     // 処理中の見張りとは別に、残った job のために直近の alarm が予約される。
-    expect(await state.storage.getAlarm()).toBeLessThanOrEqual(
-      Date.now() + 1000,
-    );
+    expect(await state.storage.getAlarm()).toBeLessThanOrEqual(Date.now() + 1000);
     expect(state.alarms.length).toBeGreaterThanOrEqual(1);
   });
 
   it("失敗の記録には固定の理由だけを出し、送信文や例外の本文を出さん", async () => {
-    const errors = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const room = newRoom();
       const conversationId = newConversation();
@@ -643,9 +595,7 @@ describe("ChatRoom", () => {
     expect(saved.turn).toBe(2);
 
     // サーバーに届いとらん送信は null（保存されてへん）。
-    const unknown = await historyBody(
-      await withdraw(characterId, "req-never-sent"),
-    );
+    const unknown = await historyBody(await withdraw(characterId, "req-never-sent"));
     expect(unknown.storedTurn).toBeNull();
     // requestId つきの履歴は取り下げへ誘導する（読み取りで状態を変えんため）。
     const viaHistory = await handleHistoryRequest(
@@ -655,14 +605,10 @@ describe("ChatRoom", () => {
       ),
     );
     expect(viaHistory.status).toBe(400);
-    expect(((await viaHistory.json()) as { code?: string }).code).toBe(
-      "use_withdraw",
-    );
+    expect(((await viaHistory.json()) as { code?: string }).code).toBe("use_withdraw");
     const plain = await handleHistoryRequest(
       characterId,
-      new Request(
-        `https://example.com/api/chat/x/history?conversationId=${conversationId}`,
-      ),
+      new Request(`https://example.com/api/chat/x/history?conversationId=${conversationId}`),
     );
     expect(await historyBody(plain)).not.toHaveProperty("storedTurn");
   });
@@ -692,11 +638,7 @@ describe("ChatRoom", () => {
       },
     ]);
     await room.submit({ ...first, retry: true, characterId });
-    expect(
-      state.sqlite
-        .prepare("SELECT status FROM jobs WHERE id = 'req-10a'")
-        .get(),
-    ).toEqual({
+    expect(state.sqlite.prepare("SELECT status FROM jobs WHERE id = 'req-10a'").get()).toEqual({
       status: "failed",
     });
     expect(replies.calls).toBe(2);
@@ -737,12 +679,8 @@ describe("ChatRoom", () => {
     expect(resent.status).toBe("succeeded");
     const saved = await loadHistory({ characterId, conversationId });
     expect(saved.turn).toBe(2);
-    expect(saved.history.filter((item) => item.role === "user")).toHaveLength(
-      1,
-    );
-    expect(
-      saved.history.filter((item) => item.role === "assistant"),
-    ).toHaveLength(1);
+    expect(saved.history.filter((item) => item.role === "user")).toHaveLength(1);
+    expect(saved.history.filter((item) => item.role === "assistant")).toHaveLength(1);
   });
 
   it("作成中の送信は取り下げられず、状態も変えん", async () => {
@@ -756,9 +694,7 @@ describe("ChatRoom", () => {
     });
     expect(room.withdraw("req-w3")).toEqual({ turn: 1, active: true });
     expect(
-      state.sqlite
-        .prepare("SELECT status, attempts FROM jobs WHERE id = 'req-w3'")
-        .get(),
+      state.sqlite.prepare("SELECT status, attempts FROM jobs WHERE id = 'req-w3'").get(),
     ).toEqual({
       status: "queued",
       attempts: 0,
@@ -783,13 +719,10 @@ describe("ChatRoom", () => {
 
     // 次の送信が履歴を読み終えた直後に、先の job を最後まで走らせる。
     const d1 = local.d1;
-    const { db: racing, state: race } = interruptAfterHistoryRead(
-      d1,
-      async () => {
-        platform.env = { ...platform.env, DB: d1 };
-        await room.alarm();
-      },
-    );
+    const { db: racing, state: race } = interruptAfterHistoryRead(d1, async () => {
+      platform.env = { ...platform.env, DB: d1 };
+      await room.alarm();
+    });
     platform.env = { ...platform.env, DB: racing };
 
     const late = await room.submit({
@@ -800,9 +733,7 @@ describe("ChatRoom", () => {
     });
     platform.env = { ...platform.env, DB: d1 };
     expect(race.armed).toBe(false);
-    expect(
-      state.sqlite.prepare("SELECT turn FROM jobs WHERE id = ?").get("req-9b"),
-    ).toEqual({
+    expect(state.sqlite.prepare("SELECT turn FROM jobs WHERE id = ?").get("req-9b")).toEqual({
       turn: 2,
     });
     expect(room.readEvents("req-9a", 0).status).toBe("succeeded");
@@ -813,9 +744,7 @@ describe("ChatRoom", () => {
     expect(done.status).toBe("succeeded");
     expect(done.events.at(-1)?.event).toMatchObject({ type: "done", turn: 2 });
     const history = await loadHistory({ characterId, conversationId });
-    expect(
-      history.history.filter((message) => message.role === "user"),
-    ).toMatchObject([
+    expect(history.history.filter((message) => message.role === "user")).toMatchObject([
       { turn: 1, role: "user", content: "先の送信" },
       { turn: 2, role: "user", content: "後の送信" },
     ]);
@@ -856,9 +785,7 @@ describe("ChatRoom", () => {
         });
       }
       const active = state.sqlite
-        .prepare(
-          "SELECT COUNT(*) AS count FROM jobs WHERE status IN ('queued','running')",
-        )
+        .prepare("SELECT COUNT(*) AS count FROM jobs WHERE status IN ('queued','running')")
         .get() as { count: number };
       overlapped = overlapped || active.count > 0;
       return Promise.resolve("idle");
@@ -933,53 +860,27 @@ describe("ChatRoom", () => {
         .prepare(
           "INSERT INTO v2_message (id,conversation_id,turn,role,content,image_key,branch_no,active,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
         )
-        .bind(
-          crypto.randomUUID(),
-          conversationId,
-          1,
-          "user",
-          "送信",
-          null,
-          0,
-          1,
-          now,
-        ),
+        .bind(crypto.randomUUID(), conversationId, 1, "user", "送信", null, 0, 1, now),
       local.d1
         .prepare(
           "INSERT INTO v2_message (id,conversation_id,turn,role,content,image_key,branch_no,active,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
         )
-        .bind(
-          crypto.randomUUID(),
-          conversationId,
-          1,
-          "assistant",
-          "別の返事",
-          null,
-          0,
-          1,
-          now,
-        ),
+        .bind(crypto.randomUUID(), conversationId, 1, "assistant", "別の返事", null, 0, 1, now),
     ]);
     replies.queue.push([VALID_REPLY]);
     await room.alarm();
 
     expect(room.readEvents(input.requestId, 0).status).toBe("failed");
-    expect(
-      room.readEvents(input.requestId, 0).events.at(-1)?.event,
-    ).toMatchObject({
+    expect(room.readEvents(input.requestId, 0).events.at(-1)?.event).toMatchObject({
       type: "error",
       code: "conversation_advanced",
     });
     expect(replies.calls).toBe(0);
     const rows = await local.d1
-      .prepare(
-        "SELECT content FROM v2_message WHERE conversation_id = ? AND turn = 1",
-      )
+      .prepare("SELECT content FROM v2_message WHERE conversation_id = ? AND turn = 1")
       .bind(conversationId)
       .all<{ content: string }>();
-    expect(rows.results.map((row) => row.content).sort()).toEqual(
-      ["別の返事", "送信"].sort(),
-    );
+    expect(rows.results.map((row) => row.content).sort()).toEqual(["別の返事", "送信"].sort());
   });
 
   it("ターン衝突の確認中に止められた送信は、失敗へ上書きされん", async () => {
@@ -1026,12 +927,9 @@ describe("ChatRoom", () => {
     ]);
 
     const d1 = local.d1;
-    const { db: racing, state: race } = interruptAfterHistoryRead(
-      d1,
-      async () => {
-        await room.stop(input.requestId);
-      },
-    );
+    const { db: racing, state: race } = interruptAfterHistoryRead(d1, async () => {
+      await room.stop(input.requestId);
+    });
     const roomEnv = platform.env as unknown as { DB: D1Database };
     roomEnv.DB = racing;
     replies.queue.push([VALID_REPLY]);
@@ -1040,9 +938,9 @@ describe("ChatRoom", () => {
 
     expect(race.armed).toBe(false);
     expect(room.readEvents(input.requestId, 0).status).toBe("stopped");
-    expect(
-      room.readEvents(input.requestId, 0).events.map((item) => item.event),
-    ).toEqual([{ type: "stopped" }]);
+    expect(room.readEvents(input.requestId, 0).events.map((item) => item.event)).toEqual([
+      { type: "stopped" },
+    ]);
     expect(replies.calls).toBe(0);
   });
 
@@ -1060,18 +958,13 @@ describe("ChatRoom", () => {
     expect(replies.calls).toBe(1);
 
     const d1 = local.d1;
-    const { db: racing, state: race } = interruptAfterHistoryRead(
-      d1,
-      async () => {
-        platform.env = { ...platform.env, DB: d1 };
-        await room.stop(input.requestId);
-      },
-    );
+    const { db: racing, state: race } = interruptAfterHistoryRead(d1, async () => {
+      platform.env = { ...platform.env, DB: d1 };
+      await room.stop(input.requestId);
+    });
     race.armed = false;
     platform.env = { ...platform.env, DB: racing };
-    expect(
-      (await room.submit({ ...input, retry: true, characterId })).status,
-    ).toBe("accepted");
+    expect((await room.submit({ ...input, retry: true, characterId })).status).toBe("accepted");
     race.armed = true;
     replies.queue.push([VALID_REPLY]);
     await room.alarm();
@@ -1079,9 +972,9 @@ describe("ChatRoom", () => {
 
     expect(race.armed).toBe(false);
     expect(room.readEvents(input.requestId, 0).status).toBe("stopped");
-    expect(
-      room.readEvents(input.requestId, 0).events.map((item) => item.event),
-    ).toEqual([{ type: "stopped" }]);
+    expect(room.readEvents(input.requestId, 0).events.map((item) => item.event)).toEqual([
+      { type: "stopped" },
+    ]);
     expect(replies.calls).toBe(1);
   });
 
@@ -1131,9 +1024,7 @@ describe("ChatRoom", () => {
         text: "書き換え",
       });
       expect(conflict.status).toBe(409);
-      expect(ErrorBodySchema.parse(await conflict.json()).code).toBe(
-        "conflict",
-      );
+      expect(ErrorBodySchema.parse(await conflict.json()).code).toBe("conflict");
     });
 
     it.each([["abc"], ["-1"], ["1.5"]])(
@@ -1158,9 +1049,7 @@ describe("ChatRoom", () => {
         text: "長い返事",
         characterId,
       });
-      const insert = state.sqlite.prepare(
-        "INSERT INTO events (job_id,event) VALUES (?,?)",
-      );
+      const insert = state.sqlite.prepare("INSERT INTO events (job_id,event) VALUES (?,?)");
       const judge = judgeChunk("synthetic fixture", {
         previousChunks: [],
         voice: extractVoice("synthetic"),
@@ -1185,9 +1074,7 @@ describe("ChatRoom", () => {
           generationId: null,
         }),
       );
-      state.sqlite.exec(
-        "UPDATE jobs SET status = 'succeeded' WHERE id = 'req-14'",
-      );
+      state.sqlite.exec("UPDATE jobs SET status = 'succeeded' WHERE id = 'req-14'");
 
       const first = room.readEvents("req-14", 0);
       expect(first.events).toHaveLength(100);
@@ -1223,9 +1110,7 @@ describe("ChatRoom", () => {
 
       const page = room.readEvents("req-s1", 0);
       expect(page.status).toBe("stopped");
-      expect(page.events.map((item) => item.event)).toEqual([
-        { type: "stopped" },
-      ]);
+      expect(page.events.map((item) => item.event)).toEqual([{ type: "stopped" }]);
 
       // 畳んだ後に alarm が回っても生成は起きず、止めた job は retry でも起き直さん。
       await room.alarm();
@@ -1237,20 +1122,14 @@ describe("ChatRoom", () => {
         characterId,
         retry: true,
       });
-      expect(
-        state.sqlite
-          .prepare("SELECT status FROM jobs WHERE id = 'req-s1'")
-          .get(),
-      ).toEqual({
+      expect(state.sqlite.prepare("SELECT status FROM jobs WHERE id = 'req-s1'").get()).toEqual({
         status: "stopped",
       });
       expect(replies.calls).toBe(0);
     });
 
     it("生成の途中で止めたら stopped を返し、止めた合図の後は D1 にも書かれん", async () => {
-      const errors = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
+      const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
       try {
         // slow-events で 1 出来事ごとに待ちを入れ、生成の途中で stop を挟む窓を作る。
         const room = newRoom({ V2_TEST_FAULT: "slow-events" });
@@ -1270,9 +1149,7 @@ describe("ChatRoom", () => {
 
         const page = room.readEvents("req-s2", 0);
         expect(page.status).toBe("stopped");
-        expect(page.events.map((item) => item.event)).toEqual([
-          { type: "stopped" },
-        ]);
+        expect(page.events.map((item) => item.event)).toEqual([{ type: "stopped" }]);
 
         // 止めたターンは D1 に残さん（発言も返事も）。次の送信は同じ番号を使う。
         const history = await loadHistory({ characterId, conversationId });
@@ -1284,9 +1161,7 @@ describe("ChatRoom", () => {
     });
 
     it("返事が届く前の受付を止めると印が残り、遅れて届く同じ番号の送信は生成し直さん（S-13b）", async () => {
-      const errors = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
+      const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
       try {
         // slow-admit: submit が履歴を読む前に 2 秒止まる。その間に stop が先に届く。
         const room = newRoom({ V2_TEST_FAULT: "slow-admit" });
@@ -1354,9 +1229,7 @@ describe("ChatRoom", () => {
     });
 
     it("試験故障 fail-after-chunk-once: 最初の塊が 1 個届いた直後に失敗で畳む（cut_off の再現）", async () => {
-      const errors = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
+      const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
       try {
         const room = newRoom({ V2_TEST_FAULT: "fail-after-chunk-once" });
         const conversationId = newConversation();
@@ -1395,9 +1268,7 @@ describe("ChatRoom", () => {
 
   describe("要約の係（RIT-72）", () => {
     it("要約の失敗は、届き終わった返事を失敗に戻さん（UR-4）", async () => {
-      const errors = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => undefined);
+      const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
       try {
         const room = newRoom();
         const conversationId = newConversation();
@@ -1420,14 +1291,10 @@ describe("ChatRoom", () => {
         expect(summary.calls).toBe(1);
         // 失敗は summary_failed だけを記録し、返事の失敗記録（chat_turn_failed）には触れん。
         await vi.waitFor(() => {
-          const events = errors.mock.calls.map(
-            (call) => JSON.parse(String(call[0])).event,
-          );
+          const events = errors.mock.calls.map((call) => JSON.parse(String(call[0])).event);
           expect(events).toContain("summary_failed");
         });
-        const events = errors.mock.calls.map(
-          (call) => JSON.parse(String(call[0])).event,
-        );
+        const events = errors.mock.calls.map((call) => JSON.parse(String(call[0])).event);
         expect(events).not.toContain("chat_turn_failed");
       } finally {
         errors.mockRestore();
@@ -1453,15 +1320,7 @@ describe("ChatRoom", () => {
         .prepare(
           "INSERT INTO jobs (id,character_id,conversation_id,text,digest,turn,status,created_at) VALUES (?,?,?,?,?,?,'queued',?)",
         )
-        .run(
-          "req-sum-b",
-          characterId,
-          conversationId,
-          "後",
-          "digest-b",
-          2,
-          Date.now() + 1000,
-        );
+        .run("req-sum-b", characterId, conversationId, "後", "digest-b", 2, Date.now() + 1000);
       await room.alarm();
       expect(room.readEvents("req-sum-a", 0).status).toBe("succeeded");
       expect(summary.calls).toBe(0);
