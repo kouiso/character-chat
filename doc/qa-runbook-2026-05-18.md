@@ -15,7 +15,7 @@
 | Branch checkout = `main` HEAD | All paths | `git rev-parse HEAD` matches `git ls-remote origin main` |
 | `pnpm install --frozen-lockfile` ran successfully | Paths 1, 2, 3, 4 | `node_modules/.modules.yaml` exists |
 | `pnpm exec wrangler whoami` shows OAuth login | Paths 1, 5 | Output contains `Account ID` (no `not logged in`) |
-| 1Password CLI (`op`) reachable | Path 2 (OpenRouter key from vault) | `op whoami` after `set -a; source /Users/kouiso/ghq/getozinc/.envrc; set +a` |
+| 1Password CLI (`op`) reachable | Path 2 (OpenRouter key from vault) | `op whoami` after `set -a; source /Users/kouiso/ghq/<別の作業のフォルダ>/.envrc; set +a` |
 | Cloudflare API token in env (read-only OK) | Path 4 verification | `echo $CLOUDFLARE_API_TOKEN \| wc -c` >= 40 (else GH secrets test only) |
 
 Skip a path if its prerequisite fails — record SKIP in evidence file with reason.
