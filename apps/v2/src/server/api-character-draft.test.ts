@@ -1,0 +1,122 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// #362: おまかせ生成 API。入力検証・fake 経路・モデル出力の読み取り・失敗時の 502 を見る。
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  createModelChain: vi.fn(),
+  safeMode: { value: false },
+  env: {
+    APP_ENV: "test",
+    V2_FAKE_MODEL: "1",
+    OPENROUTER_API_KEY: "test-key",
+  } as Record<string, unknown>,
+}));
+
+vi.mock("./platform", () => ({
+  getPlatform: vi.fn(async () => ({ env: { ...mocks.env, DB: {} } })),
+}));
+
+vi.mock("./user-settings", () => ({
+  readSafeMode: vi.fn(async () => mocks.safeMode.value),
+  readChatMode: vi.fn(async () => "light"),
+}));
+
+vi.mock("@v2/engine", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  createModelChain: mocks.createModelChain,
+}));
+
+const { handleCharacterDraftRequest, parseDraft } = await import("./api-character-draft");
+
+const post = (body: unknown) =>
+  new Request("https://example.com/api/characters/draft", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+const validDraft = {
+  name: "ハル",
+  bio: "星を見るのが好き。",
+  personality: "のんびりで好奇心が強い。",
+  speechStyle: "くだけた口調。",
+  greeting: "やあ、今夜は星がきれいだよ。",
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.env.V2_FAKE_MODEL = "0";
+  mocks.safeMode.value = false;
+  mocks.createModelChain.mockReturnValue([{ name: "m", model: { invoke: mocks.invoke } }]);
+});
+
+describe("POST /api/characters/draft", () => {
+  it("キーワードが欠けている・空白だけ・201字以上だと 400", async () => {
+    for (const body of [{}, { keywords: "   " }, { keywords: "あ".repeat(201) }]) {
+      const response = await handleCharacterDraftRequest(post(body));
+      expect(response.status).toBe(400);
+    }
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("fake 経路は固定の下書きを返し、モデルを呼ばん", async () => {
+    mocks.env.V2_FAKE_MODEL = "1";
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(200);
+    const body: { draft: Record<string, string> } = await response.json();
+    expect(Object.keys(body.draft).toSorted()).toEqual(
+      ["bio", "greeting", "name", "personality", "speechStyle"].toSorted(),
+    );
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("実経路はキーワードをモデルへ渡し、コードブロック付きの JSON も読んで返す", async () => {
+    mocks.invoke.mockResolvedValue({
+      content: `下書きです。\n\`\`\`json\n${JSON.stringify(validDraft)}\n\`\`\``,
+    });
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空 のんびり" }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ draft: validDraft });
+    const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
+    expect(messages[1]?.content).toContain("星空 のんびり");
+  });
+
+  it("セーフモードと会話モードの設定を createModelChain へ渡す", async () => {
+    mocks.safeMode.value = true;
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(mocks.createModelChain).toHaveBeenCalledWith(expect.anything(), {
+      safeMode: true,
+      chatMode: "light",
+    });
+  });
+
+  it("読めない出力は 502 を返す", async () => {
+    mocks.invoke.mockResolvedValue({ content: "JSON ではない文章" });
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+
+  it("モデルが失敗したら 502 を返す", async () => {
+    mocks.invoke.mockRejectedValue(new Error("upstream"));
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+});
+
+describe("parseDraft", () => {
+  it("入力欄の上限を超える項目があれば null", () => {
+    expect(parseDraft(JSON.stringify({ ...validDraft, name: "あ".repeat(81) }))).toBeNull();
+    expect(
+      parseDraft(JSON.stringify({ ...validDraft, speechStyle: "あ".repeat(1001) })),
+    ).toBeNull();
+  });
+
+  it("必須項目が空・欠けていれば null、bio は空でもよい", () => {
+    expect(parseDraft(JSON.stringify({ ...validDraft, greeting: "" }))).toBeNull();
+    const { name: _name, ...withoutName } = validDraft;
+    expect(parseDraft(JSON.stringify(withoutName))).toBeNull();
+    expect(parseDraft(JSON.stringify({ ...validDraft, bio: "" }))?.bio).toBe("");
+  });
+});

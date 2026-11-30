@@ -50,6 +50,7 @@ import { Route as ApiCatalogIdRouteImport } from './routes/api/catalog/$id'
 import { Route as ApiChapterMediaIdRouteImport } from './routes/api/chapter-media/$id'
 import { Route as ApiChapterVideoIdRouteImport } from './routes/api/chapter-video/$id'
 import { Route as ApiCharactersIdRouteImport } from './routes/api/characters/$id'
+import { Route as ApiCharactersDraftRouteImport } from './routes/api/characters/draft'
 import { Route as ApiChatIdRouteImport } from './routes/api/chat/$id'
 import { Route as ApiClipMediaIdRouteImport } from './routes/api/clip-media/$id'
 import { Route as ApiClipsIdRouteImport } from './routes/api/clips/$id'
@@ -314,6 +315,11 @@ const ApiChapterVideoIdRoute = ApiChapterVideoIdRouteImport.update({
 const ApiCharactersIdRoute = ApiCharactersIdRouteImport.update({
   id: '/$id',
   path: '/$id',
+  getParentRoute: () => ApiCharactersRoute,
+})
+const ApiCharactersDraftRoute = ApiCharactersDraftRouteImport.update({
+  id: '/draft',
+  path: '/draft',
   getParentRoute: () => ApiCharactersRoute,
 })
 const ApiChatIdRoute = ApiChatIdRouteImport.update({
@@ -670,6 +676,7 @@ export interface FileRoutesByFullPath {
   '/api/chapter-media/$id': typeof ApiChapterMediaIdRoute
   '/api/chapter-video/$id': typeof ApiChapterVideoIdRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/characters/draft': typeof ApiCharactersDraftRoute
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
@@ -773,6 +780,7 @@ export interface FileRoutesByTo {
   '/api/chapter-media/$id': typeof ApiChapterMediaIdRoute
   '/api/chapter-video/$id': typeof ApiChapterVideoIdRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/characters/draft': typeof ApiCharactersDraftRoute
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
@@ -877,6 +885,7 @@ export interface FileRoutesById {
   '/api/chapter-media/$id': typeof ApiChapterMediaIdRoute
   '/api/chapter-video/$id': typeof ApiChapterVideoIdRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/characters/draft': typeof ApiCharactersDraftRoute
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
@@ -982,6 +991,7 @@ export interface FileRouteTypes {
     | '/api/chapter-media/$id'
     | '/api/chapter-video/$id'
     | '/api/characters/$id'
+    | '/api/characters/draft'
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
@@ -1085,6 +1095,7 @@ export interface FileRouteTypes {
     | '/api/chapter-media/$id'
     | '/api/chapter-video/$id'
     | '/api/characters/$id'
+    | '/api/characters/draft'
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
@@ -1188,6 +1199,7 @@ export interface FileRouteTypes {
     | '/api/chapter-media/$id'
     | '/api/chapter-video/$id'
     | '/api/characters/$id'
+    | '/api/characters/draft'
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
@@ -1603,6 +1615,13 @@ declare module '@tanstack/react-router' {
       path: '/$id'
       fullPath: '/api/characters/$id'
       preLoaderRoute: typeof ApiCharactersIdRouteImport
+      parentRoute: typeof ApiCharactersRoute
+    }
+    '/api/characters/draft': {
+      id: '/api/characters/draft'
+      path: '/draft'
+      fullPath: '/api/characters/draft'
+      preLoaderRoute: typeof ApiCharactersDraftRouteImport
       parentRoute: typeof ApiCharactersRoute
     }
     '/api/chat/$id': {
@@ -2122,6 +2141,7 @@ const ApiCharactersIdVersionsRouteWithChildren =
 
 interface ApiCharactersRouteChildren {
   ApiCharactersIdRoute: typeof ApiCharactersIdRoute
+  ApiCharactersDraftRoute: typeof ApiCharactersDraftRoute
   ApiCharactersIdAvatarRoute: typeof ApiCharactersIdAvatarRoute
   ApiCharactersIdDocumentsRoute: typeof ApiCharactersIdDocumentsRouteWithChildren
   ApiCharactersIdKeepRoute: typeof ApiCharactersIdKeepRoute
@@ -2135,6 +2155,7 @@ interface ApiCharactersRouteChildren {
 
 const ApiCharactersRouteChildren: ApiCharactersRouteChildren = {
   ApiCharactersIdRoute: ApiCharactersIdRoute,
+  ApiCharactersDraftRoute: ApiCharactersDraftRoute,
   ApiCharactersIdAvatarRoute: ApiCharactersIdAvatarRoute,
   ApiCharactersIdDocumentsRoute: ApiCharactersIdDocumentsRouteWithChildren,
   ApiCharactersIdKeepRoute: ApiCharactersIdKeepRoute,
