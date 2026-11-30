@@ -1221,4 +1221,58 @@ describe("ChatView", () => {
     expect(suggestRow).toHaveTextContent("オフ");
     expect(localStorage.getItem("v2-suggest:a")).toBe("0");
   });
+  it("心の声の入切は端末に残り、開き直しても保たれる", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ turn: 1, history: [] })),
+    );
+    localStorage.removeItem("v2-inner-voice");
+    const first = render(<ChatView characterId="a" characterName="案内役" />);
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    const row = () =>
+      within(document.querySelector(".v2-talk-tray") as HTMLElement).getByRole("button", {
+        name: /心の声/,
+      });
+    expect(row()).toHaveTextContent("オン");
+    fireEvent.click(row());
+    expect(row()).toHaveTextContent("オフ");
+    expect(localStorage.getItem("v2-inner-voice")).toBe("0");
+    first.unmount();
+
+    // 別のキャラの会話を開き直してもオフのまま。
+    render(<ChatView characterId="b" characterName="案内役" />);
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    expect(row()).toHaveTextContent("オフ");
+    expect(document.querySelector(".v2-chat")).toHaveAttribute("data-hide-inner", "true");
+    fireEvent.click(row());
+    expect(row()).toHaveTextContent("オン");
+    expect(localStorage.getItem("v2-inner-voice")).toBe("1");
+  });
+
+  it("心の声の保存を読めない・書けない時もオンのまま動く", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ turn: 1, history: [] })),
+    );
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    try {
+      render(<ChatView characterId="a" characterName="案内役" />);
+      fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+      const row = within(document.querySelector(".v2-talk-tray") as HTMLElement).getByRole(
+        "button",
+        { name: /心の声/ },
+      );
+      expect(row).toHaveTextContent("オン");
+      fireEvent.click(row);
+      expect(row).toHaveTextContent("オフ");
+    } finally {
+      getItem.mockRestore();
+      setItem.mockRestore();
+    }
+  });
 });

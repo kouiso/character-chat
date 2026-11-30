@@ -754,6 +754,24 @@ const writeSuggestOn = (characterId: string, on: boolean): void => {
   }
 };
 
+// 心の声の表示の入切も端末へ残す。全キャラ共通の設定なのでキーはキャラを含めん。
+// 保存を読めん・書けん時は「表示」のまま進める。
+const INNER_KEY = "v2-inner-voice";
+const readShowInner = (): boolean => {
+  try {
+    return localStorage.getItem(INNER_KEY) !== "0";
+  } catch {
+    return true;
+  }
+};
+const writeShowInner = (on: boolean): void => {
+  try {
+    localStorage.setItem(INNER_KEY, on ? "1" : "0");
+  } catch {
+    // 保存できん時は画面を閉じるまでの入切に留まる。
+  }
+};
+
 export const ChatView = ({
   backSlot,
   characterId,
@@ -1605,7 +1623,7 @@ export const ChatView = ({
     }
   };
 
-  const [showInner, setShowInner] = useState(true);
+  const [showInner, setShowInner] = useState(readShowInner);
   const [menuOpen, setMenuOpen] = useState(false);
   // 返事の候補の入切（板 TalkTray「この会話」カードの行）。切った選択は端末へ残す。
   const [suggestOn, setSuggestOn] = useState(() => readSuggestOn(characterId));
@@ -1758,7 +1776,13 @@ export const ChatView = ({
               />
               <ChatHeaderControls
                 showInner={showInner}
-                onToggleInner={() => setShowInner((prev) => !prev)}
+                onToggleInner={() =>
+                  setShowInner((previous) => {
+                    const next = !previous;
+                    writeShowInner(next);
+                    return next;
+                  })
+                }
               />
               <button type="button" aria-pressed={suggestOn} onClick={toggleSuggest}>
                 <span>返事の候補</span>
