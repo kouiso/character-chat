@@ -135,7 +135,7 @@ const searchVectorMemories = async (
 ): Promise<VectorOutcome> => {
   // 束ね無しの呼び出しは検索を試さん（retrieveMemories 側で固定だけに倒す）。
   if (!memoryVectorReady(env)) return { status: "ok", entries: [] };
-  // 記憶の深さはプランの機能差（RIT-193）。検索箱へ頼む件数の上限は 50（RIT-84 NFR-2）。
+  // 記憶の深さは呼び出し側が決める。検索箱へ頼む件数の上限は 50（RIT-84 NFR-2）。
   const topK = Math.min(scope.topK ?? 20, 50);
   if (!query.trim()) return { status: "ok", entries: [] };
   try {

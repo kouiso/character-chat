@@ -936,7 +936,7 @@ const saveTurnMainLine = async (args: {
         ),
       ),
     // 生成記録は消さない。失敗・枝替え・再送のどの経路でも実コールの出処として残す
-    // （RIT-188 の課金集計は行単位なので、置き換えで消すと過少計上になる）。
+    // （上流の利用料の突き合わせは行単位なので、置き換えで消すと過少計上になる）。
     ...insertGenerationRows(db, generations, input, now),
     db.insert(v2MessageTable).values({
       id: userMessageId,
