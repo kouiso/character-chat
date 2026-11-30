@@ -86,8 +86,11 @@
 
 ## 敵対レビュー
 
-`prompt/instructions/adversarial-review-with-codex.md` の要求は「別エンジンに反証させる」。
-やり方は3つある。**codex は GitHub 側で動く**（ChatGPT Codex connector が
+マージ判定の合格根拠は Devin Review（`prompt/instructions/adversarial-review-with-codex.md`）。
+以下の Codex は、数値主張を壊すための追加の確認として任意で使う。マージ判定の代わりにはならん。
+
+マージ前の合格条件は Devin Review の通過だけで、`prompt/instructions/adversarial-review-with-codex.md` が決めている。
+以下の3つは、それとは別に数値主張を壊したい時に使う任意の手段。**codex は GitHub 側で動く**（ChatGPT Codex connector が
 「draft を ready にした」「`@codex review` とコメントした」で走る）。コンテナに CLI が
 無くても、PR を ready にすれば codex のレビューは通せる。
 CodeRabbit は Free プランやと要約とウォークスルーだけで、行単位の指摘は出ん。
