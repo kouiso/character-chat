@@ -232,7 +232,7 @@ phase のキーワードに当たらず conversation のままなので、**彼�
 ## 直したシートが本当に届いたかの確認
 
 `prompt/instructions/adversarial-review-with-codex.md` により、この repo で「直った」と
-言うには反証を通らなあかん。シートの変更では次の 4 つが実際に効いた。
+言うには Devin Review の指摘を潰さなあかん。シートの変更では次の 4 つが実際に効いた。
 
 1. **通し読み。**1 ターンでは判定でけへん。判定基準は `doc/dogfood/reading-rubric.md`。
    キャラの芯は **通し 10 ターンに 1 回** 当てる（1 ターンだけ渡した実測では

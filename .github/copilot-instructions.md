@@ -99,7 +99,7 @@ GitHub Copilot にはシンボリックリンクで配信する。
 | `prompt/skills/no-obvious-comments/SKILL.md` | コメント品質基準 |
 | `prompt/instructions/no-injected-ai-filter.md` | キャラ設定に無い枠（合意・禁止語など）をプロンプトへ足さん |
 | `prompt/skills/character-sheet-design/SKILL.md` | キャラシートの書き方。演者の層と出来事の層を分ける／症状をシート・プロンプト・コードへ当てる |
-| `prompt/instructions/adversarial-review-with-codex.md` | 品質チェックは Codex に反証させてから結論を出す |
+| `prompt/instructions/adversarial-review-with-codex.md` | マージ前のレビューは Codex の代わりに Devin Review を通す（公開リポジトリのため） |
 
 ### スラッシュコマンド
 
