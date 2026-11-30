@@ -90,3 +90,29 @@ describe("CharacterForm", () => {
     );
   });
 });
+
+// 入力欄の棚卸し（#344、docs/investigation/2026-11-30-character-fields-inventory.md）。
+// 欄が増減したら、棚卸しの表も直す合図にする。
+describe("CharacterForm の入力欄の一覧", () => {
+  it("名前などの入力欄（記憶の欄を除く）は棚卸しの表と同じ", () => {
+    render(<CharacterForm revision={0} draftKey="inventory" onSubmit={vi.fn()} />);
+    const labels = [...document.querySelectorAll("input, textarea, select")]
+      .map((element) => element.getAttribute("aria-label"))
+      .filter((label): label is string => label !== null);
+    expect(labels).toEqual([
+      "名前",
+      "紹介",
+      "人格",
+      "口調・話し方",
+      "初回のひとこと",
+      "外見",
+      "背景",
+      "世界設定",
+      "プロローグ",
+      "隠し設定（モデルには送信・共有画面には非表示）",
+      "アバターの参照",
+      "タグ",
+      "公開設定",
+    ]);
+  });
+});
