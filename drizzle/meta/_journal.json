@@ -554,6 +554,13 @@
       "when": 1795369454450,
       "tag": "20261122174414_huge_gambit",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "6",
+      "when": 1796094540121,
+      "tag": "20261201030900_narration_pov",
+      "breakpoints": true
     }
   ]
 }

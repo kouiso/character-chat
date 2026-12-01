@@ -61,7 +61,7 @@ import type {
 import type { AIMessageChunk } from "@langchain/core/messages";
 import { chunkGapMs } from "@v2/db/chunk-schedule";
 import type { StoredSummary, SummaryStore } from "@v2/db";
-import type { ScenePhase } from "@v2/prompt";
+import type { NarrationPov, ScenePhase } from "@v2/prompt";
 
 // chunk あたりの最大試行回数（初回1回 + 再生成1回）。
 const MAX_ATTEMPTS_PER_CHUNK = 2;
@@ -317,6 +317,8 @@ export type TurnGraphDeps = {
   charScale?: number;
   // RIT-203: 文体スタイル（balanced は未指定）。出力形式の地の文/台詞の配分だけ変える。
   style?: "prose" | "dialogue";
+  // #347: 語りの視点（first は未指定）。<action> の書き方だけ変える。
+  pov?: NarrationPov;
   // RIT-30 ギャップ: キャラから見たユーザーの人物像。設定時だけコンテキスト 1 塊として
   // 履歴の直前へ差す（キャラの systemPrompt には混ぜん。保存プロンプト版も据え置き）。
   userPersona?: string;
@@ -875,6 +877,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           voice: { endings: voice.endings, tics: voice.tics },
           dropMinChars: deps.dropMinChars,
           style: deps.style,
+          pov: deps.pov,
           soloReaction: deps.soloReaction,
         });
         const { messages, omittedMessages, oldestIncludedTurn } = buildConversationContext(

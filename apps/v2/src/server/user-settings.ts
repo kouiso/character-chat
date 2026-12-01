@@ -76,6 +76,36 @@ export const setChatStyle = async (
     .run();
 };
 
+// #347: 語りの視点。first=キャラ本人の一人称（従来どおり）、second=相手を「あなた」と呼ぶ、
+// third=キャラを三人称で描く。文体（配分）とは別軸。
+export const NARRATION_POVS = ["first", "second", "third"] as const;
+export type NarrationPov = (typeof NARRATION_POVS)[number];
+const isNarrationPov = (v: unknown): v is NarrationPov =>
+  typeof v === "string" && (NARRATION_POVS as readonly string[]).includes(v);
+
+export const readNarrationPov = async (db: D1Database, userId: string): Promise<NarrationPov> => {
+  const row = await db
+    .prepare("SELECT narration_pov FROM v2_user_settings WHERE user_id = ?")
+    .bind(userId)
+    .first<{ narration_pov: string }>();
+  return isNarrationPov(row?.narration_pov) ? row.narration_pov : "first";
+};
+
+export const setNarrationPov = async (
+  db: D1Database,
+  userId: string,
+  pov: NarrationPov,
+  now: number,
+): Promise<void> => {
+  await db
+    .prepare(
+      "INSERT INTO v2_user_settings (user_id, narration_pov, updated_at) VALUES (?, ?, ?) " +
+        "ON CONFLICT(user_id) DO UPDATE SET narration_pov = excluded.narration_pov, updated_at = excluded.updated_at",
+    )
+    .bind(userId, pov, now)
+    .run();
+};
+
 // RIT-211: 応答音声の自動再生 ON/OFF。手動再生はこの設定に関わらず残す。
 export const readVoiceAutoplay = async (db: D1Database, userId: string): Promise<boolean> => {
   const row = await db

@@ -4,7 +4,13 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { LOCAL_USER_ID } from "./identity";
 import { getPlatform } from "./platform";
-import { readChatMode, readChatStyle, readHandedness, readVoiceAutoplay } from "./user-settings";
+import {
+  readChatMode,
+  readChatStyle,
+  readHandedness,
+  readNarrationPov,
+  readVoiceAutoplay,
+} from "./user-settings";
 import type { UserSettings } from "../component/settings-screen";
 
 export const getUserSettings = createServerFn({ method: "GET" }).handler(
@@ -13,6 +19,7 @@ export const getUserSettings = createServerFn({ method: "GET" }).handler(
     return {
       chatMode: await readChatMode(env.DB, LOCAL_USER_ID),
       style: await readChatStyle(env.DB, LOCAL_USER_ID),
+      narrationPov: await readNarrationPov(env.DB, LOCAL_USER_ID),
       voiceAutoplay: await readVoiceAutoplay(env.DB, LOCAL_USER_ID),
       handedness: await readHandedness(env.DB, LOCAL_USER_ID),
     };

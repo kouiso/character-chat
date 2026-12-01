@@ -111,6 +111,36 @@ describe("composeSystemPrompt v0002", () => {
     }
   });
 
+  it("語りの視点は <action> の契約だけ差し替わり、first/未指定は従来と同じ文字数（#347）", () => {
+    const base = {
+      sheet: "一人称: わたし",
+      name: "桜庭 さくら",
+      ledger: emptyLedger(),
+      phase: "conversation" as const,
+      targetChars: 200,
+      exemplar: EXEMPLAR,
+    };
+    const plain = composeSystemPrompt(base);
+    const first = composeSystemPrompt({ ...base, pov: "first" });
+    const second = composeSystemPrompt({ ...base, pov: "second" });
+    const third = composeSystemPrompt({ ...base, pov: "third" });
+    // first は未指定と同一。読む量（#144）は増えない。
+    expect(first).toBe(plain);
+    expect(plain).toContain("本人が体験する一人称視点で書く");
+    // 二人称・三人称は一人称の契約を持ち込まず、行数も増えない。
+    expect(second).toContain("二人称視点");
+    expect(second).not.toContain("本人が体験する一人称視点で書く");
+    expect(third).toContain("三人称視点");
+    expect(third).not.toContain("自分を「桜庭 さくら」や三人称");
+    expect(new Set([plain, second, third]).size).toBe(3);
+    for (const system of [second, third]) {
+      expect(system.split("\n").length).toBe(plain.split("\n").length);
+      expect(system.length - plain.length).toBeLessThan(60);
+    }
+    // 内心は視点に関わらず一人称のまま。
+    expect(third).toContain("<inner> は 1 応答に 1 回だけ");
+  });
+
   it("上限（MAX_SYSTEM_CHARS）を超える場合は throw する", () => {
     const hugeSheet = "あ".repeat(3500);
     expect(() =>

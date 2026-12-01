@@ -714,6 +714,8 @@ export const v2UserSettingsTable = sqliteTable("v2_user_settings", {
   chatMode: text("chat_mode").notNull().default("standard"),
   // RIT-203: 文体スタイル。balanced/prose/dialogue。出力形式の配分だけ変える。
   style: text("style").notNull().default("balanced"),
+  // #347: 語りの視点。first/second/third。first は従来どおり（キャラ本人の一人称）。
+  narrationPov: text("narration_pov").notNull().default("first"),
   // RIT-211: 応答音声の自動再生。ON でもブラウザの自動再生制限は別途かかる。
   voiceAutoplay: integer("voice_autoplay").notNull().default(0),
   // RIT-30 ギャップ: 「AIから見たユーザー」の人物像。空文字は未設定と同じ扱い。

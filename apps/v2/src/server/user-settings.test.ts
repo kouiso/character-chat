@@ -12,6 +12,7 @@ const { handleSettingsReadRequest, handleSettingsWriteRequest } = await import("
 const {
   readChatMode,
   readChatStyle,
+  readNarrationPov,
   readHandedness,
   readNotificationSettings,
   readSafeMode,
@@ -19,6 +20,7 @@ const {
   readVoiceAutoplay,
   setChatMode,
   setChatStyle,
+  setNarrationPov,
   setHandedness,
   setSafeMode,
   setUserPersona,
@@ -113,6 +115,23 @@ describe("readChatStyle / setChatStyle", () => {
   });
 });
 
+// #347: 語りの視点。
+describe("readNarrationPov / setNarrationPov", () => {
+  it("行が無いユーザーは既定で first", async () => {
+    expect(await readNarrationPov(local.d1, `u-${crypto.randomUUID()}`)).toBe("first");
+  });
+
+  it("往復でき、文体など他の列を上書きせん", async () => {
+    const userId = `u-${crypto.randomUUID()}`;
+    await setChatStyle(local.d1, userId, "prose", T0);
+    await setNarrationPov(local.d1, userId, "third", T0 + 1);
+    expect(await readNarrationPov(local.d1, userId)).toBe("third");
+    expect(await readChatStyle(local.d1, userId)).toBe("prose");
+    await setNarrationPov(local.d1, userId, "second", T0 + 2);
+    expect(await readNarrationPov(local.d1, userId)).toBe("second");
+  });
+});
+
 // 燈デザイン「持つ手」設定。
 describe("readHandedness / setHandedness", () => {
   it("行が無いユーザーは既定で right、往復できる", async () => {
@@ -163,6 +182,7 @@ describe("settings API", () => {
       safeMode: await readSafeMode(local.d1, "local"),
       chatMode: await readChatMode(local.d1, "local"),
       style: await readChatStyle(local.d1, "local"),
+      narrationPov: await readNarrationPov(local.d1, "local"),
       voiceAutoplay: await readVoiceAutoplay(local.d1, "local"),
       userPersona: await readUserPersona(local.d1, "local"),
       handedness: await readHandedness(local.d1, "local"),
@@ -200,6 +220,7 @@ describe("settings API", () => {
       safeMode: boolean;
       chatMode: string;
       style: string;
+      narrationPov: string;
       voiceAutoplay: boolean;
     } = await put.json();
     const notify = await readNotificationSettings(local.d1, "local");
@@ -207,6 +228,7 @@ describe("settings API", () => {
       safeMode: true,
       chatMode: "quality",
       style: await readChatStyle(local.d1, "local"),
+      narrationPov: await readNarrationPov(local.d1, "local"),
       voiceAutoplay: await readVoiceAutoplay(local.d1, "local"),
       userPersona: await readUserPersona(local.d1, "local"),
       handedness: await readHandedness(local.d1, "local"),
@@ -306,11 +328,26 @@ describe("settings API", () => {
     expect(after.hideText).toBe(false);
   });
 
+  it("PUT は narrationPov だけでも更新でき、GET に出る（#347）", async () => {
+    const put = await handleSettingsWriteRequest(
+      new Request("https://x/api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ narrationPov: "second" }),
+      }),
+    );
+    expect(put.status).toBe(200);
+    expect(await readNarrationPov(local.d1, "local")).toBe("second");
+    const read: { narrationPov: string } = await (await handleSettingsReadRequest()).json();
+    expect(read.narrationPov).toBe("second");
+  });
+
   it("PUT は型の違う safeMode・未対応の chatMode・空の更新を 400 で弾く", async () => {
     for (const body of [
       { safeMode: "yes" },
       { chatMode: "extreme" },
       { style: "poetic" },
+      { narrationPov: "fourth" },
       { userPersona: 42 },
       { handedness: "both" },
       { notifyEnabled: "yes" },
