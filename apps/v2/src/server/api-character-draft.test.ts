@@ -115,7 +115,9 @@ describe("parseDraft", () => {
 
   it("必須項目が空・欠けていれば null、bio は空でもよい", () => {
     expect(parseDraft(JSON.stringify({ ...validDraft, greeting: "" }))).toBeNull();
-    const { name: _name, ...withoutName } = validDraft;
+    const withoutName = Object.fromEntries(
+      Object.entries(validDraft).filter(([key]) => key !== "name"),
+    );
     expect(parseDraft(JSON.stringify(withoutName))).toBeNull();
     expect(parseDraft(JSON.stringify({ ...validDraft, bio: "" }))?.bio).toBe("");
   });
