@@ -1,4 +1,3 @@
-// 資料のストア（#348）をローカル D1 で回す。
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -13,6 +12,7 @@ import {
   LORE_CONTENT_MAX,
   LORE_ENTRY_LIMIT,
   LORE_KEYWORD_MAX,
+  LORE_MATCH_LIMIT,
   matchLoreEntries,
   updateLoreEntry,
   type LoreEntry,
@@ -62,6 +62,16 @@ describe("matchLoreEntries", () => {
       "魔剣アルド",
       "Aldo",
     ]);
+  });
+
+  it("limit が固定上限を超えても LORE_MATCH_LIMIT 件で切る", () => {
+    const many = Array.from({ length: LORE_MATCH_LIMIT + 2 }, (_, index) =>
+      entry(`語${index}`, index),
+    );
+    const text = many.map((e) => e.keyword).join("");
+    expect(matchLoreEntries({ entries: many, text, limit: LORE_MATCH_LIMIT + 1 })).toHaveLength(
+      LORE_MATCH_LIMIT,
+    );
   });
 
   it("limit が負・小数なら invalid", () => {

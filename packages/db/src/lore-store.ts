@@ -117,7 +117,7 @@ export const addLoreEntry = async (
   return entry;
 };
 
-// 直す。自分の資料でなければ null（存在の有無は漏らさん）。
+// 自分の資料でなければ null（存在の有無は漏らさん）。同じ値の再保存でも updatedAt は更新する。
 export const updateLoreEntry = async (
   db: V2Db,
   {
@@ -161,7 +161,7 @@ export const deleteLoreEntry = async (
 
 // 会話の文に登録語が出ていれば、その資料だけ返す。語の一致は登録済みの語との完全一致
 // （部分文字列として含まれること）に限る。大文字小文字・表記ゆれ・言い換えは見ん。
-// 語の長い順に並べ、上限で切る（長い語ほど具体的な指定だとみなす）。
+// 語の長い順に並べ、上限で切る（長い語ほど具体的な指定だとみなす）。上限は LORE_MATCH_LIMIT が固定で、limit はそれより絞る時だけ効く。
 export const matchLoreEntries = ({
   entries,
   text,
@@ -175,5 +175,5 @@ export const matchLoreEntries = ({
   return entries
     .filter((entry) => entry.keyword.length > 0 && text.includes(entry.keyword))
     .toSorted((a, b) => b.keyword.length - a.keyword.length || a.createdAt - b.createdAt)
-    .slice(0, limit);
+    .slice(0, Math.min(limit, LORE_MATCH_LIMIT));
 };

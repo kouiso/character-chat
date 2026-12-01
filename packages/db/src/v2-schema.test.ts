@@ -21,6 +21,7 @@ import {
   v2GenerationMemoryTable,
   v2LedgerTable,
   v2LegacyImportTable,
+  v2LoreEntryTable,
   v2MemoryTable,
   v2MemoryJobTable,
   v2MemorySourceTable,
@@ -58,6 +59,7 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
     v2MemorySourceTable,
     v2LegacyImportTable,
     v2CharacterKeepTable,
+    v2LoreEntryTable,
   ];
 
   it("SQL 側にすべての v2_ テーブルが存在する", async () => {
