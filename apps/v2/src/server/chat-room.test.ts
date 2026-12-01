@@ -988,7 +988,7 @@ describe("ChatRoom", () => {
       expect(summary.calls).toBe(1);
     });
 
-    it("発言が届いたら走っとる要約は止め、次の生成は要約の終わりを待たずに始まる（FR-5・NFR-5）", async () => {
+    it("発言が届いたら走っとる要約は止め、中断の後に次の生成が始まる（FR-5・NFR-5）", async () => {
       const room = newRoom();
       const conversationId = newConversation();
       replies.queue.push([VALID_REPLY]);
@@ -1036,13 +1036,13 @@ describe("ChatRoom", () => {
       const callsBefore = replies.calls;
       // 2 つ目の返事は 1 つ目と別文にしとく（同じ文は反復判定で落ちて生成が失敗になる）。
       replies.queue.push([SECOND_REPLY]);
-      // 「100ms 以内」は実時間で測らん（runner が混むと超えて落ちる）。要約は止めの合図でしか
-      // 終わらんので、次の alarm が生成まで済ませること自体が「要約の終わりを待たん」証拠になる。
+      // 実時間は測らん。runner が混むと上限を超えて落ちるため。
+      // 要約のモックは中断で即座に解決するので、ここで確かめるのは中断と生成開始の順序まで。
+      // 要約の終了待ちの有無はこの試験では検出できん。
       await room.alarm();
       const generated = room.readEvents("req-sum-second", 0);
       expect(generated.status).toBe("succeeded");
       expect(replies.calls).toBe(callsBefore + 1);
-      // 順序: 要約の中断 → 次の生成開始（要約が自然に終わるのを待たん）。
       expect(replies.log.slice(-2)).toEqual(["abort", "generate"]);
     });
   });
