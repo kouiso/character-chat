@@ -453,7 +453,8 @@ export const v2LoreEntryTable = sqliteTable(
   },
   (table) => [
     // 同じ語を二重に登録させん。完全一致で引く以上、重複は渡す資料の二重化になる。
-    uniqueIndex("v2_lore_entry_keyword_uq").on(table.userId, table.characterId, table.keyword),
+    // 先頭を character_id にして、キャラ削除の cascade が子行を索引で引けるようにする。
+    uniqueIndex("v2_lore_entry_keyword_uq").on(table.characterId, table.userId, table.keyword),
   ],
 );
 

@@ -9,13 +9,13 @@ import {
   addLoreEntry,
   deleteLoreEntry,
   listLoreEntries,
+  LoreError,
   LORE_CONTENT_MAX,
   LORE_ENTRY_LIMIT,
   LORE_KEYWORD_MAX,
   matchLoreEntries,
   updateLoreEntry,
   type LoreEntry,
-  type LoreError,
   type LoreScope,
 } from "./lore-store";
 import { openLocalD1, type LocalD1 } from "./test/local-d1";
@@ -64,6 +64,12 @@ describe("matchLoreEntries", () => {
     ]);
   });
 
+  it("limit が負・小数なら invalid", () => {
+    expect(() => matchLoreEntries({ entries, text: "王都", limit: -1 })).toThrowError(LoreError);
+    expect(() => matchLoreEntries({ entries, text: "王都", limit: 1.5 })).toThrowError(LoreError);
+    expect(matchLoreEntries({ entries, text: "王都", limit: 0 })).toEqual([]);
+  });
+
   it("資料が0件・文が空なら空", () => {
     expect(matchLoreEntries({ entries: [], text: "王都" })).toEqual([]);
     expect(matchLoreEntries({ entries, text: "" })).toEqual([]);
@@ -92,9 +98,13 @@ describe("lore store (local D1)", () => {
     for (const id of [characterId, otherCharacterId]) await seedCharacter(local, id);
   }, 300_000);
   afterAll(async () => {
-    await local.db.delete(characterTable).where(eq(characterTable.userId, owner));
-    await local.db.delete(userTable).where(eq(userTable.id, owner));
-    await local.dispose();
+    if (!local) return;
+    try {
+      await local.db.delete(characterTable).where(eq(characterTable.userId, owner));
+      await local.db.delete(userTable).where(eq(userTable.id, owner));
+    } finally {
+      await local.dispose();
+    }
   });
 
   it("追加・一覧・更新・削除ができる", async () => {

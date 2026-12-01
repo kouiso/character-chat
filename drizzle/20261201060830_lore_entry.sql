@@ -9,4 +9,4 @@ CREATE TABLE `v2_lore_entry` (
 	FOREIGN KEY (`character_id`) REFERENCES `character`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `v2_lore_entry_keyword_uq` ON `v2_lore_entry` (`user_id`,`character_id`,`keyword`);
+CREATE UNIQUE INDEX `v2_lore_entry_keyword_uq` ON `v2_lore_entry` (`character_id`,`user_id`,`keyword`);

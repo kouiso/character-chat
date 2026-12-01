@@ -5418,8 +5418,8 @@
         "v2_lore_entry_keyword_uq": {
           "name": "v2_lore_entry_keyword_uq",
           "columns": [
-            "user_id",
             "character_id",
+            "user_id",
             "keyword"
           ],
           "isUnique": true

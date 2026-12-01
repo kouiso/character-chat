@@ -91,23 +91,29 @@ export const addLoreEntry = async (
   },
 ): Promise<LoreEntry> => {
   const value = normalize({ keyword, content });
-  const [count] = await db
-    .select({ n: sql<number>`count(*)` })
-    .from(v2LoreEntryTable)
-    .where(scopeWhere(scope));
-  if ((count?.n ?? 0) >= LORE_ENTRY_LIMIT) throw new LoreError("limit_reached");
   const entry: LoreEntry = {
-    id: crypto.randomUUID(),
     ...value,
+    id: crypto.randomUUID(),
     createdAt: now,
     updatedAt: now,
   };
+  // 件数の確認と挿入を1文にする。別々の文だと並行する追加が両方とも上限未満と見て超過する。
+  let inserted: unknown[];
   try {
-    await db.insert(v2LoreEntryTable).values({ ...entry, ...scope });
+    inserted = await db.all(sql`
+      INSERT INTO v2_lore_entry (id, user_id, character_id, keyword, content, created_at, updated_at)
+      SELECT ${entry.id}, ${scope.userId}, ${scope.characterId}, ${entry.keyword}, ${entry.content}, ${now}, ${now}
+      WHERE (
+        SELECT count(*) FROM v2_lore_entry
+        WHERE user_id = ${scope.userId} AND character_id = ${scope.characterId}
+      ) < ${LORE_ENTRY_LIMIT}
+      RETURNING id
+    `);
   } catch (error) {
     if (isUniqueViolation(error)) throw new LoreError("duplicate_keyword");
     throw error;
   }
+  if (inserted.length === 0) throw new LoreError("limit_reached");
   return entry;
 };
 
@@ -164,8 +170,10 @@ export const matchLoreEntries = ({
   entries: readonly LoreEntry[];
   text: string;
   limit?: number;
-}): LoreEntry[] =>
-  entries
+}): LoreEntry[] => {
+  if (!Number.isInteger(limit) || limit < 0) throw new LoreError("invalid");
+  return entries
     .filter((entry) => entry.keyword.length > 0 && text.includes(entry.keyword))
     .toSorted((a, b) => b.keyword.length - a.keyword.length || a.createdAt - b.createdAt)
     .slice(0, limit);
+};
