@@ -1221,6 +1221,11 @@ describe("ChatView", () => {
     expect(suggestRow).toHaveTextContent("オフ");
     expect(localStorage.getItem("v2-suggest:a")).toBe("0");
   });
+  // メソッドを持つ側に spy を刺す。setup.ts の差し替えは自前のプロパティで持ち、
+  // jsdom の Storage は prototype で持つので、prototype 固定だと spy が呼ばれない。
+  const storageOwner = (method: "getItem" | "setItem"): Storage =>
+    Object.hasOwn(localStorage, method) ? localStorage : Storage.prototype;
+
   it("心の声の入切は端末に残り、開き直しても保たれる", () => {
     vi.stubGlobal(
       "fetch",
@@ -1239,7 +1244,7 @@ describe("ChatView", () => {
     expect(localStorage.getItem("v2-inner-voice")).toBe("0");
     first.unmount();
 
-    // 別のキャラの会話を開き直してもオフのまま。
+    // 保存がキャラ単位に戻ると別のキャラでオンに戻るので、その回帰を検出する。
     render(<ChatView characterId="b" characterName="案内役" />);
     fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
     expect(row()).toHaveTextContent("オフ");
@@ -1254,10 +1259,10 @@ describe("ChatView", () => {
       "fetch",
       vi.fn(async () => Response.json({ turn: 1, history: [] })),
     );
-    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    const getItem = vi.spyOn(storageOwner("getItem"), "getItem").mockImplementation(() => {
       throw new Error("blocked");
     });
-    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    const setItem = vi.spyOn(storageOwner("setItem"), "setItem").mockImplementation(() => {
       throw new Error("blocked");
     });
     try {
@@ -1270,6 +1275,9 @@ describe("ChatView", () => {
       expect(row).toHaveTextContent("オン");
       fireEvent.click(row);
       expect(row).toHaveTextContent("オフ");
+      // 読み書きの両方が実際に失敗経路を通ったことを確かめる。
+      expect(getItem).toHaveBeenCalledWith("v2-inner-voice");
+      expect(setItem).toHaveBeenCalledWith("v2-inner-voice", "0");
     } finally {
       getItem.mockRestore();
       setItem.mockRestore();
@@ -1287,7 +1295,7 @@ describe("ChatView", () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     // サーバーには localStorage が無いので、HTML は既定の「表示」で出る。
-    const serverStorage = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    const serverStorage = vi.spyOn(storageOwner("getItem"), "getItem").mockImplementation(() => {
       throw new Error("no localStorage on server");
     });
     try {
@@ -1297,15 +1305,20 @@ describe("ChatView", () => {
     }
     expect(container.querySelector(".v2-chat")).toHaveAttribute("data-hide-inner", "false");
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | undefined;
     try {
       await act(async () => {
-        hydrateRoot(container, <ChatView characterId="a" characterName="案内役" />);
+        root = hydrateRoot(container, <ChatView characterId="a" characterName="案内役" />);
       });
       expect(errors).not.toHaveBeenCalled();
+      expect(container.querySelector(".v2-chat")).toHaveAttribute("data-hide-inner", "true");
     } finally {
       errors.mockRestore();
+      // effect の購読を解除してから DOM を消す。
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
     }
-    expect(container.querySelector(".v2-chat")).toHaveAttribute("data-hide-inner", "true");
-    container.remove();
   });
 });
