@@ -436,6 +436,27 @@ export const v2GroupMemoryTable = sqliteTable(
   (table) => [index("v2_group_memory_character_idx").on(table.characterId, table.groupId)],
 );
 
+// #348: 資料（ロアブック）。語を登録し、その語が会話に出た時だけ生成へ渡す。
+// 利用者×キャラ単位で持つ。他の人の資料の利用は範囲外なので共有の列は持たん。
+export const v2LoreEntryTable = sqliteTable(
+  "v2_lore_entry",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    characterId: text("character_id")
+      .notNull()
+      .references(() => characterTable.id, { onDelete: "cascade" }),
+    keyword: text("keyword").notNull(),
+    content: text("content").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    // 同じ語を二重に登録させん。完全一致で引く以上、重複は渡す資料の二重化になる。
+    uniqueIndex("v2_lore_entry_keyword_uq").on(table.userId, table.characterId, table.keyword),
+  ],
+);
+
 // Web Push の購読。端末ごとに1行。話しかけの着信に使う。
 export const v2PushSubscriptionTable = sqliteTable(
   "v2_push_subscription",

@@ -93,6 +93,7 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         "v2_ledger",
         "v2_legacy_import",
         "v2_login_bonus",
+        "v2_lore_entry",
         "v2_memory",
         "v2_memory_job",
         "v2_memory_source",
