@@ -58,7 +58,49 @@ const contentToText = (content: unknown): string => {
     .join("");
 };
 
+// 先頭が配信終了などで落ちても、後続の候補で生成する。全部落ちたら null。
+const generateFirstText = async (
+  candidates: ReturnType<typeof createModelChain>,
+  keywords: string,
+): Promise<string | null> => {
+  for (const candidate of candidates) {
+    try {
+      const result = await candidate.model.invoke(
+        [new SystemMessage(DRAFT_SYSTEM), new HumanMessage(`【キーワード】\n${keywords}`)],
+        { maxTokens: 1500 },
+      );
+      return contentToText(result.content);
+    } catch {
+      continue;
+    }
+  }
+  return null;
+};
+
+// 費用のかかる POST なので、別サイトからの起動と JSON 以外の本文を弾く（api-characters.ts と同じ守り）。
+const requestError = (request: Request): Response | null => {
+  const origin = request.headers.get("origin");
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== origin || origin !== new URL(request.url).origin) {
+        return json(403, { message: "リクエストを確認してください。" });
+      }
+    } catch {
+      return json(403, { message: "リクエストを確認してください。" });
+    }
+  }
+  if (request.headers.get("sec-fetch-site")?.toLowerCase() === "cross-site") {
+    return json(403, { message: "リクエストを確認してください。" });
+  }
+  const mediaType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  return mediaType === "application/json"
+    ? null
+    : json(415, { message: "JSON形式で送信してください。" });
+};
+
 export const handleCharacterDraftRequest = async (request: Request): Promise<Response> => {
+  const rejected = requestError(request);
+  if (rejected) return rejected;
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return json(400, { message: "キーワードを1〜200字で入力してください。" });
@@ -80,10 +122,10 @@ export const handleCharacterDraftRequest = async (request: Request): Promise<Res
 
   const safeMode = env.DB ? await readSafeMode(env.DB, LOCAL_USER_ID) : false;
   const chatMode = env.DB ? await readChatMode(env.DB, LOCAL_USER_ID) : "standard";
-  let text: string;
+  let candidates: ReturnType<typeof createModelChain>;
   try {
-    // 鍵なしの throw と空の候補もここで拾い、利用者には 502 として返す。
-    const [candidate] = createModelChain(
+    // 鍵なしの throw もここで拾い、利用者には 502 として返す。
+    candidates = createModelChain(
       {
         OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
         V2_MODEL: env.V2_MODEL,
@@ -95,16 +137,11 @@ export const handleCharacterDraftRequest = async (request: Request): Promise<Res
       },
       { safeMode, chatMode },
     );
-    if (!candidate) throw new Error("model chain is empty");
-    const result = await candidate.model.invoke(
-      [
-        new SystemMessage(DRAFT_SYSTEM),
-        new HumanMessage(`【キーワード】\n${parsed.data.keywords}`),
-      ],
-      { maxTokens: 1500 },
-    );
-    text = contentToText(result.content);
   } catch {
+    return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
+  }
+  const text = await generateFirstText(candidates, parsed.data.keywords);
+  if (text === null) {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }
   const draft = parseDraft(text);

@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// #362: おまかせ生成 API。入力検証・fake 経路・モデル出力の読み取り・失敗時の 502 を見る。
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   createModelChain: vi.fn(),
@@ -136,6 +135,53 @@ describe("POST /api/characters/draft", () => {
     mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
     const response = await handleCharacterDraftRequest(post({ keywords: "あ".repeat(200) }));
     expect(response.status).toBe(200);
+  });
+
+  it("先頭の候補が落ちても次の候補で下書きを返す", async () => {
+    const second = vi.fn().mockResolvedValue({ content: JSON.stringify(validDraft) });
+    mocks.invoke.mockRejectedValue(new Error("404 model removed"));
+    mocks.createModelChain.mockReturnValue([
+      { name: "a", model: { invoke: mocks.invoke } },
+      { name: "b", model: { invoke: second } },
+    ]);
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ draft: validDraft });
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("全候補が落ちたら 502 を返す", async () => {
+    const second = vi.fn().mockRejectedValue(new Error("down"));
+    mocks.invoke.mockRejectedValue(new Error("404"));
+    mocks.createModelChain.mockReturnValue([
+      { name: "a", model: { invoke: mocks.invoke } },
+      { name: "b", model: { invoke: second } },
+    ]);
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+
+  it("別オリジン・cross-site・JSON 以外は、モデルを呼ばず 403/415 で弾く", async () => {
+    const make = (headers: Record<string, string>) =>
+      new Request("https://example.com/api/characters/draft", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ keywords: "星空" }),
+      });
+    const json = { "content-type": "application/json" };
+    const cases: [Request, number][] = [
+      [make({ ...json, origin: "https://attacker.test" }), 403],
+      [make({ ...json, "sec-fetch-site": "cross-site" }), 403],
+      [make({ "content-type": "text/plain" }), 415],
+      [make({}), 415],
+    ];
+    for (const [request, status] of cases) {
+      expect((await handleCharacterDraftRequest(request)).status).toBe(status);
+    }
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    const same = make({ ...json, origin: "https://example.com" });
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    expect((await handleCharacterDraftRequest(same)).status).toBe(200);
   });
 
   it("モデルが失敗したら 502 を返す", async () => {
