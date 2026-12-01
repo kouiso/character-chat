@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readChatSession, writeChatSession } from "../lib/chat-session";
@@ -1274,5 +1274,38 @@ describe("ChatView", () => {
       getItem.mockRestore();
       setItem.mockRestore();
     }
+  });
+
+  it("保存したオフは SSR の HTML から hydrate した後も効く", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ turn: 1, history: [] })),
+    );
+    localStorage.setItem("v2-inner-voice", "0");
+    const { renderToString } = await import("react-dom/server");
+    const { hydrateRoot } = await import("react-dom/client");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    // サーバーには localStorage が無いので、HTML は既定の「表示」で出る。
+    const serverStorage = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("no localStorage on server");
+    });
+    try {
+      container.innerHTML = renderToString(<ChatView characterId="a" characterName="案内役" />);
+    } finally {
+      serverStorage.mockRestore();
+    }
+    expect(container.querySelector(".v2-chat")).toHaveAttribute("data-hide-inner", "false");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await act(async () => {
+        hydrateRoot(container, <ChatView characterId="a" characterName="案内役" />);
+      });
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+    expect(container.querySelector(".v2-chat")).toHaveAttribute("data-hide-inner", "true");
+    container.remove();
   });
 });

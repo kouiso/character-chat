@@ -1623,7 +1623,11 @@ export const ChatView = ({
     }
   };
 
-  const [showInner, setShowInner] = useState(readShowInner);
+  // SSR の HTML と初回描画を揃えるため、初期値は「表示」にして保存値は mount 後に反映する。
+  const [showInner, setShowInner] = useState(true);
+  useEffect(() => {
+    setShowInner(readShowInner());
+  }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   // 返事の候補の入切（板 TalkTray「この会話」カードの行）。切った選択は端末へ残す。
   const [suggestOn, setSuggestOn] = useState(() => readSuggestOn(characterId));
