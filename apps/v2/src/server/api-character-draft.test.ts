@@ -98,6 +98,46 @@ describe("POST /api/characters/draft", () => {
     expect(response.status).toBe(502);
   });
 
+  it("波括弧はあるが壊れた JSON は 502 を返す", async () => {
+    mocks.invoke.mockResolvedValue({ content: '{"name": "ハル", }' });
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+
+  it("content が配列なら text ブロックだけを連結して読む", async () => {
+    const json = JSON.stringify(validDraft);
+    mocks.invoke.mockResolvedValue({
+      content: [
+        { type: "text", text: json.slice(0, 20) },
+        { type: "image_url", image_url: "x" },
+        { type: "text", text: json.slice(20) },
+      ],
+    });
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { draft: unknown }).draft).toEqual(validDraft);
+  });
+
+  it("鍵がなく createModelChain が throw しても 502 を返す", async () => {
+    mocks.createModelChain.mockImplementation(() => {
+      throw new Error("OPENROUTER_API_KEY is required");
+    });
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+
+  it("候補が空でも 502 を返す", async () => {
+    mocks.createModelChain.mockReturnValue([]);
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+
+  it("キーワードがちょうど200字なら通る", async () => {
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    const response = await handleCharacterDraftRequest(post({ keywords: "あ".repeat(200) }));
+    expect(response.status).toBe(200);
+  });
+
   it("モデルが失敗したら 502 を返す", async () => {
     mocks.invoke.mockRejectedValue(new Error("upstream"));
     const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
@@ -113,9 +153,17 @@ describe("parseDraft", () => {
     ).toBeNull();
   });
 
+  it("各項目がちょうど上限なら通り、1字超えると null", () => {
+    const limits = { name: 80, bio: 500, personality: 2000, speechStyle: 1000, greeting: 2000 };
+    for (const [key, max] of Object.entries(limits)) {
+      expect(parseDraft(JSON.stringify({ ...validDraft, [key]: "あ".repeat(max) }))).not.toBeNull();
+      expect(parseDraft(JSON.stringify({ ...validDraft, [key]: "あ".repeat(max + 1) }))).toBeNull();
+    }
+  });
+
   it("必須項目が空・欠けていれば null、bio は空でもよい", () => {
     expect(parseDraft(JSON.stringify({ ...validDraft, greeting: "" }))).toBeNull();
-    const { name: _name, ...withoutName } = validDraft;
+    const withoutName = { ...validDraft, name: undefined };
     expect(parseDraft(JSON.stringify(withoutName))).toBeNull();
     expect(parseDraft(JSON.stringify({ ...validDraft, bio: "" }))?.bio).toBe("");
   });

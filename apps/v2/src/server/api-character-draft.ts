@@ -43,6 +43,21 @@ export const parseDraft = (text: string): GeneratedCharacterDraft | null => {
   }
 };
 
+// 応答の content は文字列か、ブロックの配列。配列は text ブロックだけを連結する。
+const contentToText = (content: unknown): string => {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((block) =>
+      typeof block === "object" && block !== null && "type" in block && block.type === "text"
+        ? "text" in block && typeof block.text === "string"
+          ? block.text
+          : ""
+        : "",
+    )
+    .join("");
+};
+
 export const handleCharacterDraftRequest = async (request: Request): Promise<Response> => {
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -65,20 +80,22 @@ export const handleCharacterDraftRequest = async (request: Request): Promise<Res
 
   const safeMode = env.DB ? await readSafeMode(env.DB, LOCAL_USER_ID) : false;
   const chatMode = env.DB ? await readChatMode(env.DB, LOCAL_USER_ID) : "standard";
-  const [candidate] = createModelChain(
-    {
-      OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
-      V2_MODEL: env.V2_MODEL,
-      V2_OPENROUTER_BASE_URL: env.V2_OPENROUTER_BASE_URL,
-      V2_MODEL_CHAIN: env.V2_MODEL_CHAIN,
-      V2_SAFE_MODEL_CHAIN: env.V2_SAFE_MODEL_CHAIN,
-      V2_QUALITY_MODEL_CHAIN: env.V2_QUALITY_MODEL_CHAIN,
-      V2_LIGHT_MODEL_CHAIN: env.V2_LIGHT_MODEL_CHAIN,
-    },
-    { safeMode, chatMode },
-  );
   let text: string;
   try {
+    // 鍵なしの throw と空の候補もここで拾い、利用者には 502 として返す。
+    const [candidate] = createModelChain(
+      {
+        OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
+        V2_MODEL: env.V2_MODEL,
+        V2_OPENROUTER_BASE_URL: env.V2_OPENROUTER_BASE_URL,
+        V2_MODEL_CHAIN: env.V2_MODEL_CHAIN,
+        V2_SAFE_MODEL_CHAIN: env.V2_SAFE_MODEL_CHAIN,
+        V2_QUALITY_MODEL_CHAIN: env.V2_QUALITY_MODEL_CHAIN,
+        V2_LIGHT_MODEL_CHAIN: env.V2_LIGHT_MODEL_CHAIN,
+      },
+      { safeMode, chatMode },
+    );
+    if (!candidate) throw new Error("model chain is empty");
     const result = await candidate.model.invoke(
       [
         new SystemMessage(DRAFT_SYSTEM),
@@ -86,7 +103,7 @@ export const handleCharacterDraftRequest = async (request: Request): Promise<Res
       ],
       { maxTokens: 1500 },
     );
-    text = typeof result.content === "string" ? result.content : "";
+    text = contentToText(result.content);
   } catch {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }
