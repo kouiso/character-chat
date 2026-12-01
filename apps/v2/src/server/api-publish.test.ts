@@ -170,6 +170,17 @@ describe("api-publish", () => {
     expect(list.items[0].name).toBe("ミア");
   });
 
+  it("一覧は q で絞れ、sort が不正なら 422、該当なしは空配列", async () => {
+    await handlePublishSet("mine", putBody({}));
+    const get = (query: string) =>
+      handleCatalogList(new Request(`https://example.com/api/catalog${query}`));
+    const hit: { items: { name: string }[] } = await (await get("?q=ミア")).json();
+    expect(hit.items.map((i) => i.name)).toEqual(["ミア"]);
+    const none: { items: unknown[] } = await (await get("?q=存在しない&sort=popular")).json();
+    expect(none.items).toEqual([]);
+    expect((await get("?sort=rank")).status).toBe(422);
+  });
+
   it("他人のキャラは公開操作できない（404）", async () => {
     expect((await handlePublishSet("theirs", putBody({}))).status).toBe(404);
     expect((await handlePublishStatus("theirs")).status).toBe(404);
