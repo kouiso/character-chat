@@ -988,7 +988,7 @@ describe("ChatRoom", () => {
       expect(summary.calls).toBe(1);
     });
 
-    it("発言が届いたら走っとる要約は止め、中断の後に次の生成が始まる（FR-5・NFR-5）", async () => {
+    it("発言が届いたら走っとる要約は止め、中断の後に次の生成が始まる（FR-5）", async () => {
       const room = newRoom();
       const conversationId = newConversation();
       replies.queue.push([VALID_REPLY]);
