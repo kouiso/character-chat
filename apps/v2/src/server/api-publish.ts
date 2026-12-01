@@ -135,8 +135,7 @@ export const loadCatalogItems = async (db: D1Database): Promise<CatalogItem[]> =
   return (results ?? []).map(toCatalogItem);
 };
 
-// GET /api/catalog?q=&tag=&sort=new|popular — 公開キャラ一覧。
-// 絞り込みと並べ替えは取得後に行う（公開数は上限500件で、tags が JSON 文字列のため SQL で絞れない）。
+// tags が JSON 文字列で SQL では絞れないため、絞り込みと並べ替えは取得後に行う（上限500件）。
 export const handleCatalogList = async (request?: Request): Promise<Response> => {
   const query = parseCatalogQuery(
     request ? new URL(request.url).searchParams : new URLSearchParams(),

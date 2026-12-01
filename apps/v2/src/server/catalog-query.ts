@@ -1,4 +1,3 @@
-// 公開カタログの絞り込みと並べ替え（GET /api/catalog の q・tag・sort）。
 // DB に触らない純関数にして、境目の試験を D1 の模擬なしで書けるようにする。
 import { z } from "zod";
 
@@ -16,6 +15,9 @@ export type CatalogQuery = {
 };
 
 const TEXT_MAX = 100;
+const segmenter = new Intl.Segmenter("und", { granularity: "grapheme" });
+// 利用者が見る1文字を1と数える（絵文字やサロゲートペアを2字に数えて422にしない）。
+const visibleLength = (value: string): number => [...segmenter.segment(value)].length;
 const tagsSchema = z.array(z.string());
 
 // character.tags は JSON 文字列。壊れた行は札なしとして出す（api-meet.ts の parseTags と同じ扱い）。
@@ -34,14 +36,15 @@ export const parseCatalogQuery = (
   const text = (params.get("q") ?? "").trim();
   const tag = (params.get("tag") ?? "").trim();
   const sort = params.get("sort") ?? "new";
-  if (text.length > TEXT_MAX || tag.length > TEXT_MAX)
+  if (visibleLength(text) > TEXT_MAX || visibleLength(tag) > TEXT_MAX)
     return { ok: false, message: `q と tag は${TEXT_MAX}字以内で指定してください。` };
   const parsedSort = CATALOG_SORTS.find((candidate) => candidate === sort);
   if (!parsedSort) return { ok: false, message: "sort は new か popular で指定してください。" };
   return { ok: true, value: { text, tag, sort: parsedSort } };
 };
 
-const fold = (value: string): string => value.toLowerCase();
+// ギリシャ語の語末シグマ（ς）は大文字 Σ から小文字化すると語中の σ と別になるため、σ へ揃える。
+const fold = (value: string): string => value.toLowerCase().replaceAll("ς", "σ");
 
 export const queryCatalogItems = (items: CatalogItem[], query: CatalogQuery): CatalogItem[] => {
   const text = fold(query.text);

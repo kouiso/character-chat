@@ -57,6 +57,10 @@ describe("parseCatalogQuery", () => {
     expect(parseCatalogQuery(new URLSearchParams(`q=${"あ".repeat(101)}`)).ok).toBe(false);
     expect(parseCatalogQuery(new URLSearchParams(`tag=${"あ".repeat(101)}`)).ok).toBe(false);
   });
+  it("絵文字は見えるとおり1字と数え、100字以内なら通す", () => {
+    expect(parseCatalogQuery(new URLSearchParams(`q=${"😀".repeat(100)}`)).ok).toBe(true);
+    expect(parseCatalogQuery(new URLSearchParams(`q=${"😀".repeat(101)}`)).ok).toBe(false);
+  });
 });
 
 describe("queryCatalogItems", () => {
@@ -76,6 +80,14 @@ describe("queryCatalogItems", () => {
     expect(ids(queryCatalogItems(ITEMS, query("q=海辺")))).toEqual(["b"]);
     expect(ids(queryCatalogItems(ITEMS, query("q=おはよ")))).toEqual(["c"]);
     expect(ids(queryCatalogItems(ITEMS, query("q=幼なじ")))).toEqual(["a"]);
+  });
+  it("ギリシャ語の語末シグマ（ς）でも大文字の語で部分一致する", () => {
+    const greek = [
+      item({ characterId: "g", name: "ΟΣΚΑΡ" }),
+      item({ characterId: "h", name: "ΑΟΣ" }),
+    ];
+    expect(ids(queryCatalogItems(greek, query("q=ΟΣ"))).sort()).toEqual(["g", "h"]);
+    expect(ids(queryCatalogItems(greek, query("q=αος")))).toEqual(["h"]);
   });
   it("タグと言葉は両方満たす物だけ残し、人気順とも組み合わせられる", () => {
     expect(ids(queryCatalogItems(ITEMS, query("tag=先輩&q=ミア")))).toEqual([]);
