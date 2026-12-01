@@ -246,4 +246,24 @@ describe("voiceCheck: 自分の名前を三人称の主語にした語り", () =
   it("名前を渡さんければ判定せん", () => {
     expect(voiceCheck("<action>さくらは微笑んだ</action>", voice)).toMatchObject({ ok: true });
   });
+
+  it("三人称・二人称の視点では名前を主語にした語りを落とさん（#347）", () => {
+    expect(
+      voiceCheck("<action>さくらは微笑んで髪飾りに触れた</action>", voice, "桜庭 さくら", "third"),
+    ).toMatchObject({ ok: true });
+    expect(
+      voiceCheck(
+        "<action>あなたの目の前で、さくらの指が動く</action>",
+        voice,
+        "桜庭 さくら",
+        "second",
+      ),
+    ).toMatchObject({ ok: true });
+  });
+
+  it("視点が first の時は従来どおり落とす", () => {
+    expect(
+      voiceCheck("<action>さくらは微笑んだ</action>", voice, "桜庭 さくら", "first"),
+    ).toMatchObject({ ok: false, thirdPersonSelf: "さくらは" });
+  });
 });

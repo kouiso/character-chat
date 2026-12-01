@@ -153,12 +153,22 @@ const findForbiddenAddress = (dialogue: string, voice: Voice): string | undefine
   );
 };
 
-export const voiceCheck = (text: string, voice: Voice, selfName?: string): VoiceResult => {
+// 語りの視点（#347）。first 以外では地の文が名前を主語にするのが正しい（三人称）か、
+// 相手の目に映る形で名前が出る（二人称）ので、名前を主語にした語りを不合格にしない。
+export type VoicePov = "first" | "second" | "third";
+
+export const voiceCheck = (
+  text: string,
+  voice: Voice,
+  selfName?: string,
+  pov?: VoicePov,
+): VoiceResult => {
   const narration = stripDialogue(text);
   const dialogue = extractDialogue(text);
   const forbiddenPronoun = findForbiddenPronoun(narration, dialogue, voice);
   const forbiddenAddress = findForbiddenAddress(dialogue, voice);
-  const thirdPersonSelf = findThirdPersonSelf(narration, selfName);
+  const thirdPersonSelf =
+    pov && pov !== "first" ? undefined : findThirdPersonSelf(narration, selfName);
   const endingsMismatch = hasEndingsMismatch(dialogue, voice.endings);
 
   return {

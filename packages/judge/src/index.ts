@@ -34,4 +34,4 @@ export { normalizeSheetText } from "./sheet-text";
 export type { NormalizedText } from "./normalize-text";
 export { chunk, splitChunks } from "./split-chunks";
 export { extractVoice, voiceCheck } from "./voice-check";
-export type { Voice, VoiceResult } from "./voice-check";
+export type { Voice, VoicePov, VoiceResult } from "./voice-check";

@@ -563,6 +563,41 @@ describe("createTurnGraph", () => {
     expect(chunkEvents[2]?.attempt).toBe(1);
     expect(chunkEvents[3]?.attempt).toBe(2);
   });
+  test("三人称・二人称の視点では名前を主語にした語りを判定で落とさん（#347）", async () => {
+    // character.name は「テスト子」。一人称なら名前を主語にした「テスト子は…」は voice で落ちる。
+    const thirdReply =
+      "<response><action>テスト子はあなたの手を取り、窓辺へゆっくり導いた</action><dialogue>わたし、ずっと待ってた</dialogue></response>";
+    const secondReply =
+      "<response><action>あなたの目の前で、テスト子の指が襟元をそっとなぞる</action><dialogue>わたし、ずっと待ってた</dialogue></response>";
+    for (const [pov, reply] of [
+      ["third", thirdReply],
+      ["second", secondReply],
+    ] as const) {
+      const store = createMemoryTurnStore();
+      const graph = createTurnGraph({
+        model: new FakeListChatModel({ responses: [reply] }),
+        store,
+        extendBelowRatio: 0,
+        pov,
+      });
+      const events: TurnEvent[] = [];
+      for await (const event of runTurn(
+        graph,
+        { conversationId: `conv-pov-${pov}`, userText: "一回目", character },
+        `conv-pov-${pov}`,
+      )) {
+        events.push(event);
+      }
+      expect(events.filter((event) => event.type === "dropped")).toHaveLength(0);
+      const chunkEvents = events.filter(isChunkEvent);
+      expect(chunkEvents).toHaveLength(2);
+      for (const chunkEvent of chunkEvents) {
+        expect(chunkEvent.attempt).toBe(1);
+        expect(chunkEvent.judge).toMatchObject({ ok: true });
+      }
+    }
+  });
+
   test("書き直しても落ちた塊は配らん: chunk イベントに出ず dropped イベントになり、保存本文にも入らん", async () => {
     const store = createMemoryTurnStore();
     const repeated = "とてもよく似た言い回しをそのまま繰り返す一節がここに置かれている";

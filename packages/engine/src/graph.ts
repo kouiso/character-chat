@@ -1036,6 +1036,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           previousChunks,
           voice: extractVoice(state.character.systemPrompt),
           selfName: state.character.name,
+          pov: deps.pov,
           userText: state.userText,
           // 受理済みの塊だけ数える。落とされた inner の前科で正規の 1 個目を塞がんよう。
           priorInnerCount: state.chunks.filter(
