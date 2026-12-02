@@ -9,7 +9,7 @@ description: 今のブランチから PR を作る・PR 本文を書く・PR を
 
 ## 手順
 
-1. **対象を固定する**: `gh` には `-R kouiso/character-chat` を必ず付ける。ブランチ名が `main` か `main` なら止める。
+1. **対象を固定する**: `gh` には `-R kouiso/character-chat` を必ず付ける。ブランチ名が `main` なら止める。
 2. **最新化する**: `git fetch origin --prune`。`git rev-list --count HEAD..origin/main` が 0 でなければ `origin/main` を `git merge` で取り込む。rebase と force push はしない。証跡は取り込んだ後のコードで撮る。上流が遅れていれば上流も取り込む。
 3. **材料を集める**（並列でよい）: `git log origin/main..HEAD --oneline`、`git diff origin/main..HEAD --stat`、`.github/pull_request_template.md`。
 4. **Issue と繋ぐ**: タスクは Linear で管理する。関連する Linear issue があれば `Closes RIT-123` の形で書く（Linear の GitHub 連携でマージ時に閉じる）。GitHub の Issue に繋ぐ時は `Closes #<番号>`。紐づけが要らなければキーワード無しでリンクだけ貼る。アダルト内容や秘匿情報を含む課題は GitHub に書かず Linear 側に置く。
