@@ -2,7 +2,22 @@
   "enabledPlugins": {
     "code-review@claude-plugins-official": true,
     "pr-review-toolkit@claude-plugins-official": true,
-    "frontend-design@claude-plugins-official": true
+    "frontend-design@claude-plugins-official": true,
+    "langchain-skills@langchain-skills": true
+  },
+  "extraKnownMarketplaces": {
+    "langchain-skills": {
+      "source": {
+        "source": "github",
+        "repo": "langchain-ai/langchain-skills"
+      }
+    }
+  },
+  "permissions": {
+    "deny": [
+      "mcp__plugin_langchain-skills_langchain-docs__submit_feedback",
+      "mcp__langchain-docs__submit_feedback"
+    ]
   },
   "hooks": {
     "PostToolUse": [
