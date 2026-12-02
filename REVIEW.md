@@ -1,6 +1,6 @@
 # REVIEW.md
 
-レビューの正本。CodeRabbit と Claude が同じファイルを読む。指摘にはルール ID（例: IMG-1）を付ける。ここに無い一般論は suggestion に留める。
+レビューの正本。CodeRabbit と Claude が同じファイルを読む。指摘にはルール ID（例: IMG-1）を付ける。このファイルはドメインの規則を持つ。一般のレビュー基準（SOLID・SSOT・YAGNI・テストの足し方など）は skill `code-review` にある。
 
 ## IMG 画像生成
 
