@@ -16,6 +16,7 @@
 - CHAT-3 [MUST] クライアントが送る `scenePhase` をバックエンドが無検証で昇格させない。昇格はバックエンドだけで判断する。
 - CHAT-4 [MUST] `*_LONGFORM_HINT`（EROTIC / CLIMAX / INTIMATE / AFTERGLOW）に具体的な文字数目標を書かない。文字数の正本は `lengthDirective`（`RESPONSE_LENGTH_PRESETS`）一本。hint との同時有効化は意図した併用で、禁じるのは hint 側へ競合する数値を足すことだけ。
 - CHAT-5 [MUST] very_long の指示に、段落数・文数・段落あたり字数のノルマを入れない。何を書くかを与えずに量だけ求めると、モデルは小道具で水増しし、同じ文を繰り返す。量の下限は `lengthDirective` 本体とユーザー発言末尾の差し込みだけに置く。何を書くかは `buildPhaseBeatSheet` がキャラの【キャラクター性的特徴】から出す。`functions/api/__tests__/very-long-no-quota-directive.test.ts` が数量そのものを検出する。
+- CHAT-6 [MUST] 生成会話を「合格」「抜ける」と評価する時は、90 点未満を合格にしない。点数の前に次の減点軸を点検し、減点理由を明示する。(1) AI 臭い定型句 (2) 喘ぎや台詞が定型でキャラの一貫性が無い (3) climax が erotic と同程度でエスカレーション不足 (4) telling 過多で五感の showing 不足 (5) `responseLength` に対して短い (6) 反復・使い回し (7) 解剖学的な曖昧さや不整合 (8) 相手視点への語りかけや没入が無い。e2e のユーザー側の台詞も定型にせず、実在の人間の口語と具体性にする。
 
 ## DB
 
