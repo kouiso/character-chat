@@ -151,7 +151,7 @@ describe("forbiddenWordCheck", () => {
 
   // 言い換え（快感→快楽）はシートに載っとる語だけが禁止語という原則の側に倒す。
   // コード側で類語辞書を持つと、それはシート由来やない禁止語リストになる
-  // （prompt/instructions/no-injected-ai-filter.md NEVER #2）。
+  // （.claude/rules/no-injected-ai-filter.md NEVER #2）。
   it("言い換え語（快楽）はシートに無い限り落とさん", () => {
     expect(forbiddenWordCheck("<dialogue>快楽で頭が真っ白。</dialogue>", SAKURA_SHEET).ok).toBe(
       true,

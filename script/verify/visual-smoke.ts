@@ -48,8 +48,6 @@ const ROUTE_MAP: RouteMapping[] = [
   { pattern: "src/hook/", routes: ["/"] },
   { pattern: "src/lib/api.ts", routes: ["/"] },
   { pattern: "src/component/", routes: ["/"] },
-  { pattern: "prompt/instructions/core.md", routes: ["/"] },
-  { pattern: "prompt/instructions/persona.md", routes: ["/"] },
 ];
 
 const EXCLUSION_PATTERNS = ["drizzle/", ".env", "wrangler.toml", ".d.ts", "type.ts", "types.ts"];

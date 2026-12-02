@@ -1,6 +1,6 @@
 // system prompt v0001。不変版（変更が要る時は v0002.ts を新設し、これは触らん）。
 // キャラの振る舞いを決めるのはキャラ設定だけ。ここへキャラ設定に無い枠を足さん
-// （詳細: prompt/instructions/no-injected-ai-filter.md）。
+// （詳細: .claude/rules/no-injected-ai-filter.md）。
 
 export type ScenePhase = "conversation" | "intimate" | "erotic" | "climax" | "afterglow";
 

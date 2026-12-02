@@ -54,7 +54,7 @@ description: "キャラシート（system_prompt）の設計・修正・生成�
 
 ### この分離は no-injected-ai-filter と衝突せん
 
-`prompt/instructions/no-injected-ai-filter.md`（この repo では恒久）は、キャラ設定に無い
+`.claude/rules/no-injected-ai-filter.md`（この repo では恒久）は、キャラ設定に無い
 合意・境界・倫理の枠をプロンプトへ足すことと、特定の台詞を禁止語として名指しすることを
 禁じとる。二層の分離はその内側に収まる。理由は、**この分離が何も足さんから** である。
 
@@ -231,8 +231,7 @@ phase のキーワードに当たらず conversation のままなので、**彼�
 
 ## 直したシートが本当に届いたかの確認
 
-`prompt/instructions/adversarial-review-with-codex.md` により、この repo で「直った」と
-言うには Devin Review の指摘を潰さなあかん。シートの変更では次の 4 つが実際に効いた。
+シートの変更では次の 4 つが実際に効いた。
 
 1. **通し読み。**1 ターンでは判定でけへん。判定基準は `doc/dogfood/reading-rubric.md`。
    キャラの芯は **通し 10 ターンに 1 回** 当てる（1 ターンだけ渡した実測では

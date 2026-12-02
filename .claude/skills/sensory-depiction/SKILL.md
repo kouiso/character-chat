@@ -5,7 +5,7 @@ description: "五感を違和感なく描写する。通常は薄く、エロ文
 
 # 五感描写
 
-プロンプトを投げる前、または会話文を書く前に読む。組み立て全体は `image-prompt-ssot`。画面の矛盾は `image-frame-consistency`。チャット採点の「showing / 五感不足」は `prompt/instructions/prohibitions.md` の減点軸4。ここはその入れ方。
+プロンプトを投げる前、または会話文を書く前に読む。組み立て全体は `image-prompt-ssot`。画面の矛盾は `image-frame-consistency`。
 
 ## 密度
 

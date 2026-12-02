@@ -186,7 +186,7 @@ const collectDeclaredEndings = (systemPrompt: string): string[] => {
 // 中間の polite-remnant が要る理由（refute-r3 2026-09-14 #1 で判断を求められた点）:
 // さくらのシートは語尾に「〜です」「〜ですね」と並べて「〜かな」「〜だよ」「〜なの」も
 // 挙げとる。混ぜるのがシートどおりやから、過半が常体やからいうて落とすと、シートに
-// 沿った応答を不合格にしてまう（prompt/instructions/no-injected-ai-filter.md）。
+// 沿った応答を不合格にしてまう（.claude/rules/no-injected-ai-filter.md）。
 // 一方 doc/dogfood/l2-2026-08-18.md の判定表は、さくらの核心欲求を
 // 「崩れかけて崩れきらん（丁寧語の残骸）」、失敗形を「崩れきる — 敬語消滅」と書いとって、
 // 実測でも turn7〜9 で丁寧語が全滅したことを FAIL の理由にしとる。つまり彼女に要るのは
@@ -212,7 +212,7 @@ const KEIGO_NEGATION_PATTERN =
 // 丁寧語設定の根拠にせん。refute-r2 2026-09-14 #6 の実測: 190シート中12体がこの行で
 // 丁寧語と判定され、うち6体（九条あずさ・篠原かおり・千早・柚月・宮下詩織・橘さよ）は
 // 同じ文の中で「崩れる」ことまで書いとった。シートが望んどる振る舞いを不合格にするのは
-// prompt/instructions/no-injected-ai-filter.md が禁じとる向きの誤りなので、
+// .claude/rules/no-injected-ai-filter.md が禁じとる向きの誤りなので、
 // 「いつでも敬語」と読める行だけを根拠にする。
 const KEIGO_CONDITION_PATTERN =
   /仕事中|勤務中|職場|普段|公の場|人前|外では|他人|初対面|建前|酔う|酔い|素面|場面|時は|場合|最初は|基本的/u;

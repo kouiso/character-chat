@@ -5,7 +5,7 @@ description: "画像AIへ出すプロンプトを、SSOTと精緻化で組み立
 
 # 画像プロンプト SSOT と精緻化
 
-画像モデルへ投げる直前にこのファイルを読む。パイプライン工程（R2/D1）は `image-generation-pipeline`。五感の密度は `sensory-depiction`。出力の矛盾チェックは `image-frame-consistency`。
+画像モデルへ投げる直前にこのファイルを読む。五感の密度は `sensory-depiction`。出力の矛盾チェックは `image-frame-consistency`。
 
 ## 思考（本質）
 
@@ -89,3 +89,19 @@ flowchart TD
 ```
 
 3 分岐以上ある工程は、チャット説明ではなくこの図か同等の mermaid を残す。証拠の置き場は `.work/seeds/images/`。調査メモは `.dbg/`。
+
+## 生成で効いた原則（モデル・API の性質なのでキャラを問わず当てはまる）
+
+- `image_meta` は不変のベース。シーンのために書き換えず、シーン差分タグだけ足す。
+- 盛るほど硬いテカリ・高彩度になる。直す時は足す前に減らす。
+- negative も盛ると色空間ごと歪む。1本ずつ足して毎回目視し、クリーンな baseline の negative を保持する。欠陥の反対方向へ positive と negative の両側から押さない。
+- img2img の下敷きは身元と一緒に照明・彩度も運ぶ。画面全体の色被りは seed や strength を振らず、クリーンな自前出力へ下敷きを替える。txt2img へ逃げると花飾りなど細部の身元が落ちる。
+- 審査は同一性・構図・解剖に加え、テカリ・光沢・彩度も正典と並べて見る。
+
+## 生成の固定条件
+
+- Novita API 直、モデルは `waiNSFWIllustrious_v90_1187991.safetensors` のみ。codex・macmini `$imagegen` 経由は使わない。
+- 生成前に枚数と概算コストを提示する。
+- 生成のたびに `image_review.gen_params` へ {model, provider, strength, steps, sampler, guidance, width, height, stages, base_image} を記録する。
+- キャラの顔の一貫性は確定済みの価値。seed はキャラ単位で固定し、一貫性と多様性を天秤にかける質問はしない。
+- 作業前に `doc/novita-runware-api-guide.md` を読む。
