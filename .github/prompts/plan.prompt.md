@@ -1,1 +1,0 @@
-../../prompt/commands/plan.md

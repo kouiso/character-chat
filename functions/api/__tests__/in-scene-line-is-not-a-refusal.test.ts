@@ -22,7 +22,7 @@ import { app } from "../[[route]]";
 // generationCount が 4〜5 まで上がって、ci20-1 の deterministicCategory は
 // そのまま "repetition" になっとる。
 //
-// prompt/instructions/no-injected-ai-filter.md は「NEVER 特定の台詞を禁止語として
+// .claude/rules/no-injected-ai-filter.md は「NEVER 特定の台詞を禁止語として
 // 指定する（例:「待って」「ダメ」「止めて」）」と、その例に「待って」を挙げて禁じとる。
 // さらに「NEVER 品質判定の基準へ受動的な反応は不合格を入れる。判定で落ちると設定どおりの
 // 応答が再生成されるので、プロンプトへ足すのと同じ結果になる」とも書いとる。ここは

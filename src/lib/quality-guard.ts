@@ -1398,7 +1398,7 @@ const EJACULATION_AMOUNT_WORDS = [
 // 原因は霜月鈴のシートの曖昧な行で、migration 0065 が直す。
 //
 // 誤検出はリトライを呼んで、設定どおりの応答を作り直させる —— それが
-// prompt/instructions/no-injected-ai-filter.md の名指しする失敗。実測 1 ターンのために
+// .claude/rules/no-injected-ai-filter.md の名指しする失敗。実測 1 ターンのために
 // 主語の推定を持つのは、費用の方が高い。**取りこぼしを承知で外す。**
 //
 // 相手の体内で起きとることを地の文で語る形。締まる・絞る・うねるは中に居らんと分からん。

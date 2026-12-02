@@ -1,5 +1,5 @@
 // 出会って間もない関係性のキャラに対して、初対面特有の緊張感を描写指示として付け足す
-// キャラ設定に無い枠は足さない。詳細は prompt/instructions/no-injected-ai-filter.md 参照
+// キャラ設定に無い枠は足さない。詳細は .claude/rules/no-injected-ai-filter.md 参照
 
 // キャラの【シナリオ】【関係性】がこの語を含む場合のみ、初対面向けの緊張描写を追加する
 // character-generator.ts の SITUATION_PRESETS 由来の表現をカバーしつつ、

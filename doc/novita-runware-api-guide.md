@@ -209,7 +209,7 @@ Track2【durability・課金ゲートあり】LoRA で身元を機械固定
 - 重み付け加重和（`identity_body 0.25 / touch 0.20 / anatomy_physics 0.15 / expected_situation 0.15 / sexual_expression 0.15 / personality 0.10`）。VETO: anatomy か identity に致命破綻で総合 ≤2。
 - PASS 即 3 点セット（R2 put + D1 `character_sub_image` INSERT + seed 保存）＋ pHash 台帳登録 ＋ `image_review` / `image_review_criterion` INSERT。
 - **△マーク付き（合格点でも）は `character_sub_image` に入れない**。審査データのみ保存。
-- 詳細は `prompt/instructions/char-approval-process.md`（正本）。
+- 詳細は skill `image-prompt-ssot`。
 
 ---
 
