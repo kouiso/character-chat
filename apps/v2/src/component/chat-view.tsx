@@ -705,6 +705,9 @@ const TalkMenuSheet = ({
     <a className="v2-talk-menu-row" href={`/chat/${encodeURIComponent(characterId)}/memory`}>
       記憶
     </a>
+    <a className="v2-talk-menu-row" href={`/chat/${encodeURIComponent(characterId)}/documents`}>
+      資料
+    </a>
     <GalleryPanel
       characterId={characterId}
       getConversationId={getConversationId}

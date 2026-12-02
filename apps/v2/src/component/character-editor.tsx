@@ -49,15 +49,24 @@ const CharacterActionConfirmation = ({
     </section>
   ) : null;
 
-const VersionsLink = ({ characterId }: { characterId?: string }) =>
+const EditorResourceLinks = ({ characterId }: { characterId?: string }) =>
   characterId ? (
-    <Link
-      to="/characters/$id/versions"
-      params={{ id: characterId }}
-      className="v2-editor-versions-link"
-    >
-      前の設定
-    </Link>
+    <>
+      <Link
+        to="/characters/$id/versions"
+        params={{ id: characterId }}
+        className="v2-editor-versions-link"
+      >
+        前の設定
+      </Link>
+      <Link
+        to="/chat/$id/documents"
+        params={{ id: characterId }}
+        className="v2-editor-versions-link"
+      >
+        資料
+      </Link>
+    </>
   ) : null;
 
 // 編集対象の読み。作る側（characterId なし）は読まない。revisionKey を上げると読み直す。
@@ -187,7 +196,7 @@ export const CharacterEditor = ({
         disabled={editingDisabled}
       />
       {/* 版の一覧・戻しは専用の画面へ（板 Versions）。編集の画面は「ほか」の行から入る。 */}
-      <VersionsLink characterId={characterId} />
+      <EditorResourceLinks characterId={characterId} />
       <CharacterActionConfirmation
         action={confirmAction}
         disabled={working}

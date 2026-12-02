@@ -155,6 +155,7 @@ const UNAUTHENTICATED_PROBES = [
   ["GET", "/api/characters/example/memories/learned"],
   ["GET", "/chat/example/memory"],
   ["GET", "/chat/example/album"],
+  ["GET", "/chat/example/documents"],
   ["GET", "/api/characters/example/documents"],
   ["POST", "/api/characters/example/documents"],
   ["PATCH", "/api/characters/example/documents/doc-1"],
