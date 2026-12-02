@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readChatSession, writeChatSession } from "../lib/chat-session";
@@ -1220,5 +1220,105 @@ describe("ChatView", () => {
     fireEvent.click(suggestRow);
     expect(suggestRow).toHaveTextContent("オフ");
     expect(localStorage.getItem("v2-suggest:a")).toBe("0");
+  });
+  // メソッドを持つ側に spy を刺す。setup.ts の差し替えは自前のプロパティで持ち、
+  // jsdom の Storage は prototype で持つので、prototype 固定だと spy が呼ばれない。
+  const storageOwner = (method: "getItem" | "setItem"): Storage =>
+    Object.hasOwn(localStorage, method) ? localStorage : Storage.prototype;
+
+  it("心の声の入切は端末に残り、開き直しても保たれる", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ turn: 1, history: [] })),
+    );
+    localStorage.removeItem("v2-inner-voice");
+    const first = render(<ChatView characterId="a" characterName="案内役" />);
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    const row = () =>
+      within(document.querySelector(".v2-talk-tray") as HTMLElement).getByRole("button", {
+        name: /心の声/,
+      });
+    expect(row()).toHaveTextContent("オン");
+    fireEvent.click(row());
+    expect(row()).toHaveTextContent("オフ");
+    expect(localStorage.getItem("v2-inner-voice")).toBe("0");
+    first.unmount();
+
+    // 保存がキャラ単位に戻ると別のキャラでオンに戻るので、その回帰を検出する。
+    render(<ChatView characterId="b" characterName="案内役" />);
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    expect(row()).toHaveTextContent("オフ");
+    expect(document.querySelector(".v2-chat")).toHaveAttribute("data-hide-inner", "true");
+    fireEvent.click(row());
+    expect(row()).toHaveTextContent("オン");
+    expect(localStorage.getItem("v2-inner-voice")).toBe("1");
+  });
+
+  it("心の声の保存を読めない・書けない時もオンのまま動く", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ turn: 1, history: [] })),
+    );
+    const getItem = vi.spyOn(storageOwner("getItem"), "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const setItem = vi.spyOn(storageOwner("setItem"), "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    try {
+      render(<ChatView characterId="a" characterName="案内役" />);
+      fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+      const row = within(document.querySelector(".v2-talk-tray") as HTMLElement).getByRole(
+        "button",
+        { name: /心の声/ },
+      );
+      expect(row).toHaveTextContent("オン");
+      fireEvent.click(row);
+      expect(row).toHaveTextContent("オフ");
+      // 読み書きの両方が実際に失敗経路を通ったことを確かめる。
+      expect(getItem).toHaveBeenCalledWith("v2-inner-voice");
+      expect(setItem).toHaveBeenCalledWith("v2-inner-voice", "0");
+    } finally {
+      getItem.mockRestore();
+      setItem.mockRestore();
+    }
+  });
+
+  it("保存したオフは SSR の HTML から hydrate した後も効く", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ turn: 1, history: [] })),
+    );
+    localStorage.setItem("v2-inner-voice", "0");
+    const { renderToString } = await import("react-dom/server");
+    const { hydrateRoot } = await import("react-dom/client");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    // サーバーには localStorage が無いので、HTML は既定の「表示」で出る。
+    const serverStorage = vi.spyOn(storageOwner("getItem"), "getItem").mockImplementation(() => {
+      throw new Error("no localStorage on server");
+    });
+    try {
+      container.innerHTML = renderToString(<ChatView characterId="a" characterName="案内役" />);
+    } finally {
+      serverStorage.mockRestore();
+    }
+    expect(container.querySelector(".v2-chat")).toHaveAttribute("data-hide-inner", "false");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <ChatView characterId="a" characterName="案内役" />);
+      });
+      expect(errors).not.toHaveBeenCalled();
+      expect(container.querySelector(".v2-chat")).toHaveAttribute("data-hide-inner", "true");
+    } finally {
+      errors.mockRestore();
+      // effect の購読を解除してから DOM を消す。
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+    }
   });
 });

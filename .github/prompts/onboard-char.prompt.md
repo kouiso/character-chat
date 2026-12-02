@@ -1,1 +1,0 @@
-../../prompt/commands/onboard-char.md

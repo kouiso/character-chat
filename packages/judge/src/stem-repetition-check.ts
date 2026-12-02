@@ -12,7 +12,7 @@ import { normalizeText } from "./normalize-text";
 //
 // 閾値は 5/4 のまま動かさん。ここは「連投の検出」であって語の禁止やないという線引きが
 // 閾値そのものなので（refute-filter 2026-09-13 carry-forward 2）、下げたら
-// prompt/instructions/no-injected-ai-filter.md NEVER #2 の禁止語リストになってまう。
+// .claude/rules/no-injected-ai-filter.md NEVER #2 の禁止語リストになってまう。
 //
 // 判定は normalizeText 後のテキストに対して行う。片仮名は平仮名化済みなので、パターンは
 // 漢字書きと平仮名書きだけを並べる（refute-evasion 2026-09-13 #2: 仮名で書き直すと

@@ -12,7 +12,7 @@ import {
 
 const PHASES = ["conversation", "intimate", "erotic", "climax", "afterglow"] as const;
 
-// チャット内画像の prompt 組み立てが char-approval-process.md の「盛るな」原則を
+// チャット内画像の prompt 組み立てが image-prompt-ssot skill の「盛るな」原則を
 // 破っていないかを機械的に固定する。過去の審査記録(D1 image_review)で最も多い不合格理由が
 // 「タッチが変わる/光が強すぎる/画質ティア不一致」で、いずれも盛り過ぎの症状。
 describe("chat image prompt hygiene", () => {

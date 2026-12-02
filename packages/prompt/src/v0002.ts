@@ -1,6 +1,6 @@
 // system prompt v0002。v0001 は不変のまま残し、こちらで台帳を人物・出来事・持ち物まで広げる
 // （RIT-118）。キャラの振る舞いを決めるのはキャラ設定だけ。ここへキャラ設定に無い枠を足さん
-// （詳細: prompt/instructions/no-injected-ai-filter.md）。
+// （詳細: .claude/rules/no-injected-ai-filter.md）。
 
 export type ScenePhase = "conversation" | "intimate" | "erotic" | "climax" | "afterglow";
 

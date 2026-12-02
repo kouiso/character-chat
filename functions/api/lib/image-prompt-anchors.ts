@@ -27,7 +27,7 @@ export const VISUAL_ANCHOR_WEIGHT = 1.6;
 export const CONVERSATION_VISUAL_ANCHOR_WEIGHT = 1.5;
 
 // image_meta 由来の不変ブロックは verbatim 継承が正で、重みを盛るほど硬いテカリ・
-// 高彩度へ振れる(char-approval-process.md「質感ゲート」)。intimate 以降だけ 1.9 へ
+// 高彩度へ振れる(image-prompt-ssot skill「質感ゲート」)。intimate 以降だけ 1.9 へ
 // 上げていた分を正典の VISUAL_ANCHOR_WEIGHT まで戻す。どのフェーズでも正典を超えない。
 export const resolveVisualAnchorWeight = (phase: string): number =>
   phase === "conversation" ? CONVERSATION_VISUAL_ANCHOR_WEIGHT : VISUAL_ANCHOR_WEIGHT;
@@ -39,7 +39,7 @@ export const resolveVisualAnchorWeight = (phase: string): number =>
 // タグから重み括弧を外した概念キー(比較用)。"(cum:1.3)" -> "cum"。
 // アンダースコアと空白は同じ概念の表記ゆれなので 1 つに寄せる。寄せないと
 // "extra_fingers" と "extra fingers" が別タグとして両方 CLIP に入り、同一概念を
-// 2〜3 回繰り返す = 実質的な重み増しになる(char-approval-process.md「盛るな」違反)。
+// 2〜3 回繰り返す = 実質的な重み増しになる(image-prompt-ssot skill「盛るな」違反)。
 const tagKey = (tag: string): string =>
   tag
     .replace(/^\(+/, "")
@@ -138,7 +138,7 @@ export const stripFloatingCumTags = (prompt: string): string =>
     .filter((tag) => tag && !FLOATING_CUM_TAG_KEYS.has(tagKey(tag)))
     .join(", ");
 
-// 身元タグが 1 つも無い状態での生成は禁止(char-approval-process.md
+// 身元タグが 1 つも無い状態での生成は禁止(image-prompt-ssot skill
 // 「image_meta NULL のまま画像生成 = 違反」/ sakura ホラー化の有力原因)。
 // image_meta → character_visual → visual_prompt の全経路が空だった時だけ真になる。
 export const hasUsableIdentityAnchor = (visualAnchors: string): boolean =>

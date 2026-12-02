@@ -1,12 +1,12 @@
-# CI の sync-ai-rules.sh チェックで CRLF/LF ズレを防ぐ
+# CRLF/LF のズレを防ぐ
 *.md text eol=lf
 *.sh text eol=lf
 *.yml text eol=lf
 
 # git-crypt: .env のみ暗号化する（局長判断 2026-07-15: prompt/ は暗号化しない）。
 # prompt/ を外した理由: 中身は秘密情報ではなくAIへの指示文で、暗号化の便益より事故の
-# 実害が上回った。実際 char-approval-process.md と erotic-chat-quality-loop.md が暗号文の
-# 破損で読めなくなり、後者は6週間気付かれずに死んでいた（下の -text 注記がその機序）。
+# 実害が上回った。実際に AI 指示の文書が暗号文の破損で読めなくなった
+# （下の -text 注記がその機序）。
 #
 # -text は .env に必須。暗号文はランダムなバイト列で、25KB もあれば CR(0x0D) が100個前後
 # 紛れ込む。上の "*.md text eol=lf" は後勝ちでここにも掛かるので、-text を付けんと

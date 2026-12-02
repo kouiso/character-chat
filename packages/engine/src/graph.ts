@@ -178,7 +178,7 @@ export const samplingForPhase = (phase: ScenePhase): SamplingOptions => ({
 // 直前 6 ターン分の自分の本文を反復判定の比較対象に入れる。2026-09-04 v2 arm run 2 の Downer t9 は
 // t5 の <action> を一字一句写して配られた。判定器はターン内の塊しか見とらんかった（chunk ノードが
 // chunks を毎ターン空に戻す）。
-const HISTORY_TURNS_FOR_REPETITION = 6;
+export const HISTORY_TURNS_FOR_REPETITION = 6;
 
 const previousTurnChunks = (history: HistoryMessage[]): string[] =>
   history
@@ -189,7 +189,7 @@ const previousTurnChunks = (history: HistoryMessage[]): string[] =>
 type TruncatedBy = NonNullable<GenerationRecord["truncated"]>;
 
 // 出力契約と同じ形（<response> で包む）でキャラの声を 1 例示す。action/inner は形を示すだけの
-// 定型に留め、気分や態度を書かん（prompt/instructions/no-injected-ai-filter.md: 消したら
+// 定型に留め、気分や態度を書かん（.claude/rules/no-injected-ai-filter.md: 消したら
 // 振る舞いが変わる一文は入れん）。
 const toLangchainMessages = (prompt: ComposedPrompt): BaseMessage[] => [
   new SystemMessage(prompt.system),
