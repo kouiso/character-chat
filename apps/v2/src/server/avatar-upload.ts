@@ -46,7 +46,13 @@ const fail = (status: number, key: keyof typeof AVATAR_REJECTIONS): Response =>
 type Env = Awaited<ReturnType<typeof getPlatform>>["env"];
 
 // 保存前の新規キャラが取り込み口へ渡す予約の id（クライアントの avatarPath と同じ）。
-const NEW_CHARACTER_ID = "new";
+export const NEW_CHARACTER_ID = "new";
+
+// 保存前の参照の配信は、ここで発行した形だけに閉じる。任意の R2 鍵を指定する口にはしない。
+const UPLOADED_AVATAR_REF = new RegExp(
+  `^${LOCAL_USER_ID}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(?:${Object.values(EXTENSIONS).join("|")})$`,
+);
+export const isUploadedAvatarRef = (ref: string): boolean => UPLOADED_AVATAR_REF.test(ref);
 
 // 既存のキャラは持ち主の集合に入る物だけ触れる。新規作成中（行が無い）は予約 id の時だけ
 // 取り込みを許す（保存前の顔を選べるように）。それ以外の行無し id へ許すと、誰にも

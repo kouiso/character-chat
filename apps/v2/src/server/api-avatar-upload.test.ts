@@ -156,21 +156,36 @@ describe("顔の絵の取り込み口", () => {
     await local.d1.prepare("UPDATE character SET avatar = ? WHERE id = ?").bind(ref, id).run();
     return handleAvatarRequest(id, new Request(`https://example.test/api/characters/${id}/avatar`));
   };
+  const serveUnsaved = (id: string, ref: string) =>
+    handleAvatarRequest(
+      id,
+      new Request(
+        `https://example.test/api/characters/${id}/avatar?ref=${encodeURIComponent(ref)}`,
+      ),
+    );
 
-  it("画像をアップロードすると参照が返り、顔として配信される", async () => {
+  it("画像をアップロードすると参照が返り、保存前も保存後も顔として配信される", async () => {
     const response = await upload(mine, new Blob([png], { type: "image/png" }));
     expect(response.status).toBe(200);
     const { avatarRef } = (await response.json()) as { avatarRef: string };
     expect(avatarRef).toMatch(/^local\/[\da-f-]+\.png$/);
+    const unsaved = await serveUnsaved(mine, avatarRef);
+    expect(unsaved.status).toBe(200);
+    expect(unsaved.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await unsaved.arrayBuffer())).toEqual(png);
     const served = await serveSaved(mine, avatarRef);
     expect(served.status).toBe(200);
     expect(served.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(await served.arrayBuffer())).toEqual(png);
   });
 
-  it("まだ保存していない新規キャラでもアップロードできる", async () => {
+  it("まだ保存していない新規キャラでもアップロードでき、保存前の参照を配信できる", async () => {
     const response = await upload("new", new Blob([png], { type: "image/png" }));
     expect(response.status).toBe(200);
+    const { avatarRef } = (await response.json()) as { avatarRef: string };
+    const unsaved = await serveUnsaved("new", avatarRef);
+    expect(unsaved.status).toBe(200);
+    expect(new Uint8Array(await unsaved.arrayBuffer())).toEqual(png);
   });
 
   it("画像でない名乗りのファイルは理由つきで断る", async () => {
@@ -205,7 +220,7 @@ describe("顔の絵の取り込み口", () => {
     expect(await message(empty)).toContain("空");
   });
 
-  it("他人のキャラへはアップロードできない", async () => {
+  it("他人の公開キャラへはアップロードできず、保存前の参照も配らない", async () => {
     await local.db.insert(characterTable).values({
       id: `av-foreign-${suffix}`,
       userId: stranger,
@@ -216,9 +231,41 @@ describe("顔の絵の取り込み口", () => {
       avatar: null,
       createdAt: Date.now(),
     });
-    const response = await upload(`av-foreign-${suffix}`, new Blob([png], { type: "image/png" }));
-    expect(response.status).toBe(404);
-    await local.d1.prepare("DELETE FROM character WHERE id = ?").bind(`av-foreign-${suffix}`).run();
+    await local.d1
+      .prepare(
+        "INSERT INTO v2_character_publish (character_id, user_id, published_at, created_at) VALUES (?, ?, 1, 1)",
+      )
+      .bind(`av-foreign-${suffix}`, stranger)
+      .run();
+    try {
+      const response = await upload(`av-foreign-${suffix}`, new Blob([png], { type: "image/png" }));
+      expect(response.status).toBe(404);
+
+      const own = await upload("new", new Blob([png], { type: "image/png" }));
+      const { avatarRef } = (await own.json()) as { avatarRef: string };
+      const unsaved = await serveUnsaved(`av-foreign-${suffix}`, avatarRef);
+      expect(unsaved.status).toBe(404);
+      expect(await unsaved.json()).toEqual({ code: "character_not_found" });
+    } finally {
+      await local.d1
+        .prepare("DELETE FROM v2_character_publish WHERE character_id = ?")
+        .bind(`av-foreign-${suffix}`)
+        .run();
+      await local.d1
+        .prepare("DELETE FROM character WHERE id = ?")
+        .bind(`av-foreign-${suffix}`)
+        .run();
+    }
+  });
+
+  it("保存前の参照は取り込み口が発行した形だけに限り、実体が無ければ missing", async () => {
+    const bad = await serveUnsaved("new", "images/not-an-upload.png");
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ code: "avatar_bad_ref" });
+
+    const missing = await serveUnsaved("new", `local/${crypto.randomUUID()}.png`);
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ code: "avatar_missing" });
   });
 
   it("この子との会話の画像を選ぶと顔として配信される", async () => {

@@ -51,6 +51,38 @@ describe("CharacterForm", () => {
     expect(screen.getByLabelText("名前")).toHaveValue("案内役");
   });
 
+  it.each([
+    ["新規作成", undefined, "new"],
+    ["編集", "character", "character"],
+  ] as const)(
+    "下書きに入っている未保存の顔を復元画面に出す（%s）",
+    (_label, characterId, pathId) => {
+      const key = characterDraftKey("owner", characterId);
+      const avatarRef = "local/0f8fad5b-d9cb-469f-a165-70867728950e.png";
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          schemaVersion: 1,
+          expectedRevision: 1,
+          content: { ...content, avatarRef },
+          tagsText: "",
+        }),
+      );
+      render(
+        <CharacterForm
+          initial={characterId ? content : undefined}
+          revision={1}
+          characterId={characterId}
+          draftKey={key}
+          onSubmit={vi.fn()}
+        />,
+      );
+      const face = screen.getByAltText("いまの顔");
+      expect(face.getAttribute("src")).toContain(`/api/characters/${pathId}/avatar?`);
+      expect(face.getAttribute("src")).toContain(`ref=${encodeURIComponent(avatarRef)}`);
+    },
+  );
+
   it("保存失敗で入力を保持し、成功した時だけ下書きを消す", async () => {
     const save = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     const key = characterDraftKey("owner", "character");

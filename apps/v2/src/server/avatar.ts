@@ -37,6 +37,20 @@ export const canServeAvatar = async (
     .first<{ avatar: string | null }>();
 };
 
+// 保存前の顔は公開済みのキャラに紐付いていても本人だけに出す。公開の配信判定へ混ぜると、
+// まだ保存していない下書きの画像が公開側へ漏れる。
+export const canServeUnsavedAvatar = async (
+  db: D1Database,
+  characterId: string,
+  owners: readonly string[],
+): Promise<boolean> => {
+  const row = await db
+    .prepare("SELECT user_id FROM character WHERE id = ?")
+    .bind(characterId)
+    .first<{ user_id: string }>();
+  return row !== null && owners.includes(row.user_id);
+};
+
 // avatar 列の値 → 同梱・R2 で共通の鍵。DB にはファイル名形（char-akane.jpg）と
 // パス形（/avatars/x.png）と旧アプリの R2 鍵（<利用者ID>/<UUID>.jpg）が混ざる。
 // ..・末尾 /・NUL を含む値は、静的配信へ載せた時に別の資産を指しうるので鍵にしない。
