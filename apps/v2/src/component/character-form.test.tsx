@@ -149,9 +149,11 @@ describe("CharacterForm の入力欄の一覧", () => {
       "世界設定",
       "プロローグ",
       "隠し設定（モデルには送信・共有画面には非表示）",
-      "アバターの参照",
       "タグ",
       "公開設定",
     ]);
+    expect(screen.queryByLabelText("アバターの参照")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "顔を変える" }));
+    expect(screen.getByLabelText("顔にする画像のファイル")).toBeInTheDocument();
   });
 });
