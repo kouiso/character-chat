@@ -88,3 +88,32 @@
   flex-shrink: 0;
   overflow-wrap: anywhere;
 }
+
+/* 返事ごとの心の声の開閉。ボタンは見出し行の右端に置き、本文の文字数には数えない。 */
+.v2-message-layer--inner {
+  padding-inline-end: 44px;
+}
+
+.v2-inner-toggle {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.v2-inner-toggle::after {
+  content: "▾";
+}
+
+.v2-inner-toggle[aria-expanded="false"]::after {
+  content: "▸";
+}
+
+.v2-message-layer--inner[data-open="false"]::before {
+  margin-bottom: 0;
+}
