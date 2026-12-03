@@ -33,6 +33,9 @@ const doc = (
 });
 
 const renderScreen = async (node: React.ReactNode) => {
+  // jsdom は window.scrollTo を持たず、router の scroll restoration が未実装例外を投げる。
+  // 画面遷移の確認が目的なので、ブラウザ側のスクロール実行だけは黙らせる。
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   const root = createRootRoute({ component: () => <Outlet /> });
   const children = [
     createRoute({
