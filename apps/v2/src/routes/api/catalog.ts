@@ -6,7 +6,7 @@ import { handleCatalogList } from "../../server/api-publish";
 export const Route = createFileRoute("/api/catalog")({
   server: {
     handlers: {
-      GET: () => handleCatalogList(),
+      GET: ({ request }) => handleCatalogList(request),
     },
   },
 });
