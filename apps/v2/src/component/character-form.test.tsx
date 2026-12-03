@@ -135,6 +135,7 @@ describe("CharacterForm", () => {
 describe("CharacterForm の入力欄の一覧", () => {
   it("名前などの入力欄（記憶の欄を除く）は棚卸しの表と同じ", () => {
     render(<CharacterForm revision={0} draftKey="inventory" onSubmit={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "顔を変える" })).toBeInTheDocument();
     const labels = [...document.querySelectorAll("input, textarea, select")]
       .map((element) => element.getAttribute("aria-label"))
       .filter((label): label is string => label !== null);
