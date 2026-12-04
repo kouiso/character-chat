@@ -1,10 +1,9 @@
 // 音声通話モード（RIT-213）。STT(Web Speech API)→送信→TTS 再生のループ。
-// 日次無料枠は /api/voice-call/quota で積算し、残り 0 で閉じる。
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { setVoiceAutoplaySuppressed } from "../lib/tts";
 
-export type VoiceCallState = "idle" | "listening" | "thinking" | "speaking" | "blocked";
+export type VoiceCallState = "idle" | "listening" | "thinking" | "speaking";
 
 // Web Speech API は型定義が無い環境があるため必要分だけ宣言する。
 interface SpeechRecognitionLike {
@@ -38,16 +37,11 @@ interface VoiceCallDeps {
   playVoice: (key: string, text: string) => void;
 }
 
-const HEARTBEAT_MS = 5000;
-
 export const useVoiceCall = (deps: VoiceCallDeps) => {
   const [state, setState] = useState<VoiceCallState>("idle");
-  const [remaining, setRemaining] = useState<number | null>(null);
   const active = useRef(false);
   const phase = useRef<VoiceCallState>("idle");
   const recognition = useRef<SpeechRecognitionLike | null>(null);
-  const heartbeat = useRef<ReturnType<typeof setInterval> | null>(null);
-  const accrued = useRef(0);
   const depsRef = useRef(deps);
 
   const setPhase = (next: VoiceCallState) => {
@@ -55,42 +49,10 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
     setState(next);
   };
 
-  const charge = useCallback(async (seconds: number) => {
-    try {
-      const res = await fetch("/api/voice-call/quota", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ seconds }),
-      });
-      if (!res.ok) return null;
-      const body: { remainingSeconds?: number } = await res.json();
-      setRemaining(body.remainingSeconds ?? null);
-      return body.remainingSeconds ?? null;
-    } catch {
-      return null;
-    }
-  }, []);
-
   const stop = useCallback(() => {
     active.current = false;
-    if (heartbeat.current) {
-      clearInterval(heartbeat.current);
-      heartbeat.current = null;
-    }
     recognition.current?.abort();
     recognition.current = null;
-    if (accrued.current > 0) {
-      const rest = accrued.current;
-      accrued.current = 0;
-      // 画面を閉じても最終計上だけは届くよう sendBeacon を優先する。
-      const payload = JSON.stringify({ seconds: rest });
-      if (!navigator.sendBeacon?.("/api/voice-call/quota", payload))
-        void fetch("/api/voice-call/quota", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: payload,
-        });
-    }
     setPhase("idle");
   }, []);
 
@@ -164,35 +126,11 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
     if (active.current) listen();
   }, [listen]);
 
-  const start = useCallback(async () => {
+  const start = useCallback(() => {
     if (active.current) return;
-    try {
-      const res = await fetch("/api/voice-call/quota");
-      const body: { remainingSeconds?: number } = res.ok ? await res.json() : {};
-      const left = body.remainingSeconds ?? 0;
-      setRemaining(left);
-      if (left <= 0) {
-        setPhase("blocked");
-        return;
-      }
-    } catch {
-      setRemaining(null);
-    }
     active.current = true;
-    accrued.current = 0;
-    heartbeat.current = setInterval(() => {
-      accrued.current += HEARTBEAT_MS / 1000;
-      const chunk = accrued.current;
-      accrued.current = 0;
-      void charge(chunk).then((left) => {
-        if (left !== null && left <= 0) {
-          stop();
-          setPhase("blocked");
-        }
-      });
-    }, HEARTBEAT_MS);
     listen();
-  }, [charge, listen, stop]);
+  }, [listen]);
 
   // 通話中は通常の自動再生を抑止（通話ループ側が再生を握る）。
   useEffect(() => {
@@ -204,12 +142,11 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
   useEffect(
     () => () => {
       active.current = false;
-      if (heartbeat.current) clearInterval(heartbeat.current);
       recognition.current?.abort();
       setVoiceAutoplaySuppressed(false);
     },
     [],
   );
 
-  return { state, remaining, start, stop, onPlaybackEnded };
+  return { state, start, stop, onPlaybackEnded };
 };

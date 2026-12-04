@@ -49,23 +49,48 @@ const MUST_STAY = [
   "/groups",
   "/groups/$id",
   "/board",
-  "/revenue",
   "/album",
   "/my",
 ];
+
+// 課金は完全に外した（#355）。経路が戻ると、画面や API から課金へ入れてしまう。
+const MUST_BE_GONE = [
+  "/revenue",
+  "/api/plan",
+  "/api/plan/cancel",
+  "/api/currency",
+  "/api/currency/login-bonus",
+  "/api/currency/ad-reward",
+  "/api/currency/daily-pass",
+  "/api/revenue",
+  "/api/revenue/aggregate",
+  "/api/catalog/$id/tip",
+  "/api/voice-call/quota",
+];
+
+const registeredPaths = (): Set<string> => {
+  const tree = readFileSync(resolve(__dirname, "routeTree.gen.ts"), "utf8");
+  return new Set(
+    [...tree.matchAll(/^\s+fullPath: '([^']+)'/gm)].map((match) =>
+      match[1].length > 1 ? match[1].replace(/\/$/, "") : match[1],
+    ),
+  );
+};
 
 afterEach(cleanup);
 
 describe("既存ルートの維持", () => {
   it("既存の全ルートと新しいタブ先が routeTree に登録されたまま", () => {
-    const tree = readFileSync(resolve(__dirname, "routeTree.gen.ts"), "utf8");
-    const registered = new Set(
-      [...tree.matchAll(/^\s+fullPath: '([^']+)'/gm)].map((match) =>
-        match[1].length > 1 ? match[1].replace(/\/$/, "") : match[1],
-      ),
-    );
+    const registered = registeredPaths();
     for (const path of MUST_STAY) {
       expect(registered.has(path), `${path} が routeTree に無い`).toBe(true);
+    }
+  });
+
+  it("課金の画面と API は routeTree に登録されていない", () => {
+    const registered = registeredPaths();
+    for (const path of MUST_BE_GONE) {
+      expect(registered.has(path), `${path} が routeTree に残っている`).toBe(false);
     }
   });
 

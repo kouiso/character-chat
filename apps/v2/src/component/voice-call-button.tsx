@@ -7,22 +7,19 @@ const STATE_LABELS: Record<VoiceCallState, string> = {
   listening: "聞いています",
   thinking: "返事を待っています",
   speaking: "声で聞いています",
-  blocked: "無料枠終了",
 };
 
 export const VoiceCallButton = ({
   state,
-  remaining,
   onStart,
   onStop,
 }: {
   state: VoiceCallState;
-  remaining: number | null;
   onStart: () => void;
   onStop: () => void;
 }) => {
   if (!voiceCallSupported()) return null;
-  const inCall = state !== "idle" && state !== "blocked";
+  const inCall = state !== "idle";
   return (
     <span className="v2-voice-call">
       <button
@@ -35,9 +32,6 @@ export const VoiceCallButton = ({
       >
         <TalkIcon name="phone" />
       </button>
-      {inCall && remaining !== null ? (
-        <span className="v2-voice-call-remaining">残り{remaining}秒</span>
-      ) : null}
     </span>
   );
 };
