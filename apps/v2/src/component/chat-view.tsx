@@ -29,7 +29,14 @@ import {
 } from "../lib/chat-session";
 import { revealBaseAt, revealChunk, scheduleReveal } from "../lib/chunk-reveal";
 import { useChatOnline } from "../lib/chat-online";
-import { isFailurePhase, isWaitingPhase, markerText, type TurnPhase } from "../lib/turn-phase";
+import { messageLayers } from "../lib/message-layers";
+import {
+  isCreationNoticePhase,
+  isFailurePhase,
+  isWaitingPhase,
+  markerText,
+  type TurnPhase,
+} from "../lib/turn-phase";
 import { followTurn } from "../lib/turn-stream";
 import { playVoiceText, readVoiceAutoplay, type VoicePlayback } from "../lib/tts";
 
@@ -748,6 +755,22 @@ const bubblesForPhase = (bubbles: ChatBubble[], phase: TurnPhase): ChatBubble[] 
   isFailurePhase(phase)
     ? bubbles.filter((bubble) => !(bubble.pending && bubble.role === "assistant"))
     : bubbles;
+
+// いまの返事が画面に出たか。小出しの返事は複数の泡に分かれるので、
+// 直近の利用者の文より後ろにある返事を全部見る。
+// 心の声を隠している時は、心の声だけでは届いた扱いにしない。
+export const hasVisibleCurrentReply = (visibleBubbles: ChatBubble[], showInner = true): boolean => {
+  for (let index = visibleBubbles.length - 1; index >= 0; index -= 1) {
+    const bubble = visibleBubbles[index];
+    if (bubble.role === "user") break;
+    if (bubble.role !== "assistant" || bubble.pending) continue;
+    const visible = messageLayers(bubble.text, true).some(
+      (layer) => (showInner || layer.kind !== "inner") && layer.text.trim() !== "",
+    );
+    if (visible) return true;
+  }
+  return false;
+};
 
 // 返事の候補の入切は端末へ残す（トレイの「この会話」カードの行）。
 // 保存を読めん・書けん時は「入」のまま進める。
@@ -1683,6 +1706,7 @@ export const ChatView = ({
   const keys = bubbleKeys(bubbles);
   // 失敗の状態では空の「作成中」吹き出しは出さん（返事は来てへん）。
   const visibleBubbles = bubblesForPhase(bubbles, phase);
+  const currentReplyVisible = hasVisibleCurrentReply(visibleBubbles, showInner);
   const marker = markerText(phase);
   const failure = failureCopy(phase, dailyLimitMessage);
   const failureActions = failureActionsFor(phase, retryTurn, withdrawPending);
@@ -1793,7 +1817,7 @@ export const ChatView = ({
           </div>
         ))}
         {marker !== null && <TurnMarker text={marker} icon={phase !== "resending"} />}
-        {isWaitingPhase(phase) && <ChatWaiting phase={phase} />}
+        {isCreationNoticePhase(phase) && !currentReplyVisible && <ChatWaiting phase={phase} />}
         {stoppedNotice && <StoppedMarker />}
       </ChatMessageLog>
       <ChatFooter
