@@ -1,0 +1,237 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  createModelChain: vi.fn(),
+  safeMode: { value: false },
+  env: {
+    APP_ENV: "test",
+    V2_FAKE_MODEL: "1",
+    OPENROUTER_API_KEY: "test-key",
+  } as Record<string, unknown>,
+}));
+
+vi.mock("./platform", () => ({
+  getPlatform: vi.fn(async () => ({ env: { ...mocks.env, DB: {} } })),
+}));
+
+vi.mock("./user-settings", () => ({
+  readSafeMode: vi.fn(async () => mocks.safeMode.value),
+  readChatMode: vi.fn(async () => "light"),
+}));
+
+vi.mock("@v2/engine", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  createModelChain: mocks.createModelChain,
+}));
+
+const { handleCharacterDraftRequest, parseDraft } = await import("./api-character-draft");
+
+const post = (body: unknown) =>
+  new Request("https://example.com/api/characters/draft", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+const validDraft = {
+  name: "ハル",
+  bio: "星を見るのが好き。",
+  personality: "のんびりで好奇心が強い。",
+  speechStyle: "くだけた口調。",
+  greeting: "やあ、今夜は星がきれいだよ。",
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.env.V2_FAKE_MODEL = "0";
+  mocks.safeMode.value = false;
+  mocks.createModelChain.mockReturnValue([{ name: "m", model: { invoke: mocks.invoke } }]);
+});
+
+describe("POST /api/characters/draft", () => {
+  it("キーワードが欠けている・空白だけ・201字以上だと 400", async () => {
+    for (const body of [{}, { keywords: "   " }, { keywords: "あ".repeat(201) }]) {
+      const response = await handleCharacterDraftRequest(post(body));
+      expect(response.status).toBe(400);
+    }
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("fake 経路は固定の下書きを返し、モデルを呼ばん", async () => {
+    mocks.env.V2_FAKE_MODEL = "1";
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(200);
+    const body: { draft: Record<string, string> } = await response.json();
+    expect(Object.keys(body.draft).toSorted()).toEqual(
+      ["bio", "greeting", "name", "personality", "speechStyle"].toSorted(),
+    );
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("実経路はキーワードをモデルへ渡し、コードブロック付きの JSON も読んで返す", async () => {
+    mocks.invoke.mockResolvedValue({
+      content: `下書きです。\n\`\`\`json\n${JSON.stringify(validDraft)}\n\`\`\``,
+    });
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空 のんびり" }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ draft: validDraft });
+    const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
+    expect(messages[1]?.content).toContain("星空 のんびり");
+  });
+
+  it("セーフモードと会話モードの設定を createModelChain へ渡す", async () => {
+    mocks.safeMode.value = true;
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(mocks.createModelChain).toHaveBeenCalledWith(expect.anything(), {
+      safeMode: true,
+      chatMode: "light",
+    });
+  });
+
+  it("読めない出力は 502 を返す", async () => {
+    mocks.invoke.mockResolvedValue({ content: "JSON ではない文章" });
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+
+  it("波括弧はあるが壊れた JSON は 502 を返す", async () => {
+    mocks.invoke.mockResolvedValue({ content: '{"name": "ハル", }' });
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+
+  it("content が配列なら text ブロックだけを連結して読む", async () => {
+    const json = JSON.stringify(validDraft);
+    mocks.invoke.mockResolvedValue({
+      content: [
+        { type: "text", text: json.slice(0, 20) },
+        { type: "image_url", image_url: "x" },
+        { type: "text", text: json.slice(20) },
+      ],
+    });
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { draft: unknown }).draft).toEqual(validDraft);
+  });
+
+  it("鍵がなく createModelChain が throw しても 502 を返す", async () => {
+    mocks.createModelChain.mockImplementation(() => {
+      throw new Error("OPENROUTER_API_KEY is required");
+    });
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+
+  it("候補が空でも 502 を返す", async () => {
+    mocks.createModelChain.mockReturnValue([]);
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+
+  it("キーワードがちょうど200字なら通る", async () => {
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    const response = await handleCharacterDraftRequest(post({ keywords: "あ".repeat(200) }));
+    expect(response.status).toBe(200);
+  });
+
+  it("先頭の候補が落ちても次の候補で下書きを返す", async () => {
+    const second = vi.fn().mockResolvedValue({ content: JSON.stringify(validDraft) });
+    mocks.invoke.mockRejectedValue(new Error("404 model removed"));
+    mocks.createModelChain.mockReturnValue([
+      { name: "a", model: { invoke: mocks.invoke } },
+      { name: "b", model: { invoke: second } },
+    ]);
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ draft: validDraft });
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("先頭の候補が壊れた JSON を返しても次の候補で下書きを返す", async () => {
+    const second = vi.fn().mockResolvedValue({ content: JSON.stringify(validDraft) });
+    mocks.invoke.mockResolvedValue({ content: '{"name": "ハル", }' });
+    mocks.createModelChain.mockReturnValue([
+      { name: "a", model: { invoke: mocks.invoke } },
+      { name: "b", model: { invoke: second } },
+    ]);
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ draft: validDraft });
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("全候補が落ちたら 502 を返す", async () => {
+    const second = vi.fn().mockRejectedValue(new Error("down"));
+    mocks.invoke.mockRejectedValue(new Error("404"));
+    mocks.createModelChain.mockReturnValue([
+      { name: "a", model: { invoke: mocks.invoke } },
+      { name: "b", model: { invoke: second } },
+    ]);
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+
+  it("大きな本文は 413 を返し、モデルを呼ばない", async () => {
+    const response = await handleCharacterDraftRequest(
+      post({ keywords: "星空", padding: "あ".repeat(8 * 1024) }),
+    );
+    expect(response.status).toBe(413);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("別オリジン・cross-site・JSON 以外は、モデルを呼ばず 403/415 で弾く", async () => {
+    const make = (headers: Record<string, string>) =>
+      new Request("https://example.com/api/characters/draft", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ keywords: "星空" }),
+      });
+    const json = { "content-type": "application/json" };
+    const cases: [Request, number][] = [
+      [make({ ...json, origin: "https://attacker.test" }), 403],
+      [make({ ...json, "sec-fetch-site": "cross-site" }), 403],
+      [make({ "content-type": "text/plain" }), 415],
+      [make({}), 415],
+    ];
+    for (const [request, status] of cases) {
+      expect((await handleCharacterDraftRequest(request)).status).toBe(status);
+    }
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    const same = make({ ...json, origin: "https://example.com" });
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    expect((await handleCharacterDraftRequest(same)).status).toBe(200);
+  });
+
+  it("モデルが失敗したら 502 を返す", async () => {
+    mocks.invoke.mockRejectedValue(new Error("upstream"));
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+});
+
+describe("parseDraft", () => {
+  it("入力欄の上限を超える項目があれば null", () => {
+    expect(parseDraft(JSON.stringify({ ...validDraft, name: "あ".repeat(81) }))).toBeNull();
+    expect(
+      parseDraft(JSON.stringify({ ...validDraft, speechStyle: "あ".repeat(1001) })),
+    ).toBeNull();
+  });
+
+  it("各項目がちょうど上限なら通り、1字超えると null", () => {
+    const limits = { name: 80, bio: 500, personality: 2000, speechStyle: 1000, greeting: 2000 };
+    for (const [key, max] of Object.entries(limits)) {
+      expect(parseDraft(JSON.stringify({ ...validDraft, [key]: "あ".repeat(max) }))).not.toBeNull();
+      expect(parseDraft(JSON.stringify({ ...validDraft, [key]: "あ".repeat(max + 1) }))).toBeNull();
+    }
+  });
+
+  it("必須項目が空・欠けていれば null、bio は空でもよい", () => {
+    expect(parseDraft(JSON.stringify({ ...validDraft, greeting: "" }))).toBeNull();
+    const withoutName = { ...validDraft, name: undefined };
+    expect(parseDraft(JSON.stringify(withoutName))).toBeNull();
+    expect(parseDraft(JSON.stringify({ ...validDraft, bio: "" }))?.bio).toBe("");
+  });
+});
