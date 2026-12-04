@@ -17,10 +17,10 @@ import type { V2Db } from "./client";
 // 同じ会話・同じ主題・主題が空でない・固定していない（pinned = 0）・論理削除されていない・
 // 元の発言が今の枝（v2_message.active = 1）。消した行を外すのは「一番新しい行を消すと
 // 次に新しい行が有効に戻る」（FR-6）ため — deleted_at が無いと消えた行が最新のまま選ばれる。
-const sourceOnActiveBranch: SQL = sql`exists (
-  select 1 from v2_memory_source s
+const sourceOnActiveBranch: SQL = sql`${v2MemoryTable.id} in (
+  select s.memory_id from v2_memory_source s
   join v2_message g on g.id = s.source_message_id
-  where s.memory_id = ${v2MemoryTable.id} and g.active = 1
+  where g.active = 1
 )`;
 
 // 有効な行の中で一番新しい 1 件。新しさは source_turn の大きい順、同じなら id の辞書順で後。
