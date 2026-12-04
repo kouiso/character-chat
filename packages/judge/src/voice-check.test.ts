@@ -266,4 +266,17 @@ describe("voiceCheck: 自分の名前を三人称の主語にした語り", () =
       voiceCheck("<action>さくらは微笑んだ</action>", voice, "桜庭 さくら", "first"),
     ).toMatchObject({ ok: false, thirdPersonSelf: "さくらは" });
   });
+
+  it("二人称・三人称でも inner の名前主語は落とす（#347）", () => {
+    for (const pov of ["second", "third"] as const) {
+      expect(
+        voiceCheck(
+          "<action>さくらは微笑んだ</action><inner>さくらはどうすればいいのだろう</inner>",
+          voice,
+          "桜庭 さくら",
+          pov,
+        ),
+      ).toMatchObject({ ok: false, thirdPersonSelf: "さくらは" });
+    }
+  });
 });

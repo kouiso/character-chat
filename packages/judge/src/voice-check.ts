@@ -167,8 +167,13 @@ export const voiceCheck = (
   const dialogue = extractDialogue(text);
   const forbiddenPronoun = findForbiddenPronoun(narration, dialogue, voice);
   const forbiddenAddress = findForbiddenAddress(dialogue, voice);
+  // 二人称・三人称で許すのは <action> の名前主語だけ。<inner> は視点に関係なく
+  // 一人称なので、action だけ外した残りへ従来の検査を残す。
+  const narrationWithoutAction = narration.replace(/<action>[\s\S]*?<\/action>/g, "");
   const thirdPersonSelf =
-    pov && pov !== "first" ? undefined : findThirdPersonSelf(narration, selfName);
+    pov && pov !== "first"
+      ? findThirdPersonSelf(narrationWithoutAction, selfName)
+      : findThirdPersonSelf(narration, selfName);
   const endingsMismatch = hasEndingsMismatch(dialogue, voice.endings);
 
   return {
