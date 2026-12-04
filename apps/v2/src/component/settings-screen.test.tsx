@@ -137,6 +137,18 @@ describe("SettingsScreen（板 Settings）", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("「会話に合わせて AI が変える」注記は、長さ・文体・視点の後ろ、返答スタイルの前にある（#408）", async () => {
+    await renderScreen();
+
+    const note = screen.getByText("どちらも、会話に合わせて AI が変えることがあります。");
+    const pov = screen.getByRole("radiogroup", { name: "語りの視点" });
+    const reply = screen.getByRole("radiogroup", { name: "返答スタイル" });
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    // 注記が返答スタイルの直後に来ると、AI が返答スタイルまで勝手に変えるように読める。
+    expect(pov.compareDocumentPosition(note) & follows).toBeTruthy();
+    expect(note.compareDocumentPosition(reply) & follows).toBeTruthy();
+  });
+
   it("選ぶと先に切り替わり、/api/settings へその項目だけ PUT する", async () => {
     const calls = stubSettingsPut(async () => ({ ok: true }));
     await renderScreen();

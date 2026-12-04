@@ -288,6 +288,8 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
             一人称はその子の目線、二人称は「あなた」と呼ぶ語り、三人称は外から描きます。
           </p>
         </section>
+        <div className="v2-settings-gap-8" aria-hidden="true" />
+        <p className="v2-settings-note">どちらも、会話に合わせて AI が変えることがあります。</p>
         <div className="v2-settings-gap-24" aria-hidden="true" />
 
         <section aria-label="返答スタイル" className="v2-settings-section">
@@ -298,8 +300,6 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
             選択肢にすると、返事のあとに次に言う文の候補を並べます。
           </p>
         </section>
-        <div className="v2-settings-gap-8" aria-hidden="true" />
-        <p className="v2-settings-note">どちらも、会話に合わせて AI が変えることがあります。</p>
         <div className="v2-settings-gap-24" aria-hidden="true" />
 
         <section aria-label="持つ手" className="v2-settings-section">
