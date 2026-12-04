@@ -2,7 +2,7 @@ import { emptyCheck, type EmptyResult } from "./empty-check";
 import { formatCheck, type FormatResult } from "./format-check";
 import { nearDuplicateCheck, type NearDuplicateResult } from "./near-duplicate-check";
 import { ngramCheck, type NgramResult } from "./ngram-check";
-import { voiceCheck, type Voice, type VoiceResult } from "./voice-check";
+import { voiceCheck, type Voice, type VoicePov, type VoiceResult } from "./voice-check";
 
 export type JudgeReason = "repetition" | "voice" | "format" | "empty";
 
@@ -24,6 +24,8 @@ export type JudgeContext = {
   voice: Voice;
   // キャラ本人の名前。ナレーションで三人称の主語になっとったら voice で落とす。
   selfName?: string;
+  // #347: 語りの視点。first 以外では名前を主語にした語りを voice で落とさん。
+  pov?: VoicePov;
   // このターンの相手の発言。書き写し（「…」と囁かれ、で始める等）は反復として落とす。
   userText?: string;
   // このターンで既に受理した <inner> 塊の数。契約は 1 応答に 1 回なので、
@@ -54,7 +56,7 @@ export const judgeChunk = (text: string, ctx: JudgeContext): JudgeResult => {
   const checks = {
     ngram: ngramCheck(text, corpus),
     nearDuplicate: nearDuplicateCheck(text, corpus),
-    voice: voiceCheck(text, ctx.voice, ctx.selfName),
+    voice: voiceCheck(text, ctx.voice, ctx.selfName, ctx.pov),
     format: format.ok ? innerContractCheck(text, ctx.priorInnerCount ?? 0) : format,
     empty: emptyCheck(text),
   };

@@ -61,7 +61,7 @@ import type {
 import type { AIMessageChunk } from "@langchain/core/messages";
 import { chunkGapMs, chunkSendOffsets } from "@v2/db/chunk-schedule";
 import type { StoredSummary, SummaryStore } from "@v2/db";
-import type { ScenePhase } from "@v2/prompt";
+import type { NarrationPov, ScenePhase } from "@v2/prompt";
 
 // chunk あたりの最大試行回数（初回1回 + 再生成1回）。
 const MAX_ATTEMPTS_PER_CHUNK = 2;
@@ -317,6 +317,8 @@ export type TurnGraphDeps = {
   charScale?: number;
   // RIT-203: 文体スタイル（balanced は未指定）。出力形式の地の文/台詞の配分だけ変える。
   style?: "prose" | "dialogue";
+  // #347: 語りの視点（first は未指定）。<action> の書き方だけ変える。
+  pov?: NarrationPov;
   // RIT-30 ギャップ: キャラから見たユーザーの人物像。設定時だけコンテキスト 1 塊として
   // 履歴の直前へ差す（キャラの systemPrompt には混ぜん。保存プロンプト版も据え置き）。
   userPersona?: string;
@@ -864,7 +866,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           ledger: state.ledger,
           phase: state.ledger.phase,
           targetChars: scaledTargetChars(mechanics(state)),
-          exemplar: exemplarForPhase(state.ledger.phase),
+          exemplar: exemplarForPhase(state.ledger.phase, deps.pov),
           // 直前 6 ターンで使った言い回しを名指しして、語の使い回しを生成の前に止める。
           usedPhrases: collectUsedPhrases(
             state.history
@@ -875,6 +877,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           voice: { endings: voice.endings, tics: voice.tics },
           dropMinChars: deps.dropMinChars,
           style: deps.style,
+          pov: deps.pov,
           soloReaction: deps.soloReaction,
         });
         const { messages, omittedMessages, oldestIncludedTurn } = buildConversationContext(
@@ -1021,7 +1024,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
         const previousChunks = [
           // お手本はモデルが丸写しする（2026-09-04 v2 arm、絶頂ターンが EXEMPLAR_CLIMAX を逐語再現）。
           // 直前の塊と同じ扱いで比較対象に入れて、写したら反復として落とす。
-          ...splitChunks(exemplarForPhase(state.ledger.phase)),
+          ...splitChunks(exemplarForPhase(state.ledger.phase, deps.pov)),
           ...previousTurnChunks(state.history),
           // FR-5: このターンで判定を通った塊の直近 20 個だけ。落ちた塊は画面に出とらんので
           // 比べる相手に入れん（前は chunks 全部を見とって、落ちた別の塊に似とるだけで
@@ -1033,6 +1036,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           previousChunks,
           voice: extractVoice(state.character.systemPrompt),
           selfName: state.character.name,
+          pov: deps.pov,
           userText: state.userText,
           // 受理済みの塊だけ数える。落とされた inner の前科で正規の 1 個目を塞がんよう。
           priorInnerCount: state.chunks.filter(

@@ -106,6 +106,18 @@ const buildStyleLine = (style?: "prose" | "dialogue"): string[] => {
   return [];
 };
 
+// #347: 語りの視点。first は従来の契約そのまま（行を足さず字数も増やさん）。
+// <inner> は視点に関わらず本人の一人称なので、ここは <action> の書き方だけ決める。
+export type NarrationPov = "first" | "second" | "third";
+
+const buildPovLine = (name: string, pov?: NarrationPov): string | undefined => {
+  if (pov === "second")
+    return `<action> は相手を「あなた」と呼ぶ二人称視点で書く。相手から見えること・感じることを中心に、${name} の動作は相手の目に映る形で描く。相手の発言をそのまま書き写さん。`;
+  if (pov === "third")
+    return `<action> は ${name} を名前か「彼」「彼女」で呼ぶ三人称視点で書く。相手は二人称で呼ぶ。相手の発言をそのまま書き写さん。`;
+  return undefined;
+};
+
 const buildOutputContract = (
   name: string,
   targetChars: number,
@@ -113,6 +125,7 @@ const buildOutputContract = (
   dropMinChars?: boolean,
   soloReaction?: boolean,
   style?: "prose" | "dialogue",
+  pov?: NarrationPov,
 ): string =>
   [
     "【出力形式】",
@@ -122,7 +135,8 @@ const buildOutputContract = (
     `<dialogue> は ${name} 本人の声で、相手へ直接話しかける。`,
     soloReaction
       ? `<action> と <inner> は ${name} 本人が体験する一人称視点で書くが、書いていいのは ${name} 自身の動作・感覚・内心だけ。相手の動作や台詞を代行して書くな。相手の直前の発言に書かれた動作への反応（触られて・掴まれて等）は書いていいが、相手の新しい動作を捏造して場面を進めるな。`
-      : `<action> と <inner> は ${name} 本人が体験する一人称視点で書く。自分を「${name}」や三人称（彼女・彼）で呼ばん。相手の動作は相手を二人称で呼んで書く。相手の発言をそのまま書き写さん。`,
+      : (buildPovLine(name, pov) ??
+        `<action> と <inner> は ${name} 本人が体験する一人称視点で書く。自分を「${name}」や三人称（彼女・彼）で呼ばん。相手の動作は相手を二人称で呼んで書く。相手の発言をそのまま書き写さん。`),
     // Phase 1 duel の A3 再仕様腕（extend 発火率が erotic+climax で 33% と閾値 50% 未満だったため、
     // 仮説を extend 強制から字数下限の強制へ移した）。dropMinChars で下限だけ外す。
     dropMinChars
@@ -154,6 +168,8 @@ export const composeSystemPrompt = (input: {
   soloReaction?: boolean;
   // RIT-203: 文体スタイル（ユーザー設定）。balanced は未指定扱い。
   style?: "prose" | "dialogue";
+  // #347: 語りの視点。first は未指定扱い（従来の契約）。
+  pov?: NarrationPov;
 }): string => {
   const ledger: SceneLedger = { ...input.ledger, phase: input.phase };
   const sections = [
@@ -166,6 +182,7 @@ export const composeSystemPrompt = (input: {
       input.dropMinChars,
       input.soloReaction,
       input.style,
+      input.pov,
     ),
     ...formatUsedPhrasesBlock(input.usedPhrases ?? []),
     formatExemplar(input.exemplar),

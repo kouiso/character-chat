@@ -4,13 +4,14 @@
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
-import type { ChatMode, ChatStyle, Handedness } from "../server/user-settings";
+import type { ChatMode, ChatStyle, Handedness, NarrationPov } from "../server/user-settings";
 
 import "./settings-screen.css";
 
 export type UserSettings = {
   chatMode: ChatMode;
   style: ChatStyle;
+  narrationPov: NarrationPov;
   voiceAutoplay: boolean;
   handedness: Handedness;
 };
@@ -35,6 +36,12 @@ const STYLE_OPTIONS: { value: ChatStyle; label: string }[] = [
   { value: "balanced", label: "そのまま" },
   { value: "prose", label: "地の文重め" },
   { value: "dialogue", label: "会話重め" },
+];
+
+const POV_OPTIONS: { value: NarrationPov; label: string }[] = [
+  { value: "first", label: "一人称" },
+  { value: "second", label: "二人称" },
+  { value: "third", label: "三人称" },
 ];
 
 const HAND_OPTIONS: { value: Handedness; label: string }[] = [
@@ -167,6 +174,7 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
   const writeSeq = useRef<Record<SettingKey, number>>({
     chatMode: 0,
     style: 0,
+    narrationPov: 0,
     handedness: 0,
     voiceAutoplay: 0,
   });
@@ -210,7 +218,7 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
     writeChain.current[key] = task;
   }
 
-  const segmented = <K extends "chatMode" | "style" | "handedness">(
+  const segmented = <K extends "chatMode" | "style" | "narrationPov" | "handedness">(
     key: K,
     label: string,
     options: { value: UserSettings[K]; label: string }[],
@@ -256,6 +264,16 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
           {segmented("style", "文体", STYLE_OPTIONS)}
           {failures.style && <FailureBlock failure={failures.style} />}
           <p className="v2-settings-note">地の文重めは描写を厚く、会話重めはセリフ中心に。</p>
+        </section>
+        <div className="v2-settings-gap-24" aria-hidden="true" />
+
+        <section aria-label="語りの視点" className="v2-settings-section">
+          <h2 className="v2-settings-section-title">語りの視点</h2>
+          {segmented("narrationPov", "語りの視点", POV_OPTIONS)}
+          {failures.narrationPov && <FailureBlock failure={failures.narrationPov} />}
+          <p className="v2-settings-note">
+            一人称はその子の目線、二人称は「あなた」と呼ぶ語り、三人称は外から描きます。
+          </p>
         </section>
         <div className="v2-settings-gap-8" aria-hidden="true" />
         <p className="v2-settings-note">どちらも、会話に合わせて AI が変えることがあります。</p>

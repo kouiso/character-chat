@@ -23,6 +23,7 @@ import type { AnyRootRoute } from "@tanstack/react-router";
 const BASE: UserSettings = {
   chatMode: "standard",
   style: "balanced",
+  narrationPov: "first",
   voiceAutoplay: false,
   handedness: "right",
 };
@@ -104,6 +105,14 @@ describe("SettingsScreen（板 Settings）", () => {
     ).toEqual(["そのまま", "地の文重め", "会話重め"]);
     expect(selectedIn("文体")?.textContent).toBe("そのまま");
 
+    const pov = screen.getByRole("radiogroup", { name: "語りの視点" });
+    expect(
+      within(pov)
+        .getAllByRole("radio")
+        .map((r) => r.textContent),
+    ).toEqual(["一人称", "二人称", "三人称"]);
+    expect(selectedIn("語りの視点")?.textContent).toBe("一人称");
+
     const hand = screen.getByRole("radiogroup", { name: "持つ手" });
     expect(
       within(hand)
@@ -132,6 +141,15 @@ describe("SettingsScreen（板 Settings）", () => {
       screen.getByRole("switch", { name: "声を自動で再生" }).getAttribute("aria-checked"),
     ).toBe("true");
     await waitFor(() => expect(calls).toEqual([{ chatMode: "quality" }, { voiceAutoplay: true }]));
+  });
+
+  it("語りの視点を選ぶと narrationPov だけ PUT する（#347）", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: true }));
+    await renderScreen();
+
+    fireEvent.click(screen.getByRole("radio", { name: "三人称" }));
+    expect(selectedIn("語りの視点")?.textContent).toBe("三人称");
+    await waitFor(() => expect(calls).toEqual([{ narrationPov: "third" }]));
   });
 
   it("保存に失敗すると選びを元に戻し、その項目の下に「もう一度」を出す", async () => {
