@@ -132,6 +132,19 @@ describe("readNarrationPov / setNarrationPov", () => {
     await setNarrationPov(local.d1, userId, "second", T0 + 2);
     expect(await readNarrationPov(local.d1, userId)).toBe("second");
   });
+
+  it("narration_pov 列の無い DB では first へ倒す（migration 適用前の公開窓）", async () => {
+    const missingColumnD1 = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => {
+            throw new Error("D1_ERROR: no such column: narration_pov");
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    expect(await readNarrationPov(missingColumnD1, "local")).toBe("first");
+  });
 });
 
 // 燈デザイン「持つ手」設定。

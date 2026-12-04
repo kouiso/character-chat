@@ -83,12 +83,25 @@ export type NarrationPov = (typeof NARRATION_POVS)[number];
 const isNarrationPov = (v: unknown): v is NarrationPov =>
   typeof v === "string" && (NARRATION_POVS as readonly string[]).includes(v);
 
+// migration 適用より先に新版だけ公開された短い窓でも、既定値を使う利用者の
+// 設定読み出しと会話開始を止めんようにする。列がある通常経路では例外を隠さん。
+const isMissingNarrationPovColumn = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : String(error);
+  const lower = message.toLowerCase();
+  return lower.includes("no such column") && lower.includes("narration_pov");
+};
+
 export const readNarrationPov = async (db: D1Database, userId: string): Promise<NarrationPov> => {
-  const row = await db
-    .prepare("SELECT narration_pov FROM v2_user_settings WHERE user_id = ?")
-    .bind(userId)
-    .first<{ narration_pov: string }>();
-  return isNarrationPov(row?.narration_pov) ? row.narration_pov : "first";
+  try {
+    const row = await db
+      .prepare("SELECT narration_pov FROM v2_user_settings WHERE user_id = ?")
+      .bind(userId)
+      .first<{ narration_pov: string }>();
+    return isNarrationPov(row?.narration_pov) ? row.narration_pov : "first";
+  } catch (error) {
+    if (isMissingNarrationPovColumn(error)) return "first";
+    throw error;
+  }
 };
 
 export const setNarrationPov = async (
