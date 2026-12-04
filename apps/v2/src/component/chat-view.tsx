@@ -450,6 +450,9 @@ const TrayToggle = ({ open, onToggle }: { open: boolean; onToggle: () => void })
 
 // 入力の行とその上の通知。待っている間は送信ボタンを「止める」と入れ替える（部品 D）。
 // 持つ手が左の時は「＋」と送信・止めるの位置を左右入れ替える（板 TalkLeft）。
+// 5 行で止めて内側を回す。4,000 字を貼った時に欄が画面下の操作を押し出さんようにする。
+const MESSAGE_INPUT_MAX_HEIGHT = 144;
+
 const ChatFooter = ({
   trayContent,
   busy,
@@ -478,7 +481,18 @@ const ChatFooter = ({
   call,
 }: ChatFooterProps) => {
   const [trayOpen, setTrayOpen] = useState(false);
+  const messageInputRef = useRef<HTMLTextAreaElement | null>(null);
   const overLimit = input.length > MAX_MESSAGE_LENGTH;
+  const canSubmit = ![busy, pending !== null, input.trim().length === 0, overLimit].some(Boolean);
+
+  useEffect(() => {
+    const element = messageInputRef.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${Math.min(Math.max(element.scrollHeight, 48), MESSAGE_INPUT_MAX_HEIGHT)}px`;
+    element.style.overflowY = element.scrollHeight > MESSAGE_INPUT_MAX_HEIGHT ? "auto" : "hidden";
+  }, [input]);
+
   return (
     <div className="v2-talk-footer">
       {rewoundFrom !== null && (
@@ -526,9 +540,16 @@ const ChatFooter = ({
         }}
       >
         <TrayToggle open={trayOpen} onToggle={() => setTrayOpen(!trayOpen)} />
-        <input
+        <textarea
+          ref={messageInputRef}
+          rows={1}
           value={input}
           onChange={(event) => onInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (canSubmit) event.currentTarget.form?.requestSubmit();
+          }}
           // 板 TalkWaiting: 返事を待っている間は追記を促す文へ変わる。
           placeholder={isWaitingPhase(phase) ? "つづけて書けます" : "なに話す？"}
           aria-label="メッセージ"
@@ -538,11 +559,7 @@ const ChatFooter = ({
           // 部品 D: 待っている間は送信ボタンと入れ替わる（FR-6）。
           <TurnStopButton disabled={stopping} onClick={onStop} />
         ) : (
-          <button
-            type="submit"
-            aria-label="送信"
-            disabled={[busy, pending !== null, input.trim().length === 0, overLimit].some(Boolean)}
-          >
+          <button type="submit" aria-label="送信" disabled={!canSubmit}>
             <TalkIcon name="send" />
           </button>
         )}

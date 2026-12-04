@@ -76,6 +76,61 @@ describe("ChatView", () => {
     expect(screen.getByRole("button", { name: "送信" })).toBeDisabled();
   });
 
+  it("入力欄は複数行を受け付け、入力行数に合わせて上限まで育つ", () => {
+    render(<ChatView characterId="char-koharu-ex" characterName="小春" />);
+    const box = screen.getByRole("textbox", { name: "メッセージ" });
+
+    expect(box.tagName).toBe("TEXTAREA");
+    let measuredHeight = 48;
+    Object.defineProperty(box, "scrollHeight", {
+      configurable: true,
+      get: () => measuredHeight,
+    });
+
+    measuredHeight = 96;
+    fireEvent.change(box, { target: { value: "一行目\n二行目" } });
+    expect(box).toHaveValue("一行目\n二行目");
+    expect(box.style.height).toBe("96px");
+    expect(box.style.overflowY).toBe("hidden");
+
+    measuredHeight = 200;
+    fireEvent.change(box, {
+      target: { value: "一行目\n二行目\n三行目\n四行目\n五行目\n六行目\n七行目" },
+    });
+    expect(box.style.height).toBe("144px");
+    expect(box.style.overflowY).toBe("auto");
+  });
+
+  it("Enter は送信、Shift+Enter と変換中の Enter は改行へ残す", () => {
+    render(<ChatView characterId="char-koharu-ex" characterName="小春" />);
+    const box = screen.getByRole("textbox", { name: "メッセージ" });
+    const requestSubmit = vi
+      .spyOn(HTMLFormElement.prototype, "requestSubmit")
+      .mockImplementation(() => {});
+    fireEvent.change(box, { target: { value: "よろしく" } });
+
+    expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(false);
+    expect(requestSubmit).toHaveBeenCalledTimes(1);
+
+    expect(fireEvent.keyDown(box, { key: "Enter", shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(box, { key: "Enter", isComposing: true })).toBe(true);
+    expect(requestSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("空欄・上限超えでは Enter を送信へ進めない", () => {
+    render(<ChatView characterId="char-koharu-ex" characterName="小春" />);
+    const box = screen.getByRole("textbox", { name: "メッセージ" });
+    const requestSubmit = vi
+      .spyOn(HTMLFormElement.prototype, "requestSubmit")
+      .mockImplementation(() => {});
+
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.change(box, { target: { value: "あ".repeat(4001) } });
+    fireEvent.keyDown(box, { key: "Enter" });
+
+    expect(requestSubmit).not.toHaveBeenCalled();
+  });
+
   it("空の会話では「初回のひとこと」が冒頭に出て、送った後も残る", async () => {
     writeChatSession("a", { version: 1, conversationId: null, pending: null });
     vi.stubGlobal(
@@ -654,7 +709,8 @@ describe("ChatView", () => {
     );
     expect(readChatSession("a").pending).toBeNull();
     expect(screen.getByText("前の応答")).toBeInTheDocument();
-    expect(screen.queryByText("失敗した質問")).not.toBeInTheDocument();
+    const log = screen.getByRole("log", { name: "会話のメッセージ" });
+    expect(within(log).queryByText("失敗した質問")).not.toBeInTheDocument();
     expect(document.querySelectorAll(".v2-bubble")).toHaveLength(2);
   });
 
@@ -1253,7 +1309,7 @@ describe("ChatView", () => {
     const form = screen.getByRole("textbox", { name: "メッセージ" }).closest("form");
     expect(form).toHaveAttribute("data-hand", "left");
     // DOM の順は＋・入力・送信のまま保ち、並び替えは CSS の order に任せる。
-    const children = Array.from(form?.querySelectorAll("button, input") ?? []);
+    const children = Array.from(form?.querySelectorAll("button, textarea") ?? []);
     expect(children.indexOf(form?.querySelector(".v2-talk-plus") as Element)).toBeLessThan(
       children.indexOf(form?.querySelector('button[type="submit"]') as Element),
     );

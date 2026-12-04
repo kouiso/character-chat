@@ -10,6 +10,7 @@
 
 .v2-chat button,
 .v2-chat input,
+.v2-chat textarea,
 .v2-talk-sheet button,
 .v2-talk-sheet input {
   font-family: inherit;
@@ -135,23 +136,27 @@
 
 .v2-talk-footer .v2-chat-form {
   flex-wrap: nowrap;
+  align-items: flex-end;
   gap: 8px;
   padding: 12px 16px 0;
 }
 
-.v2-talk-footer .v2-chat-form input {
+.v2-talk-footer .v2-chat-form textarea {
   order: 0;
-  height: 48px;
-  padding: 0 20px;
+  min-height: 48px;
+  max-height: 144px;
+  padding: 11px 20px;
   border: 1px solid var(--color-well-border);
   border-radius: var(--radius-pill);
   background: var(--color-well);
   color: var(--color-text);
+  font-family: inherit;
   font-size: var(--text-body-size);
   line-height: var(--text-title-line);
+  resize: none;
 }
 
-.v2-talk-footer input::placeholder {
+.v2-talk-footer textarea::placeholder {
   color: var(--color-text-sub);
   opacity: 1;
 }
@@ -201,12 +206,45 @@
 .v2-talk-footer .v2-chat-form[data-hand="left"] .v2-talk-plus {
   order: 3;
 }
-.v2-talk-footer .v2-chat-form[data-hand="left"] input {
+.v2-talk-footer .v2-chat-form[data-hand="left"] textarea {
   order: 2;
 }
 .v2-talk-footer .v2-chat-form[data-hand="left"] button[type="submit"],
 .v2-talk-footer .v2-chat-form[data-hand="left"] .v2-turn-stop {
   order: 1;
+}
+
+/* スマホ幅では入力欄を一行目いっぱいに取り、操作は二行目へ逃がす。
+   一行に詰めると複数行へ育った欄が指の届く幅を残さん。 */
+@media (max-width: 480px) {
+  .v2-talk-footer .v2-chat-form {
+    flex-wrap: wrap;
+  }
+  .v2-talk-footer .v2-chat-form textarea {
+    order: 1;
+    flex: 0 0 100%;
+    width: 100%;
+  }
+  .v2-talk-footer .v2-chat-form .v2-talk-plus {
+    order: 2;
+  }
+  .v2-talk-footer .v2-chat-form button[type="submit"],
+  .v2-talk-footer .v2-chat-form .v2-turn-stop {
+    order: 3;
+    margin-left: auto;
+  }
+  .v2-talk-footer .v2-chat-form[data-hand="left"] textarea {
+    order: 1;
+  }
+  .v2-talk-footer .v2-chat-form[data-hand="left"] button[type="submit"],
+  .v2-talk-footer .v2-chat-form[data-hand="left"] .v2-turn-stop {
+    order: 2;
+    margin-left: 0;
+  }
+  .v2-talk-footer .v2-chat-form[data-hand="left"] .v2-talk-plus {
+    order: 3;
+    margin-left: auto;
+  }
 }
 
 /* 字数カウンタ（WORDING「文字数の上限」）: 8 割超で右端に数え、超過で失敗の文＋「!」。 */
