@@ -63,6 +63,7 @@ const UNAUTHENTICATED_PROBES = [
   ["OPTIONS", "/api/chat/example"],
   ["GET", "/api/media/message-1"],
   ["GET", "/api/characters"],
+  ["POST", "/api/characters/draft"],
   ["GET", "/api/characters/example"],
   ["GET", "/api/characters/example/avatar"],
   ["GET", "/characters/example"],
