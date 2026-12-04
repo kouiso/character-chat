@@ -153,7 +153,12 @@ describe("CharacterForm の入力欄の一覧", () => {
       "タグ",
       "公開設定",
     ]);
-    expect(screen.queryByLabelText("アバターの参照")).toBeNull();
+  });
+
+  // 顔の入力は #294 で文字列の欄から選ぶ形に変わった。畳まれているので開いた時だけ欄が出る。
+  it("顔は「顔を変える」を開くと画像ファイルの入力欄が出る", () => {
+    render(<CharacterForm revision={0} draftKey="inventory-avatar" onSubmit={vi.fn()} />);
+    expect(screen.queryByLabelText("顔にする画像のファイル")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "顔を変える" }));
     expect(screen.getByLabelText("顔にする画像のファイル")).toBeInTheDocument();
   });
