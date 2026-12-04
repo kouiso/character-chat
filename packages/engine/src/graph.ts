@@ -866,7 +866,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           ledger: state.ledger,
           phase: state.ledger.phase,
           targetChars: scaledTargetChars(mechanics(state)),
-          exemplar: exemplarForPhase(state.ledger.phase),
+          exemplar: exemplarForPhase(state.ledger.phase, deps.pov),
           // 直前 6 ターンで使った言い回しを名指しして、語の使い回しを生成の前に止める。
           usedPhrases: collectUsedPhrases(
             state.history
@@ -1024,7 +1024,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
         const previousChunks = [
           // お手本はモデルが丸写しする（2026-09-04 v2 arm、絶頂ターンが EXEMPLAR_CLIMAX を逐語再現）。
           // 直前の塊と同じ扱いで比較対象に入れて、写したら反復として落とす。
-          ...splitChunks(exemplarForPhase(state.ledger.phase)),
+          ...splitChunks(exemplarForPhase(state.ledger.phase, deps.pov)),
           ...previousTurnChunks(state.history),
           // FR-5: このターンで判定を通った塊の直近 20 個だけ。落ちた塊は画面に出とらんので
           // 比べる相手に入れん（前は chunks 全部を見とって、落ちた別の塊に似とるだけで

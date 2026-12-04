@@ -170,18 +170,22 @@ describe("composeSystemPrompt v0002", () => {
       tics: ["えへへ", "あの…", "ふふ", "その…", "ええと", "あのね"],
     };
     const phases = ["conversation", "intimate", "erotic", "climax", "afterglow"] as const;
+    const povs = ["first", "second", "third"] as const;
     for (const phase of phases) {
-      const system = composeSystemPrompt({
-        sheet,
-        name: "桜庭 さくら",
-        ledger: emptyLedger(),
-        phase,
-        targetChars: targetCharsForPhase(phase),
-        exemplar: exemplarForPhase(phase),
-        usedPhrases: worstUsedPhrases,
-        voice: worstVoice,
-      });
-      expect(system.length).toBeLessThanOrEqual(MAX_SYSTEM_CHARS);
+      for (const pov of povs) {
+        const system = composeSystemPrompt({
+          sheet,
+          name: "桜庭 さくら",
+          ledger: emptyLedger(),
+          phase,
+          targetChars: targetCharsForPhase(phase),
+          exemplar: exemplarForPhase(phase, pov),
+          usedPhrases: worstUsedPhrases,
+          voice: worstVoice,
+          pov,
+        });
+        expect(system.length).toBeLessThanOrEqual(MAX_SYSTEM_CHARS);
+      }
     }
   });
 });
