@@ -119,6 +119,46 @@ export const setNarrationPov = async (
     .run();
 };
 
+// #408: 返答スタイル。normal=従来どおり、choices=既存の発話候補 API を使う。
+export const REPLY_STYLES = ["normal", "choices"] as const;
+export type ReplyStyle = (typeof REPLY_STYLES)[number];
+const isReplyStyle = (v: unknown): v is ReplyStyle =>
+  typeof v === "string" && (REPLY_STYLES as readonly string[]).includes(v);
+
+const isMissingReplyStyleColumn = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : String(error);
+  const lower = message.toLowerCase();
+  return lower.includes("no such column") && lower.includes("reply_style");
+};
+
+export const readReplyStyle = async (db: D1Database, userId: string): Promise<ReplyStyle> => {
+  try {
+    const row = await db
+      .prepare("SELECT reply_style FROM v2_user_settings WHERE user_id = ?")
+      .bind(userId)
+      .first<{ reply_style: string }>();
+    return isReplyStyle(row?.reply_style) ? row.reply_style : "normal";
+  } catch (error) {
+    if (isMissingReplyStyleColumn(error)) return "normal";
+    throw error;
+  }
+};
+
+export const setReplyStyle = async (
+  db: D1Database,
+  userId: string,
+  style: ReplyStyle,
+  now: number,
+): Promise<void> => {
+  await db
+    .prepare(
+      "INSERT INTO v2_user_settings (user_id, reply_style, updated_at) VALUES (?, ?, ?) " +
+        "ON CONFLICT(user_id) DO UPDATE SET reply_style = excluded.reply_style, updated_at = excluded.updated_at",
+    )
+    .bind(userId, style, now)
+    .run();
+};
+
 // RIT-211: 応答音声の自動再生 ON/OFF。手動再生はこの設定に関わらず残す。
 export const readVoiceAutoplay = async (db: D1Database, userId: string): Promise<boolean> => {
   const row = await db
