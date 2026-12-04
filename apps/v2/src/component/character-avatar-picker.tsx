@@ -7,7 +7,7 @@ import {
   uploadAvatarFile,
   AvatarRequestError,
 } from "../lib/avatar-client";
-import { avatarUrl } from "../lib/avatar-url";
+import { avatarUrl, unsavedAvatarUrl } from "../lib/avatar-url";
 
 const AvatarAlbumSheet = ({
   characterId,
@@ -132,6 +132,23 @@ const AvatarMenu = ({
   );
 };
 
+const currentAvatarSrc = ({
+  characterId,
+  savedAvatarRef,
+  avatarRef,
+  preview,
+}: {
+  characterId?: string;
+  savedAvatarRef: string | null;
+  avatarRef: string | null;
+  preview: string | null;
+}): string | null => {
+  if (avatarRef && avatarRef === savedAvatarRef && characterId) {
+    return avatarUrl(characterId, avatarRef);
+  }
+  return preview ?? unsavedAvatarUrl(characterId, avatarRef);
+};
+
 // 板 CharacterEdit「顔を変える」。「描き直す」は別の作業単位なのでここには置かない。
 export const CharacterAvatarPicker = ({
   characterId,
@@ -140,7 +157,7 @@ export const CharacterAvatarPicker = ({
   onChange,
 }: {
   characterId?: string;
-  // 保存済みの値。これと同じ間は配信の URL で、違う間は選んだ直後の見た目で出す。
+  // 保存済みの値。これと同じ間は通常の配信 URL で、違う間は選択直後の見た目か保存前の配信 URL で出す。
   savedAvatarRef: string | null;
   avatarRef: string | null;
   onChange: (ref: string | null) => void;
@@ -165,10 +182,7 @@ export const CharacterAvatarPicker = ({
     setPreview(url);
   };
 
-  const current =
-    avatarRef && avatarRef === savedAvatarRef && characterId
-      ? avatarUrl(characterId, avatarRef)
-      : preview;
+  const current = currentAvatarSrc({ characterId, savedAvatarRef, avatarRef, preview });
 
   const apply = async (task: () => Promise<string>, shown: string, revocable: boolean) => {
     setSending(true);

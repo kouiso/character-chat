@@ -3,7 +3,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { avatarUrl } from "./avatar-url";
+import { avatarUrl, unsavedAvatarUrl } from "./avatar-url";
 
 describe("avatarUrl", () => {
   it("avatar が在れば /api/characters/<id>/avatar", () => {
@@ -34,5 +34,21 @@ describe("avatarUrl", () => {
     expect(avatarUrl("char-akane", null)).toBeNull();
     expect(avatarUrl("char-akane", undefined)).toBeNull();
     expect(avatarUrl("char-akane", "")).toBeNull();
+  });
+});
+
+describe("unsavedAvatarUrl", () => {
+  it("保存前の参照を ref に入れ、新規は予約の id を使う", () => {
+    const ref = "local/0f8fad5b-d9cb-469f-a165-70867728950e.png";
+    const url = unsavedAvatarUrl(undefined, ref);
+    expect(url).toMatch(/^\/api\/characters\/new\/avatar\?ref=[^&]+&v=[\da-z]+$/);
+    expect(url).toContain(`ref=${encodeURIComponent(ref)}`);
+    expect(unsavedAvatarUrl("character", ref)).toContain("/api/characters/character/avatar?");
+  });
+
+  it("null/undefined/空は null（<img> を出さない）", () => {
+    expect(unsavedAvatarUrl("character", null)).toBeNull();
+    expect(unsavedAvatarUrl("character", undefined)).toBeNull();
+    expect(unsavedAvatarUrl("character", "")).toBeNull();
   });
 });

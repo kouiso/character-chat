@@ -13,3 +13,14 @@ const versionOf = (avatar: string): string => {
 
 export const avatarUrl = (id: string, avatar: string | null | undefined): string | null =>
   avatar ? `/api/characters/${encodeURIComponent(id)}/avatar?v=${versionOf(avatar)}` : null;
+
+// 保存前に取り込んだ顔は character.avatar にまだ入っていない。object URL は画面を閉じると
+// 無効になるので、下書き復元時は取り込み済みの参照を明示して持ち主向けの配信口から出す。
+export const unsavedAvatarUrl = (
+  id: string | undefined,
+  avatar: string | null | undefined,
+): string | null => {
+  if (!avatar) return null;
+  const query = new URLSearchParams({ ref: avatar, v: versionOf(avatar) });
+  return `/api/characters/${encodeURIComponent(id ?? "new")}/avatar?${query}`;
+};

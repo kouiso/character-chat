@@ -49,9 +49,22 @@ describe("GET /api/characters/:id/avatar", () => {
       createdAt: Date.now(),
     });
 
+  let insertedLocalUser = false;
+
   beforeAll(async () => {
     local = await openLocalD1();
     mocks.d1.current = local.d1;
+    const existingLocal = await local.d1
+      .prepare("SELECT id FROM user WHERE id = 'local'")
+      .first<{ id: string }>();
+    if (!existingLocal) {
+      await local.db.insert(userTable).values({
+        id: "local",
+        email: "local@example.invalid",
+        createdAt: Date.now(),
+      });
+      insertedLocalUser = true;
+    }
     await local.db.insert(userTable).values({
       id: stranger,
       email: `${stranger}@example.invalid`,
@@ -77,6 +90,9 @@ describe("GET /api/characters/:id/avatar", () => {
       .prepare("DELETE FROM v2_character_publish WHERE character_id = ?")
       .bind(publishedChar)
       .run();
+    if (insertedLocalUser) {
+      await local.d1.prepare("DELETE FROM user WHERE id = 'local'").run();
+    }
     await local.dispose();
   });
 
