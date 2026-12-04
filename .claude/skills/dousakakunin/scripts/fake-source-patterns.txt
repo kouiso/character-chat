@@ -1,0 +1,11 @@
+# 撮影スクリプトが「応答を差し替えた」「実アプリでない」ことを示す印。
+# check-source.py が読む（1行1正規表現）。
+# 1つでも一致したら、その撮影スクリプト由来の画像は PR の証跡にしない。
+\.route\(
+\.fulfill\(
+routeFromHAR
+setContent\(
+(?<![A-Za-z])msw(?:js)?(?![A-Za-z])
+setupWorker
+file://
+about:blank
