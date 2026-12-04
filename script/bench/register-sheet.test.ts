@@ -11,7 +11,7 @@ import { buildCharacterTable } from "./character-fixture";
 // register-check がどのシートを「丁寧語固定」と読むかを、実データで固定する。
 // refute-r2 2026-09-14 #6 の実測: 190シート中18体が丁寧語固定と判定され、うち6体は
 // 同じシートに「場面で崩れる」と書いてあった。シートが望んどる崩れを不合格にするのは
-// prompt/instructions/no-injected-ai-filter.md が禁じる向きの誤りなので、
+// .claude/rules/no-injected-ai-filter.md が禁じる向きの誤りなので、
 // 条件付き・崩れる前提の敬語は丁寧語固定と読まん。
 const loadSheets = (): Map<string, string> => {
   const db = buildCharacterTable();

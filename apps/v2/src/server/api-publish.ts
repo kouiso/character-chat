@@ -8,8 +8,9 @@ import {
 } from "@v2/db";
 import { z } from "zod";
 
-import { LOCAL_USER_ID } from "./identity";
 import { canAccessCharacter } from "./character-access";
+import { parseCatalogQuery, parseTags, queryCatalogItems } from "./catalog-query";
+import { LOCAL_USER_ID } from "./identity";
 import { getPlatform } from "./platform";
 
 const json = (status: number, body: Record<string, unknown>): Response =>
@@ -40,6 +41,7 @@ export type CatalogItem = {
   name: string;
   avatar: string | null;
   greeting: string;
+  tags: string[];
   summary: string | null;
   authorUserId: string;
   publishedAt: number;
@@ -55,12 +57,14 @@ const toCatalogItem = (row: {
   name: string;
   avatar: string | null;
   greeting: string;
+  tags?: string | null;
   play_count: number | null;
 }): CatalogItem => ({
   characterId: row.character_id,
   name: row.name,
   avatar: row.avatar,
   greeting: row.greeting,
+  tags: parseTags(row.tags ?? null),
   summary: row.summary,
   authorUserId: row.user_id,
   publishedAt: row.published_at,
@@ -111,11 +115,11 @@ export const handlePublishUnset = async (characterId: string): Promise<Response>
 export const loadCatalogItems = async (db: D1Database): Promise<CatalogItem[]> => {
   const { results } = await db
     .prepare(
-      "SELECT p.character_id, p.user_id, p.summary, p.published_at, c.name, c.avatar, c.greeting, " +
+      "SELECT p.character_id, p.user_id, p.summary, p.published_at, c.name, c.avatar, c.greeting, c.tags, " +
         "(SELECT COALESCE(SUM(play_count), 0) FROM v2_clip WHERE v2_clip.character_id = p.character_id) " +
         "AS play_count " +
         "FROM v2_character_publish p JOIN character c ON c.id = p.character_id " +
-        "ORDER BY p.published_at DESC LIMIT 100",
+        "ORDER BY p.published_at DESC LIMIT 500",
     )
     .all<{
       character_id: string;
@@ -125,22 +129,27 @@ export const loadCatalogItems = async (db: D1Database): Promise<CatalogItem[]> =
       name: string;
       avatar: string | null;
       greeting: string;
+      tags: string | null;
       play_count: number | null;
     }>();
   return (results ?? []).map(toCatalogItem);
 };
 
-// GET /api/catalog — 公開キャラ一覧（新しい順）
-export const handleCatalogList = async (): Promise<Response> => {
+// tags が JSON 文字列で SQL では絞れないため、絞り込みと並べ替えは取得後に行う（上限500件）。
+export const handleCatalogList = async (request?: Request): Promise<Response> => {
+  const query = parseCatalogQuery(
+    request ? new URL(request.url).searchParams : new URLSearchParams(),
+  );
+  if (!query.ok) return json(422, { message: query.message });
   const { env } = await getPlatform();
-  return json(200, { items: await loadCatalogItems(env.DB) });
+  return json(200, { items: queryCatalogItems(await loadCatalogItems(env.DB), query.value) });
 };
 
 // GET /api/catalog/:id — 公開キャラ詳細（公開中のみ。プロンプト等は返さない）
 export const handleCatalogDetail = async (characterId: string): Promise<Response> => {
   const { env } = await getPlatform();
   const row = await env.DB.prepare(
-    "SELECT p.character_id, p.user_id, p.summary, p.published_at, c.name, c.avatar, c.greeting, " +
+    "SELECT p.character_id, p.user_id, p.summary, p.published_at, c.name, c.avatar, c.greeting, c.tags, " +
       "(SELECT COALESCE(SUM(play_count), 0) FROM v2_clip WHERE v2_clip.character_id = p.character_id) " +
       "AS play_count " +
       "FROM v2_character_publish p JOIN character c ON c.id = p.character_id " +
@@ -155,6 +164,7 @@ export const handleCatalogDetail = async (characterId: string): Promise<Response
       name: string;
       avatar: string | null;
       greeting: string;
+      tags: string | null;
       play_count: number | null;
     }>();
   if (!row) return json(404, { message: "公開キャラクターが見つかりません。" });

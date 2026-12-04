@@ -6,7 +6,15 @@ const state = vi.hoisted(() => ({
   publishes: new Map<string, { user_id: string; summary: string | null; published_at: number }>(),
   characters: new Map<
     string,
-    { user_id: string; is_official?: number; name: string; avatar: string | null; greeting: string }
+    {
+      user_id: string;
+      is_official?: number;
+      name: string;
+      avatar: string | null;
+      greeting: string;
+      tags?: string[];
+      plays?: number;
+    }
   >(),
   legacyOwners: new Set<string>(),
   versions: new Map<string, string>(),
@@ -44,6 +52,8 @@ vi.mock("./platform", () => ({
                 name: state.characters.get(id)?.name ?? "",
                 avatar: null,
                 greeting: state.characters.get(id)?.greeting ?? "",
+                tags: JSON.stringify(state.characters.get(id)?.tags ?? []),
+                play_count: state.characters.get(id)?.plays ?? 0,
               })),
           }),
           bind: (...args: unknown[]) => ({
@@ -168,6 +178,40 @@ describe("api-publish", () => {
     const list: { items: { name: string }[] } = await (await handleCatalogList()).json();
     expect(list.items).toHaveLength(1);
     expect(list.items[0].name).toBe("ミア");
+  });
+
+  it("一覧は q で絞れ、sort が不正なら 422、該当なしは空配列", async () => {
+    await handlePublishSet("mine", putBody({}));
+    const get = (query: string) =>
+      handleCatalogList(new Request(`https://example.com/api/catalog${query}`));
+    const hit: { items: { name: string }[] } = await (await get("?q=ミア")).json();
+    expect(hit.items.map((i) => i.name)).toEqual(["ミア"]);
+    const none: { items: unknown[] } = await (await get("?q=存在しない&sort=popular")).json();
+    expect(none.items).toEqual([]);
+    expect((await get("?sort=rank")).status).toBe(422);
+  });
+
+  it("一覧はタグで絞り、人気順なら再生数の多い順で返す", async () => {
+    state.characters.set("mine", { ...state.characters.get("mine")!, tags: ["先輩"], plays: 2 });
+    state.characters.set("other-pub", {
+      user_id: "local",
+      name: "ノア",
+      avatar: null,
+      greeting: "おはよう",
+      tags: ["先輩", "幼なじみ"],
+      plays: 9,
+    });
+    await handlePublishSet("mine", putBody({}));
+    await handlePublishSet("other-pub", putBody({}));
+    const get = async (query: string) => {
+      const list: { items: { name: string; tags: string[] }[] } = await (
+        await handleCatalogList(new Request(`https://example.com/api/catalog${query}`))
+      ).json();
+      return list.items;
+    };
+    expect((await get("?sort=popular")).map((i) => i.name)).toEqual(["ノア", "ミア"]);
+    expect((await get("?tag=幼なじみ")).map((i) => i.name)).toEqual(["ノア"]);
+    expect((await get("?tag=先輩&sort=popular"))[0].tags).toEqual(["先輩", "幼なじみ"]);
   });
 
   it("他人のキャラは公開操作できない（404）", async () => {

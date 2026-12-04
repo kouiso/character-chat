@@ -558,8 +558,15 @@
     {
       "idx": 113,
       "version": "6",
-      "when": 1796017688620,
-      "tag": "20261130054808_rit355_remove_billing",
+      "when": 1796105310022,
+      "tag": "20261201060830_lore_entry",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "6",
+      "when": 1796371005082,
+      "tag": "20261204075645_rit355_remove_billing",
       "breakpoints": true
     }
   ]

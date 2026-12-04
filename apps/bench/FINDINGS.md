@@ -281,7 +281,7 @@ t19: 小さな吐息をもらし、そっと身体をこちらに寄せてくる
      車内に静かな呼吸音が響き、夜の闇がふたりを包み込む。
 ```
 
-`prohibitions.md` の減点軸6（反復・使い回し表現）に真正面から当たる。
+REVIEW.md CHAT-6 の減点軸6（反復・使い回し表現）に真正面から当たる。
 既存実装は `functions/api/[[route]].ts` の `penaltyByPhase` で
 frequency 0.25〜0.45 / presence 0.35〜0.58 を掛けとるが、ベンチは 0 で回しとった。
 台に frequency/presence の口を足したので、次はこれを振って測る。

@@ -59,7 +59,7 @@ import type {
   BaseChatModelCallOptions,
 } from "@langchain/core/language_models/chat_models";
 import type { AIMessageChunk } from "@langchain/core/messages";
-import { chunkGapMs } from "@v2/db/chunk-schedule";
+import { chunkGapMs, chunkSendOffsets } from "@v2/db/chunk-schedule";
 import type { StoredSummary, SummaryStore } from "@v2/db";
 import type { ScenePhase } from "@v2/prompt";
 
@@ -189,7 +189,7 @@ const previousTurnChunks = (history: HistoryMessage[]): string[] =>
 type TruncatedBy = NonNullable<GenerationRecord["truncated"]>;
 
 // 出力契約と同じ形（<response> で包む）でキャラの声を 1 例示す。action/inner は形を示すだけの
-// 定型に留め、気分や態度を書かん（prompt/instructions/no-injected-ai-filter.md: 消したら
+// 定型に留め、気分や態度を書かん（.claude/rules/no-injected-ai-filter.md: 消したら
 // 振る舞いが変わる一文は入れん）。
 const toLangchainMessages = (prompt: ComposedPrompt): BaseMessage[] => [
   new SystemMessage(prompt.system),
@@ -1194,7 +1194,8 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           conversationId: state.conversationId,
           turn: state.turn,
           generationId: state.generationId,
-          sendAt: saved.chunkSendAt,
+          sendAt: chunkSendOffsets(saved.chunkSendAt),
+          savedAt: saved.chunkSendAt[0],
         } satisfies TurnEvent);
         return {};
       })

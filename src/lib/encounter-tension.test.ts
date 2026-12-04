@@ -7,7 +7,7 @@ import {
 } from "./encounter-tension";
 
 // このアプリのプロンプトはキャラ設定に無い枠（合意・境界等）を足さない
-// prompt/instructions/no-injected-ai-filter.md 参照
+// .claude/rules/no-injected-ai-filter.md 参照
 const FORBIDDEN_FILTER_WORDS = ["合意", "同意", "セーフワード", "境界", "配慮", "倫理"] as const;
 
 // 態度・反応の種類を決めつける語も同じ理由で禁止（0055番マイグレーションで一度パージ済みの

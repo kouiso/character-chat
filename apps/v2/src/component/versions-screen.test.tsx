@@ -317,18 +317,29 @@ describe("VersionsScreen", () => {
         return Response.json({ id: "v1", version: 1, createdAt: V1.createdAt, content });
       }),
     );
-    const originalRemove = Storage.prototype.removeItem;
     let failOnce = true;
-    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (
-      this: Storage,
-      key: string,
-    ) {
-      if (failOnce && key === draftKey) {
-        failOnce = false;
-        throw new Error("storage denied");
-      }
-      originalRemove.call(this, key);
-    });
+    const shouldFail = (key: string) => {
+      if (!failOnce || key !== draftKey) return false;
+      failOnce = false;
+      return true;
+    };
+    // Node 26 では localStorage が Storage 型の実装へ載らず、型と実体の両方へ仕掛けると片方が効かない。
+    if (Object.getPrototypeOf(localStorage) === Storage.prototype) {
+      const originalRemove = Storage.prototype.removeItem;
+      vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (
+        this: Storage,
+        key: string,
+      ) {
+        if (shouldFail(key)) throw new Error("storage denied");
+        originalRemove.call(this, key);
+      });
+    } else {
+      const originalRemove = localStorage.removeItem.bind(localStorage);
+      vi.spyOn(localStorage, "removeItem").mockImplementation((key: string) => {
+        if (shouldFail(key)) throw new Error("storage denied");
+        originalRemove(key);
+      });
+    }
     const sheet = await screen.findByRole("alertdialog");
     fireEvent.click(within(sheet).getByRole("button", { name: "戻す" }));
     expect(

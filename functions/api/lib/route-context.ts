@@ -7429,7 +7429,7 @@ export const buildPhaseBeatSheet = (
   const current = labeled.slice(currentStart, currentEnd + 1);
   // まだ来とらん段階は載せん。「まだ書かん: beat 5: …と懇願」の形にすると、
   // キャラのシートにある台詞をサーバが名指しで禁じることになる
-  // （prompt/instructions/no-injected-ai-filter.md）。出さんことと禁じることは違う。
+  // （.claude/rules/no-injected-ai-filter.md）。出さんことと禁じることは違う。
   return [
     "\n[このキャラの段階] 今はここ。前の段階へ戻らず、このターンで先へ進める。",
     ...(passed.length > 0 ? [`すでに通った: ${passed.join(" / ")}`, ""] : []),
