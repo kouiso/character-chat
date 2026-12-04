@@ -10,6 +10,8 @@ vi.mock("./platform", () => ({ getPlatform: async () => platform }));
 
 const { handleSettingsReadRequest, handleSettingsWriteRequest } = await import("./api-settings");
 const {
+  CHAT_MODES,
+  CHAT_STYLES,
   readChatMode,
   readChatStyle,
   readHandedness,
@@ -326,5 +328,17 @@ describe("settings API", () => {
       );
       expect(res.status).toBe(400);
     }
+  });
+});
+
+// 返答スタイルの棚卸し（#343、docs/investigation/2026-11-30-reply-style-inventory.md）の
+// 一覧が実装とずれたら気づけるよう、軸の値を固定する。値を足す時は棚卸しも更新する。
+describe("返答スタイルの軸の一覧", () => {
+  it("返事の長さは quality・standard・light の3段", () => {
+    expect([...CHAT_MODES]).toEqual(["quality", "standard", "light"]);
+  });
+
+  it("文体は balanced・prose・dialogue の3段", () => {
+    expect([...CHAT_STYLES]).toEqual(["balanced", "prose", "dialogue"]);
   });
 });

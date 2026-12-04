@@ -655,6 +655,18 @@ body {
 .v2-typing-dot:nth-child(3) {
   animation-delay: 0.4s;
 }
+.v2-turn-waiting-main {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text);
+  font-weight: 700;
+}
+.v2-turn-waiting-elapsed {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-sub);
+  font-variant-numeric: tabular-nums;
+}
 .v2-turn-waiting-sub {
   font-size: 13px;
   line-height: 20px;
@@ -1358,4 +1370,47 @@ body {
   max-width: 480px;
   margin: 0 auto;
   padding: 16px;
+}
+.v2-avatar-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+}
+.v2-avatar-picker-face {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.v2-avatar-picker-menu,
+.v2-avatar-picker-album {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.v2-avatar-picker-album ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.v2-avatar-picker-album li button {
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+.v2-avatar-picker-album li button[aria-pressed="true"] {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+.v2-avatar-picker-album li img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
 }

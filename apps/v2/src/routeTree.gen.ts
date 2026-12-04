@@ -50,6 +50,7 @@ import { Route as ApiCatalogIdRouteImport } from './routes/api/catalog/$id'
 import { Route as ApiChapterMediaIdRouteImport } from './routes/api/chapter-media/$id'
 import { Route as ApiChapterVideoIdRouteImport } from './routes/api/chapter-video/$id'
 import { Route as ApiCharactersIdRouteImport } from './routes/api/characters/$id'
+import { Route as ApiCharactersDraftRouteImport } from './routes/api/characters/draft'
 import { Route as ApiChatIdRouteImport } from './routes/api/chat/$id'
 import { Route as ApiClipMediaIdRouteImport } from './routes/api/clip-media/$id'
 import { Route as ApiClipsIdRouteImport } from './routes/api/clips/$id'
@@ -64,7 +65,9 @@ import { Route as ApiPushVapidKeyRouteImport } from './routes/api/push/vapid-key
 import { Route as ApiRevenueAggregateRouteImport } from './routes/api/revenue_/aggregate'
 import { Route as ApiStoriesIdRouteImport } from './routes/api/stories/$id'
 import { Route as ApiVoiceCallQuotaRouteImport } from './routes/api/voice-call/quota'
+import { Route as CharactersIdVersionsRouteImport } from './routes/characters/$id_/versions'
 import { Route as ChatIdAlbumRouteImport } from './routes/chat/$id_/album'
+import { Route as ChatIdDocumentsRouteImport } from './routes/chat/$id_/documents'
 import { Route as ChatIdMemoryRouteImport } from './routes/chat/$id_/memory'
 import { Route as StoriesIdReadRouteImport } from './routes/stories/$id/read'
 import { Route as ApiCatalogIdCommentsRouteImport } from './routes/api/catalog/$id_/comments'
@@ -105,6 +108,7 @@ import { Route as ApiCharactersIdVersionsVersionRouteImport } from './routes/api
 import { Route as ApiProactiveCharactersIdSettingsRouteImport } from './routes/api/proactive/characters/$id_/settings'
 import { Route as ApiStoriesIdChaptersCidRouteImport } from './routes/api/stories/$id_/chapters/$cid'
 import { Route as ApiStoriesIdChaptersReorderRouteImport } from './routes/api/stories/$id_/chapters/reorder'
+import { Route as ApiCharactersIdVersionsVersionAvatarRouteImport } from './routes/api/characters/$id_/versions/$version_/avatar'
 import { Route as ApiStoriesIdChaptersCidComicRouteImport } from './routes/api/stories/$id_/chapters/$cid_/comic'
 import { Route as ApiStoriesIdChaptersCidIllustrationRouteImport } from './routes/api/stories/$id_/chapters/$cid_/illustration'
 import { Route as ApiStoriesIdChaptersCidVideoRouteImport } from './routes/api/stories/$id_/chapters/$cid_/video'
@@ -314,6 +318,11 @@ const ApiCharactersIdRoute = ApiCharactersIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiCharactersRoute,
 })
+const ApiCharactersDraftRoute = ApiCharactersDraftRouteImport.update({
+  id: '/draft',
+  path: '/draft',
+  getParentRoute: () => ApiCharactersRoute,
+})
 const ApiChatIdRoute = ApiChatIdRouteImport.update({
   id: '/api/chat/$id',
   path: '/api/chat/$id',
@@ -384,9 +393,19 @@ const ApiVoiceCallQuotaRoute = ApiVoiceCallQuotaRouteImport.update({
   path: '/api/voice-call/quota',
   getParentRoute: () => rootRouteImport,
 })
+const CharactersIdVersionsRoute = CharactersIdVersionsRouteImport.update({
+  id: '/characters/$id_/versions',
+  path: '/characters/$id/versions',
+  getParentRoute: () => rootRouteImport,
+})
 const ChatIdAlbumRoute = ChatIdAlbumRouteImport.update({
   id: '/chat/$id_/album',
   path: '/chat/$id/album',
+  getParentRoute: () => rootRouteImport,
+})
+const ChatIdDocumentsRoute = ChatIdDocumentsRouteImport.update({
+  id: '/chat/$id_/documents',
+  path: '/chat/$id/documents',
   getParentRoute: () => rootRouteImport,
 })
 const ChatIdMemoryRoute = ChatIdMemoryRouteImport.update({
@@ -596,6 +615,12 @@ const ApiStoriesIdChaptersReorderRoute =
     path: '/reorder',
     getParentRoute: () => ApiStoriesIdChaptersRoute,
   })
+const ApiCharactersIdVersionsVersionAvatarRoute =
+  ApiCharactersIdVersionsVersionAvatarRouteImport.update({
+    id: '/$version_/avatar',
+    path: '/$version/avatar',
+    getParentRoute: () => ApiCharactersIdVersionsRoute,
+  })
 const ApiStoriesIdChaptersCidComicRoute =
   ApiStoriesIdChaptersCidComicRouteImport.update({
     id: '/$cid_/comic',
@@ -657,6 +682,7 @@ export interface FileRoutesByFullPath {
   '/api/chapter-media/$id': typeof ApiChapterMediaIdRoute
   '/api/chapter-video/$id': typeof ApiChapterVideoIdRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/characters/draft': typeof ApiCharactersDraftRoute
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
@@ -671,7 +697,9 @@ export interface FileRoutesByFullPath {
   '/api/revenue/aggregate': typeof ApiRevenueAggregateRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/voice-call/quota': typeof ApiVoiceCallQuotaRoute
+  '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
+  '/chat/$id/documents': typeof ChatIdDocumentsRoute
   '/chat/$id/memory': typeof ChatIdMemoryRoute
   '/stories/$id/read': typeof StoriesIdReadRoute
   '/api/catalog/$id/comments': typeof ApiCatalogIdCommentsRouteWithChildren
@@ -712,6 +740,7 @@ export interface FileRoutesByFullPath {
   '/api/proactive/characters/$id/settings': typeof ApiProactiveCharactersIdSettingsRoute
   '/api/stories/$id/chapters/$cid': typeof ApiStoriesIdChaptersCidRoute
   '/api/stories/$id/chapters/reorder': typeof ApiStoriesIdChaptersReorderRoute
+  '/api/characters/$id/versions/$version/avatar': typeof ApiCharactersIdVersionsVersionAvatarRoute
   '/api/stories/$id/chapters/$cid/comic': typeof ApiStoriesIdChaptersCidComicRoute
   '/api/stories/$id/chapters/$cid/illustration': typeof ApiStoriesIdChaptersCidIllustrationRoute
   '/api/stories/$id/chapters/$cid/video': typeof ApiStoriesIdChaptersCidVideoRoute
@@ -758,6 +787,7 @@ export interface FileRoutesByTo {
   '/api/chapter-media/$id': typeof ApiChapterMediaIdRoute
   '/api/chapter-video/$id': typeof ApiChapterVideoIdRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/characters/draft': typeof ApiCharactersDraftRoute
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
@@ -772,7 +802,9 @@ export interface FileRoutesByTo {
   '/api/revenue/aggregate': typeof ApiRevenueAggregateRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/voice-call/quota': typeof ApiVoiceCallQuotaRoute
+  '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
+  '/chat/$id/documents': typeof ChatIdDocumentsRoute
   '/chat/$id/memory': typeof ChatIdMemoryRoute
   '/stories/$id/read': typeof StoriesIdReadRoute
   '/api/catalog/$id/comments': typeof ApiCatalogIdCommentsRouteWithChildren
@@ -813,6 +845,7 @@ export interface FileRoutesByTo {
   '/api/proactive/characters/$id/settings': typeof ApiProactiveCharactersIdSettingsRoute
   '/api/stories/$id/chapters/$cid': typeof ApiStoriesIdChaptersCidRoute
   '/api/stories/$id/chapters/reorder': typeof ApiStoriesIdChaptersReorderRoute
+  '/api/characters/$id/versions/$version/avatar': typeof ApiCharactersIdVersionsVersionAvatarRoute
   '/api/stories/$id/chapters/$cid/comic': typeof ApiStoriesIdChaptersCidComicRoute
   '/api/stories/$id/chapters/$cid/illustration': typeof ApiStoriesIdChaptersCidIllustrationRoute
   '/api/stories/$id/chapters/$cid/video': typeof ApiStoriesIdChaptersCidVideoRoute
@@ -860,6 +893,7 @@ export interface FileRoutesById {
   '/api/chapter-media/$id': typeof ApiChapterMediaIdRoute
   '/api/chapter-video/$id': typeof ApiChapterVideoIdRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
+  '/api/characters/draft': typeof ApiCharactersDraftRoute
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
@@ -874,7 +908,9 @@ export interface FileRoutesById {
   '/api/revenue_/aggregate': typeof ApiRevenueAggregateRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/voice-call/quota': typeof ApiVoiceCallQuotaRoute
+  '/characters/$id_/versions': typeof CharactersIdVersionsRoute
   '/chat/$id_/album': typeof ChatIdAlbumRoute
+  '/chat/$id_/documents': typeof ChatIdDocumentsRoute
   '/chat/$id_/memory': typeof ChatIdMemoryRoute
   '/stories/$id/read': typeof StoriesIdReadRoute
   '/api/catalog/$id_/comments': typeof ApiCatalogIdCommentsRouteWithChildren
@@ -915,6 +951,7 @@ export interface FileRoutesById {
   '/api/proactive/characters/$id_/settings': typeof ApiProactiveCharactersIdSettingsRoute
   '/api/stories/$id_/chapters/$cid': typeof ApiStoriesIdChaptersCidRoute
   '/api/stories/$id_/chapters/reorder': typeof ApiStoriesIdChaptersReorderRoute
+  '/api/characters/$id_/versions/$version_/avatar': typeof ApiCharactersIdVersionsVersionAvatarRoute
   '/api/stories/$id_/chapters/$cid_/comic': typeof ApiStoriesIdChaptersCidComicRoute
   '/api/stories/$id_/chapters/$cid_/illustration': typeof ApiStoriesIdChaptersCidIllustrationRoute
   '/api/stories/$id_/chapters/$cid_/video': typeof ApiStoriesIdChaptersCidVideoRoute
@@ -963,6 +1000,7 @@ export interface FileRouteTypes {
     | '/api/chapter-media/$id'
     | '/api/chapter-video/$id'
     | '/api/characters/$id'
+    | '/api/characters/draft'
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
@@ -977,7 +1015,9 @@ export interface FileRouteTypes {
     | '/api/revenue/aggregate'
     | '/api/stories/$id'
     | '/api/voice-call/quota'
+    | '/characters/$id/versions'
     | '/chat/$id/album'
+    | '/chat/$id/documents'
     | '/chat/$id/memory'
     | '/stories/$id/read'
     | '/api/catalog/$id/comments'
@@ -1018,6 +1058,7 @@ export interface FileRouteTypes {
     | '/api/proactive/characters/$id/settings'
     | '/api/stories/$id/chapters/$cid'
     | '/api/stories/$id/chapters/reorder'
+    | '/api/characters/$id/versions/$version/avatar'
     | '/api/stories/$id/chapters/$cid/comic'
     | '/api/stories/$id/chapters/$cid/illustration'
     | '/api/stories/$id/chapters/$cid/video'
@@ -1064,6 +1105,7 @@ export interface FileRouteTypes {
     | '/api/chapter-media/$id'
     | '/api/chapter-video/$id'
     | '/api/characters/$id'
+    | '/api/characters/draft'
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
@@ -1078,7 +1120,9 @@ export interface FileRouteTypes {
     | '/api/revenue/aggregate'
     | '/api/stories/$id'
     | '/api/voice-call/quota'
+    | '/characters/$id/versions'
     | '/chat/$id/album'
+    | '/chat/$id/documents'
     | '/chat/$id/memory'
     | '/stories/$id/read'
     | '/api/catalog/$id/comments'
@@ -1119,6 +1163,7 @@ export interface FileRouteTypes {
     | '/api/proactive/characters/$id/settings'
     | '/api/stories/$id/chapters/$cid'
     | '/api/stories/$id/chapters/reorder'
+    | '/api/characters/$id/versions/$version/avatar'
     | '/api/stories/$id/chapters/$cid/comic'
     | '/api/stories/$id/chapters/$cid/illustration'
     | '/api/stories/$id/chapters/$cid/video'
@@ -1165,6 +1210,7 @@ export interface FileRouteTypes {
     | '/api/chapter-media/$id'
     | '/api/chapter-video/$id'
     | '/api/characters/$id'
+    | '/api/characters/draft'
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
@@ -1179,7 +1225,9 @@ export interface FileRouteTypes {
     | '/api/revenue_/aggregate'
     | '/api/stories/$id'
     | '/api/voice-call/quota'
+    | '/characters/$id_/versions'
     | '/chat/$id_/album'
+    | '/chat/$id_/documents'
     | '/chat/$id_/memory'
     | '/stories/$id/read'
     | '/api/catalog/$id_/comments'
@@ -1220,6 +1268,7 @@ export interface FileRouteTypes {
     | '/api/proactive/characters/$id_/settings'
     | '/api/stories/$id_/chapters/$cid'
     | '/api/stories/$id_/chapters/reorder'
+    | '/api/characters/$id_/versions/$version_/avatar'
     | '/api/stories/$id_/chapters/$cid_/comic'
     | '/api/stories/$id_/chapters/$cid_/illustration'
     | '/api/stories/$id_/chapters/$cid_/video'
@@ -1272,7 +1321,9 @@ export interface RootRouteChildren {
   ApiPushVapidKeyRoute: typeof ApiPushVapidKeyRoute
   ApiRevenueAggregateRoute: typeof ApiRevenueAggregateRoute
   ApiVoiceCallQuotaRoute: typeof ApiVoiceCallQuotaRoute
+  CharactersIdVersionsRoute: typeof CharactersIdVersionsRoute
   ChatIdAlbumRoute: typeof ChatIdAlbumRoute
+  ChatIdDocumentsRoute: typeof ChatIdDocumentsRoute
   ChatIdMemoryRoute: typeof ChatIdMemoryRoute
   ApiChatIdBranchRoute: typeof ApiChatIdBranchRoute
   ApiChatIdComicRoute: typeof ApiChatIdComicRoute
@@ -1579,6 +1630,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCharactersIdRouteImport
       parentRoute: typeof ApiCharactersRoute
     }
+    '/api/characters/draft': {
+      id: '/api/characters/draft'
+      path: '/draft'
+      fullPath: '/api/characters/draft'
+      preLoaderRoute: typeof ApiCharactersDraftRouteImport
+      parentRoute: typeof ApiCharactersRoute
+    }
     '/api/chat/$id': {
       id: '/api/chat/$id'
       path: '/api/chat/$id'
@@ -1677,11 +1735,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiVoiceCallQuotaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/characters/$id_/versions': {
+      id: '/characters/$id_/versions'
+      path: '/characters/$id/versions'
+      fullPath: '/characters/$id/versions'
+      preLoaderRoute: typeof CharactersIdVersionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/chat/$id_/album': {
       id: '/chat/$id_/album'
       path: '/chat/$id/album'
       fullPath: '/chat/$id/album'
       preLoaderRoute: typeof ChatIdAlbumRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat/$id_/documents': {
+      id: '/chat/$id_/documents'
+      path: '/chat/$id/documents'
+      fullPath: '/chat/$id/documents'
+      preLoaderRoute: typeof ChatIdDocumentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chat/$id_/memory': {
@@ -1964,6 +2036,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStoriesIdChaptersReorderRouteImport
       parentRoute: typeof ApiStoriesIdChaptersRoute
     }
+    '/api/characters/$id_/versions/$version_/avatar': {
+      id: '/api/characters/$id_/versions/$version_/avatar'
+      path: '/$version/avatar'
+      fullPath: '/api/characters/$id/versions/$version/avatar'
+      preLoaderRoute: typeof ApiCharactersIdVersionsVersionAvatarRouteImport
+      parentRoute: typeof ApiCharactersIdVersionsRoute
+    }
     '/api/stories/$id_/chapters/$cid_/comic': {
       id: '/api/stories/$id_/chapters/$cid_/comic'
       path: '/$cid/comic'
@@ -2065,11 +2144,14 @@ const ApiCharactersIdMemoriesRouteWithChildren =
 
 interface ApiCharactersIdVersionsRouteChildren {
   ApiCharactersIdVersionsVersionRoute: typeof ApiCharactersIdVersionsVersionRoute
+  ApiCharactersIdVersionsVersionAvatarRoute: typeof ApiCharactersIdVersionsVersionAvatarRoute
 }
 
 const ApiCharactersIdVersionsRouteChildren: ApiCharactersIdVersionsRouteChildren =
   {
     ApiCharactersIdVersionsVersionRoute: ApiCharactersIdVersionsVersionRoute,
+    ApiCharactersIdVersionsVersionAvatarRoute:
+      ApiCharactersIdVersionsVersionAvatarRoute,
   }
 
 const ApiCharactersIdVersionsRouteWithChildren =
@@ -2079,6 +2161,7 @@ const ApiCharactersIdVersionsRouteWithChildren =
 
 interface ApiCharactersRouteChildren {
   ApiCharactersIdRoute: typeof ApiCharactersIdRoute
+  ApiCharactersDraftRoute: typeof ApiCharactersDraftRoute
   ApiCharactersIdAvatarRoute: typeof ApiCharactersIdAvatarRoute
   ApiCharactersIdDocumentsRoute: typeof ApiCharactersIdDocumentsRouteWithChildren
   ApiCharactersIdKeepRoute: typeof ApiCharactersIdKeepRoute
@@ -2092,6 +2175,7 @@ interface ApiCharactersRouteChildren {
 
 const ApiCharactersRouteChildren: ApiCharactersRouteChildren = {
   ApiCharactersIdRoute: ApiCharactersIdRoute,
+  ApiCharactersDraftRoute: ApiCharactersDraftRoute,
   ApiCharactersIdAvatarRoute: ApiCharactersIdAvatarRoute,
   ApiCharactersIdDocumentsRoute: ApiCharactersIdDocumentsRouteWithChildren,
   ApiCharactersIdKeepRoute: ApiCharactersIdKeepRoute,
@@ -2253,7 +2337,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPushVapidKeyRoute: ApiPushVapidKeyRoute,
   ApiRevenueAggregateRoute: ApiRevenueAggregateRoute,
   ApiVoiceCallQuotaRoute: ApiVoiceCallQuotaRoute,
+  CharactersIdVersionsRoute: CharactersIdVersionsRoute,
   ChatIdAlbumRoute: ChatIdAlbumRoute,
+  ChatIdDocumentsRoute: ChatIdDocumentsRoute,
   ChatIdMemoryRoute: ChatIdMemoryRoute,
   ApiChatIdBranchRoute: ApiChatIdBranchRoute,
   ApiChatIdComicRoute: ApiChatIdComicRoute,

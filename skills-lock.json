@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "skills": {
+    "hybrid-search-implementation": {
+      "source": "wshobson/agents",
+      "commit": "c96b5f6552dba32e4492307493ee613581430715",
+      "sourceType": "github",
+      "skillPath": "plugins/llm-application-dev/skills/hybrid-search-implementation/SKILL.md",
+      "computedHash": "9c2de36a9f82940de449fa550bbad7d6be9d53b5ecd5e9f2d93c548c3fa6cfaf"
+    },
+    "prompt-engineer": {
+      "source": "Jeffallan/claude-skills",
+      "commit": "47f0a14aa42f379014a655b7e556d7fe36ed904c",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/prompt-engineer/SKILL.md",
+      "computedHash": "9dd4ee7ff67b52368e0cf0fa1073122d3583adc0aaffc4d5337a7820e1d39980"
+    },
+    "rag-implementation": {
+      "source": "wshobson/agents",
+      "commit": "c96b5f6552dba32e4492307493ee613581430715",
+      "sourceType": "github",
+      "skillPath": "plugins/llm-application-dev/skills/rag-implementation/SKILL.md",
+      "computedHash": "f488cd68c88657f8e0fb6476b4b6acf0142ab4aa17ceb036f0106829a94935ab"
+    }
+  }
+}

@@ -123,12 +123,8 @@ script/e2e/**/*.d.ts
 # Claude Code plan files (session artifacts)
 .claude/plans/
 
-# claude/rules that mirror prompt/instructions (single-source is prompt/)
-.claude/rules/adult-image-gen-stance.md
-
 # Local skill replay data and test results (machine-specific artifacts)
-# 先頭スラッシュ必須: `skills/` だと全階層にマッチし、AI指示の single source である
-# prompt/skills/ と .claude/skills/ の新規追加が無言で無視される
+# 先頭スラッシュ必須: `skills/` だと全階層にマッチし、.claude/skills/ の新規追加が無言で無視される
 /skills/
 .claude/skills/**/replay/
 test-results/

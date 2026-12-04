@@ -1526,7 +1526,7 @@ export const app = new Hono<{ Bindings: Bindings }>()
       ? Math.min(veryLongMaxTokens, safeMaxResponseChars + 1024)
       : resolvedMaxTokens;
     const effectiveMinChars = resolvedMinChars;
-    // 段落数・文数・段落あたり字数のノルマは撤去した（AGENTS.md CHAT-5）。
+    // 段落数・文数・段落あたり字数のノルマは撤去した（REVIEW.md CHAT-5）。
     // 「16段落・各5文・各120字」は何を書くかを一つも与えんまま量だけ要求するので、
     // モデルは手近な小道具で埋める。実測(2026-08-16): climax ターンの13段落が
     // 鞄の紐・コーヒーカップ・栞・靴の中・窓の外の雲で、同じ文が2回そのまま出た。
@@ -1831,7 +1831,7 @@ export const app = new Hono<{ Bindings: Bindings }>()
       // cue が立つので、抜き所ほど当たりやすい。撮り直しは generationCount を 4〜5 まで
       // 押し上げて repetition として跳ね返っとった。
       //
-      // prompt/instructions/no-injected-ai-filter.md が「特定の台詞を禁止語として
+      // .claude/rules/no-injected-ai-filter.md が「特定の台詞を禁止語として
       // 指定する（例:「待って」）」と、その例に「待って」を挙げて禁じとる。品質判定で
       // 落とすとプロンプトへ足すのと同じ結果になる、とも同じ文書に書いてある。
       // キャラが本当に断った時は [ADVANCE — MANDATORY] がプロンプト側で受け持つ。

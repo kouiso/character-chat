@@ -1,1 +1,0 @@
-../../prompt/commands/tdd.md

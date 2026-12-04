@@ -27,9 +27,16 @@ import {
   type StoredTurn,
   type TurnStateRequest,
 } from "../lib/chat-session";
-import { revealChunk, scheduleReveal } from "../lib/chunk-reveal";
+import { revealBaseAt, revealChunk, scheduleReveal } from "../lib/chunk-reveal";
 import { useChatOnline } from "../lib/chat-online";
-import { isFailurePhase, isWaitingPhase, markerText, type TurnPhase } from "../lib/turn-phase";
+import { messageLayers } from "../lib/message-layers";
+import {
+  isCreationNoticePhase,
+  isFailurePhase,
+  isWaitingPhase,
+  markerText,
+  type TurnPhase,
+} from "../lib/turn-phase";
 import { followTurn } from "../lib/turn-stream";
 import { playVoiceText, readVoiceAutoplay, type VoicePlayback } from "../lib/tts";
 
@@ -558,6 +565,8 @@ const runImageRequest = async (deps: {
   setError: Dispatch<SetStateAction<string | null>>;
   setImageBusy: Dispatch<SetStateAction<boolean>>;
   setBubbles: Dispatch<SetStateAction<ChatBubble[]>>;
+  // 小出しの残りを先に出し切る。履歴で置き換えたあとに残りが重ねて出るのを防ぐ。
+  flushRevealRest: () => boolean;
 }): Promise<void> => {
   const targetConversationId = deps.conversationId.current;
   if (!targetConversationId) {
@@ -570,6 +579,7 @@ const runImageRequest = async (deps: {
     deps.setError("画像設定の数値を確認してください。");
     return;
   }
+  deps.flushRevealRest();
   const abort = new AbortController();
   deps.setImageBusy(true);
   deps.setError(null);
@@ -633,16 +643,22 @@ const startScheduledReveal = (
   setBubbles: Dispatch<SetStateAction<ChatBubble[]>>,
   texts: string[],
   sendAt: number[] | undefined,
+  baseAt: number,
   onShown?: (index: number, more: boolean) => void,
 ) => {
   revealCancel.current?.();
   let index = 0;
-  revealCancel.current = scheduleReveal(texts, sendAt, (text, more) => {
-    const shown = index;
-    index += 1;
-    setBubbles((previous) => revealChunk(previous, text, more));
-    onShown?.(shown, more);
-  });
+  revealCancel.current = scheduleReveal(
+    texts,
+    sendAt,
+    (text, more) => {
+      const shown = index;
+      index += 1;
+      setBubbles((previous) => revealChunk(previous, text, more));
+      onShown?.(shown, more);
+    },
+    baseAt,
+  );
 };
 
 // 「初回のひとこと」の冒頭バブル。履歴に無い表示専用なので id/turn・枝操作は付けん。
@@ -696,8 +712,17 @@ const TalkMenuSheet = ({
   <TalkSheet title="メニュー" onClose={onClose}>
     <p className="v2-talk-caption">{characterName}との設定</p>
     <ProactiveToggle characterId={characterId} />
+    <a
+      className="v2-talk-menu-row"
+      href={`/chat/${encodeURIComponent(characterId)}?newChat=${crypto.randomUUID()}`}
+    >
+      新しい会話
+    </a>
     <a className="v2-talk-menu-row" href={`/chat/${encodeURIComponent(characterId)}/memory`}>
       記憶
+    </a>
+    <a className="v2-talk-menu-row" href={`/chat/${encodeURIComponent(characterId)}/documents`}>
+      資料
     </a>
     <GalleryPanel
       characterId={characterId}
@@ -731,6 +756,22 @@ const bubblesForPhase = (bubbles: ChatBubble[], phase: TurnPhase): ChatBubble[] 
     ? bubbles.filter((bubble) => !(bubble.pending && bubble.role === "assistant"))
     : bubbles;
 
+// いまの返事が画面に出たか。小出しの返事は複数の泡に分かれるので、
+// 直近の利用者の文より後ろにある返事を全部見る。
+// 心の声を隠している時は、心の声だけでは届いた扱いにしない。
+export const hasVisibleCurrentReply = (visibleBubbles: ChatBubble[], showInner = true): boolean => {
+  for (let index = visibleBubbles.length - 1; index >= 0; index -= 1) {
+    const bubble = visibleBubbles[index];
+    if (bubble.role === "user") break;
+    if (bubble.role !== "assistant" || bubble.pending) continue;
+    const visible = messageLayers(bubble.text, true).some(
+      (layer) => (showInner || layer.kind !== "inner") && layer.text.trim() !== "",
+    );
+    if (visible) return true;
+  }
+  return false;
+};
+
 // 返事の候補の入切は端末へ残す（トレイの「この会話」カードの行）。
 // 保存を読めん・書けん時は「入」のまま進める。
 const readSuggestOn = (characterId: string): boolean => {
@@ -743,6 +784,24 @@ const readSuggestOn = (characterId: string): boolean => {
 const writeSuggestOn = (characterId: string, on: boolean): void => {
   try {
     localStorage.setItem(`v2-suggest:${characterId}`, on ? "1" : "0");
+  } catch {
+    // 保存できん時は画面を閉じるまでの入切に留まる。
+  }
+};
+
+// 心の声の表示の入切も端末へ残す。全キャラ共通の設定なのでキーはキャラを含めん。
+// 保存を読めん・書けん時は「表示」のまま進める。
+const INNER_KEY = "v2-inner-voice";
+const readShowInner = (): boolean => {
+  try {
+    return localStorage.getItem(INNER_KEY) !== "0";
+  } catch {
+    return true;
+  }
+};
+const writeShowInner = (on: boolean): void => {
+  try {
+    localStorage.setItem(INNER_KEY, on ? "1" : "0");
   } catch {
     // 保存できん時は画面を閉じるまでの入切に留まる。
   }
@@ -857,7 +916,11 @@ export const ChatView = ({
       options: { attach?: boolean; retry?: boolean } = {},
     ) => {
       // done のあとの仕上げ: 保留を片付け、履歴を読み直し、塊は予定時刻で順に出す（RIT-69）。
-      const finishDone = async (chunks: Map<number, string>, sendAt: number[] | undefined) => {
+      const finishDone = async (
+        chunks: Map<number, string>,
+        sendAt: number[] | undefined,
+        baseAt: number,
+      ) => {
         // サーバーが完了を確かめた時点で保留を片付ける。履歴の読み直しで失敗しても、
         // 保存済みの送信を「入力に戻す」で戻して二重に送らせんため。
         clearPendingTurn(turn.characterId, turn);
@@ -875,7 +938,7 @@ export const ChatView = ({
           // 届いた塊は出したまま、読み直しの失敗だけを知らせる（保留は片付け済み）。
           if (reveal) {
             revealTexts.current = texts;
-            startScheduledReveal(revealCancel, setBubbles, texts, sendAt, (index, more) => {
+            startScheduledReveal(revealCancel, setBubbles, texts, sendAt, baseAt, (index, more) => {
               shownCount.current = index + 1;
               if (!more) {
                 revealTexts.current = null;
@@ -900,7 +963,7 @@ export const ChatView = ({
           return;
         }
         revealTexts.current = texts;
-        startScheduledReveal(revealCancel, setBubbles, texts, sendAt, (index, more) => {
+        startScheduledReveal(revealCancel, setBubbles, texts, sendAt, baseAt, (index, more) => {
           shownCount.current = index + 1;
           if (!more) {
             revealTexts.current = null;
@@ -951,8 +1014,9 @@ export const ChatView = ({
       const applyTerminalEvent = async (
         chunks: Map<number, string>,
         event: ChatSseEvent,
-      ): Promise<"exit" | { done: true; sendAt?: number[] } | null> => {
-        if (event.type === "done") return { done: true, sendAt: event.sendAt };
+      ): Promise<"exit" | { done: true; sendAt?: number[]; baseAt: number } | null> => {
+        if (event.type === "done")
+          return { done: true, sendAt: event.sendAt, baseAt: revealBaseAt(event) };
         if (event.type === "stopped") {
           await finishStopped();
           return "exit";
@@ -969,7 +1033,7 @@ export const ChatView = ({
       const applyTurnEvent = async (
         chunks: Map<number, string>,
         event: ChatSseEvent,
-      ): Promise<"exit" | { done: true; sendAt?: number[] } | null> => {
+      ): Promise<"exit" | { done: true; sendAt?: number[]; baseAt: number } | null> => {
         markAccepted();
         // 部屋が次の試行を始めたら、前の試行で出ていた塊の控えを捨て直す（S-13b）。
         // 受付が確実に部屋へ届き生成が動き出した印なので、送信待ちは「書いています」へ進む。
@@ -1023,6 +1087,7 @@ export const ChatView = ({
       // 出来事の流れを最後まで追いかける。"done" を確かめたら仕上げへ。
       const followLoop = async (chunks: Map<number, string>) => {
         let sendAt: number[] | undefined;
+        let baseAt = Date.now();
         let done = false;
         // 待ちが長引いている印。繋ぎ直し・長い生成のどちらでも「少し時間がかかっています」へ。
         const slowTimer = setTimeout(() => {
@@ -1048,6 +1113,7 @@ export const ChatView = ({
             if (action !== null) {
               done = true;
               sendAt = action.sendAt;
+              baseAt = action.baseAt;
             }
           }
         } finally {
@@ -1058,7 +1124,7 @@ export const ChatView = ({
           enterPhase("no_reply", "connect");
           return;
         }
-        await finishDone(chunks, sendAt);
+        await finishDone(chunks, sendAt, baseAt);
       };
 
       if (signal.aborted) return;
@@ -1301,6 +1367,29 @@ export const ChatView = ({
     void consume(turn, abort.signal, { attach: false, retry: regenerate });
   };
 
+  // 小出しの残りを直ちに全部出す。次の送信を足す前にも使い、前の返信の残りが新しい発言の
+  // 後ろへ混ざったり、「…」の枠が取り残されたりせんようにする。出す物が無ければ false。
+  const flushRevealRest = () => {
+    const texts = revealTexts.current;
+    if (texts === null) return false;
+    revealCancel.current?.();
+    revealCancel.current = null;
+    revealTexts.current = null;
+    activeTurn.current = null;
+    // setBubbles の更新は遅れて走る。中で shownCount.current を読むと、後続の
+    // 代入（texts.length）が先に見えて残りの塊が全部落ちるので、ここで確定させる。
+    const shown = shownCount.current;
+    setBubbles((previous) => {
+      let next = previous;
+      for (let index = shown; index < texts.length; index += 1) {
+        next = revealChunk(next, texts[index], index + 1 < texts.length);
+      }
+      return next;
+    });
+    shownCount.current = texts.length;
+    return true;
+  };
+
   // 「止める」（部品 D）。止めるの結果は押した時の状態で変わる（FR-9）。
   // 小出しの途中は保留が片付け済みなので、覚えておいた受付を使う。
   const stopTurn = () => {
@@ -1336,24 +1425,7 @@ export const ChatView = ({
 
     // 小出しの途中で止めの POST が届かんかった時: 残りを直ちに全部出して通常へ（FR-9）。
     const flushReveal = () => {
-      const texts = revealTexts.current;
-      if (texts === null) return;
-      revealCancel.current?.();
-      revealCancel.current = null;
-      revealTexts.current = null;
-      activeTurn.current = null;
-      // setBubbles の更新は遅れて走る。中で shownCount.current を読むと、後続の
-      // 代入（texts.length）が先に見えて残りの塊が全部落ちるので、ここで確定させる。
-      const shown = shownCount.current;
-      setBubbles((previous) => {
-        let next = previous;
-        for (let index = shown; index < texts.length; index += 1) {
-          next = revealChunk(next, texts[index], index + 1 < texts.length);
-        }
-        return next;
-      });
-      shownCount.current = texts.length;
-      setPhase("idle");
+      if (flushRevealRest()) setPhase("idle");
     };
 
     setStopping(true);
@@ -1494,6 +1566,7 @@ export const ChatView = ({
       return;
     }
     conversationId.current = turn.conversationId;
+    flushRevealRest();
     setPending(turn);
     setInput("");
     setPhase("sending");
@@ -1530,7 +1603,15 @@ export const ChatView = ({
       setError,
       setImageBusy,
       setBubbles,
+      flushRevealRest: flushRevealRestForImage,
     });
+
+  // 残りを出し切ったら phase も idle に戻す。戻さんと arriving のまま停止ボタンが残る。
+  function flushRevealRestForImage(): boolean {
+    const flushed = flushRevealRest();
+    if (flushed) setPhase("idle");
+    return flushed;
+  }
 
   const requestI2i = () => {
     if (!i2iTarget || !i2iInstruction.trim()) return;
@@ -1547,6 +1628,7 @@ export const ChatView = ({
       setError,
       setImageBusy,
       setBubbles,
+      flushRevealRest: flushRevealRestForImage,
     });
     setI2iTarget(null);
     setI2iInstruction("");
@@ -1599,7 +1681,11 @@ export const ChatView = ({
     }
   };
 
+  // SSR の HTML と初回描画を揃えるため、初期値は「表示」にして保存値は mount 後に反映する。
   const [showInner, setShowInner] = useState(true);
+  useEffect(() => {
+    setShowInner(readShowInner());
+  }, []);
   const [menuOpen, setMenuOpen] = useState(false);
   // 返事の候補の入切（板 TalkTray「この会話」カードの行）。切った選択は端末へ残す。
   const [suggestOn, setSuggestOn] = useState(() => readSuggestOn(characterId));
@@ -1620,6 +1706,7 @@ export const ChatView = ({
   const keys = bubbleKeys(bubbles);
   // 失敗の状態では空の「作成中」吹き出しは出さん（返事は来てへん）。
   const visibleBubbles = bubblesForPhase(bubbles, phase);
+  const currentReplyVisible = hasVisibleCurrentReply(visibleBubbles, showInner);
   const marker = markerText(phase);
   const failure = failureCopy(phase, dailyLimitMessage);
   const failureActions = failureActionsFor(phase, retryTurn, withdrawPending);
@@ -1730,7 +1817,7 @@ export const ChatView = ({
           </div>
         ))}
         {marker !== null && <TurnMarker text={marker} icon={phase !== "resending"} />}
-        {isWaitingPhase(phase) && <ChatWaiting phase={phase} />}
+        {isCreationNoticePhase(phase) && !currentReplyVisible && <ChatWaiting phase={phase} />}
         {stoppedNotice && <StoppedMarker />}
       </ChatMessageLog>
       <ChatFooter
@@ -1752,7 +1839,13 @@ export const ChatView = ({
               />
               <ChatHeaderControls
                 showInner={showInner}
-                onToggleInner={() => setShowInner((prev) => !prev)}
+                onToggleInner={() =>
+                  setShowInner((previous) => {
+                    const next = !previous;
+                    writeShowInner(next);
+                    return next;
+                  })
+                }
               />
               <button type="button" aria-pressed={suggestOn} onClick={toggleSuggest}>
                 <span>返事の候補</span>
