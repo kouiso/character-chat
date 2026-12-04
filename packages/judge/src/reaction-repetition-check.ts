@@ -5,7 +5,7 @@
 // carry-forward 4 で「どっちかに揃えろ」と指摘された点を、揃えずに分けると決めた理由）:
 // こっちは <dialogue> を見ん。3回で落とす閾値は地の文の言い換え連投を想定した狭さで、
 // 台詞は喘ぎ・呼びかけの反復がキャラの表現として正当に出る場所やから、同じ閾値を当てると
-// 設定どおりの台詞を落としてまう（prompt/instructions/no-injected-ai-filter.md）。
+// 設定どおりの台詞を落としてまう（.claude/rules/no-injected-ai-filter.md）。
 // この線引きはテスト「<dialogue>の言い回しは対象外」で固定しとる。
 // 台詞込みで数えるべき「語幹の叩きすぎ」は stem-repetition-check が閾値5/4で見とる。
 

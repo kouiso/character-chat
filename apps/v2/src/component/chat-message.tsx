@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 
 import { LAYER_LABELS, messageLayers } from "../lib/message-layers";
 
@@ -49,6 +49,33 @@ export const ChatMessageText = ({ text }: ChatMessageTextProps) =>
     return result;
   }, [text]);
 
+// 心の声は返事ごとにたたんで開ける。全体の入切（data-hide-inner）がオフなら層ごと出ない。
+// 開閉は画面の中だけの状態で、保存はしない。たたむ時も層は残して、ボタンから開き直せる。
+const InnerLayer = ({ text }: { text: string }) => {
+  const [open, setOpen] = useState(true);
+  return (
+    <div
+      className="v2-message-layer v2-message-layer--inner"
+      role="group"
+      aria-label={LAYER_LABELS.inner}
+      data-open={open}
+    >
+      <button
+        type="button"
+        className="v2-inner-toggle"
+        aria-expanded={open}
+        aria-label={open ? "心の声をたたむ" : "心の声を開く"}
+        onClick={() => setOpen((previous) => !previous)}
+      />
+      {open ? (
+        <p className="v2-message-text">
+          <ChatMessageText text={text} />
+        </p>
+      ) : null}
+    </div>
+  );
+};
+
 export const ChatMessage = ({
   role,
   text,
@@ -75,19 +102,23 @@ export const ChatMessage = ({
       <p className="v2-message-name">
         <ChatMessageText text={characterName} />
       </p>
-      {messageLayers(text, streaming).map((layer, index) => (
-        <div
-          key={index}
-          className={`v2-message-layer v2-message-layer--${layer.kind}`}
-          role="group"
-          aria-label={LAYER_LABELS[layer.kind]}
-        >
-          <p className="v2-message-text">
-            <ChatMessageText text={layer.text} />
-          </p>
-          {layer.kind === "dialogue" ? voiceSlot?.(layer.text, index) : null}
-        </div>
-      ))}
+      {messageLayers(text, streaming).map((layer, index) =>
+        layer.kind === "inner" ? (
+          <InnerLayer key={index} text={layer.text} />
+        ) : (
+          <div
+            key={index}
+            className={`v2-message-layer v2-message-layer--${layer.kind}`}
+            role="group"
+            aria-label={LAYER_LABELS[layer.kind]}
+          >
+            <p className="v2-message-text">
+              <ChatMessageText text={layer.text} />
+            </p>
+            {layer.kind === "dialogue" ? voiceSlot?.(layer.text, index) : null}
+          </div>
+        ),
+      )}
     </div>
   );
 };

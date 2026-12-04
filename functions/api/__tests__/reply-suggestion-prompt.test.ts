@@ -126,7 +126,7 @@ describe("返信候補のプロンプトが渡す場面", () => {
   });
 });
 
-// prompt/instructions/no-injected-ai-filter.md は恒久ルール。候補生成は新しい
+// .claude/rules/no-injected-ai-filter.md は恒久ルール。候補生成は新しい
 // プロンプト組み立て経路なので、ここが枠を足す穴になっとらんことを固定する。
 describe("返信候補がキャラ設定に無い枠を足さん", () => {
   const source = readSource("functions/api/lib/reply-suggestion.ts");
