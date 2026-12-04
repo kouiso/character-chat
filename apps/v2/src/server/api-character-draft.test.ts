@@ -150,6 +150,19 @@ describe("POST /api/characters/draft", () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 
+  it("先頭の候補が壊れた JSON を返しても次の候補で下書きを返す", async () => {
+    const second = vi.fn().mockResolvedValue({ content: JSON.stringify(validDraft) });
+    mocks.invoke.mockResolvedValue({ content: '{"name": "ハル", }' });
+    mocks.createModelChain.mockReturnValue([
+      { name: "a", model: { invoke: mocks.invoke } },
+      { name: "b", model: { invoke: second } },
+    ]);
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ draft: validDraft });
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
   it("全候補が落ちたら 502 を返す", async () => {
     const second = vi.fn().mockRejectedValue(new Error("down"));
     mocks.invoke.mockRejectedValue(new Error("404"));
@@ -159,6 +172,14 @@ describe("POST /api/characters/draft", () => {
     ]);
     const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
     expect(response.status).toBe(502);
+  });
+
+  it("大きな本文は 413 を返し、モデルを呼ばない", async () => {
+    const response = await handleCharacterDraftRequest(
+      post({ keywords: "星空", padding: "あ".repeat(8 * 1024) }),
+    );
+    expect(response.status).toBe(413);
+    expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
   it("別オリジン・cross-site・JSON 以外は、モデルを呼ばず 403/415 で弾く", async () => {

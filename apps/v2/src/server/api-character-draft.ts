@@ -58,18 +58,19 @@ const contentToText = (content: unknown): string => {
     .join("");
 };
 
-// 先頭が配信終了などで落ちても、後続の候補で生成する。全部落ちたら null。
-const generateFirstText = async (
+// 先頭が配信終了・空応答・壊れた JSON でも、後続の候補で生成する。全部落ちたら null。
+const generateFirstDraft = async (
   candidates: ReturnType<typeof createModelChain>,
   keywords: string,
-): Promise<string | null> => {
+): Promise<GeneratedCharacterDraft | null> => {
   for (const candidate of candidates) {
     try {
       const result = await candidate.model.invoke(
         [new SystemMessage(DRAFT_SYSTEM), new HumanMessage(`【キーワード】\n${keywords}`)],
         { maxTokens: 1500 },
       );
-      return contentToText(result.content);
+      const draft = parseDraft(contentToText(result.content));
+      if (draft) return draft;
     } catch {
       continue;
     }
@@ -98,13 +99,78 @@ const requestError = (request: Request): Response | null => {
     : json(415, { message: "JSON形式で送信してください。" });
 };
 
+const BODY_MAX_BYTES = 8 * 1024;
+
+type LimitedJson = { ok: true; value: unknown } | { ok: false; tooLarge: boolean };
+
+// 200字のキーワードだけを受ける口なので、本文は小さい。読む途中で byte を数えて、
+// 大きな本文を最後までメモリへ広げんように止める。
+const readJsonBodyLimited = async (request: Request, maxBytes: number): Promise<LimitedJson> => {
+  if (!request.body) {
+    try {
+      return { ok: true, value: JSON.parse(await request.text()) };
+    } catch {
+      return { ok: false, tooLarge: false };
+    }
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, tooLarge: false };
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return { ok: true, value: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch {
+    return { ok: false, tooLarge: false };
+  }
+};
+
+type KeywordsBody = { ok: true; keywords: string } | { ok: false; response: Response };
+
+const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(declared) && declared > BODY_MAX_BYTES) {
+    return { ok: false, response: json(413, { message: "本文が大きすぎます。" }) };
+  }
+  const body = await readJsonBodyLimited(request, BODY_MAX_BYTES);
+  if (!body.ok) {
+    return {
+      ok: false,
+      response: body.tooLarge
+        ? json(413, { message: "本文が大きすぎます。" })
+        : json(400, { message: "キーワードを1〜200字で入力してください。" }),
+    };
+  }
+  const parsed = bodySchema.safeParse(body.value);
+  return parsed.success
+    ? { ok: true, keywords: parsed.data.keywords }
+    : { ok: false, response: json(400, { message: "キーワードを1〜200字で入力してください。" }) };
+};
+
 export const handleCharacterDraftRequest = async (request: Request): Promise<Response> => {
   const rejected = requestError(request);
   if (rejected) return rejected;
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) {
-    return json(400, { message: "キーワードを1〜200字で入力してください。" });
-  }
+  const body = await readKeywordsBody(request);
+  if (!body.ok) return body.response;
   const { env } = await getPlatform();
 
   // テストの固定経路。実モデルを呼ばんよう V2_FAKE_MODEL と同じ条件で固定の下書きを返す。
@@ -112,7 +178,7 @@ export const handleCharacterDraftRequest = async (request: Request): Promise<Res
     return json(200, {
       draft: {
         name: "ミナト",
-        bio: `${parsed.data.keywords}が好きな、穏やかな聞き役。`,
+        bio: `${body.keywords}が好きな、穏やかな聞き役。`,
         personality: "落ち着いていて、相手の話を最後まで聞く。",
         speechStyle: "やわらかい敬語で、短めに話す。",
         greeting: "来てくれてうれしいです。今日はどんな話をしましょうか。",
@@ -140,12 +206,9 @@ export const handleCharacterDraftRequest = async (request: Request): Promise<Res
   } catch {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }
-  const text = await generateFirstText(candidates, parsed.data.keywords);
-  if (text === null) {
+  const draft = await generateFirstDraft(candidates, body.keywords);
+  if (!draft) {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }
-  const draft = parseDraft(text);
-  if (!draft)
-    return json(502, { message: "下書きを読み取れませんでした。もう一度試してください。" });
   return json(200, { draft });
 };
