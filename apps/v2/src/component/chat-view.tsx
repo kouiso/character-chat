@@ -29,6 +29,7 @@ import {
 } from "../lib/chat-session";
 import { revealBaseAt, revealChunk, scheduleReveal } from "../lib/chunk-reveal";
 import { useChatOnline } from "../lib/chat-online";
+import { messageLayers } from "../lib/message-layers";
 import {
   isCreationNoticePhase,
   isFailurePhase,
@@ -754,10 +755,18 @@ const bubblesForPhase = (bubbles: ChatBubble[], phase: TurnPhase): ChatBubble[] 
 
 // いまの返事が画面に出たか。送信中の末尾は「利用者の文 + 空の作成中」なので、
 // 末尾2件の中に本文入りの返事がある時だけ届いた扱いにする。
-export const hasVisibleCurrentReply = (visibleBubbles: ChatBubble[]): boolean =>
+// 心の声を隠している時は、心の声だけでは届いた扱いにしない。
+export const hasVisibleCurrentReply = (visibleBubbles: ChatBubble[], showInner = true): boolean =>
   visibleBubbles
     .slice(-2)
-    .some((bubble) => bubble.role === "assistant" && !bubble.pending && bubble.text.trim() !== "");
+    .some(
+      (bubble) =>
+        bubble.role === "assistant" &&
+        !bubble.pending &&
+        messageLayers(bubble.text, true).some(
+          (layer) => (showInner || layer.kind !== "inner") && layer.text.trim() !== "",
+        ),
+    );
 
 // 返事の候補の入切は端末へ残す（トレイの「この会話」カードの行）。
 // 保存を読めん・書けん時は「入」のまま進める。
@@ -1693,7 +1702,7 @@ export const ChatView = ({
   const keys = bubbleKeys(bubbles);
   // 失敗の状態では空の「作成中」吹き出しは出さん（返事は来てへん）。
   const visibleBubbles = bubblesForPhase(bubbles, phase);
-  const currentReplyVisible = hasVisibleCurrentReply(visibleBubbles);
+  const currentReplyVisible = hasVisibleCurrentReply(visibleBubbles, showInner);
   const marker = markerText(phase);
   const failure = failureCopy(phase, dailyLimitMessage);
   const failureActions = failureActionsFor(phase, retryTurn, withdrawPending);

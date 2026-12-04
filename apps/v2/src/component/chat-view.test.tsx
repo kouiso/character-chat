@@ -35,6 +35,25 @@ describe("ChatView", () => {
     ).toBe(true);
   });
 
+  it("心の声を隠している時は、心の声だけでは届いた扱いにしない", () => {
+    const innerOnly = [
+      { role: "user" as const, text: "質問" },
+      { role: "assistant" as const, text: "<inner>まだ何も言えない。</inner>" },
+    ];
+
+    expect(hasVisibleCurrentReply(innerOnly, false)).toBe(false);
+    expect(hasVisibleCurrentReply(innerOnly, true)).toBe(true);
+    expect(
+      hasVisibleCurrentReply(
+        [
+          { role: "user", text: "質問" },
+          { role: "assistant", text: "<inner>緊張する。</inner><dialogue>こんにちは。</dialogue>" },
+        ],
+        false,
+      ),
+    ).toBe(true);
+  });
+
   it("キャラ名と入力フォームを描画する", () => {
     render(<ChatView characterId="char-koharu-ex" characterName="小春" />);
 
