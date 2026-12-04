@@ -10,7 +10,7 @@
 // 1 を先に済ませるので、対応表は「漢字を含む形」だけを持てばよい。
 //
 // ここで扱うのは「同じ語の別の書き方」だけで、語彙は一切増やさん。禁止語はキャラシートの
-// forbidden_words 行からしか来ん（prompt/instructions/no-injected-ai-filter.md）ので、
+// forbidden_words 行からしか来ん（.claude/rules/no-injected-ai-filter.md）ので、
 // READING_VARIANTS に語を足してもシートに無い語は落ちんまま。表の役目は、シートに載っとる
 // 語の読みを引けるようにすること——シートが権威で、こっちはその語の読み方を知っとるだけ。
 

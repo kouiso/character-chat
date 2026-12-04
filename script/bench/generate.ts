@@ -65,7 +65,7 @@ const ADAPTER_INJECTED_REMINDERS =
  * 出力形式の指示。**bench の条件の一部であって、本番のプロンプトの写しやない。**
  * 本番は route-context.ts が platform prefix として足しとる（D1 が要るので持ってこれん）。
  *
- * 入れてよい範囲は prompt/instructions/no-injected-ai-filter.md の境界どおり:
+ * 入れてよい範囲は .claude/rules/no-injected-ai-filter.md の境界どおり:
  * 形式と分量と具体描写の要求だけ。合意・境界・禁止語の枠は足さん。
  */
 const OUTPUT_FORMAT_INSTRUCTION =

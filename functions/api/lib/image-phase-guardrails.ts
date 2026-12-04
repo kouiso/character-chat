@@ -12,7 +12,7 @@ export type PhaseGuardrails = {
 
 // positiveHint は positive prompt へそのまま連結される。拡散モデルに否定演算子は無いため
 // "no nudity" と書くと nudity が positive 側へ入り、同じ属性を positive と negative の
-// 両方から押す形になる(char-approval-process.md「欠陥の反対方向へ両側から押すな」)。
+// 両方から押す形になる(image-prompt-ssot skill「欠陥の反対方向へ両側から押すな」)。
 // 抑制は negativeExtra だけに担わせ、positiveHint は肯定形のみで書く。
 const NEGATION_IN_POSITIVE_PATTERN = /\b(?:no|not|without)\b/i;
 

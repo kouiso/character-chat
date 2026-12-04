@@ -15,7 +15,6 @@
     "**/*.md",
     "drizzle/meta/**",
     "doc/design/ouse/handoff/**",
-    "prompt/skills/review-pr/assets/**",
     "**/routeTree.gen.ts",
     "**/worker-configuration.d.ts",
     "**/wrangler.jsonc",
