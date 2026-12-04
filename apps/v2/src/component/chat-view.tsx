@@ -753,20 +753,21 @@ const bubblesForPhase = (bubbles: ChatBubble[], phase: TurnPhase): ChatBubble[] 
     ? bubbles.filter((bubble) => !(bubble.pending && bubble.role === "assistant"))
     : bubbles;
 
-// いまの返事が画面に出たか。送信中の末尾は「利用者の文 + 空の作成中」なので、
-// 末尾2件の中に本文入りの返事がある時だけ届いた扱いにする。
+// いまの返事が画面に出たか。小出しの返事は複数の泡に分かれるので、
+// 直近の利用者の文より後ろにある返事を全部見る。
 // 心の声を隠している時は、心の声だけでは届いた扱いにしない。
-export const hasVisibleCurrentReply = (visibleBubbles: ChatBubble[], showInner = true): boolean =>
-  visibleBubbles
-    .slice(-2)
-    .some(
-      (bubble) =>
-        bubble.role === "assistant" &&
-        !bubble.pending &&
-        messageLayers(bubble.text, true).some(
-          (layer) => (showInner || layer.kind !== "inner") && layer.text.trim() !== "",
-        ),
+export const hasVisibleCurrentReply = (visibleBubbles: ChatBubble[], showInner = true): boolean => {
+  for (let index = visibleBubbles.length - 1; index >= 0; index -= 1) {
+    const bubble = visibleBubbles[index];
+    if (bubble.role === "user") break;
+    if (bubble.role !== "assistant" || bubble.pending) continue;
+    const visible = messageLayers(bubble.text, true).some(
+      (layer) => (showInner || layer.kind !== "inner") && layer.text.trim() !== "",
     );
+    if (visible) return true;
+  }
+  return false;
+};
 
 // 返事の候補の入切は端末へ残す（トレイの「この会話」カードの行）。
 // 保存を読めん・書けん時は「入」のまま進める。

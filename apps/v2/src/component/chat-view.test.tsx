@@ -54,6 +54,20 @@ describe("ChatView", () => {
     ).toBe(true);
   });
 
+  it("見えた返事の後ろに隠した心の声の断片が来ても、届いた扱いを保つ", () => {
+    expect(
+      hasVisibleCurrentReply(
+        [
+          { role: "user", text: "質問" },
+          { role: "assistant", text: "<dialogue>先に見えた台詞。</dialogue>" },
+          { role: "assistant", text: "<inner>まだ隠している心の声。</inner>" },
+          { role: "assistant", text: "", pending: true },
+        ],
+        false,
+      ),
+    ).toBe(true);
+  });
+
   it("キャラ名と入力フォームを描画する", () => {
     render(<ChatView characterId="char-koharu-ex" characterName="小春" />);
 
