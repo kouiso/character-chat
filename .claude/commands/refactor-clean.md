@@ -1,1 +1,0 @@
-../../prompt/commands/refactor-clean.md

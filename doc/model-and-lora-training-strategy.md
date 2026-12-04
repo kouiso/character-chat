@@ -57,5 +57,5 @@ Novita GPU は Kohya_SS テンプレあり＋GPU instance REST API＋MCP。RunPo
 
 ## 参照
 - API正本: `doc/novita-runware-api-guide.md` / skill `image-gen-api-novita-runware`
-- 工程: `prompt/instructions/char-approval-process.md`（トレードマーク接地/質感ゲート）
+- 工程: skill `image-prompt-ssot`
 - 引き継ぎ: `~/.claude/state/handoff-downer-images.md`

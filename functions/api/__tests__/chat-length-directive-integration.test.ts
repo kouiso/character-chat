@@ -173,7 +173,7 @@ describe("#633 lengthDirective integration (real /api/chat handler)", () => {
     expect(directive).toContain("responseLength=very_long");
     expect(directive).not.toContain("responseLength=long");
     expect(directive).toContain("最低文字数は1500字");
-    // 段落数・文数・段落あたり字数のノルマは撤去した（AGENTS.md CHAT-5）。
+    // 段落数・文数・段落あたり字数のノルマは撤去した（REVIEW.md CHAT-5）。
     // 何を書くかは buildPhaseBeatSheet がキャラのエスカレート連鎖から出す。
     expect(directive).not.toMatch(/\d+\s*段落\s*(?:以上|ずつ|を目安)/);
     expect(directive).toContain("【文字数の最終確認】");

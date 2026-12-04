@@ -1,4 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ChatMessage } from "./chat-message";
@@ -152,5 +154,58 @@ describe("ChatMessage", () => {
     expect(screen.queryByRole("group", { name: "心の声" })).not.toBeInTheDocument();
     expect(screen.getByRole("group", { name: "地の文" })).toHaveTextContent("道はまっすぐ。");
     expect(container.textContent).toBe("案内役前置き道はまっすぐ。後書き");
+  });
+});
+
+describe("ChatMessage の心の声の開閉", () => {
+  const text = "<dialogue>「こんにちは」</dialogue><inner>本当は緊張している</inner>";
+
+  it("返事の心の声をボタンでたたみ、もう一度押すと開く", () => {
+    render(<ChatMessage role="assistant" characterName="案内役" text={text} />);
+    const toggle = screen.getByRole("button", { name: "心の声をたたむ" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("本当は緊張している")).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(screen.queryByText("本当は緊張している")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "心の声を開く" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByRole("group", { name: "台詞" })).toHaveTextContent("「こんにちは」");
+
+    fireEvent.click(screen.getByRole("button", { name: "心の声を開く" }));
+    expect(screen.getByText("本当は緊張している")).toBeInTheDocument();
+  });
+
+  it("心の声が2つある返事では、片方だけたたんでもう片方は開いたまま", () => {
+    render(
+      <ChatMessage
+        role="assistant"
+        characterName="案内役"
+        text="<inner>一つ目</inner><dialogue>間</dialogue><inner>二つ目</inner>"
+      />,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "心の声をたたむ" })[0]);
+    expect(screen.queryByText("一つ目")).not.toBeInTheDocument();
+    expect(screen.getByText("二つ目")).toBeInTheDocument();
+  });
+
+  it("心の声が無い返事と利用者の発言にはボタンを出さない", () => {
+    const { rerender } = render(
+      <ChatMessage
+        role="assistant"
+        characterName="案内役"
+        text="<dialogue>こんにちは</dialogue>"
+      />,
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    rerender(<ChatMessage role="user" characterName="案内役" text="こんにちは" />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("全体の入切がオフの時は、返事ごとの心の声の層も見えない（CSS の隠し条件が data-hide-inner に掛かる）", () => {
+    const css = readFileSync(resolve(__dirname, "../style.css"), "utf8");
+    expect(css).toContain('.v2-chat[data-hide-inner="true"] .v2-message-layer--inner');
   });
 });

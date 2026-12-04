@@ -53,7 +53,7 @@ export type AggregateResult = AggregateAcceptance | AggregateRejection;
 const describeAxisCopy = (finding: AxisCopyFinding): string =>
   `${finding.label ? `${finding.label}: ` : ""}${finding.key} が ${finding.copiedFrom} の複製（根拠: ${finding.evidence}）。軸ごとに独立採点し直す`;
 
-// 空配列＝「確認して該当なし」、省略＝未確認（prompt/agents/reviewer-panel.md）。
+// 空配列＝「確認して該当なし」、省略＝未確認。
 // 未確認を通すと V-A / V-I を一度も判定せんまま合格行が D1 へ残る。
 const requireExplicitFatalList = (
   label: string,

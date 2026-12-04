@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { characterContentSchema } from "./character-version";
+import { characterContentSchema, composeSystemPrompt } from "./character-version";
 
 const valid = {
   name: "案内役",
@@ -31,5 +31,60 @@ describe("characterContentSchema の記憶の方針", () => {
     const byDefault = characterContentSchema.parse(valid);
     expect(byDefault.memoryKinds).toEqual(["fact", "preference"]);
     expect(byDefault.memoryInstruction).toBe("");
+  });
+});
+
+// 入力項目の棚卸し（#344、docs/investigation/2026-11-30-character-fields-inventory.md）の
+// 一覧が実装とずれたら気づけるよう、項目名とモデルに渡る項目を固定する。項目を足す時は棚卸しも更新する。
+describe("キャラの入力項目の一覧", () => {
+  it("保存する項目は棚卸しの16個", () => {
+    expect(Object.keys(characterContentSchema.shape).sort()).toEqual(
+      [
+        "name",
+        "bio",
+        "personality",
+        "speechStyle",
+        "appearance",
+        "background",
+        "worldSetting",
+        "prologue",
+        "greeting",
+        "privateNotes",
+        "memoryInstruction",
+        "memoryKinds",
+        "tags",
+        "voiceRef",
+        "avatarRef",
+        "visibility",
+      ].sort(),
+    );
+  });
+
+  it("モデルへ渡る指示は人格・口調・外見・背景・世界設定・プロローグ・演出メモで、紹介とタグは渡らない", () => {
+    const prompt = composeSystemPrompt(
+      characterContentSchema.parse({
+        ...valid,
+        bio: "紹介文の印",
+        tags: ["タグの印"],
+        appearance: "外見の印",
+        background: "背景の印",
+        worldSetting: "世界の印",
+        prologue: "序の印",
+        privateNotes: "メモの印",
+      }),
+    );
+    for (const mark of [
+      "旅の案内人",
+      "丁寧に話す",
+      "外見の印",
+      "背景の印",
+      "世界の印",
+      "序の印",
+      "メモの印",
+    ]) {
+      expect(prompt).toContain(mark);
+    }
+    expect(prompt).not.toContain("紹介文の印");
+    expect(prompt).not.toContain("タグの印");
   });
 });

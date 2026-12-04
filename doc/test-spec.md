@@ -404,7 +404,7 @@ AI生成（`/api/generate-character`）または手動でのキャラ作成フ�
 
 **手動確認が必要な理由**: このテストは「禁止フレーズの再侵入」は検知できるが、
 「新しい言い回しで同じ枠が入る」ケースは検知できない（文字列一致ベースのため）。
-`prompt/instructions/no-injected-ai-filter.md` の判定基準
+`.claude/rules/no-injected-ai-filter.md` の判定基準
 （「その一文を消したらキャラ設定どおりに振る舞えるようになるか」）で、
 プロンプト組み立てコードの diff を都度レビューする必要がある。
 
@@ -460,7 +460,7 @@ AI生成（`/api/generate-character`）または手動でのキャラ作成フ�
 3. モデル固定の確認: CLAUDE.md の指示どおり、Novita 生成が
    `waiNSFWIllustrious_v90_1187991.safetensors` **以外**のモデルを使っていないことを
    `src/lib/image-gen/novita-provider.ts` のモデル解決ロジックで確認する
-   （本タスクでは未検証、別途 `prompt/commands/add-char-photo.md` の手順で確認すること）。
+   （本タスクでは未検証、別途 `.claude/commands/add-char-photo.md` の手順で確認すること）。
 
 ### 4.4 まとめ表
 
@@ -617,6 +617,6 @@ HTTPレベルのテストが存在しないエンドポイント・フローを�
 - フロントエンドAPIクライアント: `src/lib/api.ts`
 - カバレッジ設定: `vitest.config.ts`
 - 非注入ガード: `functions/api/__tests__/no-injected-consent-framing.test.ts`,
-  `prompt/instructions/no-injected-ai-filter.md`
+  `.claude/rules/no-injected-ai-filter.md`
 - VLM尤度ゲート: `functions/api/lib/route-context.ts`（`decideVlmLikenessGate` 等）,
   `functions/api/lib/image-graph/vlm-grader.ts`
