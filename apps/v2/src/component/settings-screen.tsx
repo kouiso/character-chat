@@ -4,7 +4,13 @@
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
-import type { ChatMode, ChatStyle, Handedness, NarrationPov } from "../server/user-settings";
+import type {
+  ChatMode,
+  ChatStyle,
+  Handedness,
+  NarrationPov,
+  ReplyStyle,
+} from "../server/user-settings";
 
 import "./settings-screen.css";
 
@@ -12,6 +18,7 @@ export type UserSettings = {
   chatMode: ChatMode;
   style: ChatStyle;
   narrationPov: NarrationPov;
+  replyStyle: ReplyStyle;
   voiceAutoplay: boolean;
   handedness: Handedness;
 };
@@ -42,6 +49,11 @@ const POV_OPTIONS: { value: NarrationPov; label: string }[] = [
   { value: "first", label: "一人称" },
   { value: "second", label: "二人称" },
   { value: "third", label: "三人称" },
+];
+
+const REPLY_STYLE_OPTIONS: { value: ReplyStyle; label: string }[] = [
+  { value: "normal", label: "ふつう" },
+  { value: "choices", label: "選択肢" },
 ];
 
 const HAND_OPTIONS: { value: Handedness; label: string }[] = [
@@ -175,6 +187,7 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
     chatMode: 0,
     style: 0,
     narrationPov: 0,
+    replyStyle: 0,
     handedness: 0,
     voiceAutoplay: 0,
   });
@@ -218,7 +231,7 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
     writeChain.current[key] = task;
   }
 
-  const segmented = <K extends "chatMode" | "style" | "narrationPov" | "handedness">(
+  const segmented = <K extends "chatMode" | "style" | "narrationPov" | "replyStyle" | "handedness">(
     key: K,
     label: string,
     options: { value: UserSettings[K]; label: string }[],
@@ -273,6 +286,16 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
           {failures.narrationPov && <FailureBlock failure={failures.narrationPov} />}
           <p className="v2-settings-note">
             一人称はその子の目線、二人称は「あなた」と呼ぶ語り、三人称は外から描きます。
+          </p>
+        </section>
+        <div className="v2-settings-gap-24" aria-hidden="true" />
+
+        <section aria-label="返答スタイル" className="v2-settings-section">
+          <h2 className="v2-settings-section-title">返答スタイル</h2>
+          {segmented("replyStyle", "返答スタイル", REPLY_STYLE_OPTIONS)}
+          {failures.replyStyle && <FailureBlock failure={failures.replyStyle} />}
+          <p className="v2-settings-note">
+            選択肢にすると、返事のあとに次に言う文の候補を並べます。
           </p>
         </section>
         <div className="v2-settings-gap-8" aria-hidden="true" />

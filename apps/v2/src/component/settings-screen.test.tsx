@@ -24,6 +24,7 @@ const BASE: UserSettings = {
   chatMode: "standard",
   style: "balanced",
   narrationPov: "first",
+  replyStyle: "normal",
   voiceAutoplay: false,
   handedness: "right",
 };
@@ -113,6 +114,14 @@ describe("SettingsScreen（板 Settings）", () => {
     ).toEqual(["一人称", "二人称", "三人称"]);
     expect(selectedIn("語りの視点")?.textContent).toBe("一人称");
 
+    const reply = screen.getByRole("radiogroup", { name: "返答スタイル" });
+    expect(
+      within(reply)
+        .getAllByRole("radio")
+        .map((r) => r.textContent),
+    ).toEqual(["ふつう", "選択肢"]);
+    expect(selectedIn("返答スタイル")?.textContent).toBe("ふつう");
+
     const hand = screen.getByRole("radiogroup", { name: "持つ手" });
     expect(
       within(hand)
@@ -150,6 +159,15 @@ describe("SettingsScreen（板 Settings）", () => {
     fireEvent.click(screen.getByRole("radio", { name: "三人称" }));
     expect(selectedIn("語りの視点")?.textContent).toBe("三人称");
     await waitFor(() => expect(calls).toEqual([{ narrationPov: "third" }]));
+  });
+
+  it("返答スタイルを選ぶと replyStyle だけ PUT する（#408）", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: true }));
+    await renderScreen();
+
+    fireEvent.click(screen.getByRole("radio", { name: "選択肢" }));
+    expect(selectedIn("返答スタイル")?.textContent).toBe("選択肢");
+    await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }]));
   });
 
   it("保存に失敗すると選びを元に戻し、その項目の下に「もう一度」を出す", async () => {
