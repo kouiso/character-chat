@@ -66,6 +66,7 @@ import { Route as ApiStoriesIdRouteImport } from './routes/api/stories/$id'
 import { Route as ApiVoiceCallQuotaRouteImport } from './routes/api/voice-call/quota'
 import { Route as CharactersIdVersionsRouteImport } from './routes/characters/$id_/versions'
 import { Route as ChatIdAlbumRouteImport } from './routes/chat/$id_/album'
+import { Route as ChatIdDocumentsRouteImport } from './routes/chat/$id_/documents'
 import { Route as ChatIdMemoryRouteImport } from './routes/chat/$id_/memory'
 import { Route as StoriesIdReadRouteImport } from './routes/stories/$id/read'
 import { Route as ApiCatalogIdCommentsRouteImport } from './routes/api/catalog/$id_/comments'
@@ -396,6 +397,11 @@ const ChatIdAlbumRoute = ChatIdAlbumRouteImport.update({
   path: '/chat/$id/album',
   getParentRoute: () => rootRouteImport,
 })
+const ChatIdDocumentsRoute = ChatIdDocumentsRouteImport.update({
+  id: '/chat/$id_/documents',
+  path: '/chat/$id/documents',
+  getParentRoute: () => rootRouteImport,
+})
 const ChatIdMemoryRoute = ChatIdMemoryRouteImport.update({
   id: '/chat/$id_/memory',
   path: '/chat/$id/memory',
@@ -686,6 +692,7 @@ export interface FileRoutesByFullPath {
   '/api/voice-call/quota': typeof ApiVoiceCallQuotaRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
+  '/chat/$id/documents': typeof ChatIdDocumentsRoute
   '/chat/$id/memory': typeof ChatIdMemoryRoute
   '/stories/$id/read': typeof StoriesIdReadRoute
   '/api/catalog/$id/comments': typeof ApiCatalogIdCommentsRouteWithChildren
@@ -789,6 +796,7 @@ export interface FileRoutesByTo {
   '/api/voice-call/quota': typeof ApiVoiceCallQuotaRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
+  '/chat/$id/documents': typeof ChatIdDocumentsRoute
   '/chat/$id/memory': typeof ChatIdMemoryRoute
   '/stories/$id/read': typeof StoriesIdReadRoute
   '/api/catalog/$id/comments': typeof ApiCatalogIdCommentsRouteWithChildren
@@ -893,6 +901,7 @@ export interface FileRoutesById {
   '/api/voice-call/quota': typeof ApiVoiceCallQuotaRoute
   '/characters/$id_/versions': typeof CharactersIdVersionsRoute
   '/chat/$id_/album': typeof ChatIdAlbumRoute
+  '/chat/$id_/documents': typeof ChatIdDocumentsRoute
   '/chat/$id_/memory': typeof ChatIdMemoryRoute
   '/stories/$id/read': typeof StoriesIdReadRoute
   '/api/catalog/$id_/comments': typeof ApiCatalogIdCommentsRouteWithChildren
@@ -998,6 +1007,7 @@ export interface FileRouteTypes {
     | '/api/voice-call/quota'
     | '/characters/$id/versions'
     | '/chat/$id/album'
+    | '/chat/$id/documents'
     | '/chat/$id/memory'
     | '/stories/$id/read'
     | '/api/catalog/$id/comments'
@@ -1101,6 +1111,7 @@ export interface FileRouteTypes {
     | '/api/voice-call/quota'
     | '/characters/$id/versions'
     | '/chat/$id/album'
+    | '/chat/$id/documents'
     | '/chat/$id/memory'
     | '/stories/$id/read'
     | '/api/catalog/$id/comments'
@@ -1204,6 +1215,7 @@ export interface FileRouteTypes {
     | '/api/voice-call/quota'
     | '/characters/$id_/versions'
     | '/chat/$id_/album'
+    | '/chat/$id_/documents'
     | '/chat/$id_/memory'
     | '/stories/$id/read'
     | '/api/catalog/$id_/comments'
@@ -1299,6 +1311,7 @@ export interface RootRouteChildren {
   ApiVoiceCallQuotaRoute: typeof ApiVoiceCallQuotaRoute
   CharactersIdVersionsRoute: typeof CharactersIdVersionsRoute
   ChatIdAlbumRoute: typeof ChatIdAlbumRoute
+  ChatIdDocumentsRoute: typeof ChatIdDocumentsRoute
   ChatIdMemoryRoute: typeof ChatIdMemoryRoute
   ApiChatIdBranchRoute: typeof ApiChatIdBranchRoute
   ApiChatIdComicRoute: typeof ApiChatIdComicRoute
@@ -1715,6 +1728,13 @@ declare module '@tanstack/react-router' {
       path: '/chat/$id/album'
       fullPath: '/chat/$id/album'
       preLoaderRoute: typeof ChatIdAlbumRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat/$id_/documents': {
+      id: '/chat/$id_/documents'
+      path: '/chat/$id/documents'
+      fullPath: '/chat/$id/documents'
+      preLoaderRoute: typeof ChatIdDocumentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chat/$id_/memory': {
@@ -2298,6 +2318,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiVoiceCallQuotaRoute: ApiVoiceCallQuotaRoute,
   CharactersIdVersionsRoute: CharactersIdVersionsRoute,
   ChatIdAlbumRoute: ChatIdAlbumRoute,
+  ChatIdDocumentsRoute: ChatIdDocumentsRoute,
   ChatIdMemoryRoute: ChatIdMemoryRoute,
   ApiChatIdBranchRoute: ApiChatIdBranchRoute,
   ApiChatIdComicRoute: ApiChatIdComicRoute,

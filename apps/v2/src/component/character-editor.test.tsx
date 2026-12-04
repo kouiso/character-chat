@@ -34,6 +34,11 @@ const renderWithRouter = async (node: React.ReactNode) => {
       path: "/characters/$id/versions",
       component: () => <p>versions</p>,
     }),
+    createRoute({
+      getParentRoute: (): AnyRootRoute => root,
+      path: "/chat/$id/documents",
+      component: () => <p>documents</p>,
+    }),
   ];
   const router = createRouter({
     routeTree: root.addChildren(children),
@@ -113,5 +118,9 @@ describe("CharacterEditor", () => {
     );
     const link = await screen.findByRole("link", { name: "前の設定" });
     expect(link).toHaveAttribute("href", "/characters/character/versions");
+    expect(screen.getByRole("link", { name: "資料" })).toHaveAttribute(
+      "href",
+      "/chat/character/documents",
+    );
   });
 });
