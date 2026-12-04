@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { app } from "../[[route]]";
 
-// AGENTS.md CHAT-5 の機構。very_long の指示に段落数・文数・段落あたり字数のノルマを
+// REVIEW.md CHAT-5 の機構。very_long の指示に段落数・文数・段落あたり字数のノルマを
 // 戻させない。文字列の綴りやのうて**数量そのもの**を禁じる — 「16段落」を「16パラグラフ」に
 // 書き換えただけで通ってしまう綴り一致では ratchet にならん。
 //

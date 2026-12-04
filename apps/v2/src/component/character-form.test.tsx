@@ -51,6 +51,38 @@ describe("CharacterForm", () => {
     expect(screen.getByLabelText("名前")).toHaveValue("案内役");
   });
 
+  it.each([
+    ["新規作成", undefined, "new"],
+    ["編集", "character", "character"],
+  ] as const)(
+    "下書きに入っている未保存の顔を復元画面に出す（%s）",
+    (_label, characterId, pathId) => {
+      const key = characterDraftKey("owner", characterId);
+      const avatarRef = "local/0f8fad5b-d9cb-469f-a165-70867728950e.png";
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          schemaVersion: 1,
+          expectedRevision: 1,
+          content: { ...content, avatarRef },
+          tagsText: "",
+        }),
+      );
+      render(
+        <CharacterForm
+          initial={characterId ? content : undefined}
+          revision={1}
+          characterId={characterId}
+          draftKey={key}
+          onSubmit={vi.fn()}
+        />,
+      );
+      const face = screen.getByAltText("いまの顔");
+      expect(face.getAttribute("src")).toContain(`/api/characters/${pathId}/avatar?`);
+      expect(face.getAttribute("src")).toContain(`ref=${encodeURIComponent(avatarRef)}`);
+    },
+  );
+
   it("保存失敗で入力を保持し、成功した時だけ下書きを消す", async () => {
     const save = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     const key = characterDraftKey("owner", "character");
@@ -88,5 +120,78 @@ describe("CharacterForm", () => {
         1,
       ),
     );
+  });
+
+  it("アップロードで選んだ顔の参照が、保存の内容に入る", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ avatarRef: "local/face.png" }), { status: 200 }),
+        ),
+    );
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() }),
+    );
+    const save = vi.fn().mockResolvedValue(false);
+    render(
+      <CharacterForm
+        initial={content}
+        revision={1}
+        characterId="character"
+        draftKey={characterDraftKey("owner", "avatar-case")}
+        onSubmit={save}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "顔を変える" }));
+    const file = new File([new Uint8Array([1, 2])], "a.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("顔にする画像のファイル"), {
+      target: { files: [file] },
+    });
+    await screen.findByAltText("いまの顔");
+    fireEvent.click(screen.getByRole("button", { name: submitName }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({ avatarRef: "local/face.png" }),
+        1,
+      ),
+    );
+    vi.unstubAllGlobals();
+  });
+});
+
+// 入力欄の棚卸し（#344、docs/investigation/2026-11-30-character-fields-inventory.md）。
+// 欄が増減したら、棚卸しの表も直す合図にする。
+describe("CharacterForm の入力欄の一覧", () => {
+  it("名前などの入力欄（記憶の欄を除く）は棚卸しの表と同じ", () => {
+    render(<CharacterForm revision={0} draftKey="inventory" onSubmit={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "顔を変える" })).toBeInTheDocument();
+    const labels = [...document.querySelectorAll("input, textarea, select")]
+      .map((element) => element.getAttribute("aria-label"))
+      .filter((label): label is string => label !== null);
+    expect(labels).toEqual([
+      "名前",
+      "紹介",
+      "人格",
+      "口調・話し方",
+      "初回のひとこと",
+      "外見",
+      "背景",
+      "世界設定",
+      "プロローグ",
+      "隠し設定（モデルには送信・共有画面には非表示）",
+      "タグ",
+      "公開設定",
+    ]);
+  });
+
+  // 顔の入力は #294 で文字列の欄から選ぶ形に変わった。畳まれているので開いた時だけ欄が出る。
+  it("顔は「顔を変える」を開くと画像ファイルの入力欄が出る", () => {
+    render(<CharacterForm revision={0} draftKey="inventory-avatar" onSubmit={vi.fn()} />);
+    expect(screen.queryByLabelText("顔にする画像のファイル")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "顔を変える" }));
+    expect(screen.getByLabelText("顔にする画像のファイル")).toBeInTheDocument();
   });
 });
