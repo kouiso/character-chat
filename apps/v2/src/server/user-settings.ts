@@ -85,11 +85,18 @@ const isNarrationPov = (v: unknown): v is NarrationPov =>
 
 // migration 適用より先に新版だけ公開された短い窓でも、既定値を使う利用者の
 // 設定読み出しと会話開始を止めんようにする。列がある通常経路では例外を隠さん。
-const isMissingNarrationPovColumn = (error: unknown): boolean => {
+const isMissingColumn = (error: unknown, column: string): boolean => {
   const message = error instanceof Error ? error.message : String(error);
   const lower = message.toLowerCase();
-  return lower.includes("no such column") && lower.includes("narration_pov");
+  // reply_style_x のような別列の欠落まで fallback へ倒さんよう、列名の前後は識別子の境界で見る。
+  return (
+    lower.includes("no such column") &&
+    new RegExp(`(^|[^a-z0-9_])${column}([^a-z0-9_]|$)`).test(lower)
+  );
 };
+
+const isMissingNarrationPovColumn = (error: unknown): boolean =>
+  isMissingColumn(error, "narration_pov");
 
 export const readNarrationPov = async (db: D1Database, userId: string): Promise<NarrationPov> => {
   try {
@@ -124,14 +131,11 @@ export const setNarrationPov = async (
 export const REPLY_STYLES = ["normal", "choices"] as const;
 export type ReplyStyle = (typeof REPLY_STYLES)[number];
 const isReplyStyle = (v: unknown): v is ReplyStyle =>
-  typeof v === "string" && (REPLY_STYLES as readonly string[]).includes(v);
+  typeof v === "string" && REPLY_STYLES.some((style) => style === v);
 
 // migration 適用より先に新版だけ公開された短い窓でも既定値で動かす。列がある通常経路では例外を隠さん。
-const isMissingReplyStyleColumn = (error: unknown): boolean => {
-  const message = error instanceof Error ? error.message : String(error);
-  const lower = message.toLowerCase();
-  return lower.includes("no such column") && lower.includes("reply_style");
-};
+const isMissingReplyStyleColumn = (error: unknown): boolean =>
+  isMissingColumn(error, "reply_style");
 
 export const readReplyStyle = async (db: D1Database, userId: string): Promise<ReplyStyle> => {
   try {
@@ -233,6 +237,29 @@ export const setHandedness = async (
     .bind(userId, handedness, now)
     .run();
 };
+
+// 設定画面と設定 API が同じ並びで読む基本項目。片方だけへ列を足す抜けを防ぐため、
+// 読み出しの組み立てはここに寄せる。
+export type UserSettingsCore = {
+  chatMode: ChatMode;
+  style: ChatStyle;
+  narrationPov: NarrationPov;
+  replyStyle: ReplyStyle;
+  voiceAutoplay: boolean;
+  handedness: Handedness;
+};
+
+export const readUserSettingsCore = async (
+  db: D1Database,
+  userId: string,
+): Promise<UserSettingsCore> => ({
+  chatMode: await readChatMode(db, userId),
+  style: await readChatStyle(db, userId),
+  narrationPov: await readNarrationPov(db, userId),
+  replyStyle: await readReplyStyle(db, userId),
+  voiceAutoplay: await readVoiceAutoplay(db, userId),
+  handedness: await readHandedness(db, userId),
+});
 
 // 燈デザイン「通知の設定」。master（受け取る）・届くもの 4 種・文を隠す。
 // push 送信側（proactive-sink）も同じ行を読んで止めるので、ここが正本。

@@ -10,18 +10,12 @@ import type {
   Handedness,
   NarrationPov,
   ReplyStyle,
+  UserSettingsCore,
 } from "../server/user-settings";
 
 import "./settings-screen.css";
 
-export type UserSettings = {
-  chatMode: ChatMode;
-  style: ChatStyle;
-  narrationPov: NarrationPov;
-  replyStyle: ReplyStyle;
-  voiceAutoplay: boolean;
-  handedness: Handedness;
-};
+export type UserSettings = UserSettingsCore;
 
 // 設定の項目。失敗の文は項目ごとに出すので、このキーで場所を決める。
 type SettingKey = keyof UserSettings;
@@ -184,9 +178,10 @@ const SettingsHeader = () => (
 
 export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
   // values = 画面に出している値（押すと先に変わる）。confirmedRef = 最後に保存が確定した値。
-  const [values, setValues] = useState<UserSettings>(settings);
+  const [values, setValues] = useState<UserSettings>(() => ({ ...settings }));
   const [failures, setFailures] = useState<Partial<Record<SettingKey, SaveFailure>>>({});
   // 失敗時の巻き戻し先は、書き込みが終わる時点の最新であって欲しいので state ではなく ref に積む。
+  // props の object を直接持つと保存確定時の代入で画面外の元 object まで変わるため、ここで分ける。
   const confirmedRef = useRef<UserSettings>({ ...settings });
   // 同じ項目に重ねて押された時、古い書き込みの失敗で新しい選択が巻き戻らんようにする通し番号。
   const writeSeq = useRef<Record<SettingKey, number>>({
