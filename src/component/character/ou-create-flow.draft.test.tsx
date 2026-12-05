@@ -236,7 +236,7 @@ describe("キャラ作成下書き", () => {
   });
 
   it("ストレージ保存不可を通知する", () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new Error("quota");
     });
     render(<CreateFlow {...props()} />);
