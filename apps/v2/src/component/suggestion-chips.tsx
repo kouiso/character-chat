@@ -16,7 +16,11 @@ export type SuggestionChipsProps = {
   version: string;
   enabled: boolean;
   onPick: (text: string) => void;
-  fetchItems?: (characterId: string, conversationId: string, signal: AbortSignal) => Promise<string[]>;
+  fetchItems?: (
+    characterId: string,
+    conversationId: string,
+    signal: AbortSignal,
+  ) => Promise<string[]>;
   failureText?: string;
   closeLabel?: string;
   // 分かれ道が出ている間だけ通常の候補チップを隠すため、親へ占有状態を返す。
@@ -46,13 +50,7 @@ const visibleItems = (
   return items.items.length > 0 ? items.items : null;
 };
 
-const FailedLine = ({
-  failureText,
-  onRetry,
-}: {
-  failureText: string;
-  onRetry: () => void;
-}) => (
+const FailedLine = ({ failureText, onRetry }: { failureText: string; onRetry: () => void }) => (
   // 板 TalkError「返事の候補を出せなかった時」。失敗は流れの中の静かな 1 行。
   <div className="v2-suggestions v2-suggestions-failed">
     <span>{failureText}</span>

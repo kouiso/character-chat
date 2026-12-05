@@ -78,7 +78,8 @@ describe("POST /api/chat/:id/branch-options", () => {
   it("実経路は返信文ではなく場面の行動・展開を求め、行を掃除して返す", async () => {
     mocks.env.V2_FAKE_MODEL = "0";
     mocks.invoke.mockResolvedValue({
-      content: "1. 静かな部屋へ移って話を深める\n- 「今の場所で気持ちを確かめ合う」\n短\n外へ出て夜道を歩く",
+      content:
+        "1. 静かな部屋へ移って話を深める\n- 「今の場所で気持ちを確かめ合う」\n短\n外へ出て夜道を歩く",
     });
     const response = await handleBranchOptionsRequest("char", post({ conversationId: "conv" }));
     expect(response.status).toBe(200);

@@ -56,7 +56,11 @@ export const handleBranchOptionsRequest = async (
 
   if (env.APP_ENV === "test" && env.V2_FAKE_MODEL === "1") {
     return json(200, {
-      options: ["静かな部屋へ移って話を深める", "今の場所で気持ちを確かめ合う", "外へ出て夜道を歩く"],
+      options: [
+        "静かな部屋へ移って話を深める",
+        "今の場所で気持ちを確かめ合う",
+        "外へ出て夜道を歩く",
+      ],
     });
   }
 
