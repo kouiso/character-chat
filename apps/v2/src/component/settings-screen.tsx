@@ -297,7 +297,8 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
           {segmented("replyStyle", "返答スタイル", REPLY_STYLE_OPTIONS)}
           {failures.replyStyle && <FailureBlock failure={failures.replyStyle} />}
           <p className="v2-settings-note">
-            選択肢にすると、返事のあとに次に言う文の候補を並べます。
+            選択肢にすると、返事のあとに物語の分かれ道を並べる予定です。今は選んだ値を保存するだけで、
+            会話画面にはまだ出ません。次に言う文の候補は、会話ごとの切り替えのままです。
           </p>
         </section>
         <div className="v2-settings-gap-24" aria-hidden="true" />

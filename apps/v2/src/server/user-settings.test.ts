@@ -190,6 +190,19 @@ describe("readReplyStyle / setReplyStyle", () => {
     } as unknown as D1Database;
     await expect(readReplyStyle(brokenD1, "local")).rejects.toThrow("locked");
   });
+
+  it("別の列が無いエラーは normal に倒さず投げる", async () => {
+    const otherColumnD1 = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => {
+            throw new Error("D1_ERROR: no such column: user_id");
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    await expect(readReplyStyle(otherColumnD1, "local")).rejects.toThrow("user_id");
+  });
 });
 
 // 燈デザイン「持つ手」設定。

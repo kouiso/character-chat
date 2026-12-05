@@ -201,6 +201,26 @@ describe("SettingsScreen（板 Settings）", () => {
     await waitFor(() => expect(calls).toEqual([{ handedness: "left" }, { handedness: "left" }]));
   });
 
+  it("返答スタイルの保存に失敗すると「ふつう」に戻り、その欄の下に「もう一度」を出す（#408）", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: false }));
+    // 先の試験が BASE を書き換える（画面が確定値を props に書き戻す）ので、写しを渡す。
+    await renderScreen({ ...BASE, replyStyle: "normal" });
+
+    fireEvent.click(screen.getByRole("radio", { name: "選択肢" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("保存できませんでした。前の設定のままです。")).toBeInTheDocument(),
+    );
+    expect(selectedIn("返答スタイル")?.textContent).toBe("ふつう");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(within(screen.getByRole("region", { name: "返答スタイル" })).getByRole("alert")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    await waitFor(() =>
+      expect(calls).toEqual([{ replyStyle: "choices" }, { replyStyle: "choices" }]),
+    );
+  });
+
   it("圏外の失敗はオフラインの文に替わる", async () => {
     const calls = stubSettingsPutThrow();
     const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
