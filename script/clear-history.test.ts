@@ -267,9 +267,6 @@ describe("run", () => {
     expect(out).toMatch(/前と違えば、ベクトルは消さず/);
     expect(out).toMatch(/前と同じで「消える行」が 0 件なら、ベクトルを消す/);
     expect(out).toMatch(/d1-full\.sql/);
-    // ベクトルを消してよいのは、守る表が前と同じで消える行が 0 件の時だけ、と案内する。
-    expect(out).toMatch(/前と違えば、ベクトルは消さず/);
-    expect(out).toMatch(/前と同じで「消える行」が 0 件なら、ベクトルを消す/);
     expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
   });
 
