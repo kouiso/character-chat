@@ -8,11 +8,13 @@ import {
   CHAT_STYLES,
   HANDEDNESSES,
   NARRATION_POVS,
+  REPLY_STYLES,
   USER_PERSONA_MAX_CHARS,
   readChatMode,
   readChatStyle,
   readHandedness,
   readNarrationPov,
+  readReplyStyle,
   readNotificationSettings,
   readSafeMode,
   readUserPersona,
@@ -21,6 +23,7 @@ import {
   setChatStyle,
   setHandedness,
   setNarrationPov,
+  setReplyStyle,
   setNotificationSetting,
   setSafeMode,
   setUserPersona,
@@ -38,6 +41,7 @@ const readSettings = async () => {
     chatMode: await readChatMode(env.DB, LOCAL_USER_ID),
     style: await readChatStyle(env.DB, LOCAL_USER_ID),
     narrationPov: await readNarrationPov(env.DB, LOCAL_USER_ID),
+    replyStyle: await readReplyStyle(env.DB, LOCAL_USER_ID),
     voiceAutoplay: await readVoiceAutoplay(env.DB, LOCAL_USER_ID),
     userPersona: await readUserPersona(env.DB, LOCAL_USER_ID),
     handedness: await readHandedness(env.DB, LOCAL_USER_ID),
@@ -64,6 +68,8 @@ const settingsSchema = z
     style: z.enum(CHAT_STYLES).optional(),
     // #347: 語りの視点（一人称・二人称・三人称）。
     narrationPov: z.enum(NARRATION_POVS).optional(),
+    // #408: 返答スタイル（ふつう・選択肢）。
+    replyStyle: z.enum(REPLY_STYLES).optional(),
     // RIT-211: 応答音声の自動再生。
     voiceAutoplay: z.boolean().optional(),
     // RIT-30 ギャップ: AIから見たユーザーの人物像。
@@ -113,7 +119,8 @@ export const handleSettingsWriteRequest = async (request: Request): Promise<Resp
   const parsed = settingsSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return json(400, {
-      message: "safeMode・chatMode・style・narrationPov のどれかを正しい値で指定してください。",
+      message:
+        "safeMode・chatMode・style・narrationPov・replyStyle のどれかを正しい値で指定してください。",
     });
   }
   const { env } = await getPlatform();
@@ -126,6 +133,8 @@ export const handleSettingsWriteRequest = async (request: Request): Promise<Resp
     await setChatStyle(env.DB, LOCAL_USER_ID, parsed.data.style, now);
   if (parsed.data.narrationPov !== undefined)
     await setNarrationPov(env.DB, LOCAL_USER_ID, parsed.data.narrationPov, now);
+  if (parsed.data.replyStyle !== undefined)
+    await setReplyStyle(env.DB, LOCAL_USER_ID, parsed.data.replyStyle, now);
   if (parsed.data.voiceAutoplay !== undefined)
     await setVoiceAutoplay(env.DB, LOCAL_USER_ID, parsed.data.voiceAutoplay, now);
   if (parsed.data.userPersona !== undefined)

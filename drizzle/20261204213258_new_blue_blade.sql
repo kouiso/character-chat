@@ -1,0 +1,1 @@
+ALTER TABLE `v2_user_settings` ADD `reply_style` text DEFAULT 'normal' NOT NULL;
