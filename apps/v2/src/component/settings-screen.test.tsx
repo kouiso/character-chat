@@ -182,6 +182,21 @@ describe("SettingsScreen（板 Settings）", () => {
     await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }]));
   });
 
+  it("返答スタイルの保存成功でも props の object を書き換えない（#408）", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: true }));
+    const settings = { ...BASE };
+    await renderScreen(settings);
+
+    fireEvent.click(screen.getByRole("radio", { name: "選択肢" }));
+    expect(selectedIn("返答スタイル")?.textContent).toBe("選択肢");
+    await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }]));
+    // PUT 完了後の確定値更新まで流してから見ないと、楽観更新だけで誤って緑になる。
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(settings.replyStyle).toBe("normal");
+  });
+
   it("保存に失敗すると選びを元に戻し、その項目の下に「もう一度」を出す", async () => {
     const calls = stubSettingsPut(async () => ({ ok: false }));
     await renderScreen();
