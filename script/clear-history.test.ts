@@ -222,6 +222,27 @@ describe("run", () => {
     const out = lines.join("\n");
     expect(out).toMatch(/D1 は突き合わせ済み/);
     expect(out).toMatch(/vector-ids\.txt/);
+    expect(out).toMatch(/Vectorize は未実行/);
+  });
+
+  it("101 件の 2 回目でベクトルの削除が落ちたら、100 件まで受理済みと出す", () => {
+    const calls: Call[] = [];
+    const lines: string[] = [];
+    const base = fakeDeps(calls, { memoryCount: 101 });
+    let batches = 0;
+    const deps: Deps = {
+      ...base,
+      log: (line) => lines.push(line),
+      wrangler: (args) => {
+        if (args.includes("delete-vectors") && ++batches === 2) throw new Error("network");
+        return base.wrangler(args);
+      },
+    };
+    expect(run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], deps)).toBe(1);
+    const out = lines.join("\n");
+    expect(out).toMatch(/101 件中 100 件まで受理済みで、残りは未実行/);
+    expect(out).not.toMatch(/Vectorize は未実行/);
+    expect(out).toMatch(/ベクトルを消し直す/);
   });
 
   it("消した後の件数が取れんかったら、ベクトルは消さず dry-run で見直す手順を出す", () => {
@@ -243,6 +264,9 @@ describe("run", () => {
     expect(out).toMatch(/件数が取れなかった/);
     expect(out).toMatch(/dry-run/);
     expect(out).toMatch(/d1-full\.sql/);
+    // ベクトルを消してよいのは、守る表が前と同じで消える行が 0 件の時だけ、と案内する。
+    expect(out).toMatch(/前と違えば、ベクトルは消さず/);
+    expect(out).toMatch(/前と同じで「消える行」が 0 件なら、ベクトルを消す/);
     expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
   });
 
@@ -256,6 +280,8 @@ describe("run", () => {
     expect(run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], deps)).toBe(1);
     expect(lines.join("\n")).toMatch(/突き合わせが合わんかった/);
     expect(lines.join("\n")).toMatch(/dry-run/);
+    expect(lines.join("\n")).toMatch(/前と違えば、ベクトルは消さず/);
+    expect(lines.join("\n")).toMatch(/前と同じで「消える行」が 0 件なら、ベクトルを消す/);
     expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
   });
 

@@ -518,13 +518,21 @@ function verifyAfter(
   return true;
 }
 
-function deleteVectors(deps: Deps, env: EnvConfig, vectorIds: readonly string[]) {
+/** 受理された id の数を onAccepted に渡す（途中で落ちた時に、どこまで流れたかを出すため）。 */
+function deleteVectors(
+  deps: Deps,
+  env: EnvConfig,
+  vectorIds: readonly string[],
+  onAccepted: (count: number) => void,
+) {
   if (!env.vectorIndex || vectorIds.length === 0) return;
   // 一度に渡す id の数を抑える（コマンド行の長さ）。
   for (let i = 0; i < vectorIds.length; i += 100) {
     const args = ["vectorize", "delete-vectors", env.vectorIndex, "-c", env.config];
     if (env.wranglerEnv) args.push("--env", env.wranglerEnv);
-    deps.wrangler([...args, "--ids", ...vectorIds.slice(i, i + 100)]);
+    const batch = vectorIds.slice(i, i + 100);
+    deps.wrangler([...args, "--ids", ...batch]);
+    onAccepted(batch.length);
   }
   deps.log(`Vectorize: ${vectorIds.length} 件のベクトルを消した`);
 }
@@ -567,9 +575,9 @@ function executePlan(
   const vectorFile = path.join(backupDir, "vector-ids.txt");
   const vectorCommand = `npx wrangler vectorize delete-vectors ${env.vectorIndex} -c ${env.config} --env ${env.wranglerEnv} --ids <${vectorFile} の id...>`;
   const hasVectors = Boolean(env.vectorIndex) && vectorIds.length > 0;
-  const stopped = (reason: string) => {
+  const stopped = (reason: string, vectorState = "Vectorize は未実行") => {
     deps.log(`止まった: ${reason}`);
-    deps.log(`D1 の DELETE は流し済み。Vectorize は未実行。控え: ${backupDir}`);
+    deps.log(`D1 の DELETE は流し済み。${vectorState}。控え: ${backupDir}`);
   };
   // 突き合わせが済んでおらんので、ベクトルを消すか D1 を戻すかは件数を見直してから決める。
   const unverified = (reason: string) => {
@@ -596,10 +604,16 @@ function executePlan(
   }
   deps.log("D1: 消し終わり。キャラの表の件数は前と同じ。");
   // ベクトルは D1 が通ってから消す。先に消すと、D1 が落ちた時に記憶だけ残って検索に出なくなる。
+  let accepted = 0;
   try {
-    deleteVectors(deps, env, vectorIds);
+    deleteVectors(deps, env, vectorIds, (n) => (accepted += n));
   } catch (error) {
-    stopped(`Vectorize の削除が落ちた（${error instanceof Error ? error.message : error}）`);
+    stopped(
+      `Vectorize の削除が落ちた（${error instanceof Error ? error.message : error}）`,
+      accepted > 0
+        ? `Vectorize は ${vectorIds.length} 件中 ${accepted} 件まで受理済みで、残りは未実行`
+        : "Vectorize は未実行",
+    );
     // D1 は突き合わせ済みなので、残りのベクトルを消し直すだけでよい（消し済みの id を渡しても害は無い）。
     deps.log(`D1 は突き合わせ済み。ベクトルを消し直す: ${vectorCommand}`);
     return 1;
