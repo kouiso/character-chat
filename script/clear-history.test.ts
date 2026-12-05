@@ -241,6 +241,9 @@ describe("run", () => {
     const out = lines.join("\n");
     expect(out).toMatch(/件数が取れなかった/);
     expect(out).toMatch(/dry-run/);
+    // ベクトルを消してよいのは、守る表の件数が前と同じで消える行が 0 件の時だけと案内する。
+    expect(out).toMatch(/前と違えば、ベクトルは消さず/);
+    expect(out).toMatch(/前と同じで「消える行」が 0 件なら、ベクトルを消す/);
     expect(out).toMatch(/d1-full\.sql/);
     expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
   });
@@ -255,6 +258,8 @@ describe("run", () => {
     expect(run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], deps)).toBe(1);
     expect(lines.join("\n")).toMatch(/突き合わせが合わんかった/);
     expect(lines.join("\n")).toMatch(/dry-run/);
+    expect(lines.join("\n")).toMatch(/前と違えば、ベクトルは消さず/);
+    expect(lines.join("\n")).toMatch(/前と同じで「消える行」が 0 件なら、ベクトルを消す/);
     expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
   });
 
