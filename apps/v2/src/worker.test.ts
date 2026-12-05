@@ -92,6 +92,7 @@ const UNAUTHENTICATED_PROBES = [
   ["GET", "/api/chat/example/branch?conversationId=c1"],
   ["POST", "/api/chat/example/branch"],
   ["POST", "/api/chat/example/suggest"],
+  ["POST", "/api/chat/example/branch-options"],
   ["GET", "/api/chat/example/marks?conversationId=c1"],
   ["POST", "/api/chat/example/marks"],
   ["GET", "/api/chat/example/events?conversationId=c1&requestId=r1"],
