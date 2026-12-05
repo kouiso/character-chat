@@ -184,7 +184,11 @@ describe("readReplyStyle / setReplyStyle", () => {
   it("migration の列既定値は normal（#408）", async () => {
     const userId = `u-${crypto.randomUUID()}`;
     await setChatStyle(local.d1, userId, "prose", T0);
-    expect(await readReplyStyle(local.d1, userId)).toBe("normal");
+    const row = await local.d1
+      .prepare("SELECT reply_style FROM v2_user_settings WHERE user_id = ?")
+      .bind(userId)
+      .first<{ reply_style: string }>();
+    expect(row?.reply_style).toBe("normal");
   });
 
   it("基本設定の読み出しは replyStyle を返す（#408）", async () => {

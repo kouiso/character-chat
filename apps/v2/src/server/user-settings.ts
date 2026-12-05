@@ -126,7 +126,7 @@ export const setNarrationPov = async (
 export const REPLY_STYLES = ["normal", "choices"] as const;
 export type ReplyStyle = (typeof REPLY_STYLES)[number];
 const isReplyStyle = (v: unknown): v is ReplyStyle =>
-  typeof v === "string" && (REPLY_STYLES as readonly string[]).includes(v);
+  typeof v === "string" && REPLY_STYLES.some((style) => style === v);
 
 const isMissingReplyStyleColumn = (error: unknown): boolean =>
   isMissingColumn(error, "reply_style");
