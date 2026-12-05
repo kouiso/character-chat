@@ -441,8 +441,11 @@ function d1Args(env: EnvConfig): string[] {
 
 function queryRows<T>(deps: Deps, env: EnvConfig, sql: string): T[] {
   const out = deps.wrangler(["d1", "execute", ...d1Args(env), "--json", "--command", sql]);
-  // wrangler は JSON の前に案内行を出す事がある。
-  const json = out.slice(out.indexOf("["));
+  // wrangler は JSON の前に「▲ [WARNING] …」の案内行を出す事がある。`[` の最初の出現では
+  // 案内行に当たるので、行頭の `[` の後に `{` か `]` が続く所（JSON 配列の始まり）から読む。
+  const start = out.search(/^\[\s*[{\]]/m);
+  if (start < 0) throw new Error(`wrangler の出力に JSON がありません: ${out.slice(0, 200)}`);
+  const json = out.slice(start);
   const parsed = JSON.parse(json) as Array<{ results?: T[] }>;
   return parsed[0]?.results ?? [];
 }
@@ -498,7 +501,10 @@ function verifyAfter(
   const changed = PROTECTED_TABLES.filter((t) => protectedAfter[t] !== protectedBefore[t]);
   for (const t of changed) deps.log(`  ✗ ${t}: ${protectedBefore[t]} → ${protectedAfter[t]}`);
   if (changed.length > 0) {
-    deps.log(`失敗: 消さないはずの表の件数が変わった。控えから戻す: ${backupDir}`);
+    // 増えただけなら、実行中にアプリで話したか利用者が増えた可能性もある（減ったら消しすぎ）。
+    deps.log(
+      `失敗: 消さないはずの表の件数が変わった（増えただけなら実行中の書き込みでも同じ表示になる）。控え: ${backupDir}`,
+    );
     return false;
   }
   const after = queryCounts(deps, env, buildCountSql(plan.steps));

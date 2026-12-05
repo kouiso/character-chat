@@ -11,6 +11,7 @@ import {
   assertDeleteSqlSafe,
   buildDeleteSql,
   buildPlan,
+  memoryVectorId,
   parseArgs,
   run,
   type Deps,
@@ -25,6 +26,10 @@ try {
   DatabaseSyncCtor = (await import("node:sqlite")).DatabaseSync;
 } catch {
   // この Node ビルドでは node:sqlite が無効化されている。
+}
+// 本物のスキーマで消す試験がこの PR の安全の要なので、CI で黙って skip させん。
+if (process.env.CI && !DatabaseSyncCtor) {
+  throw new Error("CI では node:sqlite が要る（--experimental-sqlite を付けて走らせる）");
 }
 
 const WHATS: What[] = ["history", "learning", "all"];
@@ -57,6 +62,28 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["--env", "dev", "--all"])).toThrow(/--env/);
     expect(() => parseArgs(["--env", "local", "--user", "x' OR 1=1 --"])).toThrow(/id の形/);
   });
+
+  it("値の欠けた引数・不正な --what・知らん引数を弾く", () => {
+    expect(() => parseArgs(["--env"])).toThrow(/値がありません/);
+    expect(() => parseArgs(["--env", "local", "--all", "--confirm"])).toThrow(/値がありません/);
+    expect(() => parseArgs(["--env", "local", "--all", "--confirm", "--execute"])).toThrow(
+      /値がありません/,
+    );
+    expect(() => parseArgs(["--env", "local", "--all", "--what", "memory"])).toThrow(/--what/);
+    expect(() => parseArgs(["--env", "local", "--all", "--yes"])).toThrow(/不明な引数/);
+  });
+
+  it("--user と --character は併用でき、--all とは併用できん", () => {
+    expect(parseArgs(["--env", "local", "--user", "u1", "--character", "c1"]).scope).toEqual({
+      userId: "u1",
+      characterId: "c1",
+    });
+    expect(() => parseArgs(["--env", "local", "--all", "--character", "c1"])).toThrow(/範囲/);
+  });
+
+  it("--execute だけでは --confirm は空のまま（run 側で消さずに止まる）", () => {
+    expect(parseArgs(["--env", "prod", "--all", "--execute"]).confirm).toBeNull();
+  });
 });
 
 describe("消す SQL", () => {
@@ -88,36 +115,54 @@ describe("消す SQL", () => {
       assertDeleteSqlSafe("DELETE FROM v2_message WHERE id IN (SELECT id FROM character);"),
     ).toThrow(/character/);
     expect(() => assertDeleteSqlSafe("DELETE FROM character_visual WHERE 1=1;")).toThrow();
-    // 値に表名や SQL の語が入っていても誤検知はせん。
+    // 二重引用符付きの表名・character 以外の守る表の副問い合わせも止める。
+    expect(() =>
+      assertDeleteSqlSafe(
+        'DELETE FROM v2_message WHERE id IN (SELECT id FROM "character_visual");',
+      ),
+    ).toThrow(/character_visual/);
+    expect(() =>
+      assertDeleteSqlSafe("DELETE FROM v2_memory WHERE id IN (SELECT id FROM v2_lore_entry);"),
+    ).toThrow(/v2_lore_entry/);
+    // 消してよい表の一覧に無い表（課金・ストーリー等）への DELETE も止める。
+    expect(() => assertDeleteSqlSafe("DELETE FROM v2_story WHERE 1=1;")).toThrow(/消してよい表/);
+    // 値に表名（user）や SQL の語（update）が入っていても誤検知はせん。
     expect(() =>
       assertDeleteSqlSafe("DELETE FROM v2_conversation WHERE user_id = 'update@example.com';"),
-    ).not.toThrow();
-    // 値に表名が入っていても誤検知はせん。
-    expect(() =>
-      assertDeleteSqlSafe("DELETE FROM v2_conversation WHERE user_id = 'user@example.com';"),
     ).not.toThrow();
   });
 });
 
 type Call = string[];
-// 件数の問い合わせに答える偽の wrangler。削除（--file）の前は 3 件、後は消える側 0 件を返す。
-// characterAfter を渡すと、削除後の character の件数をずらせる。
-const fakeDeps = (calls: Call[], characterAfter = 3): Deps => {
+type FakeOptions = {
+  /** 削除後の character の件数。既定は前と同じ 3。 */
+  characterAfter?: number;
+  /** 削除後に消える側の表が返す件数。既定は 0（消し残りなし）。 */
+  leftover?: number;
+  /** v2_memory の対象行の数（ベクトル id の元）。 */
+  memoryCount?: number;
+};
+const memoryRows = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ id: `m${i}`, content: `覚えた事${i}` }));
+// 件数の問い合わせに答える偽の wrangler。削除（--file）の前は 3 件、後は消える側 leftover 件を返す。
+// wrangler の実出力と同じく、JSON の前に案内行を混ぜて返す。
+const fakeDeps = (calls: Call[], options: FakeOptions = {}): Deps => {
+  const { characterAfter = 3, leftover = 0, memoryCount = 1 } = options;
   let deleted = false;
+  const reply = (results: unknown[]) => `▲ [WARNING] 案内行\n${JSON.stringify([{ results }])}`;
   return {
     wrangler: (args) => {
       calls.push(args);
       if (args.includes("--file")) deleted = true;
       if (!args.includes("--command")) return "";
       const sql = args[args.indexOf("--command") + 1];
-      if (sql.startsWith("SELECT id, content FROM v2_memory")) {
-        return JSON.stringify([{ results: [{ id: "m1", content: "覚えた事" }] }]);
-      }
+      if (sql.startsWith("SELECT id, content FROM v2_memory"))
+        return reply(memoryRows(memoryCount));
       const columns = [...sql.matchAll(/AS "([a-z0-9_]+)"/g)].map((m) => m[1]);
       const isProtected = sql.includes('FROM "character"');
       const value = (c: string) =>
-        !deleted ? 3 : isProtected ? (c === "character" ? characterAfter : 3) : 0;
-      return JSON.stringify([{ results: [Object.fromEntries(columns.map((c) => [c, value(c)]))] }]);
+        !deleted ? 3 : isProtected ? (c === "character" ? characterAfter : 3) : leftover;
+      return reply([Object.fromEntries(columns.map((c) => [c, value(c)]))]);
     },
     log: () => {},
     now: () => new Date("2026-12-05T00:00:00Z"),
@@ -203,11 +248,99 @@ describe("run", () => {
   it("消した後にキャラの件数がずれたら失敗で止まり、ベクトルは消さん", () => {
     const calls: Call[] = [];
     const lines: string[] = [];
-    const deps = { ...fakeDeps(calls, 2), log: (line: string) => lines.push(line) };
+    const deps = {
+      ...fakeDeps(calls, { characterAfter: 2 }),
+      log: (line: string) => lines.push(line),
+    };
     expect(run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], deps)).toBe(1);
     expect(lines.join("\n")).toMatch(/突き合わせが合わんかった/);
     expect(lines.join("\n")).toMatch(/dry-run/);
     expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
+  });
+
+  it("消し残りがあれば終了コード 1 で止まり、ベクトルは消さん", () => {
+    const calls: Call[] = [];
+    const lines: string[] = [];
+    const deps = { ...fakeDeps(calls, { leftover: 1 }), log: (line: string) => lines.push(line) };
+    expect(run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], deps)).toBe(1);
+    expect(lines.join("\n")).toMatch(/消し残り/);
+    expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
+  });
+
+  it("控えの export が落ちたら DELETE を流さん", () => {
+    const calls: Call[] = [];
+    const base = fakeDeps(calls);
+    const deps: Deps = {
+      ...base,
+      wrangler: (args) => {
+        if (args.includes("export")) throw new Error("export failed");
+        return base.wrangler(args);
+      },
+    };
+    expect(() => run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], deps)).toThrow(
+      /export failed/,
+    );
+    expect(calls.some((a) => a.includes("--file"))).toBe(false);
+  });
+
+  it("DELETE が落ちたらベクトルを消さん", () => {
+    const calls: Call[] = [];
+    const base = fakeDeps(calls);
+    const deps: Deps = {
+      ...base,
+      wrangler: (args) => {
+        if (args.includes("--file")) throw new Error("delete failed");
+        return base.wrangler(args);
+      },
+    };
+    expect(() => run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], deps)).toThrow(
+      /delete failed/,
+    );
+    expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
+  });
+
+  it("local は控えもベクトル削除も呼ばず、v2 と同じ置き場を見る", () => {
+    const calls: Call[] = [];
+    expect(
+      run(["--env", "local", "--all", "--execute", "--confirm", "local"], fakeDeps(calls)),
+    ).toBe(0);
+    expect(calls.some((a) => a.includes("export"))).toBe(false);
+    expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
+    for (const args of calls) {
+      expect(args).toContain("--local");
+      expect(args).toContain("--persist-to");
+    }
+  });
+
+  it("stg は試しの D1 と Vectorize へ --env staging で繋ぐ", () => {
+    const calls: Call[] = [];
+    expect(run(["--env", "stg", "--all", "--execute", "--confirm", "stg"], fakeDeps(calls))).toBe(
+      0,
+    );
+    for (const args of calls) {
+      expect(args).toContain("--env");
+      expect(args[args.indexOf("--env") + 1]).toBe("staging");
+    }
+    expect(calls.find((a) => a.includes("export"))).toContain("character-chat-v2-staging");
+    expect(calls.find((a) => a.includes("delete-vectors"))).toContain("character-chat-v2-staging");
+  });
+
+  it.each([
+    [0, []],
+    [100, [100]],
+    [101, [100, 1]],
+  ])("記憶 %i 件のベクトルは %o 件ずつ、記憶の id から作った値で消す", (n, batches) => {
+    const calls: Call[] = [];
+    expect(
+      run(
+        ["--env", "prod", "--all", "--execute", "--confirm", "prod"],
+        fakeDeps(calls, { memoryCount: n }),
+      ),
+    ).toBe(0);
+    const vectorCalls = calls.filter((a) => a.includes("delete-vectors"));
+    expect(vectorCalls.map((a) => a.length - a.indexOf("--ids") - 1)).toEqual(batches);
+    const ids = vectorCalls.flatMap((a) => a.slice(a.indexOf("--ids") + 1));
+    expect(ids).toEqual(memoryRows(n).map((r) => memoryVectorId(r.id, r.content)));
   });
 });
 
@@ -269,6 +402,13 @@ const seed = (db: DatabaseSync) => {
       action: "create",
     });
     insert(db, "v2_lore_entry", { id: `${c}-lore`, user_id: "u1", character_id: c, keyword: "k" });
+    insert(db, "character_scene_default", { character_id: c });
+    insert(db, "v2_character_publish", { character_id: c, user_id: "u1" });
+    insert(db, "v2_character_voice", { character_id: c });
+    insert(db, "v2_character_keep", { character_id: c, user_id: "u1" });
+    insert(db, "v2_character_document", { id: `${c}-doc`, user_id: "u1", character_id: c });
+    insert(db, "v2_character_document_chunk", { id: `${c}-chunk`, document_id: `${c}-doc` });
+    insert(db, "rag_chunk", { id: `${c}-rag`, character_id: c, type: "exemplar" });
   }
   for (const u of ["u1", "u2"]) {
     for (const c of ["c1", "c2"]) {
@@ -375,6 +515,12 @@ const seed = (db: DatabaseSync) => {
     });
     insert(db, "v2_group_message", { id: `gmsg-${u}`, group_id: `grp-${u}`, turn: 1 });
     insert(db, "v2_group_memory", { id: `gmem-${u}`, group_id: `grp-${u}`, character_id: "c1" });
+    insert(db, "v2_group_memory", { id: `gmem2-${u}`, group_id: `grp-${u}`, character_id: "c2" });
+    // 消さない表にも行を入れて、消す側の DELETE が外部キーで止まらんことを実データの形で見る。
+    insert(db, "usage_log", { id: `usage-${u}`, user_id: u, conversation_id: `conv-${u}-c1` });
+    insert(db, "v2_story", { id: `story-${u}`, user_id: u, character_id: "c1" });
+    insert(db, "v2_clip", { id: `clip-${u}`, user_id: u, character_id: "c1", status: "ok" });
+    insert(db, "v2_user_settings", { user_id: u });
   }
 };
 
@@ -388,7 +534,65 @@ const apply = (db: DatabaseSync, what: What, scope: Scope) => {
   db.exec(`BEGIN;\n${sql}COMMIT;`);
 };
 
+describe("ベクトル id", () => {
+  it("apps/v2 の memoryVectorId(id, hashMemorySource(content)) と同じ値になる", async () => {
+    // engine・db は Workers の型（Ai・VectorizeIndex）を前提にするので、root の tsc に読ませんよう
+    // 実行時だけ読み込む。値の突き合わせは本物の関数で行う。
+    const enginePath = "../packages/engine/src/memory-vector";
+    const dbPath = "../packages/db/src/memory-extraction-store";
+    const { memoryVectorId: appMemoryVectorId } = (await import(/* @vite-ignore */ enginePath)) as {
+      memoryVectorId: (id: string, hash: string) => Promise<string>;
+    };
+    const { hashMemorySource } = (await import(/* @vite-ignore */ dbPath)) as {
+      hashMemorySource: (content: string) => Promise<string>;
+    };
+    for (const content of ["覚えた事", "", "絵文字 😀 と改行\nを含む"]) {
+      expect(memoryVectorId("m1", content)).toBe(
+        await appMemoryVectorId("m1", await hashMemorySource(content)),
+      );
+    }
+  });
+});
+
 describe.skipIf(!DatabaseSyncCtor)("本物のスキーマで消す", () => {
+  it("消さない表から消す表へ張った外部キーが無い（消すと実データで止まる）", () => {
+    const db = migratedDb();
+    const clearable = new Set(CLEARABLE_TABLES.map((s) => s.table));
+    const tables = (
+      db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
+    ).map((r) => r.name);
+    const offenders: string[] = [];
+    for (const table of tables) {
+      if (clearable.has(table)) continue;
+      const fks = db.prepare(`PRAGMA foreign_key_list("${table}")`).all() as { table: string }[];
+      for (const fk of fks) if (clearable.has(fk.table)) offenders.push(`${table} -> ${fk.table}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("履歴だけなら会話にぶら下がる学習も消え、出どころの無いメモとキャラ単位のグループ記憶は残る", () => {
+    const db = migratedDb();
+    seed(db);
+    apply(db, "history", { characterId: "c1" });
+    expect(count(db, "v2_conversation", "character_id = 'c1'")).toBe(0);
+    expect(count(db, "v2_memory", "conversation_id LIKE 'v2c-%-c1'")).toBe(0);
+    expect(count(db, "v2_summary", "conversation_id LIKE 'v2c-%-c1'")).toBe(0);
+    expect(count(db, "memory_note", "character_id = 'c1' AND source_message_id IS NOT NULL")).toBe(
+      0,
+    );
+    expect(count(db, "memory_note", "character_id = 'c1' AND source_message_id IS NULL")).toBe(2);
+    expect(count(db, "v2_group_memory", "character_id = 'c1'")).toBe(2);
+    expect(count(db, "v2_memory", "conversation_id LIKE 'v2c-%-c2'")).toBe(2);
+  });
+
+  it("履歴だけ・全部なら、グループごと場の記憶も消える", () => {
+    const db = migratedDb();
+    seed(db);
+    apply(db, "history", {});
+    expect(count(db, "v2_group")).toBe(0);
+    expect(count(db, "v2_group_memory")).toBe(0);
+  });
+
   it("計画に出る表は全部 migration に存在する", () => {
     const db = migratedDb();
     const tables = new Set(
@@ -435,6 +639,7 @@ describe.skipIf(!DatabaseSyncCtor)("本物のスキーマで消す", () => {
     expect(count(db, "memory_note", "character_id = 'c1'")).toBe(0);
     expect(count(db, "v2_group")).toBe(2);
     expect(count(db, "v2_group_memory", "character_id = 'c1'")).toBe(0);
+    expect(count(db, "v2_group_memory", "character_id = 'c2'")).toBe(2);
   });
 
   it("学習だけなら発言は残し、記憶と要約だけ消す", () => {
