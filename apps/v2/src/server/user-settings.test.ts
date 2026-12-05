@@ -369,7 +369,8 @@ describe("settings API", () => {
     );
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({
-      message: "safeMode・chatMode・style・narrationPov・replyStyle のどれかを正しい値で指定してください。",
+      message:
+        "safeMode・chatMode・style・narrationPov・replyStyle のどれかを正しい値で指定してください。",
     });
   });
 

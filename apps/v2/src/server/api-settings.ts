@@ -118,7 +118,8 @@ export const handleSettingsWriteRequest = async (request: Request): Promise<Resp
   const parsed = settingsSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return json(400, {
-      message: "safeMode・chatMode・style・narrationPov・replyStyle のどれかを正しい値で指定してください。",
+      message:
+        "safeMode・chatMode・style・narrationPov・replyStyle のどれかを正しい値で指定してください。",
     });
   }
   const { env } = await getPlatform();
