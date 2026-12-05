@@ -10,15 +10,10 @@ import {
   NARRATION_POVS,
   REPLY_STYLES,
   USER_PERSONA_MAX_CHARS,
-  readChatMode,
-  readChatStyle,
-  readHandedness,
-  readNarrationPov,
-  readReplyStyle,
+  readUserSettingsCore,
   readNotificationSettings,
   readSafeMode,
   readUserPersona,
-  readVoiceAutoplay,
   setChatMode,
   setChatStyle,
   setHandedness,
@@ -37,14 +32,9 @@ const readSettings = async () => {
   const { env } = await getPlatform();
   const notify = await readNotificationSettings(env.DB, LOCAL_USER_ID);
   return {
+    ...(await readUserSettingsCore(env.DB, LOCAL_USER_ID)),
     safeMode: await readSafeMode(env.DB, LOCAL_USER_ID),
-    chatMode: await readChatMode(env.DB, LOCAL_USER_ID),
-    style: await readChatStyle(env.DB, LOCAL_USER_ID),
-    narrationPov: await readNarrationPov(env.DB, LOCAL_USER_ID),
-    replyStyle: await readReplyStyle(env.DB, LOCAL_USER_ID),
-    voiceAutoplay: await readVoiceAutoplay(env.DB, LOCAL_USER_ID),
     userPersona: await readUserPersona(env.DB, LOCAL_USER_ID),
-    handedness: await readHandedness(env.DB, LOCAL_USER_ID),
     // 燈デザイン「通知の設定」。押してすぐ効く項目として 1 キーずつ PUT される。
     notifyEnabled: notify.enabled,
     notifyProactive: notify.proactive,

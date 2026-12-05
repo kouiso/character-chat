@@ -27,6 +27,7 @@ const {
   readNotificationSettings,
   readSafeMode,
   readUserPersona,
+  readUserSettingsCore,
   readVoiceAutoplay,
   setChatMode,
   setChatStyle,
@@ -41,6 +42,28 @@ const {
 let local: LocalD1;
 const T0 = Date.UTC(2026, 10, 10, 0, 0, 0);
 
+// 列欠落だけを起こす最小の D1 偽物。実 D1 では migration 後の列を落とせないため、
+// DB エラーの文言分岐だけをここで固定する。型アサーションで逃げないよう、使わん経路も D1 の型へ合わせる。
+const throwingD1 = (message: string): D1Database => {
+  const fail = (): never => {
+    throw new Error(message);
+  };
+  const statement: D1PreparedStatement = {
+    bind: () => statement,
+    first: async () => fail(),
+    run: async () => fail(),
+    all: async () => fail(),
+    raw: async () => fail(),
+  };
+  return {
+    prepare: () => statement,
+    batch: async () => fail(),
+    exec: async () => fail(),
+    withSession: () => fail(),
+    dump: async () => fail(),
+  };
+};
+
 beforeAll(async () => {
   local = await openLocalD1();
   platform.env = { DB: local.d1 };
@@ -49,19 +72,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await local?.dispose();
 });
-
-// 読み出しで決まったエラーを投げる偽の D1。D1 の文言に頼らず済む経路（ロック・別列）だけに使う。
-// 型を迂回するキャストはここ1か所に閉じる。
-const throwingD1 = (message: string): D1Database =>
-  ({
-    prepare: () => ({
-      bind: () => ({
-        first: async () => {
-          throw new Error(message);
-        },
-      }),
-    }),
-  }) as unknown as D1Database;
 
 const putSettings = (body: unknown) =>
   handleSettingsWriteRequest(
@@ -165,8 +175,9 @@ describe("readNarrationPov / setNarrationPov", () => {
   });
 
   it("narration_pov 列の無い DB では first へ倒す（migration 適用前の公開窓）", async () => {
-    const missingColumnD1 = throwingD1("D1_ERROR: no such column: narration_pov");
-    expect(await readNarrationPov(missingColumnD1, "local")).toBe("first");
+    expect(
+      await readNarrationPov(throwingD1("D1_ERROR: no such column: narration_pov"), "local"),
+    ).toBe("first");
   });
 });
 
@@ -186,7 +197,23 @@ describe("readReplyStyle / setReplyStyle", () => {
     expect(await readReplyStyle(local.d1, userId)).toBe("normal");
   });
 
-  it("DB に知らない値が入っていても normal に倒す（列に CHECK 制約が無いため）", async () => {
+  it("migration の列既定値は normal（#408）", async () => {
+    const userId = `u-${crypto.randomUUID()}`;
+    await setChatStyle(local.d1, userId, "prose", T0);
+    const row = await local.d1
+      .prepare("SELECT reply_style FROM v2_user_settings WHERE user_id = ?")
+      .bind(userId)
+      .first<{ reply_style: string }>();
+    expect(row?.reply_style).toBe("normal");
+  });
+
+  it("基本設定の読み出しは replyStyle を返す（#408）", async () => {
+    const userId = `u-${crypto.randomUUID()}`;
+    await setReplyStyle(local.d1, userId, "choices", T0);
+    expect(await readUserSettingsCore(local.d1, userId)).toMatchObject({ replyStyle: "choices" });
+  });
+
+  it("保存値が不正なら normal へ倒す（列に CHECK 制約が無いため）", async () => {
     const userId = `u-${crypto.randomUUID()}`;
     await local.d1
       .prepare("INSERT INTO v2_user_settings (user_id, reply_style, updated_at) VALUES (?, ?, ?)")
@@ -195,16 +222,31 @@ describe("readReplyStyle / setReplyStyle", () => {
     expect(await readReplyStyle(local.d1, userId)).toBe("normal");
   });
 
-  it("列の欠落以外のエラーは隠さず投げる", async () => {
-    await expect(
-      readReplyStyle(throwingD1("D1_ERROR: database is locked"), "local"),
-    ).rejects.toThrow("locked");
+  it("reply_style 列の無い DB では normal へ倒す（migration 適用前の公開窓）", async () => {
+    expect(await readReplyStyle(throwingD1("D1_ERROR: no such column: reply_style"), "local")).toBe(
+      "normal",
+    );
   });
 
-  it("別の列が無いエラーは normal に倒さず投げる", async () => {
+  it("reply_style 列の無い DB への書き込みは失敗を隠さない", async () => {
+    await expect(
+      setReplyStyle(throwingD1("D1_ERROR: no such column: reply_style"), "local", "choices", T0),
+    ).rejects.toThrow("reply_style");
+  });
+
+  it("reply_style 以外・似た列名・無関係なエラーは隠さない（#408）", async () => {
+    await expect(
+      readReplyStyle(throwingD1("D1_ERROR: no such column: narration_pov"), "local"),
+    ).rejects.toThrow("narration_pov");
     await expect(
       readReplyStyle(throwingD1("D1_ERROR: no such column: user_id"), "local"),
     ).rejects.toThrow("user_id");
+    await expect(
+      readReplyStyle(throwingD1("D1_ERROR: no such column: reply_style_x"), "local"),
+    ).rejects.toThrow("reply_style_x");
+    await expect(
+      readReplyStyle(throwingD1("D1_ERROR: database is locked"), "local"),
+    ).rejects.toThrow("database is locked");
   });
 });
 
@@ -414,6 +456,35 @@ describe("settings API", () => {
     expect(await readChatStyle(local.d1, "local")).toBe("prose");
   });
 
+  it("PUT は replyStyle だけでも更新でき、不正な値は 400（#408）", async () => {
+    await setChatMode(local.d1, "local", "light", T0);
+    const put = await handleSettingsWriteRequest(
+      new Request("https://x/api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ replyStyle: "choices" }),
+      }),
+    );
+    expect(put.status).toBe(200);
+    expect(await readReplyStyle(local.d1, "local")).toBe("choices");
+    expect(await readChatMode(local.d1, "local")).toBe("light");
+
+    const bad = await handleSettingsWriteRequest(
+      new Request("https://x/api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ replyStyle: "bad" }),
+      }),
+    );
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({
+      message: "replyStyle は normal・choices のどれかで指定してください。",
+      issues: [{ field: "replyStyle", allowed: ["normal", "choices"] }],
+    });
+    expect(await readReplyStyle(local.d1, "local")).toBe("choices");
+    expect(await readChatMode(local.d1, "local")).toBe("light");
+  });
+
   it("PUT は通知設定を1キーずつ更新でき、他列を上書きせん", async () => {
     const put = await handleSettingsWriteRequest(
       new Request("https://x/api/settings", {
@@ -457,7 +528,7 @@ describe("settings API", () => {
     expect(read.narrationPov).toBe("second");
   });
 
-  it("PUT は replyStyle だけでも更新でき、GET に出る（#408）", async () => {
+  it("PUT は replyStyle だけでも更新でき、応答と GET に出る（#408）", async () => {
     const put = await handleSettingsWriteRequest(
       new Request("https://x/api/settings", {
         method: "PUT",
@@ -466,9 +537,45 @@ describe("settings API", () => {
       }),
     );
     expect(put.status).toBe(200);
+    const written: { replyStyle: string } = await put.json();
+    expect(written.replyStyle).toBe("choices");
     expect(await readReplyStyle(local.d1, "local")).toBe("choices");
     const read: { replyStyle: string } = await (await handleSettingsReadRequest()).json();
     expect(read.replyStyle).toBe("choices");
+  });
+
+  it("PUT は不正な replyStyle を 400 で弾き、保存値を変えない（#408）", async () => {
+    await setReplyStyle(local.d1, "local", "choices", T0);
+    const bad = await handleSettingsWriteRequest(
+      new Request("https://x/api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ replyStyle: "bad" }),
+      }),
+    );
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({
+      message: "replyStyle は normal・choices のどれかで指定してください。",
+      issues: [{ field: "replyStyle", allowed: ["normal", "choices"] }],
+    });
+    expect(await readReplyStyle(local.d1, "local")).toBe("choices");
+  });
+
+  it("reply_style 列の無い DB への PUT は失敗を隠さず reject する", async () => {
+    platform.env = { DB: throwingD1("D1_ERROR: no such column: reply_style") };
+    try {
+      await expect(
+        handleSettingsWriteRequest(
+          new Request("https://x/api/settings", {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ replyStyle: "choices" }),
+          }),
+        ),
+      ).rejects.toThrow("reply_style");
+    } finally {
+      platform.env = { DB: local.d1 };
+    }
   });
 
   it("PUT は型の違う safeMode・未対応の chatMode・空の更新を 400 で弾く", async () => {
