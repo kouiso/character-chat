@@ -1,5 +1,5 @@
 // 音声通話モードの切替・状態表示（RIT-213）。非対応端末ではボタンを出さない。
-import { voiceCallSupported, type VoiceCallState } from "../hook/use-voice-call";
+import { useVoiceCallSupported, type VoiceCallState } from "../hook/use-voice-call";
 import { TalkIcon } from "./talk-icon";
 
 const STATE_LABELS: Record<VoiceCallState, string> = {
@@ -21,7 +21,8 @@ export const VoiceCallButton = ({
   onStart: () => void;
   onStop: () => void;
 }) => {
-  if (!voiceCallSupported()) return null;
+  const supported = useVoiceCallSupported();
+  if (!supported) return null;
   const inCall = state !== "idle" && state !== "blocked";
   return (
     <span className="v2-voice-call">

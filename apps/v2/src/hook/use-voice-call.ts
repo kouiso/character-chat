@@ -1,6 +1,6 @@
 // 音声通話モード（RIT-213）。STT(Web Speech API)→送信→TTS 再生のループ。
 // 日次無料枠は /api/voice-call/quota で積算し、残り 0 で閉じる。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { setVoiceAutoplaySuppressed } from "../lib/tts";
 
@@ -31,6 +31,15 @@ const recognitionCtor = (): SpeechRecognitionCtor | null => {
 };
 
 export const voiceCallSupported = (): boolean => recognitionCtor() !== null;
+
+// SSR と最初の hydrate では非対応にそろえ、乗った後に端末の能力を見る。
+// 直接 render 中に読むとサーバー（常時非対応）とブラウザで枝が変わり hydration mismatch になる。
+export const useVoiceCallSupported = (): boolean =>
+  useSyncExternalStore(
+    () => () => {},
+    () => voiceCallSupported(),
+    () => false,
+  );
 
 interface VoiceCallDeps {
   sendText: (text: string) => Promise<void>;
