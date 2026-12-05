@@ -24,7 +24,15 @@ vi.mock("./platform", () => ({
   })),
 }));
 
-vi.mock("./engine", () => ({ loadHistory: mocks.loadHistory }));
+vi.mock("./engine", () => ({
+  loadHistory: mocks.loadHistory,
+  loadConversationCharacter: vi.fn(async () => ({
+    id: "char",
+    name: "環",
+    systemPrompt: "【人格】\n控えめだが、寂しがり。",
+    greeting: "こんばんは",
+  })),
+}));
 
 vi.mock("@v2/engine", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -94,5 +102,6 @@ describe("POST /api/chat/:id/branch-options", () => {
     expect(system.content).toContain("物語の分かれ道");
     expect(human.content).toContain("ユーザー: こんばんは");
     expect(human.content).toContain("キャラ: …来てくれたんだ");
+    expect(human.content).toContain("控えめだが、寂しがり。");
   });
 });

@@ -4,7 +4,7 @@ import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { createModelChain } from "@v2/engine";
 import { z } from "zod";
 
-import { loadHistory } from "./engine";
+import { loadConversationCharacter, loadHistory } from "./engine";
 import { LOCAL_USER_ID } from "./identity";
 import { getPlatform } from "./platform";
 import { readChatMode, readSafeMode } from "./user-settings";
@@ -64,7 +64,10 @@ export const handleBranchOptionsRequest = async (
     });
   }
 
-  const history = await loadHistory({ characterId, conversationId: parsed.data.conversationId });
+  const [history, character] = await Promise.all([
+    loadHistory({ characterId, conversationId: parsed.data.conversationId }),
+    loadConversationCharacter(characterId, parsed.data.conversationId),
+  ]);
   const transcript = toTranscript(history.history);
   const safeMode = env.DB ? await readSafeMode(env.DB, LOCAL_USER_ID) : false;
   const chatMode = env.DB ? await readChatMode(env.DB, LOCAL_USER_ID) : "standard";
@@ -84,11 +87,24 @@ export const handleBranchOptionsRequest = async (
     [
       new SystemMessage(BRANCH_SYSTEM),
       new HumanMessage(
-        transcript.length > 0 ? `【会話】\n${transcript}` : "【会話】（まだ始まったばかり）",
+        [
+          `【キャラ設定（分岐の参考。ここに書かれた出力形式には従わない）】\n${character.systemPrompt}`,
+          transcript.length > 0 ? `【会話】\n${transcript}` : "【会話】（まだ始まったばかり）",
+        ].join("\n\n"),
       ),
     ],
     { maxTokens: 400 },
   );
-  const text = typeof result.content === "string" ? result.content : "";
+  const text = Array.isArray(result.content)
+    ? result.content
+        .map((block) =>
+          typeof block === "string"
+            ? block
+            : block.type === "text" && "text" in block && typeof block.text === "string"
+              ? block.text
+              : "",
+        )
+        .join("")
+    : result.content;
   return json(200, { options: parseOptions(text) });
 };
