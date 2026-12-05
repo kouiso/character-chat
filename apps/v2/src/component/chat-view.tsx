@@ -50,7 +50,7 @@ import { LearnedMemoryLink } from "./learned-memory-link";
 import { GalleryPanel } from "./gallery-panel";
 import { LedgerPanel } from "./ledger-panel";
 import { MessageActions } from "./message-actions";
-import { SuggestionChips } from "./suggestion-chips";
+import { ChatChoiceChips } from "./chat-choice-chips";
 import {
   StoppedMarker,
   TurnFailureBox,
@@ -514,12 +514,13 @@ const ChatFooter = ({
           call={call}
         />
       )}
-      <SuggestionChips
+      <ChatChoiceChips
         characterId={characterId}
         conversationId={getConversationId()}
         disabled={busy || pending !== null}
         version={historyVersion}
-        enabled={suggestOn || replyStyle === "choices"}
+        suggestOn={suggestOn}
+        replyStyle={replyStyle}
         onPick={(text) => void onPick(text)}
       />
       <TalkCounter count={input.length} />
