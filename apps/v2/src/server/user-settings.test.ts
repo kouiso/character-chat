@@ -36,17 +36,26 @@ let local: LocalD1;
 const T0 = Date.UTC(2026, 10, 10, 0, 0, 0);
 
 // 列欠落だけを起こす最小の D1 偽物。実 D1 では migration 後の列を落とせないため、
-// DB エラーの文言分岐だけをここで固定する。
-const throwingD1 = (message: string): D1Database =>
-  ({
-    prepare: () => ({
-      bind: () => ({
-        first: async () => {
-          throw new Error(message);
-        },
-      }),
-    }),
-  }) as unknown as D1Database;
+// DB エラーの文言分岐だけをここで固定する。使わん経路も型へ合わせて全部同じ失敗にする。
+const throwingD1 = (message: string): D1Database => {
+  const fail = (): never => {
+    throw new Error(message);
+  };
+  const statement: D1PreparedStatement = {
+    bind: () => statement,
+    first: async () => fail(),
+    run: async () => fail(),
+    all: async () => fail(),
+    raw: async () => fail(),
+  };
+  return {
+    prepare: () => statement,
+    batch: async () => fail(),
+    exec: async () => fail(),
+    withSession: () => fail(),
+    dump: async () => fail(),
+  };
+};
 
 beforeAll(async () => {
   local = await openLocalD1();
