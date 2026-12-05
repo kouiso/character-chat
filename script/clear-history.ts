@@ -11,7 +11,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export type EnvName = "local" | "stg" | "prod";
@@ -412,6 +412,7 @@ export type Deps = {
   now: () => Date;
   mkdir: (dir: string) => void;
   writeFile: (file: string, body: string) => void;
+  copyDir: (from: string, to: string) => void;
 };
 
 const defaultDeps: Deps = {
@@ -429,6 +430,7 @@ const defaultDeps: Deps = {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, body);
   },
+  copyDir: (from, to) => cpSync(from, to, { recursive: true, errorOnExist: true }),
 };
 
 function d1Args(env: EnvConfig): string[] {
@@ -537,11 +539,18 @@ function executePlan(
   const stamp = deps.now().toISOString().replace(/[:.]/g, "-");
   const backupDir = path.join(".work", "backups", "clear-history", `${opts.env}-${stamp}`);
   deps.mkdir(backupDir);
+  // 消す前に D1 全体の控えを取る。取れなければ消さん（投げて止まる）。
+  let backup = backupDir;
   if (env.remote) {
-    // 消す前に D1 全体の控えを取る。取れなければ消さん（execFileSync が投げて止まる）。
-    const output = path.join(backupDir, "d1-full.sql");
-    deps.wrangler(["d1", "export", ...d1Args(env), "--output", output]);
-    deps.log(`控え: ${output}`);
+    backup = path.join(backupDir, "d1-full.sql");
+    deps.wrangler(["d1", "export", ...d1Args(env), "--output", backup]);
+    deps.log(`控え: ${backup}`);
+  } else if (env.persistTo) {
+    // `d1 export --local` は --persist-to を受け付けず、設定の隣（apps/v2/.wrangler）の
+    // 別の空の DB を黙って書き出す。なので local は miniflare の D1 の置き場ごと写す。
+    backup = path.join(backupDir, "local-d1");
+    deps.copyDir(path.join(env.persistTo, "v3", "d1"), backup);
+    deps.log(`控え: ${backup}`);
   }
   const vectorIds = collectVectorIds(deps, env, plan);
   if (vectorIds.length > 0) {
@@ -568,7 +577,7 @@ function executePlan(
     deps.log("次の手順:");
     deps.log(`  1. 同じ引数で dry-run（--execute なし）を流し、D1 の件数を見直す`);
     deps.log(
-      `  2. 「消さない」側の件数が前と違えば、ベクトルは消さず控え ${path.join(backupDir, "d1-full.sql")} から戻すか持ち主と決める`,
+      `  2. 「消さない」側の件数が前と違えば、ベクトルは消さず控え ${backup} から戻すか持ち主と決める`,
     );
     if (hasVectors) {
       deps.log(`  3. 前と同じで「消える行」が 0 件なら、ベクトルを消す: ${vectorCommand}`);

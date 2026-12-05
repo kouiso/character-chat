@@ -168,6 +168,7 @@ const fakeDeps = (calls: Call[], options: FakeOptions = {}): Deps => {
     now: () => new Date("2026-12-05T00:00:00Z"),
     mkdir: () => {},
     writeFile: () => {},
+    copyDir: () => {},
   };
 };
 
@@ -299,11 +300,22 @@ describe("run", () => {
     expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
   });
 
-  it("local は控えもベクトル削除も呼ばず、v2 と同じ置き場を見る", () => {
+  it("local は d1 export もベクトル削除も呼ばず、miniflare の置き場を写してから消す", () => {
     const calls: Call[] = [];
-    expect(
-      run(["--env", "local", "--all", "--execute", "--confirm", "local"], fakeDeps(calls)),
-    ).toBe(0);
+    const order: string[] = [];
+    const base = fakeDeps(calls);
+    const deps: Deps = {
+      ...base,
+      wrangler: (args) => {
+        if (args.includes("--file")) order.push("delete");
+        return base.wrangler(args);
+      },
+      copyDir: (from, to) => order.push(`copy ${from} -> ${to}`),
+    };
+    expect(run(["--env", "local", "--all", "--execute", "--confirm", "local"], deps)).toBe(0);
+    expect(order).toHaveLength(2);
+    expect(order[0]).toMatch(/^copy \.wrangler\/state\/v3\/d1 -> .*local-d1$/);
+    expect(order[1]).toBe("delete");
     expect(calls.some((a) => a.includes("export"))).toBe(false);
     expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
     for (const args of calls) {
