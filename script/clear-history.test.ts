@@ -173,15 +173,40 @@ describe("run", () => {
       },
     };
     expect(run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], deps)).toBe(1);
-    expect(lines.join("\n")).toMatch(/D1 は消し済み/);
-    expect(lines.join("\n")).toMatch(/vector-ids\.txt/);
+    const out = lines.join("\n");
+    expect(out).toMatch(/D1 は突き合わせ済み/);
+    expect(out).toMatch(/vector-ids\.txt/);
+  });
+
+  it("消した後の件数が取れんかったら、ベクトルは消さず dry-run で見直す手順を出す", () => {
+    const calls: Call[] = [];
+    const lines: string[] = [];
+    const base = fakeDeps(calls);
+    let deleted = false;
+    const deps: Deps = {
+      ...base,
+      log: (line) => lines.push(line),
+      wrangler: (args) => {
+        if (args.includes("--file")) deleted = true;
+        else if (deleted && args.includes("--command")) throw new Error("timeout");
+        return base.wrangler(args);
+      },
+    };
+    expect(run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], deps)).toBe(1);
+    const out = lines.join("\n");
+    expect(out).toMatch(/件数が取れなかった/);
+    expect(out).toMatch(/dry-run/);
+    expect(out).toMatch(/d1-full\.sql/);
+    expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
   });
 
   it("消した後にキャラの件数がずれたら失敗で止まり、ベクトルは消さん", () => {
     const calls: Call[] = [];
-    expect(
-      run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], fakeDeps(calls, 2)),
-    ).toBe(1);
+    const lines: string[] = [];
+    const deps = { ...fakeDeps(calls, 2), log: (line: string) => lines.push(line) };
+    expect(run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], deps)).toBe(1);
+    expect(lines.join("\n")).toMatch(/突き合わせが合わんかった/);
+    expect(lines.join("\n")).toMatch(/dry-run/);
     expect(calls.some((a) => a.includes("delete-vectors"))).toBe(false);
   });
 });

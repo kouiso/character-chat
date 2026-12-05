@@ -549,27 +549,34 @@ function executePlan(
   deps.wrangler(["d1", "execute", ...d1Args(env), "--yes", "--file", sqlFile]);
 
   // ここから先は D1 が消え済み。行が無いとベクトル id を作り直せんので、落ちたら控えの場所を必ず出す。
-  const pending = (reason: string) => {
+  const vectorFile = path.join(backupDir, "vector-ids.txt");
+  const vectorCommand = `npx wrangler vectorize delete-vectors ${env.vectorIndex} -c ${env.config} --env ${env.wranglerEnv} --ids <${vectorFile} の id...>`;
+  const hasVectors = Boolean(env.vectorIndex) && vectorIds.length > 0;
+  const stopped = (reason: string) => {
     deps.log(`止まった: ${reason}`);
-    deps.log(`D1 は消し済み。Vectorize は未完了。控え: ${backupDir}`);
-    if (env.vectorIndex && vectorIds.length > 0) {
-      deps.log(`ベクトルの消し直しは ${path.join(backupDir, "vector-ids.txt")} の id で:`);
-      deps.log(
-        `  npx wrangler vectorize delete-vectors ${env.vectorIndex} -c ${env.config} --env ${env.wranglerEnv} --ids <id...>`,
-      );
+    deps.log(`D1 の DELETE は流し済み。Vectorize は未実行。控え: ${backupDir}`);
+  };
+  // 突き合わせが済んでおらんので、ベクトルを消すか D1 を戻すかは件数を見直してから決める。
+  const unverified = (reason: string) => {
+    stopped(reason);
+    deps.log("次の手順:");
+    deps.log(`  1. 同じ引数で dry-run（--execute なし）を流し、D1 の件数を見直す`);
+    deps.log(
+      `  2. 「消さない」側の件数が前と違えば、ベクトルは消さず控え ${path.join(backupDir, "d1-full.sql")} から戻すか持ち主と決める`,
+    );
+    if (hasVectors) {
+      deps.log(`  3. 前と同じで「消える行」が 0 件なら、ベクトルを消す: ${vectorCommand}`);
     }
   };
   let verified: boolean;
   try {
     verified = verifyAfter(deps, env, plan, protectedBefore, backupDir);
   } catch (error) {
-    pending(`消した後の件数が取れなかった（${error instanceof Error ? error.message : error}）`);
+    unverified(`消した後の件数が取れなかった（${error instanceof Error ? error.message : error}）`);
     return 1;
   }
   if (!verified) {
-    pending(
-      "消した後の突き合わせが合わんかった。キャラの件数がずれたなら控えから戻すか持ち主と決める",
-    );
+    unverified("消した後の突き合わせが合わんかった");
     return 1;
   }
   deps.log("D1: 消し終わり。キャラの表の件数は前と同じ。");
@@ -577,7 +584,9 @@ function executePlan(
   try {
     deleteVectors(deps, env, vectorIds);
   } catch (error) {
-    pending(`Vectorize の削除が落ちた（${error instanceof Error ? error.message : error}）`);
+    stopped(`Vectorize の削除が落ちた（${error instanceof Error ? error.message : error}）`);
+    // D1 は突き合わせ済みなので、残りのベクトルを消し直すだけでよい（消し済みの id を渡しても害は無い）。
+    deps.log(`D1 は突き合わせ済み。ベクトルを消し直す: ${vectorCommand}`);
     return 1;
   }
   deps.log(`完了。控えと実行した SQL: ${backupDir}`);

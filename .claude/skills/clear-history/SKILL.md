@@ -58,7 +58,7 @@ disable-model-invocation: true
 ## 失敗した時
 
 - キャラの件数がずれた: すぐ持ち主に知らせる。控え `d1-full.sql` から戻せる（`wrangler d1 execute <db> --remote --file <控え>` は既存の表とぶつかるので、戻し方は持ち主と決める）。
-- 「D1 は消し済み。Vectorize は未完了」と出た（消した後の件数取得・突き合わせ・ベクトル削除のどれかで止まった）: 同じコマンドの再実行では直らない（行が消えとるのでベクトル id を作り直せん）。出力に出た控えの置き場を使う。
+- 「D1 の DELETE は流し済み。Vectorize は未実行」と出た: 同じコマンドの再実行では直らない（行が消えとるのでベクトル id を作り直せん）。出力の「次の手順」に従う。消した後の件数が取れんかった・突き合わせが合わんかった時は、まず dry-run で D1 の件数を見直し、キャラ側がずれていれば控えから戻すか持ち主と決め、合っていれば `vector-ids.txt` の id でベクトルを消す。
 - Vectorize の削除だけ落ちた: D1 は消え済み。控えの `vector-ids.txt` の id で `npx wrangler vectorize delete-vectors <index> -c apps/v2/wrangler.jsonc --env <rag|staging> --ids ...` をやり直す。
 
 ## 消す表と消さない表
