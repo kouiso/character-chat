@@ -203,8 +203,7 @@ describe("SettingsScreen（板 Settings）", () => {
 
   it("返答スタイルの保存に失敗すると「ふつう」に戻り、その欄の下に「もう一度」を出す（#408）", async () => {
     const calls = stubSettingsPut(async () => ({ ok: false }));
-    // 先の試験が BASE を書き換える（画面が確定値を props に書き戻す）ので、写しを渡す。
-    await renderScreen({ ...BASE, replyStyle: "normal" });
+    await renderScreen();
 
     fireEvent.click(screen.getByRole("radio", { name: "選択肢" }));
 
