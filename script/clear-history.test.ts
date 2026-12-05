@@ -88,6 +88,10 @@ describe("消す SQL", () => {
       assertDeleteSqlSafe("DELETE FROM v2_message WHERE id IN (SELECT id FROM character);"),
     ).toThrow(/character/);
     expect(() => assertDeleteSqlSafe("DELETE FROM character_visual WHERE 1=1;")).toThrow();
+    // 値に表名や SQL の語が入っていても誤検知はせん。
+    expect(() =>
+      assertDeleteSqlSafe("DELETE FROM v2_conversation WHERE user_id = 'update@example.com';"),
+    ).not.toThrow();
     // 値に表名が入っていても誤検知はせん。
     expect(() =>
       assertDeleteSqlSafe("DELETE FROM v2_conversation WHERE user_id = 'user@example.com';"),
@@ -154,6 +158,23 @@ describe("run", () => {
     expect(exportAt).toBeGreaterThanOrEqual(0);
     expect(exportAt).toBeLessThan(deleteAt);
     expect(deleteAt).toBeLessThan(vectorAt);
+  });
+
+  it("ベクトルの削除が落ちたら、D1 は消し済みで控えの場所を出して止まる", () => {
+    const calls: Call[] = [];
+    const lines: string[] = [];
+    const base = fakeDeps(calls);
+    const deps: Deps = {
+      ...base,
+      log: (line) => lines.push(line),
+      wrangler: (args) => {
+        if (args.includes("delete-vectors")) throw new Error("network");
+        return base.wrangler(args);
+      },
+    };
+    expect(run(["--env", "prod", "--all", "--execute", "--confirm", "prod"], deps)).toBe(1);
+    expect(lines.join("\n")).toMatch(/D1 は消し済み/);
+    expect(lines.join("\n")).toMatch(/vector-ids\.txt/);
   });
 
   it("消した後にキャラの件数がずれたら失敗で止まり、ベクトルは消さん", () => {
@@ -378,7 +399,7 @@ describe.skipIf(!DatabaseSyncCtor)("本物のスキーマで消す", () => {
     expect(count(db, "character")).toBe(characters);
   });
 
-  it("キャラ単位なら他のキャラの会話と、グループは残る", () => {
+  it("キャラ単位なら他のキャラの会話とグループの場は残り、そのキャラのグループ記憶だけ消える", () => {
     const db = migratedDb();
     seed(db);
     apply(db, "all", { characterId: "c1" });

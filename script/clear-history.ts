@@ -313,11 +313,11 @@ export function assertDeleteSqlSafe(sql: string): void {
     const match = /^DELETE FROM ([a-z0-9_]+) WHERE /.exec(statement);
     if (!match) throw new Error(`DELETE 以外の文は流さん: ${statement.slice(0, 80)}`);
     if (!CLEARABLE_NAMES.has(match[1])) throw new Error(`消してよい表ではない: ${match[1]}`);
-    if (/\b(DROP|ALTER|UPDATE|INSERT|CREATE|REPLACE)\b/i.test(statement)) {
+    // id の値（'update@…' 等）で誤検知せんよう、文字列リテラルは潰してから見る。
+    const code = statement.replace(/'[^']*'/g, "''");
+    if (/\b(DROP|ALTER|UPDATE|INSERT|CREATE|REPLACE)\b/i.test(code)) {
       throw new Error(`書き込みが混ざっとる: ${statement.slice(0, 80)}`);
     }
-    // id の値（'user@…' 等）で誤検知せんよう、文字列リテラルは潰してから見る。
-    const code = statement.replace(/'[^']*'/g, "''");
     for (const table of PROTECTED_TABLES) {
       // 列名（character_id 等）には当たらず、表名としての出現だけを拾う。
       if (new RegExp(`(?<![A-Za-z0-9_"])"?${table}"?(?![A-Za-z0-9_])`).test(code)) {
@@ -423,7 +423,8 @@ const defaultDeps: Deps = {
     }),
   log: (line) => console.log(line),
   now: () => new Date(),
-  mkdir: (dir) => mkdirSync(dir, { recursive: true }),
+  // 控えには会話の本文が入るので、他の OS 利用者から読めんようにする。
+  mkdir: (dir) => mkdirSync(dir, { recursive: true, mode: 0o700 }),
   writeFile: (file, body) => {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, body);
@@ -547,10 +548,38 @@ function executePlan(
   deps.writeFile(sqlFile, sql);
   deps.wrangler(["d1", "execute", ...d1Args(env), "--yes", "--file", sqlFile]);
 
-  if (!verifyAfter(deps, env, plan, protectedBefore, backupDir)) return 1;
+  // ここから先は D1 が消え済み。行が無いとベクトル id を作り直せんので、落ちたら控えの場所を必ず出す。
+  const pending = (reason: string) => {
+    deps.log(`止まった: ${reason}`);
+    deps.log(`D1 は消し済み。Vectorize は未完了。控え: ${backupDir}`);
+    if (env.vectorIndex && vectorIds.length > 0) {
+      deps.log(`ベクトルの消し直しは ${path.join(backupDir, "vector-ids.txt")} の id で:`);
+      deps.log(
+        `  npx wrangler vectorize delete-vectors ${env.vectorIndex} -c ${env.config} --env ${env.wranglerEnv} --ids <id...>`,
+      );
+    }
+  };
+  let verified: boolean;
+  try {
+    verified = verifyAfter(deps, env, plan, protectedBefore, backupDir);
+  } catch (error) {
+    pending(`消した後の件数が取れなかった（${error instanceof Error ? error.message : error}）`);
+    return 1;
+  }
+  if (!verified) {
+    pending(
+      "消した後の突き合わせが合わんかった。キャラの件数がずれたなら控えから戻すか持ち主と決める",
+    );
+    return 1;
+  }
   deps.log("D1: 消し終わり。キャラの表の件数は前と同じ。");
   // ベクトルは D1 が通ってから消す。先に消すと、D1 が落ちた時に記憶だけ残って検索に出なくなる。
-  deleteVectors(deps, env, vectorIds);
+  try {
+    deleteVectors(deps, env, vectorIds);
+  } catch (error) {
+    pending(`Vectorize の削除が落ちた（${error instanceof Error ? error.message : error}）`);
+    return 1;
+  }
   deps.log(`完了。控えと実行した SQL: ${backupDir}`);
   return 0;
 }

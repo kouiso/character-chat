@@ -27,10 +27,11 @@ disable-model-invocation: true
 - `history`: 会話そのものを消す。会話にぶら下がる記憶・要約は外部キーで残せんので一緒に消える。会話に紐づかん旧 `memory_note`（出どころの無い手書きメモ）だけは残る。
 - `all`: 両方。
 
-キャラ単位（`--character`）では、複数キャラが同じ場にいるグループ会話の表と、キャラの列を持たん `streaming_chunk` は消さない（dry-run に「対象外」と出る）。
+キャラ単位（`--character`）では、複数キャラが同じ場にいるグループ会話の表（場・メンバー・発言）と、キャラの列を持たん `streaming_chunk` は消さない（dry-run に「対象外」と出る）。ただし `--what learning` か `all` なら、グループの場で**そのキャラが覚えた事**（`v2_group_memory` の、そのキャラの行）は学習として消す。場と他のキャラの記憶は残る。
 
 ## 手順
 
+0. アプリで話していない時に流す。dry-run で了承を得た後に会話や記憶が増えると、同じ範囲に入る分は一緒に消え、増えた記憶の Vectorize ベクトルは残る（スクリプトは書き込みを止められない）。
 1. 引数を決める。持ち主の指定が足りなければ聞く。環境が `prod` なら特に、範囲と `--what` を言葉で確かめる。user_id やキャラ id が分からなければ、dry-run の前に読み取りの SELECT で探す（例: `npx wrangler d1 execute adult-ai-db -c apps/v2/wrangler.jsonc --env rag --remote --command "SELECT id, name FROM character"`）。
 2. dry-run を流し、出力をそのまま持ち主に見せる。
 
@@ -57,6 +58,7 @@ disable-model-invocation: true
 ## 失敗した時
 
 - キャラの件数がずれた: すぐ持ち主に知らせる。控え `d1-full.sql` から戻せる（`wrangler d1 execute <db> --remote --file <控え>` は既存の表とぶつかるので、戻し方は持ち主と決める）。
+- 「D1 は消し済み。Vectorize は未完了」と出た（消した後の件数取得・突き合わせ・ベクトル削除のどれかで止まった）: 同じコマンドの再実行では直らない（行が消えとるのでベクトル id を作り直せん）。出力に出た控えの置き場を使う。
 - Vectorize の削除だけ落ちた: D1 は消え済み。控えの `vector-ids.txt` の id で `npx wrangler vectorize delete-vectors <index> -c apps/v2/wrangler.jsonc --env <rag|staging> --ids ...` をやり直す。
 
 ## 消す表と消さない表
