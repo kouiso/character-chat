@@ -138,7 +138,7 @@ describe("CharacterForm", () => {
       Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() }),
     );
     const save = vi.fn().mockResolvedValue(false);
-    render(
+    const { container } = render(
       <CharacterForm
         initial={content}
         revision={1}
@@ -156,6 +156,9 @@ describe("CharacterForm", () => {
     const sendingButton = await screen.findByRole("button", { name: "顔を送っています" });
     expect(sendingButton).toBeDisabled();
     fireEvent.click(sendingButton);
+    const form = container.querySelector("form");
+    expect(form).not.toBeNull();
+    if (form) fireEvent.submit(form);
     expect(save).not.toHaveBeenCalled();
 
     finishUpload?.(new Response(JSON.stringify({ avatarRef: "local/face.png" }), { status: 200 }));
@@ -168,6 +171,43 @@ describe("CharacterForm", () => {
         1,
       ),
     );
+    vi.unstubAllGlobals();
+  });
+
+  it("顔の取り込みに失敗した時は理由を出し、保存をまた押せるように戻す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ message: "画像を読めませんでした。" }), { status: 500 }),
+        ),
+    );
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() }),
+    );
+    const save = vi.fn().mockResolvedValue(false);
+    render(
+      <CharacterForm
+        initial={content}
+        revision={1}
+        characterId="character"
+        draftKey={characterDraftKey("owner", "avatar-failure")}
+        onSubmit={save}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "顔を変える" }));
+    const file = new File([new Uint8Array([1, 2])], "a.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("顔にする画像のファイル"), {
+      target: { files: [file] },
+    });
+
+    expect(await screen.findByText("画像を読めませんでした。")).toBeInTheDocument();
+    const submitButton = await screen.findByRole("button", { name: submitName });
+    await waitFor(() => expect(submitButton).toBeEnabled());
+    fireEvent.click(submitButton);
+    await waitFor(() => expect(save).toHaveBeenCalled());
     vi.unstubAllGlobals();
   });
 
