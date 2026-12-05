@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchSuggestions } from "../lib/suggest";
 import { TalkIcon } from "./talk-icon";
@@ -25,9 +25,80 @@ export type SuggestionChipsProps = {
   closeLabel?: string;
   // 分かれ道が出ている間だけ通常の候補チップを隠すため、親へ占有状態を返す。
   onActiveChange?: (active: boolean) => void;
+  // 返事ごとの取得を1回へ限る必要がある物だけ、端末へ結果と閉じた印を残す。
+  persistenceKey?: string;
 };
 
 type ItemsState = { items: string[]; version: string } | null;
+type PersistedItems = { items: string[]; dismissed: boolean };
+
+const readPersistedItems = (key: string | null): PersistedItems | null => {
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const candidate = parsed as { items?: unknown; dismissed?: unknown };
+    if (
+      !Array.isArray(candidate.items) ||
+      !candidate.items.every((item) => typeof item === "string")
+    )
+      return null;
+    return { items: candidate.items, dismissed: candidate.dismissed === true };
+  } catch {
+    return null;
+  }
+};
+
+const writePersistedItems = (prefix: string | null, key: string | null, value: PersistedItems) => {
+  if (!prefix || !key) return;
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    // 同じ会話の古い返事分は残さん。残すと返事のたびに端末へ溜まる。
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const existing = localStorage.key(index);
+      if (existing?.startsWith(prefix) && existing !== key) localStorage.removeItem(existing);
+    }
+  } catch {
+    // 端末の保存が効かん時は、今の画面内だけの1回取得へ倒す。
+  }
+};
+
+const shouldHoldFetch = (
+  conversationId: string | null,
+  disabled: boolean,
+  version: string,
+  settledVersion: string | null,
+  items: ItemsState,
+  failed: boolean,
+) =>
+  !conversationId || disabled || settledVersion === version || items?.version === version || failed;
+
+const applyPersistedItems = ({
+  persisted,
+  version,
+  suggestions,
+  dismissedAt,
+  settledVersion,
+  setSuggestions,
+  setDismissedAt,
+}: {
+  persisted: PersistedItems | null;
+  version: string;
+  suggestions: ItemsState;
+  dismissedAt: string | null;
+  settledVersion: { current: string | null };
+  setSuggestions: (items: ItemsState) => void;
+  setDismissedAt: (version: string | null) => void;
+}) => {
+  if (!persisted) return false;
+  settledVersion.current = version;
+  if (suggestions?.version !== version) setSuggestions({ items: persisted.items, version });
+  const nextDismissedAt = persisted.dismissed ? version : null;
+  if (nextDismissedAt !== dismissedAt) setDismissedAt(nextDismissedAt);
+  return true;
+};
 
 // 取得中も分かれ道を先に出す約束なので、結果が空・失敗・閉じ済みと決まるまでは占有する。
 const isActive = (
@@ -112,6 +183,7 @@ export const SuggestionChips = ({
   failureText = "候補を出せませんでした",
   closeLabel = "候補を閉じる",
   onActiveChange,
+  persistenceKey,
 }: SuggestionChipsProps) => {
   // 取った候補は取った時の version と対で持つ。取った後で version が進んだ
   // （枝操作など）場合、古い場面の候補を新しい返事の下に出さんようする。
@@ -121,26 +193,78 @@ export const SuggestionChips = ({
   const [dismissedAt, setDismissedAt] = useState<string | null>(null);
   // 「もう一度」は取り直しの回数を上げて effect をもう一度走らせる。
   const [attempt, setAttempt] = useState(0);
+  // 閉じると候補 state は空へ戻るため、取り終えた版は別へ記録する。
+  const settledVersion = useRef<string | null>(null);
+  const storagePrefix =
+    persistenceKey && conversationId
+      ? `v2-chip-state:${persistenceKey}:${characterId}:${conversationId}:`
+      : null;
+  const storageKey = storagePrefix ? `${storagePrefix}${version}` : null;
+  const persisted = useMemo(() => readPersistedItems(storageKey), [storageKey]);
 
   useEffect(() => {
     if (!enabled) {
       setSuggestions(null);
       return;
     }
-    if (!conversationId || disabled) return;
+    if (
+      shouldHoldFetch(
+        conversationId,
+        disabled,
+        version,
+        settledVersion.current,
+        suggestions,
+        failed,
+      )
+    )
+      return;
+    if (
+      applyPersistedItems({
+        persisted,
+        version,
+        suggestions,
+        dismissedAt,
+        settledVersion,
+        setSuggestions,
+        setDismissedAt,
+      })
+    )
+      return;
     const abort = new AbortController();
     const askedVersion = version;
     setFailed(false);
     void fetchItems(characterId, conversationId, abort.signal)
       .then((items) => {
-        if (!abort.signal.aborted) setSuggestions({ items, version: askedVersion });
+        if (!abort.signal.aborted) {
+          settledVersion.current = askedVersion;
+          writePersistedItems(storagePrefix, storageKey, { items, dismissed: false });
+          setSuggestions({ items, version: askedVersion });
+        }
       })
       .catch(() => {
-        if (!abort.signal.aborted) setFailed(true);
+        if (!abort.signal.aborted) {
+          settledVersion.current = askedVersion;
+          setFailed(true);
+        }
       });
     return () => abort.abort();
-    // version で「返事が進んだ」だけを見る。suggestions 自体は依存に入れん。
-  }, [characterId, conversationId, version, enabled, disabled, attempt, fetchItems]);
+    // version で「返事が進んだ」だけを見る。取り終えた version は effect の中で弾き、
+    // disabled の往復や保存済みデータの反映で同じ返事を二度取らんようにする。
+  }, [
+    characterId,
+    conversationId,
+    version,
+    enabled,
+    disabled,
+    attempt,
+    fetchItems,
+    suggestions,
+    failed,
+    dismissedAt,
+    persisted,
+    storagePrefix,
+    storageKey,
+  ]);
 
   const active = isActive(enabled, failed, dismissedAt, version, suggestions);
 
@@ -156,6 +280,8 @@ export const SuggestionChips = ({
         onRetry={() => {
           setSuggestions(null);
           setDismissedAt(null);
+          setFailed(false);
+          settledVersion.current = null;
           setAttempt((count) => count + 1);
         }}
       />
@@ -173,6 +299,10 @@ export const SuggestionChips = ({
       version={version}
       onPick={onPick}
       onClose={(closedVersion) => {
+        writePersistedItems(storagePrefix, storageKey, {
+          items: suggestions?.version === version ? suggestions.items : [],
+          dismissed: true,
+        });
         setSuggestions(null);
         setDismissedAt(closedVersion);
       }}

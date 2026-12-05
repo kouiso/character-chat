@@ -10,6 +10,7 @@ type ChatChoiceChipsProps = {
   conversationId: string | null;
   disabled: boolean;
   version: string;
+  choicesReady: boolean;
   suggestOn: boolean;
   replyStyle: "normal" | "choices";
   onPick: (text: string) => void;
@@ -20,11 +21,12 @@ export const ChatChoiceChips = ({
   conversationId,
   disabled,
   version,
+  choicesReady,
   suggestOn,
   replyStyle,
   onPick,
 }: ChatChoiceChipsProps) => {
-  const branchEnabled = replyStyle === "choices";
+  const branchEnabled = choicesReady && replyStyle === "choices";
   // version が進んだ直後の1描画でも通常候補を出さんよう、占有状態は version と対で持つ。
   // 古い version の終了報告を新しい返事へ適用しないためでもある。
   const [branchState, setBranchState] = useState({ version, active: true });
