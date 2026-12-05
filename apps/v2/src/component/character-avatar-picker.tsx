@@ -155,12 +155,14 @@ export const CharacterAvatarPicker = ({
   savedAvatarRef,
   avatarRef,
   onChange,
+  onSendingChange,
 }: {
   characterId?: string;
   // 保存済みの値。これと同じ間は通常の配信 URL で、違う間は選択直後の見た目か保存前の配信 URL で出す。
   savedAvatarRef: string | null;
   avatarRef: string | null;
   onChange: (ref: string | null) => void;
+  onSendingChange?: (sending: boolean) => void;
 }) => {
   const [open, setOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
@@ -184,8 +186,13 @@ export const CharacterAvatarPicker = ({
 
   const current = currentAvatarSrc({ characterId, savedAvatarRef, avatarRef, preview });
 
+  const updateSending = (value: boolean) => {
+    setSending(value);
+    onSendingChange?.(value);
+  };
+
   const apply = async (task: () => Promise<string>, shown: string, revocable: boolean) => {
-    setSending(true);
+    updateSending(true);
     setError(null);
     try {
       onChange(await task());
@@ -195,7 +202,7 @@ export const CharacterAvatarPicker = ({
       if (revocable) URL.revokeObjectURL(shown);
       setError(cause instanceof AvatarRequestError ? cause.message : "顔を送れませんでした。");
     } finally {
-      setSending(false);
+      updateSending(false);
     }
   };
 
