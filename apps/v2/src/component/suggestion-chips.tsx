@@ -65,38 +65,23 @@ const writePersistedItems = (prefix: string | null, key: string | null, value: P
   }
 };
 
-const shouldHoldFetch = (
-  conversationId: string | null,
-  disabled: boolean,
-  version: string,
-  settledVersion: string | null,
-  items: ItemsState,
-  failed: boolean,
-) =>
-  !conversationId || disabled || settledVersion === version || items?.version === version || failed;
-
 const applyPersistedItems = ({
   persisted,
   version,
-  suggestions,
-  dismissedAt,
   settledVersion,
   setSuggestions,
   setDismissedAt,
 }: {
   persisted: PersistedItems | null;
   version: string;
-  suggestions: ItemsState;
-  dismissedAt: string | null;
   settledVersion: { current: string | null };
   setSuggestions: (items: ItemsState) => void;
   setDismissedAt: (version: string | null) => void;
 }) => {
   if (!persisted) return false;
   settledVersion.current = version;
-  if (suggestions?.version !== version) setSuggestions({ items: persisted.items, version });
-  const nextDismissedAt = persisted.dismissed ? version : null;
-  if (nextDismissedAt !== dismissedAt) setDismissedAt(nextDismissedAt);
+  setSuggestions({ items: persisted.items, version });
+  setDismissedAt(persisted.dismissed ? version : null);
   return true;
 };
 
@@ -203,28 +188,12 @@ export const SuggestionChips = ({
   const persisted = useMemo(() => readPersistedItems(storageKey), [storageKey]);
 
   useEffect(() => {
-    if (!enabled) {
-      setSuggestions(null);
-      return;
-    }
-    if (!conversationId) return;
-    if (
-      shouldHoldFetch(
-        conversationId,
-        disabled,
-        version,
-        settledVersion.current,
-        suggestions,
-        failed,
-      )
-    )
-      return;
+    if (!enabled || !conversationId || disabled) return;
+    if (persistenceKey && settledVersion.current === version) return;
     if (
       applyPersistedItems({
         persisted,
         version,
-        suggestions,
-        dismissedAt,
         settledVersion,
         setSuggestions,
         setDismissedAt,
@@ -260,9 +229,6 @@ export const SuggestionChips = ({
     attempt,
     fetchItems,
     persistenceKey,
-    suggestions,
-    failed,
-    dismissedAt,
     persisted,
     storagePrefix,
     storageKey,
