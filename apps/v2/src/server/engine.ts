@@ -219,6 +219,16 @@ const resolveConversationCharacter = async (
   return { character: applyCharacterVersion(sheet, version.content), versionId };
 };
 
+// 会話が固定した版のキャラを、本文生成以外の補助生成からも同じ姿で読む。
+export const loadConversationCharacter = async (
+  characterId: string,
+  conversationId: string,
+): Promise<CharacterSheet> => {
+  const db = await getDb();
+  const resolved = await resolveConversationCharacter(db, { characterId, conversationId });
+  return resolved.character;
+};
+
 // D1 が無い環境（単体の起動）では既定の設定で回す。
 const readTurnSettings = async (database: D1Database | undefined) =>
   database

@@ -50,7 +50,7 @@ import { LearnedMemoryLink } from "./learned-memory-link";
 import { GalleryPanel } from "./gallery-panel";
 import { LedgerPanel } from "./ledger-panel";
 import { MessageActions } from "./message-actions";
-import { SuggestionChips } from "./suggestion-chips";
+import { ChatChoiceChips } from "./chat-choice-chips";
 import {
   StoppedMarker,
   TurnFailureBox,
@@ -365,6 +365,8 @@ type ChatFooterProps = {
   getConversationId: () => string | null;
   // 返事が進む・枝で差し替わるたび変わる値。候補チップの取り直しの合図。
   historyVersion: string;
+  // 履歴を読む前の仮の版で分かれ道を取ると、読み終わった版でもう一度取ることになる。
+  choicesReady: boolean;
   suggestOn: boolean;
   replyStyle: ReplyStyle;
   handedness: "right" | "left";
@@ -477,6 +479,7 @@ const ChatFooter = ({
   characterId,
   getConversationId,
   historyVersion,
+  choicesReady,
   suggestOn,
   replyStyle,
   handedness,
@@ -514,12 +517,14 @@ const ChatFooter = ({
           call={call}
         />
       )}
-      <SuggestionChips
+      <ChatChoiceChips
         characterId={characterId}
         conversationId={getConversationId()}
         disabled={busy || pending !== null}
         version={historyVersion}
-        enabled={suggestOn || replyStyle === "choices"}
+        choicesReady={choicesReady}
+        suggestOn={suggestOn}
+        replyStyle={replyStyle}
         onPick={(text) => void onPick(text)}
       />
       <TalkCounter count={input.length} />
@@ -1913,6 +1918,7 @@ const ChatViewInner = ({
         // 追加される泡は turn を持たず lastAssistantIndex が進まんため、
         // 「候補を閉じる→通常送信→返信完了」で新しい候補を取っても閉じた印が残る。
         historyVersion={`${lastAssistantIndex}.${nextTurn.current}.${historyNonce}`}
+        choicesReady={lastAssistantIndex >= 0}
         suggestOn={suggestOn}
         replyStyle={replyStyle}
         handedness={handedness}
