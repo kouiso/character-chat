@@ -235,13 +235,13 @@ describe("キャラ作成下書き", () => {
     expect(screen.getByText("おまかせでつくる")).toBeInTheDocument();
   });
 
-  it("ストレージ保存不可を通知する", () => {
+  it("ストレージ保存不可を通知する", async () => {
     vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new Error("quota");
     });
     render(<CreateFlow {...props()} />);
     fireEvent.click(screen.getByText("シナリオからつくる"));
-    expect(screen.getByRole("alert")).toHaveTextContent("この端末に下書きを保存できません");
+    expect(await screen.findByRole("alert")).toHaveTextContent("この端末に下書きを保存できません");
   });
 
   // 素材管理の「この素材でつくる」は、選んだ画像で作り始める操作。古いプレビューのまま開くと
