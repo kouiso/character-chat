@@ -1,0 +1,10 @@
+# .work/verify/416-417/shot.mjs の出力（vite dev + ローカル D1、Chromium、390x844）
+Tab 1: 返事の長さ / ふつう
+PUT {"chatMode":"light"} -> 200
+ArrowRight: 返事の長さ / 短め
+Tab 2: 文体 / そのまま
+Tab 4: 返答スタイル / ふつう
+PUT {"replyStyle":"choices"} -> 200
+ArrowDown: 返答スタイル / 選択肢
+hand + Space: 持つ手 / 右
+after reload: 返事の長さ=短め, 文体=そのまま, 語りの視点=一人称, 返答スタイル=選択肢, 持つ手=右
