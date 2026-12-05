@@ -49,7 +49,7 @@ describe("資料 API", () => {
         .prepare(
           "INSERT INTO character (id, user_id, name, system_prompt, greeting, tags, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
-        .bind(id, LOCAL_USER_ID, id, "test", "hi", "[]", now)
+        .bind(id, id === otherCharacterId ? otherUser : LOCAL_USER_ID, id, "test", "hi", "[]", now)
         .run();
     }
   }, 300_000);
@@ -114,6 +114,14 @@ describe("資料 API", () => {
     );
     expect(duplicate.status).toBe(409);
     expect(((await duplicate.json()) as { code: string }).code).toBe("duplicate_keyword");
+  });
+
+  it("存在しない・見られないキャラは404", async () => {
+    expect((await handleLoreList(`missing-${crypto.randomUUID()}`)).status).toBe(404);
+    expect(
+      (await handleLoreCreate(otherCharacterId, request({ keyword: "x", content: "x" }))).status,
+    ).toBe(404);
+    expect((await handleLoreList(otherCharacterId)).status).toBe(404);
   });
 
   it("他人・別キャラの資料は読めず更新削除も404", async () => {

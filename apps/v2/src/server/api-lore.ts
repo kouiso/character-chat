@@ -9,6 +9,7 @@ import {
 } from "@v2/db";
 import { z } from "zod";
 
+import { canAccessCharacter } from "./character-access";
 import { LOCAL_USER_ID } from "./identity";
 import { getPlatform } from "./platform";
 
@@ -30,8 +31,13 @@ const errorResponse = (error: unknown): Response => {
 
 const scope = (characterId: string) => ({ userId: LOCAL_USER_ID, characterId });
 
+const accessibleOr404 = async (d1: D1Database, characterId: string): Promise<Response | null> =>
+  (await canAccessCharacter(d1, characterId)) ? null : json(404, { code: "not_found" });
+
 export const handleLoreList = async (characterId: string): Promise<Response> => {
   const { env } = await getPlatform();
+  const inaccessible = await accessibleOr404(env.DB, characterId);
+  if (inaccessible) return inaccessible;
   const entries = await listLoreEntries(createDb(env.DB), scope(characterId));
   return json(200, { entries });
 };
@@ -43,6 +49,8 @@ export const handleLoreCreate = async (
   const parsed = bodySchema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return json(422, { code: "invalid" });
   const { env } = await getPlatform();
+  const inaccessible = await accessibleOr404(env.DB, characterId);
+  if (inaccessible) return inaccessible;
   try {
     const entry = await addLoreEntry(createDb(env.DB), {
       scope: scope(characterId),
@@ -63,6 +71,8 @@ export const handleLoreUpdate = async (
   const parsed = bodySchema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return json(422, { code: "invalid" });
   const { env } = await getPlatform();
+  const inaccessible = await accessibleOr404(env.DB, characterId);
+  if (inaccessible) return inaccessible;
   try {
     const entry = await updateLoreEntry(createDb(env.DB), {
       scope: scope(characterId),
@@ -79,6 +89,8 @@ export const handleLoreUpdate = async (
 
 export const handleLoreDelete = async (characterId: string, loreId: string): Promise<Response> => {
   const { env } = await getPlatform();
+  const inaccessible = await accessibleOr404(env.DB, characterId);
+  if (inaccessible) return inaccessible;
   const deleted = await deleteLoreEntry(createDb(env.DB), {
     scope: scope(characterId),
     id: loreId,
