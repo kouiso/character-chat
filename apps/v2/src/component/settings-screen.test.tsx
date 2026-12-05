@@ -213,7 +213,9 @@ describe("SettingsScreen（板 Settings）", () => {
     );
     expect(selectedIn("返答スタイル")?.textContent).toBe("ふつう");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(within(screen.getByRole("region", { name: "返答スタイル" })).getByRole("alert")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "返答スタイル" })).getByRole("alert"),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     await waitFor(() =>
