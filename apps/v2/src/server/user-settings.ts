@@ -88,7 +88,10 @@ const isNarrationPov = (v: unknown): v is NarrationPov =>
 const isMissingColumn = (error: unknown, column: string): boolean => {
   const message = error instanceof Error ? error.message : String(error);
   const lower = message.toLowerCase();
-  return lower.includes("no such column") && lower.includes(column);
+  return (
+    lower.includes("no such column") &&
+    new RegExp(`(^|[^a-z0-9_])${column}([^a-z0-9_]|$)`).test(lower)
+  );
 };
 
 const isMissingNarrationPovColumn = (error: unknown): boolean =>

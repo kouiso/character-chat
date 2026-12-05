@@ -174,12 +174,13 @@ describe("SettingsScreen（板 Settings）", () => {
   });
 
   it("返答スタイルの保存成功でも props の object を書き換えない（#408）", async () => {
-    stubSettingsPut(async () => ({ ok: true }));
+    const calls = stubSettingsPut(async () => ({ ok: true }));
     const settings = { ...BASE };
     await renderScreen(settings);
 
     fireEvent.click(screen.getByRole("radio", { name: "選択肢" }));
-    await waitFor(() => expect(selectedIn("返答スタイル")?.textContent).toBe("選択肢"));
+    await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }]));
+    await act(async () => {});
     expect(settings.replyStyle).toBe("normal");
   });
 
