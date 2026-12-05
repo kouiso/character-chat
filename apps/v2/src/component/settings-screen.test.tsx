@@ -182,6 +182,39 @@ describe("SettingsScreen（板 Settings）", () => {
     await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }]));
   });
 
+  it("左右・上下の矢印キーで選択が動き、保存の PUT が走る", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: true }));
+    await renderScreen();
+    const mode = screen.getByRole("radiogroup", { name: "返事の長さ" });
+    const standard = within(mode).getByRole("radio", { name: "ふつう" });
+
+    standard.focus();
+    fireEvent.keyDown(standard, { key: "ArrowRight" });
+    await waitFor(() => expect(calls).toEqual([{ chatMode: "light" }]));
+    const light = within(mode).getByRole("radio", { name: "短め" });
+    expect(light).toHaveAttribute("aria-checked", "true");
+    expect(document.activeElement).toBe(light);
+
+    fireEvent.keyDown(light, { key: "ArrowUp" });
+    await waitFor(() => expect(calls).toEqual([{ chatMode: "light" }, { chatMode: "standard" }]));
+    expect(standard).toHaveAttribute("aria-checked", "true");
+    expect(document.activeElement).toBe(standard);
+  });
+
+  it("Tab で入れる項目は選ばれている項目だけにする（roving tabindex）", async () => {
+    await renderScreen();
+
+    for (const name of ["返事の長さ", "文体", "語りの視点", "返答スタイル", "持つ手"]) {
+      const group = screen.getByRole("radiogroup", { name });
+      const radios = within(group).getAllByRole("radio");
+      const selected = radios.find((radio) => radio.getAttribute("aria-checked") === "true");
+      expect(selected).toHaveAttribute("tabindex", "0");
+      for (const radio of radios.filter((entry) => entry !== selected)) {
+        expect(radio).toHaveAttribute("tabindex", "-1");
+      }
+    }
+  });
+
   it("保存に失敗すると選びを元に戻し、その項目の下に「もう一度」を出す", async () => {
     const calls = stubSettingsPut(async () => ({ ok: false }));
     await renderScreen();
