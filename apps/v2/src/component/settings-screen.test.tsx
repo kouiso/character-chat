@@ -161,6 +161,23 @@ describe("SettingsScreen（板 Settings）", () => {
     await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }]));
   });
 
+  it("返答スタイルの保存に失敗すると選びを戻し、その欄へ「もう一度」を出す（#408）", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: false }));
+    await renderScreen();
+
+    fireEvent.click(screen.getByRole("radio", { name: "選択肢" }));
+    expect(selectedIn("返答スタイル")?.textContent).toBe("選択肢");
+
+    await waitFor(() =>
+      expect(screen.getByText("保存できませんでした。前の設定のままです。")).toBeInTheDocument(),
+    );
+    expect(selectedIn("返答スタイル")?.textContent).toBe("ふつう");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }, { replyStyle: "choices" }]));
+  });
+
   it("語りの視点を選ぶと narrationPov だけ PUT する（#347）", async () => {
     const calls = stubSettingsPut(async () => ({ ok: true }));
     await renderScreen();

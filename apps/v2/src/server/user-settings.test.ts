@@ -20,6 +20,7 @@ const {
   readNotificationSettings,
   readSafeMode,
   readUserPersona,
+  readUserSettingsCore,
   readVoiceAutoplay,
   setChatMode,
   setChatStyle,
@@ -33,6 +34,19 @@ const {
 
 let local: LocalD1;
 const T0 = Date.UTC(2026, 10, 10, 0, 0, 0);
+
+// 列欠落だけを起こす最小の D1 偽物。実 D1 では migration 後の列を落とせないため、
+// DB エラーの文言分岐だけをここで固定する。
+const throwingD1 = (message: string): D1Database =>
+  ({
+    prepare: () => ({
+      bind: () => ({
+        first: async () => {
+          throw new Error(message);
+        },
+      }),
+    }),
+  }) as unknown as D1Database;
 
 beforeAll(async () => {
   local = await openLocalD1();
@@ -136,16 +150,9 @@ describe("readNarrationPov / setNarrationPov", () => {
   });
 
   it("narration_pov 列の無い DB では first へ倒す（migration 適用前の公開窓）", async () => {
-    const missingColumnD1 = {
-      prepare: () => ({
-        bind: () => ({
-          first: async () => {
-            throw new Error("D1_ERROR: no such column: narration_pov");
-          },
-        }),
-      }),
-    } as unknown as D1Database;
-    expect(await readNarrationPov(missingColumnD1, "local")).toBe("first");
+    expect(await readNarrationPov(throwingD1("D1_ERROR: no such column: narration_pov"), "local")).toBe(
+      "first",
+    );
   });
 });
 
@@ -165,17 +172,40 @@ describe("readReplyStyle / setReplyStyle", () => {
     expect(await readReplyStyle(local.d1, userId)).toBe("normal");
   });
 
+  it("migration の列既定値は normal（#408）", async () => {
+    const userId = `u-${crypto.randomUUID()}`;
+    await setChatStyle(local.d1, userId, "prose", T0);
+    expect(await readReplyStyle(local.d1, userId)).toBe("normal");
+  });
+
+  it("基本設定の読み出しは replyStyle を返す（#408）", async () => {
+    const userId = `u-${crypto.randomUUID()}`;
+    await setReplyStyle(local.d1, userId, "choices", T0);
+    expect(await readUserSettingsCore(local.d1, userId)).toMatchObject({ replyStyle: "choices" });
+  });
+
+  it("保存値が不正なら normal へ倒す（#408）", async () => {
+    const userId = `u-${crypto.randomUUID()}`;
+    await local.d1
+      .prepare("INSERT INTO v2_user_settings (user_id, reply_style, updated_at) VALUES (?, ?, ?)")
+      .bind(userId, "bad", T0)
+      .run();
+    expect(await readReplyStyle(local.d1, userId)).toBe("normal");
+  });
+
   it("reply_style 列の無い DB では normal へ倒す（migration 適用前の公開窓）", async () => {
-    const missingColumnD1 = {
-      prepare: () => ({
-        bind: () => ({
-          first: async () => {
-            throw new Error("D1_ERROR: no such column: reply_style");
-          },
-        }),
-      }),
-    } as unknown as D1Database;
-    expect(await readReplyStyle(missingColumnD1, "local")).toBe("normal");
+    expect(await readReplyStyle(throwingD1("D1_ERROR: no such column: reply_style"), "local")).toBe(
+      "normal",
+    );
+  });
+
+  it("reply_style 以外の列欠落や無関係なエラーは隠さない（#408）", async () => {
+    await expect(
+      readReplyStyle(throwingD1("D1_ERROR: no such column: narration_pov"), "local"),
+    ).rejects.toThrow("narration_pov");
+    await expect(readReplyStyle(throwingD1("D1_ERROR: database is locked"), "local")).rejects.toThrow(
+      "database is locked",
+    );
   });
 });
 
@@ -349,6 +379,7 @@ describe("settings API", () => {
   });
 
   it("PUT は replyStyle だけでも更新でき、不正な値は 400（#408）", async () => {
+    await setChatMode(local.d1, "local", "light", T0);
     const put = await handleSettingsWriteRequest(
       new Request("https://x/api/settings", {
         method: "PUT",
@@ -358,7 +389,7 @@ describe("settings API", () => {
     );
     expect(put.status).toBe(200);
     expect(await readReplyStyle(local.d1, "local")).toBe("choices");
-    expect(await readChatMode(local.d1, "local")).toBe("quality");
+    expect(await readChatMode(local.d1, "local")).toBe("light");
 
     const bad = await handleSettingsWriteRequest(
       new Request("https://x/api/settings", {
@@ -372,6 +403,8 @@ describe("settings API", () => {
       message:
         "safeMode・chatMode・style・narrationPov・replyStyle のどれかを正しい値で指定してください。",
     });
+    expect(await readReplyStyle(local.d1, "local")).toBe("choices");
+    expect(await readChatMode(local.d1, "local")).toBe("light");
   });
 
   it("PUT は通知設定を1キーずつ更新でき、他列を上書きせん", async () => {

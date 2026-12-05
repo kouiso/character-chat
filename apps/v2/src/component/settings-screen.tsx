@@ -178,10 +178,11 @@ const SettingsHeader = () => (
 
 export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
   // values = 画面に出している値（押すと先に変わる）。confirmedRef = 最後に保存が確定した値。
-  const [values, setValues] = useState<UserSettings>(settings);
+  const [values, setValues] = useState<UserSettings>(() => ({ ...settings }));
   const [failures, setFailures] = useState<Partial<Record<SettingKey, SaveFailure>>>({});
   // 失敗時の巻き戻し先は、書き込みが終わる時点の最新であって欲しいので state ではなく ref に積む。
-  const confirmedRef = useRef<UserSettings>(settings);
+  // props の object を直接持つと保存確定時の代入で画面外の元 object まで変わるため、ここで分ける。
+  const confirmedRef = useRef<UserSettings>({ ...settings });
   // 同じ項目に重ねて押された時、古い書き込みの失敗で新しい選択が巻き戻らんようにする通し番号。
   const writeSeq = useRef<Record<SettingKey, number>>({
     chatMode: 0,
@@ -284,7 +285,7 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
           <h2 className="v2-settings-section-title">返答スタイル</h2>
           {segmented("replyStyle", "返答スタイル", REPLY_OPTIONS)}
           {failures.replyStyle && <FailureBlock failure={failures.replyStyle} />}
-          <p className="v2-settings-note">選択肢にすると、返事のあとに次の一言の候補が出ます。</p>
+          <p className="v2-settings-note">選択肢の表示は準備中です。今は選んだ値だけ保存されます。</p>
         </section>
         <div className="v2-settings-gap-24" aria-hidden="true" />
 
