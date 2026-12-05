@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { BranchOptions } from "./branch-options";
 import { SuggestionChips } from "./suggestion-chips";
@@ -25,8 +25,14 @@ export const ChatChoiceChips = ({
   onPick,
 }: ChatChoiceChipsProps) => {
   const branchEnabled = replyStyle === "choices";
-  // 分かれ道の終了（閉じる・空・失敗）が分かるまでは通常候補を出さん。
-  const [branchActive, setBranchActive] = useState(branchEnabled);
+  // version が進んだ直後の1描画でも通常候補を出さんよう、占有状態は version と対で持つ。
+  // 古い version の終了報告を新しい返事へ適用しないためでもある。
+  const [branchState, setBranchState] = useState({ version, active: true });
+  const rememberBranchActive = useCallback(
+    (active: boolean) => setBranchState({ version, active }),
+    [version],
+  );
+  const branchActive = branchEnabled && (branchState.version !== version || branchState.active);
   return (
     <>
       {branchEnabled && (
@@ -36,7 +42,7 @@ export const ChatChoiceChips = ({
           disabled={disabled}
           version={version}
           enabled
-          onActiveChange={setBranchActive}
+          onActiveChange={rememberBranchActive}
           onPick={onPick}
         />
       )}
