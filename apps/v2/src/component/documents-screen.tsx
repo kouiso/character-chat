@@ -592,6 +592,7 @@ export const DocumentsScreen = ({
       })
       .catch((error) => {
         toggleInFlight.current -= 1;
+        reloadInvalidatedDocuments();
         if (toggleSeq.current.get(document.id) !== seq) return;
         if (error instanceof DocumentRequestError && error.status === 404) {
           setMissingDocument(true);
