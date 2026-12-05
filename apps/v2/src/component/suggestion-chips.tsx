@@ -207,6 +207,7 @@ export const SuggestionChips = ({
       setSuggestions(null);
       return;
     }
+    if (!conversationId) return;
     if (
       shouldHoldFetch(
         conversationId,
@@ -236,14 +237,14 @@ export const SuggestionChips = ({
     void fetchItems(characterId, conversationId, abort.signal)
       .then((items) => {
         if (!abort.signal.aborted) {
-          settledVersion.current = askedVersion;
+          if (persistenceKey) settledVersion.current = askedVersion;
           writePersistedItems(storagePrefix, storageKey, { items, dismissed: false });
           setSuggestions({ items, version: askedVersion });
         }
       })
       .catch(() => {
         if (!abort.signal.aborted) {
-          settledVersion.current = askedVersion;
+          if (persistenceKey) settledVersion.current = askedVersion;
           setFailed(true);
         }
       });
@@ -258,6 +259,7 @@ export const SuggestionChips = ({
     disabled,
     attempt,
     fetchItems,
+    persistenceKey,
     suggestions,
     failed,
     dismissedAt,
