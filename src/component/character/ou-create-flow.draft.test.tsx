@@ -1,11 +1,21 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CHARACTER_DRAFT_KEY, readCharacterDraft } from "@/lib/character-draft";
+import {
+  CHARACTER_DRAFT_KEY,
+  readCharacterDraft,
+  writeCharacterDraft,
+} from "@/lib/character-draft";
 import { generateCharacter, type GeneratedCharacter } from "@/lib/character-generator";
+import type * as CharacterDraftModule from "@/lib/character-draft";
 import type * as CharacterGeneratorModule from "@/lib/character-generator";
 
 import { CreateFlow } from "./ou-create-flow";
+
+vi.mock("@/lib/character-draft", async (importOriginal) => {
+  const original = await importOriginal<typeof CharacterDraftModule>();
+  return { ...original, writeCharacterDraft: vi.fn(original.writeCharacterDraft) };
+});
 
 vi.mock("@/lib/character-generator", async (importOriginal) => {
   const original = await importOriginal<typeof CharacterGeneratorModule>();
@@ -236,9 +246,7 @@ describe("キャラ作成下書き", () => {
   });
 
   it("ストレージ保存不可を通知する", async () => {
-    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
-      throw new Error("quota");
-    });
+    vi.mocked(writeCharacterDraft).mockImplementationOnce(() => false);
     render(<CreateFlow {...props()} />);
     await act(async () => {
       fireEvent.click(screen.getByText("シナリオからつくる"));
