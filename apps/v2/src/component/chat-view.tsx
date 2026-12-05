@@ -72,6 +72,7 @@ import { ProactiveToggle } from "./proactive-toggle";
 import "./talk-screen.css";
 
 import type { ChatSseEvent } from "../lib/sse-events";
+import type { ReplyStyle } from "../server/user-settings";
 
 // 直近の確定アシスタント発話（自動再生・通話ループの発話対象）。
 const isPlayableAssistant = (bubble: ChatBubble): boolean =>
@@ -88,6 +89,8 @@ export type ChatViewProps = {
   newConversationKey?: string;
   // 燈デザイン「持つ手」（板 TalkLeft）。左は送信・止めると「＋」を左右入れ替える。
   handedness?: "right" | "left";
+  // 返答スタイル「選択肢」では、返事の候補の入切とは別に返事のあとへ選択肢を出す。
+  replyStyle?: ReplyStyle;
 };
 
 const withPending = (history: ChatBubble[], nextTurn: number, pending: PendingTurn): ChatBubble[] =>
@@ -363,6 +366,7 @@ type ChatFooterProps = {
   // 返事が進む・枝で差し替わるたび変わる値。候補チップの取り直しの合図。
   historyVersion: string;
   suggestOn: boolean;
+  replyStyle: ReplyStyle;
   handedness: "right" | "left";
   call: {
     state: VoiceCallState;
@@ -474,6 +478,7 @@ const ChatFooter = ({
   getConversationId,
   historyVersion,
   suggestOn,
+  replyStyle,
   handedness,
   call,
 }: ChatFooterProps) => {
@@ -514,7 +519,7 @@ const ChatFooter = ({
         conversationId={getConversationId()}
         disabled={busy || pending !== null}
         version={historyVersion}
-        enabled={suggestOn}
+        enabled={suggestOn || replyStyle === "choices"}
         onPick={(text) => void onPick(text)}
       />
       <TalkCounter count={input.length} />
@@ -807,7 +812,7 @@ const writeShowInner = (on: boolean): void => {
   }
 };
 
-export const ChatView = ({
+const ChatViewInner = ({
   backSlot,
   characterId,
   characterName,
@@ -816,7 +821,8 @@ export const ChatView = ({
   initialConversationId,
   newConversationKey,
   handedness = "right",
-}: ChatViewProps) => {
+  replyStyle,
+}: ChatViewProps & { replyStyle: ReplyStyle }) => {
   const [bubbles, setBubbles] = useState<ChatBubble[]>([]);
   // 「初回のひとこと」は会話が空の時だけ差し出す。一度出したらこの画面を閉じるまで残す
   //（最初の返信が来ても消えんほうが、会話が誰の言葉で始まったか分かる）。
@@ -1908,6 +1914,7 @@ export const ChatView = ({
         // 「候補を閉じる→通常送信→返信完了」で新しい候補を取っても閉じた印が残る。
         historyVersion={`${lastAssistantIndex}.${nextTurn.current}.${historyNonce}`}
         suggestOn={suggestOn}
+        replyStyle={replyStyle}
         handedness={handedness}
         call={{
           state: voiceCall.state,
@@ -1918,3 +1925,7 @@ export const ChatView = ({
     </div>
   );
 };
+
+export const ChatView = (props: ChatViewProps) => (
+  <ChatViewInner {...props} replyStyle={props.replyStyle ?? "normal"} />
+);

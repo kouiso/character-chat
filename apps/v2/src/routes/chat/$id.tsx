@@ -15,7 +15,7 @@ import { getUserSettings } from "../../server/settings";
 const routeApi = getRouteApi("/chat/$id");
 
 const ChatPage = () => {
-  const { character, handedness } = routeApi.useLoaderData();
+  const { character, handedness, replyStyle } = routeApi.useLoaderData();
   const { conversationId, newChat } = routeApi.useSearch();
   return (
     <div className="v2-chat-page">
@@ -33,6 +33,7 @@ const ChatPage = () => {
         initialConversationId={conversationId}
         newConversationKey={newChat}
         handedness={handedness}
+        replyStyle={replyStyle}
       />
     </div>
   );
@@ -46,11 +47,13 @@ export const Route = createFileRoute("/chat/$id")({
   loader: async ({ params, abortController }) => {
     const character = await getCharacter({ data: params.id, signal: abortController.signal });
     if (!character) throw notFound();
-    // 持つ手（板 TalkLeft）。読めん時は右のまま進める。
-    const handedness = await getUserSettings()
-      .then((settings) => settings.handedness)
-      .catch(() => "right" as const);
-    return { character, handedness };
+    // 持つ手（板 TalkLeft）と返答スタイル。読めん時は従来どおり右・ふつうで進める。
+    const settings = await getUserSettings().catch(() => null);
+    return {
+      character,
+      handedness: settings?.handedness ?? ("right" as const),
+      replyStyle: settings?.replyStyle ?? ("normal" as const),
+    };
   },
   pendingComponent: ChatLoadingState,
   errorComponent: ChatErrorState,

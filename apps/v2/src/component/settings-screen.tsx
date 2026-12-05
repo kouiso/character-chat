@@ -273,6 +273,7 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
               if (!selected) save(key, option.value);
             }}
             onKeyDown={(event) => {
+              if (event.altKey || event.ctrlKey || event.metaKey) return;
               const nextIndex = arrowTargetIndex(event.key, index, options.length);
               if (nextIndex === null) return;
               // 矢印でページが横・縦に流れんようにする。
