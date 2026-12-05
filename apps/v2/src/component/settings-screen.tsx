@@ -45,15 +45,15 @@ const STYLE_OPTIONS: { value: ChatStyle; label: string }[] = [
   { value: "dialogue", label: "会話重め" },
 ];
 
-const REPLY_OPTIONS: { value: ReplyStyle; label: string }[] = [
-  { value: "normal", label: "ふつう" },
-  { value: "choices", label: "選択肢" },
-];
-
 const POV_OPTIONS: { value: NarrationPov; label: string }[] = [
   { value: "first", label: "一人称" },
   { value: "second", label: "二人称" },
   { value: "third", label: "三人称" },
+];
+
+const REPLY_STYLE_OPTIONS: { value: ReplyStyle; label: string }[] = [
+  { value: "normal", label: "ふつう" },
+  { value: "choices", label: "選択肢" },
 ];
 
 const HAND_OPTIONS: { value: Handedness; label: string }[] = [
@@ -281,16 +281,6 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
         </section>
         <div className="v2-settings-gap-24" aria-hidden="true" />
 
-        <section aria-label="返答スタイル" className="v2-settings-section">
-          <h2 className="v2-settings-section-title">返答スタイル</h2>
-          {segmented("replyStyle", "返答スタイル", REPLY_OPTIONS)}
-          {failures.replyStyle && <FailureBlock failure={failures.replyStyle} />}
-          <p className="v2-settings-note">
-            選択肢の表示は準備中です。今は選んだ値だけ保存されます。
-          </p>
-        </section>
-        <div className="v2-settings-gap-24" aria-hidden="true" />
-
         <section aria-label="語りの視点" className="v2-settings-section">
           <h2 className="v2-settings-section-title">語りの視点</h2>
           {segmented("narrationPov", "語りの視点", POV_OPTIONS)}
@@ -301,6 +291,18 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
         </section>
         <div className="v2-settings-gap-8" aria-hidden="true" />
         <p className="v2-settings-note">どちらも、会話に合わせて AI が変えることがあります。</p>
+        <div className="v2-settings-gap-24" aria-hidden="true" />
+
+        <section aria-label="返答スタイル" className="v2-settings-section">
+          <h2 className="v2-settings-section-title">返答スタイル</h2>
+          {segmented("replyStyle", "返答スタイル", REPLY_STYLE_OPTIONS)}
+          {failures.replyStyle && <FailureBlock failure={failures.replyStyle} />}
+          <p className="v2-settings-note">
+            {
+              "選択肢にすると、返事のあとに物語の分かれ道を並べる予定です。今は選んだ値を保存するだけで、会話画面にはまだ出ません。次に言う文の候補は、会話ごとの切り替えのままです。"
+            }
+          </p>
+        </section>
         <div className="v2-settings-gap-24" aria-hidden="true" />
 
         <section aria-label="持つ手" className="v2-settings-section">

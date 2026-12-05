@@ -1,0 +1,4 @@
+幅 390px・ローカル v2（vite dev、V2_FAKE_MODEL=1、migration と seed:local 済み）・Playwright で取得
+操作前の「選択肢」aria-checked: false
+PUT /api/settings 本文 {"replyStyle":"choices"} -> 200
+再読み込み後の「選択肢」aria-checked: true

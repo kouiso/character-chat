@@ -106,14 +106,6 @@ describe("SettingsScreen（板 Settings）", () => {
     ).toEqual(["そのまま", "地の文重め", "会話重め"]);
     expect(selectedIn("文体")?.textContent).toBe("そのまま");
 
-    const reply = screen.getByRole("radiogroup", { name: "返答スタイル" });
-    expect(
-      within(reply)
-        .getAllByRole("radio")
-        .map((r) => r.textContent),
-    ).toEqual(["ふつう", "選択肢"]);
-    expect(selectedIn("返答スタイル")?.textContent).toBe("ふつう");
-
     const pov = screen.getByRole("radiogroup", { name: "語りの視点" });
     expect(
       within(pov)
@@ -121,6 +113,14 @@ describe("SettingsScreen（板 Settings）", () => {
         .map((r) => r.textContent),
     ).toEqual(["一人称", "二人称", "三人称"]);
     expect(selectedIn("語りの視点")?.textContent).toBe("一人称");
+
+    const reply = screen.getByRole("radiogroup", { name: "返答スタイル" });
+    expect(
+      within(reply)
+        .getAllByRole("radio")
+        .map((r) => r.textContent),
+    ).toEqual(["ふつう", "選択肢"]);
+    expect(selectedIn("返答スタイル")?.textContent).toBe("ふつう");
 
     const hand = screen.getByRole("radiogroup", { name: "持つ手" });
     expect(
@@ -135,6 +135,18 @@ describe("SettingsScreen（板 Settings）", () => {
     ).toBe("false");
     expect(screen.getByText("AI がおぼえた好み")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("「会話に合わせて AI が変える」注記は、長さ・文体・視点の後ろ、返答スタイルの前にある（#408）", async () => {
+    await renderScreen();
+
+    const note = screen.getByText("どちらも、会話に合わせて AI が変えることがあります。");
+    const pov = screen.getByRole("radiogroup", { name: "語りの視点" });
+    const reply = screen.getByRole("radiogroup", { name: "返答スタイル" });
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    // 注記が返答スタイルの直後に来ると、AI が返答スタイルまで勝手に変えるように読める。
+    expect(pov.compareDocumentPosition(note) & follows).toBeTruthy();
+    expect(note.compareDocumentPosition(reply) & follows).toBeTruthy();
   });
 
   it("選ぶと先に切り替わり、/api/settings へその項目だけ PUT する", async () => {
@@ -199,6 +211,15 @@ describe("SettingsScreen（板 Settings）", () => {
     await waitFor(() => expect(calls).toEqual([{ narrationPov: "third" }]));
   });
 
+  it("返答スタイルを選ぶと replyStyle だけ PUT する（#408）", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: true }));
+    await renderScreen();
+
+    fireEvent.click(screen.getByRole("radio", { name: "選択肢" }));
+    expect(selectedIn("返答スタイル")?.textContent).toBe("選択肢");
+    await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }]));
+  });
+
   it("保存に失敗すると選びを元に戻し、その項目の下に「もう一度」を出す", async () => {
     const calls = stubSettingsPut(async () => ({ ok: false }));
     await renderScreen();
@@ -216,6 +237,27 @@ describe("SettingsScreen（板 Settings）", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     await waitFor(() => expect(calls).toEqual([{ handedness: "left" }, { handedness: "left" }]));
+  });
+
+  it("返答スタイルの保存に失敗すると「ふつう」に戻り、その欄の下に「もう一度」を出す（#408）", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: false }));
+    await renderScreen();
+
+    fireEvent.click(screen.getByRole("radio", { name: "選択肢" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("保存できませんでした。前の設定のままです。")).toBeInTheDocument(),
+    );
+    expect(selectedIn("返答スタイル")?.textContent).toBe("ふつう");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(
+      within(screen.getByRole("region", { name: "返答スタイル" })).getByRole("alert"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    await waitFor(() =>
+      expect(calls).toEqual([{ replyStyle: "choices" }, { replyStyle: "choices" }]),
+    );
   });
 
   it("圏外の失敗はオフラインの文に替わる", async () => {

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "eade66e7-c96d-4c2e-9a4c-a738f56762d5",
+  "id": "0259e39d-fdf2-4988-a1cf-c03f3c3be898",
   "prevId": "294ef91c-480a-4c33-ba56-9edffa477262",
   "tables": {
     "character_default_outfit_tag": {

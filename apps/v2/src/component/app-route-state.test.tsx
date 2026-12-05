@@ -36,6 +36,7 @@ vi.mock("../server/settings", () => ({
     chatMode: "standard",
     style: "balanced",
     narrationPov: "first",
+    replyStyle: "normal",
     voiceAutoplay: false,
     handedness: "right",
   }),
