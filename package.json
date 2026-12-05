@@ -54,6 +54,7 @@
     "bench:generate": "NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--experimental-sqlite\" tsx script/bench/generate.ts",
     "eval:long-conversation": "tsx script/eval-long-conversation.ts",
     "db:purge-my-chat": "bash script/maintenance/delete-my-chat-history.sh",
+    "db:clear-history": "tsx script/clear-history.ts",
     "ab:promote": "tsx script/ab-promote.ts",
     "ab:promote:remote": "tsx script/ab-promote.ts --remote",
     "v2:dev": "pnpm --filter @v2/app dev",
