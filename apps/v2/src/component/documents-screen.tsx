@@ -367,6 +367,8 @@ export const DocumentsScreen = ({
   const documentsLoadInvalidated = useRef(false);
   const toggleInFlight = useRef(0);
   const loadRef = useRef<(silent?: boolean) => void>(() => {});
+  const confirmedToggleStatus = useRef(new Map<string, "active" | "disabled">());
+  const toggleChains = useRef(new Map<string, Promise<void>>());
   const toastTimer = useRef<number | null>(null);
 
   const showToast = useCallback((text: string) => {
@@ -566,8 +568,25 @@ export const DocumentsScreen = ({
         entry.id === document.id ? { ...entry, status: nextStatus } : entry,
       ),
     );
-    void setDocumentStatus(characterId, document.id, nextStatus)
+    if (!confirmedToggleStatus.current.has(document.id)) {
+      confirmedToggleStatus.current.set(document.id, document.status);
+    }
+    // 連打時に応答が逆順で返ると確定状態がずれるので、同じ資料の PATCH は直列にする。
+    const previousChain = toggleChains.current.get(document.id) ?? Promise.resolve();
+    const request = previousChain.then(() =>
+      setDocumentStatus(characterId, document.id, nextStatus),
+    );
+    toggleChains.current.set(
+      document.id,
+      request.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+    void request
       .then(() => {
+        // 失敗時の戻り先は画面に出ている楽観値ではなく、最後に保存できた状態にする。
+        confirmedToggleStatus.current.set(document.id, nextStatus);
         toggleInFlight.current -= 1;
         reloadInvalidatedDocuments();
       })
@@ -579,9 +598,10 @@ export const DocumentsScreen = ({
           setMissingDocument(true);
           return;
         }
+        const confirmedStatus = confirmedToggleStatus.current.get(document.id) ?? document.status;
         setDocuments((previous) =>
           previous.map((entry) =>
-            entry.id === document.id ? { ...entry, status: document.status } : entry,
+            entry.id === document.id ? { ...entry, status: confirmedStatus } : entry,
           ),
         );
         setToggleFailure({

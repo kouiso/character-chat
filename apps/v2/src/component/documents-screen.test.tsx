@@ -221,6 +221,35 @@ describe("DocumentsScreen（板 Documents）", () => {
     expect(bodies).toEqual([{ status: "disabled" }, { status: "disabled" }]);
   });
 
+  it("切り替えを連打して両方失敗した時: 直前の楽観値ではなく確定した状態へ戻す", async () => {
+    const patchResolvers: Array<(response: Response) => void> = [];
+    stubFetch((_url, init) => {
+      if (!init?.method || init.method === "GET") return listResponse([doc("doc-1", "予定表")]);
+      if (init.method === "PATCH") {
+        return new Promise<Response>((resolve) => {
+          patchResolvers.push(resolve);
+        });
+      }
+      return json({}, 500);
+    });
+    await renderDocuments();
+    const switchButton = await screen.findByRole("switch", { name: "「予定表」を返事で使う" });
+
+    fireEvent.click(switchButton);
+    expect(switchButton).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(switchButton);
+    expect(switchButton).toHaveAttribute("aria-checked", "true");
+    await waitFor(() => expect(patchResolvers).toHaveLength(1));
+    patchResolvers[0](json({ message: "failed" }, 500));
+    await waitFor(() => expect(patchResolvers).toHaveLength(2));
+    patchResolvers[1](json({ message: "failed" }, 500));
+
+    expect(
+      await screen.findByText("保存できませんでした。前の設定のままです。"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(switchButton).toHaveAttribute("aria-checked", "true"));
+  });
+
   it("資料の行を押した時: 詳細シートに題・足した日・削除の入口を出す", async () => {
     stubList([doc("doc-1", "締め切りの予定表", "active", Date.parse("2026-10-12T00:00:00+09:00"))]);
     await renderDocuments();
