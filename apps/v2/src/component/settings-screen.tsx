@@ -10,18 +10,12 @@ import type {
   Handedness,
   NarrationPov,
   ReplyStyle,
+  UserSettingsCore,
 } from "../server/user-settings";
 
 import "./settings-screen.css";
 
-export type UserSettings = {
-  chatMode: ChatMode;
-  style: ChatStyle;
-  narrationPov: NarrationPov;
-  replyStyle: ReplyStyle;
-  voiceAutoplay: boolean;
-  handedness: Handedness;
-};
+export type UserSettings = UserSettingsCore;
 
 // 設定の項目。失敗の文は項目ごとに出すので、このキーで場所を決める。
 type SettingKey = keyof UserSettings;

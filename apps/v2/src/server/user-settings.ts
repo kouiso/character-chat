@@ -88,6 +88,7 @@ const isNarrationPov = (v: unknown): v is NarrationPov =>
 const isMissingColumn = (error: unknown, column: string): boolean => {
   const message = error instanceof Error ? error.message : String(error);
   const lower = message.toLowerCase();
+  // reply_style_x のような別列の欠落まで fallback へ倒さんよう、列名の前後は識別子の境界で見る。
   return (
     lower.includes("no such column") &&
     new RegExp(`(^|[^a-z0-9_])${column}([^a-z0-9_]|$)`).test(lower)
@@ -132,6 +133,7 @@ export type ReplyStyle = (typeof REPLY_STYLES)[number];
 const isReplyStyle = (v: unknown): v is ReplyStyle =>
   typeof v === "string" && REPLY_STYLES.some((style) => style === v);
 
+// migration 適用より先に新版だけ公開された短い窓でも既定値で動かす。列がある通常経路では例外を隠さん。
 const isMissingReplyStyleColumn = (error: unknown): boolean =>
   isMissingColumn(error, "reply_style");
 

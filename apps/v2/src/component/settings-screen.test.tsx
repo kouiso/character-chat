@@ -179,8 +179,12 @@ describe("SettingsScreen（板 Settings）", () => {
     await renderScreen(settings);
 
     fireEvent.click(screen.getByRole("radio", { name: "選択肢" }));
+    expect(selectedIn("返答スタイル")?.textContent).toBe("選択肢");
     await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }]));
-    await act(async () => {});
+    // PUT 完了後の確定値更新まで流してから見ないと、楽観更新だけで誤って緑になる。
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     expect(settings.replyStyle).toBe("normal");
   });
 
