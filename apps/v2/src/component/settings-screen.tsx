@@ -4,7 +4,13 @@
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
-import type { ChatMode, ChatStyle, Handedness, NarrationPov } from "../server/user-settings";
+import type {
+  ChatMode,
+  ChatStyle,
+  Handedness,
+  NarrationPov,
+  ReplyStyle,
+} from "../server/user-settings";
 
 import "./settings-screen.css";
 
@@ -12,6 +18,7 @@ export type UserSettings = {
   chatMode: ChatMode;
   style: ChatStyle;
   narrationPov: NarrationPov;
+  replyStyle: ReplyStyle;
   voiceAutoplay: boolean;
   handedness: Handedness;
 };
@@ -42,6 +49,11 @@ const POV_OPTIONS: { value: NarrationPov; label: string }[] = [
   { value: "first", label: "一人称" },
   { value: "second", label: "二人称" },
   { value: "third", label: "三人称" },
+];
+
+const REPLY_STYLE_OPTIONS: { value: ReplyStyle; label: string }[] = [
+  { value: "normal", label: "ふつう" },
+  { value: "choices", label: "選択肢" },
 ];
 
 const HAND_OPTIONS: { value: Handedness; label: string }[] = [
@@ -169,12 +181,13 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
   const [values, setValues] = useState<UserSettings>(settings);
   const [failures, setFailures] = useState<Partial<Record<SettingKey, SaveFailure>>>({});
   // 失敗時の巻き戻し先は、書き込みが終わる時点の最新であって欲しいので state ではなく ref に積む。
-  const confirmedRef = useRef<UserSettings>(settings);
+  const confirmedRef = useRef<UserSettings>({ ...settings });
   // 同じ項目に重ねて押された時、古い書き込みの失敗で新しい選択が巻き戻らんようにする通し番号。
   const writeSeq = useRef<Record<SettingKey, number>>({
     chatMode: 0,
     style: 0,
     narrationPov: 0,
+    replyStyle: 0,
     handedness: 0,
     voiceAutoplay: 0,
   });
@@ -218,7 +231,7 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
     writeChain.current[key] = task;
   }
 
-  const segmented = <K extends "chatMode" | "style" | "narrationPov" | "handedness">(
+  const segmented = <K extends "chatMode" | "style" | "narrationPov" | "replyStyle" | "handedness">(
     key: K,
     label: string,
     options: { value: UserSettings[K]; label: string }[],
@@ -277,6 +290,18 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
         </section>
         <div className="v2-settings-gap-8" aria-hidden="true" />
         <p className="v2-settings-note">どちらも、会話に合わせて AI が変えることがあります。</p>
+        <div className="v2-settings-gap-24" aria-hidden="true" />
+
+        <section aria-label="返答スタイル" className="v2-settings-section">
+          <h2 className="v2-settings-section-title">返答スタイル</h2>
+          {segmented("replyStyle", "返答スタイル", REPLY_STYLE_OPTIONS)}
+          {failures.replyStyle && <FailureBlock failure={failures.replyStyle} />}
+          <p className="v2-settings-note">
+            {
+              "選択肢にすると、返事のあとに物語の分かれ道を並べる予定です。今は選んだ値を保存するだけで、会話画面にはまだ出ません。次に言う文の候補は、会話ごとの切り替えのままです。"
+            }
+          </p>
+        </section>
         <div className="v2-settings-gap-24" aria-hidden="true" />
 
         <section aria-label="持つ手" className="v2-settings-section">

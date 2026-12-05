@@ -15,6 +15,7 @@ const {
   readChatMode,
   readChatStyle,
   readNarrationPov,
+  readReplyStyle,
   readHandedness,
   readNotificationSettings,
   readSafeMode,
@@ -23,6 +24,7 @@ const {
   setChatMode,
   setChatStyle,
   setNarrationPov,
+  setReplyStyle,
   setHandedness,
   setSafeMode,
   setUserPersona,
@@ -147,6 +149,62 @@ describe("readNarrationPov / setNarrationPov", () => {
   });
 });
 
+// #408: 返答スタイル。
+describe("readReplyStyle / setReplyStyle", () => {
+  it("行が無いユーザーは既定で normal", async () => {
+    expect(await readReplyStyle(local.d1, `u-${crypto.randomUUID()}`)).toBe("normal");
+  });
+
+  it("往復でき、視点など他の列を上書きせん", async () => {
+    const userId = `u-${crypto.randomUUID()}`;
+    await setNarrationPov(local.d1, userId, "third", T0);
+    await setReplyStyle(local.d1, userId, "choices", T0 + 1);
+    expect(await readReplyStyle(local.d1, userId)).toBe("choices");
+    expect(await readNarrationPov(local.d1, userId)).toBe("third");
+    await setReplyStyle(local.d1, userId, "normal", T0 + 2);
+    expect(await readReplyStyle(local.d1, userId)).toBe("normal");
+  });
+
+  it("reply_style 列の無い DB では normal へ倒す（migration 適用前の公開窓）", async () => {
+    const missingColumnD1 = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => {
+            throw new Error("D1_ERROR: no such column: reply_style");
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    expect(await readReplyStyle(missingColumnD1, "local")).toBe("normal");
+  });
+
+  it("列の欠落以外のエラーは隠さず投げる", async () => {
+    const brokenD1 = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => {
+            throw new Error("D1_ERROR: database is locked");
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    await expect(readReplyStyle(brokenD1, "local")).rejects.toThrow("locked");
+  });
+
+  it("別の列が無いエラーは normal に倒さず投げる", async () => {
+    const otherColumnD1 = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => {
+            throw new Error("D1_ERROR: no such column: user_id");
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    await expect(readReplyStyle(otherColumnD1, "local")).rejects.toThrow("user_id");
+  });
+});
+
 // 燈デザイン「持つ手」設定。
 describe("readHandedness / setHandedness", () => {
   it("行が無いユーザーは既定で right、往復できる", async () => {
@@ -198,6 +256,7 @@ describe("settings API", () => {
       chatMode: await readChatMode(local.d1, "local"),
       style: await readChatStyle(local.d1, "local"),
       narrationPov: await readNarrationPov(local.d1, "local"),
+      replyStyle: await readReplyStyle(local.d1, "local"),
       voiceAutoplay: await readVoiceAutoplay(local.d1, "local"),
       userPersona: await readUserPersona(local.d1, "local"),
       handedness: await readHandedness(local.d1, "local"),
@@ -236,6 +295,7 @@ describe("settings API", () => {
       chatMode: string;
       style: string;
       narrationPov: string;
+      replyStyle: string;
       voiceAutoplay: boolean;
     } = await put.json();
     const notify = await readNotificationSettings(local.d1, "local");
@@ -244,6 +304,7 @@ describe("settings API", () => {
       chatMode: "quality",
       style: await readChatStyle(local.d1, "local"),
       narrationPov: await readNarrationPov(local.d1, "local"),
+      replyStyle: await readReplyStyle(local.d1, "local"),
       voiceAutoplay: await readVoiceAutoplay(local.d1, "local"),
       userPersona: await readUserPersona(local.d1, "local"),
       handedness: await readHandedness(local.d1, "local"),
@@ -357,12 +418,27 @@ describe("settings API", () => {
     expect(read.narrationPov).toBe("second");
   });
 
+  it("PUT は replyStyle だけでも更新でき、GET に出る（#408）", async () => {
+    const put = await handleSettingsWriteRequest(
+      new Request("https://x/api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ replyStyle: "choices" }),
+      }),
+    );
+    expect(put.status).toBe(200);
+    expect(await readReplyStyle(local.d1, "local")).toBe("choices");
+    const read: { replyStyle: string } = await (await handleSettingsReadRequest()).json();
+    expect(read.replyStyle).toBe("choices");
+  });
+
   it("PUT は型の違う safeMode・未対応の chatMode・空の更新を 400 で弾く", async () => {
     for (const body of [
       { safeMode: "yes" },
       { chatMode: "extreme" },
       { style: "poetic" },
       { narrationPov: "fourth" },
+      { replyStyle: "stream" },
       { userPersona: 42 },
       { handedness: "both" },
       { notifyEnabled: "yes" },
