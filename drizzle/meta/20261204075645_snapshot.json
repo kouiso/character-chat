@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "84c37be4-091f-40a1-b26b-6738ac64aa7e",
-  "prevId": "695b4369-b27a-4878-9fbc-46e6a7e212b7",
+  "prevId": "294ef91c-480a-4c33-ba56-9edffa477262",
   "tables": {
     "character_default_outfit_tag": {
       "name": "character_default_outfit_tag",
@@ -6178,6 +6178,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "narration_pov": {
+          "name": "narration_pov",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'first'"
         }
       },
       "indexes": {},

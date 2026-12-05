@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
+import {
+  FRESH_LOCAL_D1_TIMEOUT_MS,
+  openLocalD1,
+  type LocalD1,
+} from "../../../../packages/db/src/test/local-d1";
 
 import { handlePushSubscriptions, handlePushVapidKey } from "./api-push";
 
@@ -14,7 +18,7 @@ describe("push API", () => {
   beforeEach(async () => {
     local = await openLocalD1();
     platform.env = { DB: local.d1, VAPID_PUBLIC_KEY: "pub-key-test" };
-  });
+  }, FRESH_LOCAL_D1_TIMEOUT_MS);
   afterEach(() => local.dispose());
 
   it("VAPID 公開鍵を返す", async () => {

@@ -29,7 +29,14 @@ import {
 } from "../lib/chat-session";
 import { revealBaseAt, revealChunk, scheduleReveal } from "../lib/chunk-reveal";
 import { useChatOnline } from "../lib/chat-online";
-import { isFailurePhase, isWaitingPhase, markerText, type TurnPhase } from "../lib/turn-phase";
+import { messageLayers } from "../lib/message-layers";
+import {
+  isCreationNoticePhase,
+  isFailurePhase,
+  isWaitingPhase,
+  markerText,
+  type TurnPhase,
+} from "../lib/turn-phase";
 import { followTurn } from "../lib/turn-stream";
 import { playVoiceText, readVoiceAutoplay, type VoicePlayback } from "../lib/tts";
 
@@ -43,7 +50,7 @@ import { LearnedMemoryLink } from "./learned-memory-link";
 import { GalleryPanel } from "./gallery-panel";
 import { LedgerPanel } from "./ledger-panel";
 import { MessageActions } from "./message-actions";
-import { SuggestionChips } from "./suggestion-chips";
+import { ChatChoiceChips } from "./chat-choice-chips";
 import {
   StoppedMarker,
   TurnFailureBox,
@@ -65,6 +72,7 @@ import { ProactiveToggle } from "./proactive-toggle";
 import "./talk-screen.css";
 
 import type { ChatSseEvent } from "../lib/sse-events";
+import type { ReplyStyle } from "../server/user-settings";
 
 // 直近の確定アシスタント発話（自動再生・通話ループの発話対象）。
 const isPlayableAssistant = (bubble: ChatBubble): boolean =>
@@ -81,6 +89,8 @@ export type ChatViewProps = {
   newConversationKey?: string;
   // 燈デザイン「持つ手」（板 TalkLeft）。左は送信・止めると「＋」を左右入れ替える。
   handedness?: "right" | "left";
+  // 返答スタイル「選択肢」では、返事の候補の入切とは別に返事のあとへ選択肢を出す。
+  replyStyle?: ReplyStyle;
 };
 
 const withPending = (history: ChatBubble[], nextTurn: number, pending: PendingTurn): ChatBubble[] =>
@@ -355,7 +365,10 @@ type ChatFooterProps = {
   getConversationId: () => string | null;
   // 返事が進む・枝で差し替わるたび変わる値。候補チップの取り直しの合図。
   historyVersion: string;
+  // 履歴を読む前の仮の版で分かれ道を取ると、読み終わった版でもう一度取ることになる。
+  choicesReady: boolean;
   suggestOn: boolean;
+  replyStyle: ReplyStyle;
   handedness: "right" | "left";
   call: {
     state: VoiceCallState;
@@ -466,7 +479,9 @@ const ChatFooter = ({
   characterId,
   getConversationId,
   historyVersion,
+  choicesReady,
   suggestOn,
+  replyStyle,
   handedness,
   call,
 }: ChatFooterProps) => {
@@ -502,12 +517,14 @@ const ChatFooter = ({
           call={call}
         />
       )}
-      <SuggestionChips
+      <ChatChoiceChips
         characterId={characterId}
         conversationId={getConversationId()}
         disabled={busy || pending !== null}
         version={historyVersion}
-        enabled={suggestOn}
+        choicesReady={choicesReady}
+        suggestOn={suggestOn}
+        replyStyle={replyStyle}
         onPick={(text) => void onPick(text)}
       />
       <TalkCounter count={input.length} />
@@ -749,6 +766,22 @@ const bubblesForPhase = (bubbles: ChatBubble[], phase: TurnPhase): ChatBubble[] 
     ? bubbles.filter((bubble) => !(bubble.pending && bubble.role === "assistant"))
     : bubbles;
 
+// いまの返事が画面に出たか。小出しの返事は複数の泡に分かれるので、
+// 直近の利用者の文より後ろにある返事を全部見る。
+// 心の声を隠している時は、心の声だけでは届いた扱いにしない。
+export const hasVisibleCurrentReply = (visibleBubbles: ChatBubble[], showInner = true): boolean => {
+  for (let index = visibleBubbles.length - 1; index >= 0; index -= 1) {
+    const bubble = visibleBubbles[index];
+    if (bubble.role === "user") break;
+    if (bubble.role !== "assistant" || bubble.pending) continue;
+    const visible = messageLayers(bubble.text, true).some(
+      (layer) => (showInner || layer.kind !== "inner") && layer.text.trim() !== "",
+    );
+    if (visible) return true;
+  }
+  return false;
+};
+
 // 返事の候補の入切は端末へ残す（トレイの「この会話」カードの行）。
 // 保存を読めん・書けん時は「入」のまま進める。
 const readSuggestOn = (characterId: string): boolean => {
@@ -784,7 +817,7 @@ const writeShowInner = (on: boolean): void => {
   }
 };
 
-export const ChatView = ({
+const ChatViewInner = ({
   backSlot,
   characterId,
   characterName,
@@ -793,7 +826,8 @@ export const ChatView = ({
   initialConversationId,
   newConversationKey,
   handedness = "right",
-}: ChatViewProps) => {
+  replyStyle,
+}: ChatViewProps & { replyStyle: ReplyStyle }) => {
   const [bubbles, setBubbles] = useState<ChatBubble[]>([]);
   // 「初回のひとこと」は会話が空の時だけ差し出す。一度出したらこの画面を閉じるまで残す
   //（最初の返信が来ても消えんほうが、会話が誰の言葉で始まったか分かる）。
@@ -1683,6 +1717,7 @@ export const ChatView = ({
   const keys = bubbleKeys(bubbles);
   // 失敗の状態では空の「作成中」吹き出しは出さん（返事は来てへん）。
   const visibleBubbles = bubblesForPhase(bubbles, phase);
+  const currentReplyVisible = hasVisibleCurrentReply(visibleBubbles, showInner);
   const marker = markerText(phase);
   const failure = failureCopy(phase, dailyLimitMessage);
   const failureActions = failureActionsFor(phase, retryTurn, withdrawPending);
@@ -1792,7 +1827,7 @@ export const ChatView = ({
           </div>
         ))}
         {marker !== null && <TurnMarker text={marker} icon={phase !== "resending"} />}
-        {isWaitingPhase(phase) && <ChatWaiting phase={phase} />}
+        {isCreationNoticePhase(phase) && !currentReplyVisible && <ChatWaiting phase={phase} />}
         {stoppedNotice && <StoppedMarker />}
       </ChatMessageLog>
       <ChatFooter
@@ -1882,7 +1917,9 @@ export const ChatView = ({
         // 追加される泡は turn を持たず lastAssistantIndex が進まんため、
         // 「候補を閉じる→通常送信→返信完了」で新しい候補を取っても閉じた印が残る。
         historyVersion={`${lastAssistantIndex}.${nextTurn.current}.${historyNonce}`}
+        choicesReady={lastAssistantIndex >= 0}
         suggestOn={suggestOn}
+        replyStyle={replyStyle}
         handedness={handedness}
         call={{
           state: voiceCall.state,
@@ -1893,3 +1930,7 @@ export const ChatView = ({
     </div>
   );
 };
+
+export const ChatView = (props: ChatViewProps) => (
+  <ChatViewInner {...props} replyStyle={props.replyStyle ?? "normal"} />
+);

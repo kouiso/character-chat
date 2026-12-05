@@ -76,6 +76,95 @@ export const setChatStyle = async (
     .run();
 };
 
+// #347: 語りの視点。first=キャラ本人の一人称（従来どおり）、second=相手を「あなた」と呼ぶ、
+// third=キャラを三人称で描く。文体（配分）とは別軸。
+export const NARRATION_POVS = ["first", "second", "third"] as const;
+export type NarrationPov = (typeof NARRATION_POVS)[number];
+const isNarrationPov = (v: unknown): v is NarrationPov =>
+  typeof v === "string" && (NARRATION_POVS as readonly string[]).includes(v);
+
+// migration 適用より先に新版だけ公開された短い窓でも、既定値を使う利用者の
+// 設定読み出しと会話開始を止めんようにする。列がある通常経路では例外を隠さん。
+const isMissingColumn = (error: unknown, column: string): boolean => {
+  const message = error instanceof Error ? error.message : String(error);
+  const lower = message.toLowerCase();
+  // reply_style_x のような別列の欠落まで fallback へ倒さんよう、列名の前後は識別子の境界で見る。
+  return (
+    lower.includes("no such column") &&
+    new RegExp(`(^|[^a-z0-9_])${column}([^a-z0-9_]|$)`).test(lower)
+  );
+};
+
+const isMissingNarrationPovColumn = (error: unknown): boolean =>
+  isMissingColumn(error, "narration_pov");
+
+export const readNarrationPov = async (db: D1Database, userId: string): Promise<NarrationPov> => {
+  try {
+    const row = await db
+      .prepare("SELECT narration_pov FROM v2_user_settings WHERE user_id = ?")
+      .bind(userId)
+      .first<{ narration_pov: string }>();
+    return isNarrationPov(row?.narration_pov) ? row.narration_pov : "first";
+  } catch (error) {
+    if (isMissingNarrationPovColumn(error)) return "first";
+    throw error;
+  }
+};
+
+export const setNarrationPov = async (
+  db: D1Database,
+  userId: string,
+  pov: NarrationPov,
+  now: number,
+): Promise<void> => {
+  await db
+    .prepare(
+      "INSERT INTO v2_user_settings (user_id, narration_pov, updated_at) VALUES (?, ?, ?) " +
+        "ON CONFLICT(user_id) DO UPDATE SET narration_pov = excluded.narration_pov, updated_at = excluded.updated_at",
+    )
+    .bind(userId, pov, now)
+    .run();
+};
+
+// #408: 返答スタイル。normal=従来どおり、choices=返事のあとに物語の分かれ道を並べる（表示は #409）。次に言う文の候補チップ（suggestOn）とは別。
+// 長さ・文体・視点とは別軸で、AI の返事の本文は変えない。
+export const REPLY_STYLES = ["normal", "choices"] as const;
+export type ReplyStyle = (typeof REPLY_STYLES)[number];
+const isReplyStyle = (v: unknown): v is ReplyStyle =>
+  typeof v === "string" && REPLY_STYLES.some((style) => style === v);
+
+// migration 適用より先に新版だけ公開された短い窓でも既定値で動かす。列がある通常経路では例外を隠さん。
+const isMissingReplyStyleColumn = (error: unknown): boolean =>
+  isMissingColumn(error, "reply_style");
+
+export const readReplyStyle = async (db: D1Database, userId: string): Promise<ReplyStyle> => {
+  try {
+    const row = await db
+      .prepare("SELECT reply_style FROM v2_user_settings WHERE user_id = ?")
+      .bind(userId)
+      .first<{ reply_style: string }>();
+    return isReplyStyle(row?.reply_style) ? row.reply_style : "normal";
+  } catch (error) {
+    if (isMissingReplyStyleColumn(error)) return "normal";
+    throw error;
+  }
+};
+
+export const setReplyStyle = async (
+  db: D1Database,
+  userId: string,
+  style: ReplyStyle,
+  now: number,
+): Promise<void> => {
+  await db
+    .prepare(
+      "INSERT INTO v2_user_settings (user_id, reply_style, updated_at) VALUES (?, ?, ?) " +
+        "ON CONFLICT(user_id) DO UPDATE SET reply_style = excluded.reply_style, updated_at = excluded.updated_at",
+    )
+    .bind(userId, style, now)
+    .run();
+};
+
 // RIT-211: 応答音声の自動再生 ON/OFF。手動再生はこの設定に関わらず残す。
 export const readVoiceAutoplay = async (db: D1Database, userId: string): Promise<boolean> => {
   const row = await db
@@ -148,6 +237,29 @@ export const setHandedness = async (
     .bind(userId, handedness, now)
     .run();
 };
+
+// 設定画面と設定 API が同じ並びで読む基本項目。片方だけへ列を足す抜けを防ぐため、
+// 読み出しの組み立てはここに寄せる。
+export type UserSettingsCore = {
+  chatMode: ChatMode;
+  style: ChatStyle;
+  narrationPov: NarrationPov;
+  replyStyle: ReplyStyle;
+  voiceAutoplay: boolean;
+  handedness: Handedness;
+};
+
+export const readUserSettingsCore = async (
+  db: D1Database,
+  userId: string,
+): Promise<UserSettingsCore> => ({
+  chatMode: await readChatMode(db, userId),
+  style: await readChatStyle(db, userId),
+  narrationPov: await readNarrationPov(db, userId),
+  replyStyle: await readReplyStyle(db, userId),
+  voiceAutoplay: await readVoiceAutoplay(db, userId),
+  handedness: await readHandedness(db, userId),
+});
 
 // 燈デザイン「通知の設定」。master（受け取る）・届くもの 4 種・文を隠す。
 // push 送信側（proactive-sink）も同じ行を読んで止めるので、ここが正本。

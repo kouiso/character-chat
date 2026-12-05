@@ -4,16 +4,18 @@
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
-import type { ChatMode, ChatStyle, Handedness } from "../server/user-settings";
+import type {
+  ChatMode,
+  ChatStyle,
+  Handedness,
+  NarrationPov,
+  ReplyStyle,
+  UserSettingsCore,
+} from "../server/user-settings";
 
 import "./settings-screen.css";
 
-export type UserSettings = {
-  chatMode: ChatMode;
-  style: ChatStyle;
-  voiceAutoplay: boolean;
-  handedness: Handedness;
-};
+export type UserSettings = UserSettingsCore;
 
 // 設定の項目。失敗の文は項目ごとに出すので、このキーで場所を決める。
 type SettingKey = keyof UserSettings;
@@ -35,6 +37,17 @@ const STYLE_OPTIONS: { value: ChatStyle; label: string }[] = [
   { value: "balanced", label: "そのまま" },
   { value: "prose", label: "地の文重め" },
   { value: "dialogue", label: "会話重め" },
+];
+
+const POV_OPTIONS: { value: NarrationPov; label: string }[] = [
+  { value: "first", label: "一人称" },
+  { value: "second", label: "二人称" },
+  { value: "third", label: "三人称" },
+];
+
+const REPLY_STYLE_OPTIONS: { value: ReplyStyle; label: string }[] = [
+  { value: "normal", label: "ふつう" },
+  { value: "choices", label: "選択肢" },
 ];
 
 const HAND_OPTIONS: { value: Handedness; label: string }[] = [
@@ -109,6 +122,25 @@ const RetryIcon = () => (
   </svg>
 );
 
+// radio グループの決まった操作（WAI-ARIA APG）。矢印は端で反対側へ回り、Home・End は端へ飛ぶ。
+// 選択が動かないキーは null を返し、既定の動き（Tab・Space など）に任せる。
+const arrowTargetIndex = (key: string, index: number, length: number): number | null => {
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowDown":
+      return (index + 1) % length;
+    case "ArrowLeft":
+    case "ArrowUp":
+      return (index - 1 + length) % length;
+    case "Home":
+      return 0;
+    case "End":
+      return length - 1;
+    default:
+      return null;
+  }
+};
+
 // /api/settings への 1 項目の書き込み。失敗（応答の失敗・圏外）は例外にせず成否で返す。
 const putSetting = async (
   body: Partial<Record<SettingKey, unknown>>,
@@ -159,14 +191,17 @@ const SettingsHeader = () => (
 
 export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
   // values = 画面に出している値（押すと先に変わる）。confirmedRef = 最後に保存が確定した値。
-  const [values, setValues] = useState<UserSettings>(settings);
+  const [values, setValues] = useState<UserSettings>(() => ({ ...settings }));
   const [failures, setFailures] = useState<Partial<Record<SettingKey, SaveFailure>>>({});
   // 失敗時の巻き戻し先は、書き込みが終わる時点の最新であって欲しいので state ではなく ref に積む。
-  const confirmedRef = useRef<UserSettings>(settings);
+  // props の object を直接持つと保存確定時の代入で画面外の元 object まで変わるため、ここで分ける。
+  const confirmedRef = useRef<UserSettings>({ ...settings });
   // 同じ項目に重ねて押された時、古い書き込みの失敗で新しい選択が巻き戻らんようにする通し番号。
   const writeSeq = useRef<Record<SettingKey, number>>({
     chatMode: 0,
     style: 0,
+    narrationPov: 0,
+    replyStyle: 0,
     handedness: 0,
     voiceAutoplay: 0,
   });
@@ -210,23 +245,41 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
     writeChain.current[key] = task;
   }
 
-  const segmented = <K extends "chatMode" | "style" | "handedness">(
+  const segmented = <K extends "chatMode" | "style" | "narrationPov" | "replyStyle" | "handedness">(
     key: K,
     label: string,
     options: { value: UserSettings[K]; label: string }[],
   ) => (
     <div role="radiogroup" aria-label={label} className="v2-settings-segmented">
-      {options.map((option) => {
+      {options.map((option, index) => {
         const selected = values[key] === option.value;
+        // 値が候補に無い時も Tab で入れるよう、先頭を入口にする。
+        const tabStop = selected || (index === 0 && !options.some((o) => o.value === values[key]));
         return (
           <button
             key={option.value}
             type="button"
             role="radio"
             aria-checked={selected}
+            // roving tabindex: Tab で入る先は選択中の1つだけにし、組の中は矢印キーで動く。
+            tabIndex={tabStop ? 0 : -1}
             className={`v2-settings-choice${selected ? " is-selected" : ""}`}
             onClick={() => {
               if (!selected) save(key, option.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.altKey || event.ctrlKey || event.metaKey) return;
+              const nextIndex = arrowTargetIndex(event.key, index, options.length);
+              if (nextIndex === null) return;
+              // 矢印でページが横・縦に流れんようにする。
+              event.preventDefault();
+              const radios =
+                event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                  '[role="radio"]',
+                );
+              radios?.[nextIndex]?.focus();
+              const next = options[nextIndex];
+              if (next && values[key] !== next.value) save(key, next.value);
             }}
           >
             {option.label}
@@ -257,8 +310,30 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
           {failures.style && <FailureBlock failure={failures.style} />}
           <p className="v2-settings-note">地の文重めは描写を厚く、会話重めはセリフ中心に。</p>
         </section>
+        <div className="v2-settings-gap-24" aria-hidden="true" />
+
+        <section aria-label="語りの視点" className="v2-settings-section">
+          <h2 className="v2-settings-section-title">語りの視点</h2>
+          {segmented("narrationPov", "語りの視点", POV_OPTIONS)}
+          {failures.narrationPov && <FailureBlock failure={failures.narrationPov} />}
+          <p className="v2-settings-note">
+            一人称はその子の目線、二人称は「あなた」と呼ぶ語り、三人称は外から描きます。
+          </p>
+        </section>
         <div className="v2-settings-gap-8" aria-hidden="true" />
         <p className="v2-settings-note">どちらも、会話に合わせて AI が変えることがあります。</p>
+        <div className="v2-settings-gap-24" aria-hidden="true" />
+
+        <section aria-label="返答スタイル" className="v2-settings-section">
+          <h2 className="v2-settings-section-title">返答スタイル</h2>
+          {segmented("replyStyle", "返答スタイル", REPLY_STYLE_OPTIONS)}
+          {failures.replyStyle && <FailureBlock failure={failures.replyStyle} />}
+          <p className="v2-settings-note">
+            {
+              "選択肢にすると、返事のあとに物語の分かれ道を並べる予定です。今は選んだ値を保存するだけで、会話画面にはまだ出ません。次に言う文の候補は、会話ごとの切り替えのままです。"
+            }
+          </p>
+        </section>
         <div className="v2-settings-gap-24" aria-hidden="true" />
 
         <section aria-label="持つ手" className="v2-settings-section">

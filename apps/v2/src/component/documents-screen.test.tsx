@@ -221,6 +221,35 @@ describe("DocumentsScreen（板 Documents）", () => {
     expect(bodies).toEqual([{ status: "disabled" }, { status: "disabled" }]);
   });
 
+  it("切り替えを連打して両方失敗した時: 直前の楽観値ではなく確定した状態へ戻す", async () => {
+    const patchResolvers: Array<(response: Response) => void> = [];
+    stubFetch((_url, init) => {
+      if (!init?.method || init.method === "GET") return listResponse([doc("doc-1", "予定表")]);
+      if (init.method === "PATCH") {
+        return new Promise<Response>((resolve) => {
+          patchResolvers.push(resolve);
+        });
+      }
+      return json({}, 500);
+    });
+    await renderDocuments();
+    const switchButton = await screen.findByRole("switch", { name: "「予定表」を返事で使う" });
+
+    fireEvent.click(switchButton);
+    expect(switchButton).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(switchButton);
+    expect(switchButton).toHaveAttribute("aria-checked", "true");
+    await waitFor(() => expect(patchResolvers).toHaveLength(1));
+    patchResolvers[0](json({ message: "failed" }, 500));
+    await waitFor(() => expect(patchResolvers).toHaveLength(2));
+    patchResolvers[1](json({ message: "failed" }, 500));
+
+    expect(
+      await screen.findByText("保存できませんでした。前の設定のままです。"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(switchButton).toHaveAttribute("aria-checked", "true"));
+  });
+
   it("資料の行を押した時: 詳細シートに題・足した日・削除の入口を出す", async () => {
     stubList([doc("doc-1", "締め切りの予定表", "active", Date.parse("2026-10-12T00:00:00+09:00"))]);
     await renderDocuments();
@@ -322,6 +351,102 @@ describe("DocumentsScreen（板 Documents）", () => {
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0].body).toBeInstanceOf(FormData);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "資料を足す" })).toBeNull());
+  });
+
+  it("追加後の読み直しの途中で削除した時: 古い一覧で削除済みの資料を戻さない", async () => {
+    let listCalls = 0;
+    let resolveStaleList: ((response: Response) => void) | null = null;
+    stubFetch((_url, init) => {
+      if (!init?.method || init.method === "GET") {
+        listCalls += 1;
+        if (listCalls === 1) return listResponse([doc("doc-1", "予定表")]);
+        if (listCalls === 2) {
+          return new Promise<Response>((resolve) => {
+            resolveStaleList = resolve;
+          });
+        }
+        return listResponse([doc("new", "新しい資料")]);
+      }
+      if (init.method === "POST") {
+        return json(
+          { id: "new", title: "新しい資料", mime: "text/plain", byteSize: 3, chunkCount: 1 },
+          201,
+        );
+      }
+      if (init.method === "DELETE") return json({ deleted: true });
+      return json({}, 500);
+    });
+    const { container } = await renderDocuments();
+    expect(await screen.findByText("予定表")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "資料を足す" }));
+    await chooseFile(container, new File(["abc"], "新しい資料.txt", { type: "text/plain" }));
+    fireEvent.click(screen.getByRole("button", { name: "足す" }));
+    await waitFor(() => expect(resolveStaleList).not.toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "「予定表」をひらく" }));
+    fireEvent.click(screen.getByRole("button", { name: "資料を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    await waitFor(() => expect(screen.queryByText("予定表")).not.toBeInTheDocument());
+
+    await act(async () => {
+      resolveStaleList?.(listResponse([doc("doc-1", "予定表"), doc("new", "新しい資料")]));
+    });
+
+    expect(await screen.findByText("新しい資料")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("予定表")).not.toBeInTheDocument());
+    expect(listCalls).toBeGreaterThanOrEqual(3);
+  });
+
+  it("読み直しの保留中に切替が失敗した時: 確定後へ一覧を読み直す", async () => {
+    let listCalls = 0;
+    let resolveStaleList: ((response: Response) => void) | null = null;
+    let resolvePatch: ((response: Response) => void) | null = null;
+    stubFetch((_url, init) => {
+      if (!init?.method || init.method === "GET") {
+        listCalls += 1;
+        if (listCalls === 1) return listResponse([doc("doc-1", "予定表")]);
+        if (listCalls === 2) {
+          return new Promise<Response>((resolve) => {
+            resolveStaleList = resolve;
+          });
+        }
+        return listResponse([doc("doc-1", "予定表"), doc("new", "新しい資料")]);
+      }
+      if (init.method === "POST") {
+        return json(
+          { id: "new", title: "新しい資料", mime: "text/plain", byteSize: 3, chunkCount: 1 },
+          201,
+        );
+      }
+      if (init.method === "PATCH") {
+        return new Promise<Response>((resolve) => {
+          resolvePatch = resolve;
+        });
+      }
+      return json({}, 500);
+    });
+    const { container } = await renderDocuments();
+    const switchButton = await screen.findByRole("switch", { name: "「予定表」を返事で使う" });
+
+    fireEvent.click(screen.getByRole("button", { name: "資料を足す" }));
+    await chooseFile(container, new File(["abc"], "新しい資料.txt", { type: "text/plain" }));
+    fireEvent.click(screen.getByRole("button", { name: "足す" }));
+    await waitFor(() => expect(resolveStaleList).not.toBeNull());
+
+    fireEvent.click(switchButton);
+    await waitFor(() => expect(resolvePatch).not.toBeNull());
+    await act(async () => {
+      resolveStaleList?.(listResponse([doc("doc-1", "予定表")]));
+    });
+    expect(listCalls).toBe(2);
+
+    await act(async () => {
+      resolvePatch?.(json({ message: "failed" }, 500));
+    });
+
+    await waitFor(() => expect(listCalls).toBeGreaterThanOrEqual(3));
+    expect(await screen.findByText("新しい資料")).toBeInTheDocument();
   });
 
   it("足せなかった時: シートの中に失敗を残し、「もう一度」で再送する", async () => {

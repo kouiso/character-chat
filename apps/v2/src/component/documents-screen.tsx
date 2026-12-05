@@ -68,6 +68,12 @@ type ToggleFailure = {
   offline: boolean;
 };
 
+const loadErrorStatus = (error: unknown): "error" | "offline" => {
+  if (error instanceof DocumentRequestError) return error.offline ? "offline" : "error";
+  if (typeof navigator !== "undefined" && !navigator.onLine) return "offline";
+  return "error";
+};
+
 type DocumentsScreenProps = {
   characterId: string;
   characterName: string;
@@ -356,6 +362,13 @@ export const DocumentsScreen = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const longTimers = useRef(new Map<string, number>());
   const toggleSeq = useRef(new Map<string, number>());
+  const loadSeq = useRef(0);
+  const documentsMutationSeq = useRef(0);
+  const documentsLoadInvalidated = useRef(false);
+  const toggleInFlight = useRef(0);
+  const loadRef = useRef<(silent?: boolean) => void>(() => {});
+  const confirmedToggleStatus = useRef(new Map<string, "active" | "disabled">());
+  const toggleChains = useRef(new Map<string, Promise<void>>());
   const toastTimer = useRef<number | null>(null);
 
   const showToast = useCallback((text: string) => {
@@ -377,26 +390,38 @@ export const DocumentsScreen = ({
   );
 
   const load = useCallback(
-    async (silent = false) => {
+    async (silent = false): Promise<void> => {
       if (!silent) setStatus("loading");
+      const seq = loadSeq.current + 1;
+      loadSeq.current = seq;
+      const mutationSeq = documentsMutationSeq.current;
       try {
         const rows = await listDocuments(characterId);
+        // 追加や削除が間に入ると返ってきた一覧は既に古い。切替の完了前に再送を繰り返すと
+        // GET が暴走するので、実行中の間は成功側の再取得へ委ねる。
+        if (loadSeq.current !== seq) return;
+        if (documentsMutationSeq.current !== mutationSeq) {
+          if (toggleInFlight.current === 0) {
+            loadRef.current(true);
+          } else {
+            documentsLoadInvalidated.current = true;
+          }
+          return;
+        }
         setDocuments(rows);
         setMissingDocument(false);
         setStatus("ready");
       } catch (error) {
+        if (loadSeq.current !== seq) return;
         if (silent) return;
-        const offline =
-          error instanceof DocumentRequestError
-            ? error.offline
-            : typeof navigator !== "undefined" && !navigator.onLine;
-        setStatus(offline ? "offline" : "error");
+        setStatus(loadErrorStatus(error));
       }
     },
     [characterId],
   );
 
   useEffect(() => {
+    loadRef.current = (silent = false) => void load(silent);
     void load();
   }, [load]);
 
@@ -455,6 +480,8 @@ export const DocumentsScreen = ({
         .then(() => {
           finishPending(key);
           setSheet((current) => (current?.type === "add" && current.key === key ? null : current));
+          documentsMutationSeq.current += 1;
+          documentsLoadInvalidated.current = false;
           void load(true);
         })
         .catch((error) => {
@@ -520,6 +547,12 @@ export const DocumentsScreen = ({
     startUpload(entry.file, entry.title, key);
   };
 
+  const reloadInvalidatedDocuments = () => {
+    if (!documentsLoadInvalidated.current || toggleInFlight.current !== 0) return;
+    documentsLoadInvalidated.current = false;
+    void load(true);
+  };
+
   const stopUpload = (entry: PendingUpload) => {
     entry.controller.abort();
   };
@@ -527,23 +560,48 @@ export const DocumentsScreen = ({
   const toggleDocument = (document: CharacterDocument, nextStatus: "active" | "disabled") => {
     const seq = (toggleSeq.current.get(document.id) ?? 0) + 1;
     toggleSeq.current.set(document.id, seq);
+    documentsMutationSeq.current += 1;
+    toggleInFlight.current += 1;
     setToggleFailure(null);
     setDocuments((previous) =>
       previous.map((entry) =>
         entry.id === document.id ? { ...entry, status: nextStatus } : entry,
       ),
     );
-    void setDocumentStatus(characterId, document.id, nextStatus)
-      .then(() => {})
+    if (!confirmedToggleStatus.current.has(document.id)) {
+      confirmedToggleStatus.current.set(document.id, document.status);
+    }
+    // 連打時に応答が逆順で返ると確定状態がずれるので、同じ資料の PATCH は直列にする。
+    const previousChain = toggleChains.current.get(document.id) ?? Promise.resolve();
+    const request = previousChain.then(() =>
+      setDocumentStatus(characterId, document.id, nextStatus),
+    );
+    toggleChains.current.set(
+      document.id,
+      request.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+    void request
+      .then(() => {
+        // 失敗時の戻り先は画面に出ている楽観値ではなく、最後に保存できた状態にする。
+        confirmedToggleStatus.current.set(document.id, nextStatus);
+        toggleInFlight.current -= 1;
+        reloadInvalidatedDocuments();
+      })
       .catch((error) => {
+        toggleInFlight.current -= 1;
+        reloadInvalidatedDocuments();
         if (toggleSeq.current.get(document.id) !== seq) return;
         if (error instanceof DocumentRequestError && error.status === 404) {
           setMissingDocument(true);
           return;
         }
+        const confirmedStatus = confirmedToggleStatus.current.get(document.id) ?? document.status;
         setDocuments((previous) =>
           previous.map((entry) =>
-            entry.id === document.id ? { ...entry, status: document.status } : entry,
+            entry.id === document.id ? { ...entry, status: confirmedStatus } : entry,
           ),
         );
         setToggleFailure({
@@ -558,7 +616,9 @@ export const DocumentsScreen = ({
     setSheet({ type: "delete", document, busy: true, failed: false });
     void deleteDocument(characterId, document.id)
       .then(() => {
+        documentsMutationSeq.current += 1;
         setDocuments((previous) => previous.filter((entry) => entry.id !== document.id));
+        reloadInvalidatedDocuments();
         setSheet(null);
         showToast(`「${document.title}」を削除しました`);
       })

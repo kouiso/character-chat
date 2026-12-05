@@ -1,11 +1,21 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CHARACTER_DRAFT_KEY, readCharacterDraft } from "@/lib/character-draft";
+import {
+  CHARACTER_DRAFT_KEY,
+  readCharacterDraft,
+  writeCharacterDraft,
+} from "@/lib/character-draft";
 import { generateCharacter, type GeneratedCharacter } from "@/lib/character-generator";
+import type * as CharacterDraftModule from "@/lib/character-draft";
 import type * as CharacterGeneratorModule from "@/lib/character-generator";
 
 import { CreateFlow } from "./ou-create-flow";
+
+vi.mock("@/lib/character-draft", async (importOriginal) => {
+  const original = await importOriginal<typeof CharacterDraftModule>();
+  return { ...original, writeCharacterDraft: vi.fn(original.writeCharacterDraft) };
+});
 
 vi.mock("@/lib/character-generator", async (importOriginal) => {
   const original = await importOriginal<typeof CharacterGeneratorModule>();
@@ -235,13 +245,13 @@ describe("キャラ作成下書き", () => {
     expect(screen.getByText("おまかせでつくる")).toBeInTheDocument();
   });
 
-  it("ストレージ保存不可を通知する", () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("quota");
-    });
+  it("ストレージ保存不可を通知する", async () => {
+    vi.mocked(writeCharacterDraft).mockImplementationOnce(() => false);
     render(<CreateFlow {...props()} />);
-    fireEvent.click(screen.getByText("シナリオからつくる"));
-    expect(screen.getByRole("alert")).toHaveTextContent("この端末に下書きを保存できません");
+    await act(async () => {
+      fireEvent.click(screen.getByText("シナリオからつくる"));
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("この端末に下書きを保存できません");
   });
 
   // 素材管理の「この素材でつくる」は、選んだ画像で作り始める操作。古いプレビューのまま開くと

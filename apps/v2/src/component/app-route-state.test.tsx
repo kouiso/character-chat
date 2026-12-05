@@ -35,6 +35,8 @@ vi.mock("../server/settings", () => ({
   getUserSettings: async () => ({
     chatMode: "standard",
     style: "balanced",
+    narrationPov: "first",
+    replyStyle: "normal",
     voiceAutoplay: false,
     handedness: "right",
   }),

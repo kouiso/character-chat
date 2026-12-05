@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readChatSession, writeChatSession } from "../lib/chat-session";
 
-import { ChatView } from "./chat-view";
+import { ChatView, hasVisibleCurrentReply } from "./chat-view";
 
 describe("ChatView", () => {
   afterEach(() => {
@@ -12,6 +12,62 @@ describe("ChatView", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
+  it("返事の本文が末尾へ出るまでは、届いた扱いにしない", () => {
+    expect(
+      hasVisibleCurrentReply([
+        { role: "user", text: "質問" },
+        { role: "assistant", text: "", pending: true },
+      ]),
+    ).toBe(false);
+    expect(
+      hasVisibleCurrentReply([
+        { role: "assistant", text: "前の返事", turn: 1 },
+        { role: "user", text: "質問" },
+        { role: "assistant", text: "", pending: true },
+      ]),
+    ).toBe(false);
+    expect(
+      hasVisibleCurrentReply([
+        { role: "user", text: "質問" },
+        { role: "assistant", text: "最初の返事片" },
+        { role: "assistant", text: "", pending: true },
+      ]),
+    ).toBe(true);
+  });
+
+  it("心の声を隠している時は、心の声だけでは届いた扱いにしない", () => {
+    const innerOnly = [
+      { role: "user" as const, text: "質問" },
+      { role: "assistant" as const, text: "<inner>まだ何も言えない。</inner>" },
+    ];
+
+    expect(hasVisibleCurrentReply(innerOnly, false)).toBe(false);
+    expect(hasVisibleCurrentReply(innerOnly, true)).toBe(true);
+    expect(
+      hasVisibleCurrentReply(
+        [
+          { role: "user", text: "質問" },
+          { role: "assistant", text: "<inner>緊張する。</inner><dialogue>こんにちは。</dialogue>" },
+        ],
+        false,
+      ),
+    ).toBe(true);
+  });
+
+  it("見えた返事の後ろに隠した心の声の断片が来ても、届いた扱いを保つ", () => {
+    expect(
+      hasVisibleCurrentReply(
+        [
+          { role: "user", text: "質問" },
+          { role: "assistant", text: "<dialogue>先に見えた台詞。</dialogue>" },
+          { role: "assistant", text: "<inner>まだ隠している心の声。</inner>" },
+          { role: "assistant", text: "", pending: true },
+        ],
+        false,
+      ),
+    ).toBe(true);
+  });
+
   it("キャラ名と入力フォームを描画する", () => {
     render(<ChatView characterId="char-koharu-ex" characterName="小春" />);
 
@@ -52,6 +108,267 @@ describe("ChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
     await screen.findByText("よろしくね");
     expect(screen.getByText("はじめまして、案内役です")).toBeInTheDocument();
+    expect(screen.queryByText("作成中")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^\d+秒$/)).not.toBeInTheDocument();
+  });
+
+  it("返答スタイルが選択肢なら候補の入切がオフでも返事のあとに分かれ道を出し、選んだ文を送る", async () => {
+    writeChatSession("a", { version: 1, conversationId: null, pending: null });
+    localStorage.setItem("v2-suggest:a", "0");
+    const turnPosts: Record<string, unknown>[] = [];
+    const branchPosts: Record<string, unknown>[] = [];
+    let suggestCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (path.endsWith("/branch-options")) {
+          branchPosts.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          return Response.json({ options: ["静かな部屋へ移って話を深める", "外へ出て夜道を歩く"] });
+        }
+        if (path.endsWith("/suggest")) {
+          suggestCalls += 1;
+          return Response.json({ suggestions: ["そうだね"] });
+        }
+        if (init?.method === "POST") {
+          turnPosts.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-a","turn":1,"generationId":null}\n\n',
+          );
+        }
+        return Response.json({
+          turn: 2,
+          history: [
+            { id: "m1", turn: 1, role: "user", content: "よろしく" },
+            { id: "m2", turn: 1, role: "assistant", content: "よろしくね" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" replyStyle="choices" />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "よろしく" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    const choice = await screen.findByRole("button", { name: "静かな部屋へ移って話を深める" });
+    await waitFor(() => expect(branchPosts).toHaveLength(1));
+    expect(suggestCalls).toBe(0);
+
+    fireEvent.click(choice);
+    await waitFor(() => expect(turnPosts).toHaveLength(2));
+    expect(turnPosts[1]?.text).toBe("静かな部屋へ移って話を深める");
+  });
+
+  it("候補の入切がオンでも分かれ道を閉じるまでは通常の候補を出さず、閉じたあとに出す", async () => {
+    writeChatSession("a", { version: 1, conversationId: null, pending: null });
+    localStorage.setItem("v2-suggest:a", "1");
+    let suggestCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (path.endsWith("/branch-options")) {
+          return Response.json({ options: ["静かな部屋へ移る"] });
+        }
+        if (path.endsWith("/suggest")) {
+          suggestCalls += 1;
+          return Response.json({ suggestions: ["そうだね"] });
+        }
+        if (init?.method === "POST") {
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-a","turn":1,"generationId":null}\n\n',
+          );
+        }
+        return Response.json({
+          turn: 2,
+          history: [
+            { id: "m1", turn: 1, role: "user", content: "よろしく" },
+            { id: "m2", turn: 1, role: "assistant", content: "よろしくね" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" replyStyle="choices" />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "よろしく" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await screen.findByRole("button", { name: "静かな部屋へ移る" });
+    expect(screen.queryByRole("button", { name: "そうだね" })).not.toBeInTheDocument();
+    expect(suggestCalls).toBe(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "分かれ道を閉じる" }));
+    expect(await screen.findByRole("button", { name: "そうだね" })).toBeInTheDocument();
+    expect(suggestCalls).toBe(1);
+  });
+
+  it("分かれ道を選んだ次の返事でも通常候補より先に次の分かれ道を取る", async () => {
+    writeChatSession("a", { version: 1, conversationId: null, pending: null });
+    localStorage.setItem("v2-suggest:a", "1");
+    let branchCalls = 0;
+    let suggestCalls = 0;
+    let turnCount = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (path.endsWith("/branch-options")) {
+          branchCalls += 1;
+          return Response.json({ options: [branchCalls === 1 ? "分岐1" : "分岐2"] });
+        }
+        if (path.endsWith("/suggest")) {
+          suggestCalls += 1;
+          return Response.json({ suggestions: ["そうだね"] });
+        }
+        if (init?.method === "POST") {
+          turnCount += 1;
+          return new Response(
+            `id: 1\nevent: done\ndata: {"conversationId":"conversation-a","turn":${turnCount},"generationId":null}\n\n`,
+          );
+        }
+        return Response.json({
+          turn: turnCount + 1,
+          history: [
+            { id: "m1", turn: 1, role: "user", content: "よろしく" },
+            { id: "m2", turn: 1, role: "assistant", content: "よろしくね" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" replyStyle="choices" />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "よろしく" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    fireEvent.click(await screen.findByRole("button", { name: "分岐1" }));
+
+    expect(await screen.findByRole("button", { name: "分岐2" })).toBeInTheDocument();
+    await waitFor(() => expect(branchCalls).toBe(2));
+    expect(suggestCalls).toBe(0);
+  });
+
+  it("同じ返事の分かれ道は開き直しても取り直さない", async () => {
+    writeChatSession("a", { version: 1, conversationId: null, pending: null });
+    localStorage.setItem("v2-suggest:a", "0");
+    let branchCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (path.endsWith("/branch-options")) {
+          branchCalls += 1;
+          return Response.json({ options: ["静かな部屋へ移る"] });
+        }
+        if (init?.method === "POST") {
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-a","turn":1,"generationId":null}\n\n',
+          );
+        }
+        return Response.json({
+          turn: 2,
+          history: [
+            { id: "m1", turn: 1, role: "user", content: "よろしく" },
+            { id: "m2", turn: 1, role: "assistant", content: "よろしくね" },
+          ],
+        });
+      }),
+    );
+    const first = render(<ChatView characterId="a" characterName="案内役" replyStyle="choices" />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "よろしく" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    expect(await screen.findByRole("button", { name: "静かな部屋へ移る" })).toBeInTheDocument();
+    expect(branchCalls).toBe(1);
+
+    first.unmount();
+    render(<ChatView characterId="a" characterName="案内役" replyStyle="choices" />);
+    expect(await screen.findByRole("button", { name: "静かな部屋へ移る" })).toBeInTheDocument();
+    expect(branchCalls).toBe(1);
+  });
+
+  it("分かれ道の取得に失敗しても入力欄は塞がず、もう一度で取り直せる", async () => {
+    writeChatSession("a", { version: 1, conversationId: null, pending: null });
+    localStorage.setItem("v2-suggest:a", "0");
+    let branchCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (path.endsWith("/branch-options")) {
+          branchCalls += 1;
+          return branchCalls === 1
+            ? new Response("failed", { status: 500 })
+            : Response.json({ options: ["静かな部屋へ移る"] });
+        }
+        if (init?.method === "POST") {
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-a","turn":1,"generationId":null}\n\n',
+          );
+        }
+        return Response.json({
+          turn: 2,
+          history: [
+            { id: "m1", turn: 1, role: "user", content: "よろしく" },
+            { id: "m2", turn: 1, role: "assistant", content: "よろしくね" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" replyStyle="choices" />);
+
+    const input = screen.getByRole("textbox", { name: "メッセージ" });
+    fireEvent.change(input, { target: { value: "よろしく" } });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    expect(await screen.findByText("分かれ道を出せませんでした")).toBeInTheDocument();
+    expect(input).toBeEnabled();
+    fireEvent.change(input, { target: { value: "手で書ける" } });
+    expect(input).toHaveValue("手で書ける");
+
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    expect(await screen.findByRole("button", { name: "静かな部屋へ移る" })).toBeInTheDocument();
+    expect(branchCalls).toBe(2);
+  });
+
+  it("返答スタイルがふつうで候補の入切がオフなら候補 API を自動で呼ばない", async () => {
+    writeChatSession("a", { version: 1, conversationId: null, pending: null });
+    localStorage.setItem("v2-suggest:a", "0");
+    let suggestCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (path.endsWith("/suggest")) {
+          suggestCalls += 1;
+          return Response.json({ suggestions: ["そうだね"] });
+        }
+        if (init?.method === "POST") {
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-a","turn":1,"generationId":null}\n\n',
+          );
+        }
+        return Response.json({
+          turn: 2,
+          history: [
+            { id: "m1", turn: 1, role: "user", content: "よろしく" },
+            { id: "m2", turn: 1, role: "assistant", content: "よろしくね" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" replyStyle="normal" />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "よろしく" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await screen.findByText("よろしくね");
+    await act(async () => {});
+    expect(suggestCalls).toBe(0);
   });
 
   it("確定済みの発言がある会話を再開すると「初回のひとこと」は出さない", async () => {
@@ -1029,6 +1346,8 @@ describe("ChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
 
     await screen.findByRole("status", { name: "返事を書いています" });
+    expect(screen.getByText("作成中")).toBeInTheDocument();
+    expect(screen.getByText(/^\d+秒$/)).toBeInTheDocument();
     // 待ちの間は送信ボタンではなく「返事を止める」が出る。
     expect(screen.getByRole("button", { name: "返事を止める" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "送信" })).not.toBeInTheDocument();
@@ -1070,6 +1389,8 @@ describe("ChatView", () => {
     expect(alert.querySelectorAll("button")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "もう一度" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "入力に戻す" })).not.toBeInTheDocument();
+    expect(screen.queryByText("作成中")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^\d+秒$/)).not.toBeInTheDocument();
   });
 
   it("試行の上限（attempt_limit）の失敗は「もう一度送れない時」へ出る", async () => {
@@ -1146,9 +1467,12 @@ describe("ChatView", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
 
-    // 先頭の塊だけ出て、残りは予定時刻待ち（小出しの途中）。
+    // 先頭の塊だけ出て、残りは予定時刻待ち（小出しの途中）。返事は届き始めたので、
+    // 待ちの「作成中」と経過は重ねない。
     await screen.findByText("一つ目の返事");
     expect(screen.queryByText("二つ目の返事")).not.toBeInTheDocument();
+    expect(screen.queryByText("作成中")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^\d+秒$/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "返事を止める" }));
 
     // 届かんかったので、残りを全部出して入力へ戻る（作成中の「…」も消える）。

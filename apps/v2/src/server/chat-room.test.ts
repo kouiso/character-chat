@@ -5,6 +5,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { FakeListChatModel } from "@langchain/core/utils/testing";
+import { PROMPT_VERSION } from "@v2/prompt";
 import { createDb, loadCharacter } from "@v2/db";
 import { judgeChunk, extractVoice } from "@v2/judge";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,7 +38,9 @@ vi.mock("cloudflare:workers", () => ({
   env: {},
 }));
 
-vi.mock("./platform", () => ({ getPlatform: async () => ({ env: platform.env }) }));
+vi.mock("./platform", () => ({
+  getPlatform: async () => ({ env: platform.env }),
+}));
 
 // 要約の係（RIT-72）は差し替える。既定はすぐ済む idle。止まらん要約・失敗の再現は
 // summary.impl へ試験ごとに仕込む。
@@ -76,6 +79,7 @@ vi.mock("@v2/engine", async (importOriginal) => {
 
 const { ChatRoom } = await import("./chat-room");
 const { consumeMemoryJobs } = await import("./memory-queue");
+const { LOCAL_USER_ID } = await import("./identity");
 const { loadHistory } = await import("./engine");
 const { handleChatRequest, handleHistoryRequest, handleWithdrawRequest } =
   await import("./api-chat");
@@ -123,6 +127,7 @@ const createDurableState = () => {
         scheduled = null;
       },
     },
+    waitUntil: (promise: Promise<unknown>) => void promise.catch(() => undefined),
   };
 };
 
@@ -146,7 +151,10 @@ const interruptAfterHistoryRead = (d1: D1Database, onRead: () => Promise<void>) 
         if (typeof value !== "function") return value;
         if (property === "bind")
           return (...values: unknown[]) => watch(target.bind(...values), query);
-        if (["all", "raw", "first"].includes(String(property)) && /from "v2_message"/.test(query))
+        if (
+          ["all", "raw", "first"].includes(String(property)) &&
+          /from\s+(?:"v2_message"|v2_message)/i.test(query)
+        )
           return async (...args: unknown[]) => interrupt(await value.apply(target, args));
         return value.bind(target);
       },
@@ -227,7 +235,12 @@ describe("ChatRoom", () => {
 
   async function submitAndRun(
     room: InstanceType<typeof ChatRoom>,
-    input: { requestId: string; conversationId: string; text: string; retry?: boolean },
+    input: {
+      requestId: string;
+      conversationId: string;
+      text: string;
+      retry?: boolean;
+    },
   ) {
     const receipt = await room.submit({ ...input, characterId });
     expect(receipt.status).toBe("accepted");
@@ -307,7 +320,10 @@ describe("ChatRoom", () => {
     const failed = await submitAndRun(room, input);
     expect(failed.status).toBe("failed");
     // 出来事の流れは試行の印（attempt）から始まり、終わりは再試行できる失敗の印。
-    expect(failed.events.at(0)?.event).toMatchObject({ type: "attempt", attempt: 1 });
+    expect(failed.events.at(0)?.event).toMatchObject({
+      type: "attempt",
+      attempt: 1,
+    });
     expect(failed.events.at(-1)?.event).toMatchObject({
       type: "error",
       message: "返信を完了できませんでした。再試行してください。",
@@ -320,10 +336,17 @@ describe("ChatRoom", () => {
     replies.queue.push([VALID_REPLY]);
     const retried = await submitAndRun(room, { ...input, retry: true });
     expect(retried.status).toBe("succeeded");
-    expect(retried.events.at(-1)?.event).toMatchObject({ type: "done", turn: 1 });
+    expect(retried.events.at(-1)?.event).toMatchObject({
+      type: "done",
+      turn: 1,
+    });
     const saved = await loadHistory({ characterId, conversationId });
     expect(saved.turn).toBe(2);
-    expect(saved.history[0]).toMatchObject({ turn: 1, role: "user", content: "ただいま" });
+    expect(saved.history[0]).toMatchObject({
+      turn: 1,
+      role: "user",
+      content: "ただいま",
+    });
     expect(saved.history[1]?.content).toContain("おかえり");
   });
 
@@ -354,7 +377,11 @@ describe("ChatRoom", () => {
   it("保存の直後に落ちた job は、再試行で作り直さず保存済みの返事で成功にする", async () => {
     const room = newRoom({ V2_TEST_FAULT: "after-persist-once" });
     const conversationId = newConversation();
-    const input = { requestId: "req-3", conversationId, text: "続きを聞かせて" };
+    const input = {
+      requestId: "req-3",
+      conversationId,
+      text: "続きを聞かせて",
+    };
     replies.queue.push([VALID_REPLY]);
 
     const interrupted = await submitAndRun(room, input);
@@ -426,7 +453,11 @@ describe("ChatRoom", () => {
     expect(room.readEvents("req-5b", 0).status).toBe("succeeded");
     expect(room.readEvents("req-5a", 0).status).toBe("failed");
     const history = await loadHistory({ characterId, conversationId });
-    expect(history.history[0]).toMatchObject({ turn: 1, role: "user", content: "別のタブから" });
+    expect(history.history[0]).toMatchObject({
+      turn: 1,
+      role: "user",
+      content: "別のタブから",
+    });
   });
 
   it("Queueなしで最後のjobが完了したら記憶回復用alarmを予約しない", async () => {
@@ -435,7 +466,14 @@ describe("ChatRoom", () => {
     const requestId = crypto.randomUUID();
     replies.queue.push([VALID_REPLY]);
     expect(
-      (await room.submit({ requestId, conversationId, text: "お茶を飲もう", characterId })).status,
+      (
+        await room.submit({
+          requestId,
+          conversationId,
+          text: "お茶を飲もう",
+          characterId,
+        })
+      ).status,
     ).toBe("accepted");
     state.alarms.length = 0;
     await room.alarm();
@@ -449,7 +487,14 @@ describe("ChatRoom", () => {
     const conversationId = newConversation();
     replies.queue.push([VALID_REPLY]);
     expect(
-      (await room.submit({ requestId: "req-6a", conversationId, text: "先", characterId })).status,
+      (
+        await room.submit({
+          requestId: "req-6a",
+          conversationId,
+          text: "先",
+          characterId,
+        })
+      ).status,
     ).toBe("accepted");
     state.sqlite
       .prepare(
@@ -471,7 +516,11 @@ describe("ChatRoom", () => {
       const room = newRoom();
       const conversationId = newConversation();
       replies.queue.push([""]);
-      await submitAndRun(room, { requestId: "req-7", conversationId, text: "秘密の合言葉" });
+      await submitAndRun(room, {
+        requestId: "req-7",
+        conversationId,
+        text: "秘密の合言葉",
+      });
       const logged = errors.mock.calls.map((call) => String(call[0]));
       expect(logged).toHaveLength(1);
       expect(JSON.parse(logged[0] ?? "{}")).toEqual({
@@ -493,7 +542,11 @@ describe("ChatRoom", () => {
     platform.env = { ...platform.env, CHAT_ROOMS: { getByName: () => room } };
     const conversationId = newConversation();
     replies.queue.push([""]);
-    await submitAndRun(room, { requestId: "req-8a", conversationId, text: "届かん質問" });
+    await submitAndRun(room, {
+      requestId: "req-8a",
+      conversationId,
+      text: "届かん質問",
+    });
     const withdraw = (character: string, requestId: string) =>
       handleWithdrawRequest(
         character,
@@ -525,7 +578,12 @@ describe("ChatRoom", () => {
     });
 
     // 受け付けたがまだ処理しとらん送信は 409 busy。キャラが読めん時でも、履歴より先に答える。
-    await room.submit({ requestId: "req-8b", conversationId, text: "待ち中", characterId });
+    await room.submit({
+      requestId: "req-8b",
+      conversationId,
+      text: "待ち中",
+      characterId,
+    });
     const queued = await withdraw(characterId, "req-8b");
     expect(queued.status).toBe(409);
     const missingCharacter = await withdraw("no-such-character", "req-8b");
@@ -558,7 +616,11 @@ describe("ChatRoom", () => {
     replies.queue.push([""]);
     await submitAndRun(room, first);
     replies.queue.push([VALID_REPLY]);
-    await submitAndRun(room, { requestId: "req-10b", conversationId, text: "別のタブから" });
+    await submitAndRun(room, {
+      requestId: "req-10b",
+      conversationId,
+      text: "別のタブから",
+    });
 
     const retried = await submitAndRun(room, { ...first, retry: true });
     expect(retried.status).toBe("failed");
@@ -581,7 +643,11 @@ describe("ChatRoom", () => {
   it("1 回失敗しただけの送信も取り下げられ、取り下げた後は同じ受付番号で生成し直さん", async () => {
     const room = newRoom();
     const conversationId = newConversation();
-    const input = { requestId: "req-w1", conversationId, text: "取り下げる質問" };
+    const input = {
+      requestId: "req-w1",
+      conversationId,
+      text: "取り下げる質問",
+    };
     replies.queue.push([""]);
     const failed = await submitAndRun(room, input);
     expect(failed.events.at(-1)?.event).toMatchObject({
@@ -616,7 +682,12 @@ describe("ChatRoom", () => {
   it("作成中の送信は取り下げられず、状態も変えん", async () => {
     const room = newRoom();
     const conversationId = newConversation();
-    await room.submit({ requestId: "req-w3", conversationId, text: "作成中", characterId });
+    await room.submit({
+      requestId: "req-w3",
+      conversationId,
+      text: "作成中",
+      characterId,
+    });
     expect(room.withdraw("req-w3")).toEqual({ turn: 1, active: true });
     expect(
       state.sqlite.prepare("SELECT status, attempts FROM jobs WHERE id = 'req-w3'").get(),
@@ -632,8 +703,14 @@ describe("ChatRoom", () => {
     const conversationId = newConversation();
     replies.queue.push([VALID_REPLY], [SECOND_REPLY]);
     expect(
-      (await room.submit({ requestId: "req-9a", conversationId, text: "先の送信", characterId }))
-        .status,
+      (
+        await room.submit({
+          requestId: "req-9a",
+          conversationId,
+          text: "先の送信",
+          characterId,
+        })
+      ).status,
     ).toBe("accepted");
 
     // 次の送信が履歴を読み終えた直後に、先の job を最後まで走らせる。
@@ -692,6 +769,211 @@ describe("ChatRoom", () => {
     expect(state.alarms).toHaveLength(1);
   });
 
+  it("再実行の印が残った要約は、次の返信と並走せず終わってから拾う", async () => {
+    const room = newRoom();
+    const conversationId = newConversation();
+    let finishFirst: ((value: string) => void) | undefined;
+    let overlapped = false;
+    summary.impl = () => {
+      if (summary.calls === 1) {
+        return new Promise<string>((resolve) => {
+          finishFirst = resolve;
+        });
+      }
+      const active = state.sqlite
+        .prepare("SELECT COUNT(*) AS count FROM jobs WHERE status IN ('queued','running')")
+        .get() as { count: number };
+      overlapped = overlapped || active.count > 0;
+      return Promise.resolve("idle");
+    };
+
+    replies.queue.push([VALID_REPLY]);
+    expect(
+      (
+        await room.submit({
+          requestId: "req-summary-race-a",
+          conversationId,
+          text: "先",
+          characterId,
+        })
+      ).status,
+    ).toBe("accepted");
+    await room.alarm();
+    expect(summary.calls).toBe(1);
+    // job が無い alarm がもう一度走ると、要約の再実行印だけが残る。
+    await room.alarm();
+
+    replies.queue.push([SECOND_REPLY]);
+    expect(
+      (
+        await room.submit({
+          requestId: "req-summary-race-b",
+          conversationId,
+          text: "後",
+          characterId,
+        })
+      ).status,
+    ).toBe("accepted");
+    finishFirst?.("aborted");
+    await room.alarm();
+    await vi.waitFor(() =>
+      expect(room.readEvents("req-summary-race-b", 0).status).toBe("succeeded"),
+    );
+    await vi.waitFor(() => expect(summary.calls).toBe(2));
+    expect(overlapped).toBe(false);
+  });
+
+  it("受付後に別の送信が同じターンへ保存されとったら、生成せず衝突で畳む", async () => {
+    const room = newRoom();
+    const conversationId = newConversation();
+    const input = {
+      requestId: "req-turn-race",
+      conversationId,
+      text: "送信",
+      characterId,
+    };
+    expect((await room.submit(input)).status).toBe("accepted");
+
+    // 生成へ進む前に、別の送信が同じ本文でターン 1 を完結させた形を作る。未開始の送信は
+    // 保存されえへんので衝突として畳む。履歴からの回復（recover）なら本文が同じだけで
+    // 成功扱いにしてしまうため、assertQueuedTurnCurrent だけがこれを衝突と見なす。
+    const now = Date.now();
+    await local.d1.batch([
+      local.d1
+        .prepare(
+          "INSERT INTO v2_conversation (id,user_id,character_id,thread_id,prompt_version,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+        )
+        .bind(
+          conversationId,
+          LOCAL_USER_ID,
+          characterId,
+          crypto.randomUUID(),
+          PROMPT_VERSION,
+          now,
+          now,
+        ),
+      local.d1
+        .prepare(
+          "INSERT INTO v2_message (id,conversation_id,turn,role,content,image_key,branch_no,active,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        )
+        .bind(crypto.randomUUID(), conversationId, 1, "user", "送信", null, 0, 1, now),
+      local.d1
+        .prepare(
+          "INSERT INTO v2_message (id,conversation_id,turn,role,content,image_key,branch_no,active,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        )
+        .bind(crypto.randomUUID(), conversationId, 1, "assistant", "別の返事", null, 0, 1, now),
+    ]);
+    replies.queue.push([VALID_REPLY]);
+    await room.alarm();
+
+    expect(room.readEvents(input.requestId, 0).status).toBe("failed");
+    expect(room.readEvents(input.requestId, 0).events.at(-1)?.event).toMatchObject({
+      type: "error",
+      code: "conversation_advanced",
+    });
+    expect(replies.calls).toBe(0);
+    const rows = await local.d1
+      .prepare("SELECT content FROM v2_message WHERE conversation_id = ? AND turn = 1")
+      .bind(conversationId)
+      .all<{ content: string }>();
+    expect(rows.results.map((row) => row.content).sort()).toEqual(["別の返事", "送信"].sort());
+  });
+
+  it("ターン衝突の確認中に止められた送信は、失敗へ上書きされん", async () => {
+    const room = newRoom();
+    const conversationId = newConversation();
+    const input = {
+      requestId: "req-stop-conflict",
+      conversationId,
+      text: "送信",
+      characterId,
+    };
+    expect((await room.submit(input)).status).toBe("accepted");
+
+    const now = Date.now();
+    await local.d1.batch([
+      local.d1
+        .prepare(
+          "INSERT INTO v2_conversation (id,user_id,character_id,thread_id,prompt_version,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+        )
+        .bind(
+          conversationId,
+          LOCAL_USER_ID,
+          characterId,
+          crypto.randomUUID(),
+          PROMPT_VERSION,
+          now,
+          now,
+        ),
+      local.d1
+        .prepare(
+          "INSERT INTO v2_message (id,conversation_id,turn,role,content,image_key,branch_no,active,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        )
+        .bind(
+          crypto.randomUUID(),
+          conversationId,
+          1,
+          "assistant",
+          "",
+          "images/stop-race.png",
+          0,
+          1,
+          now,
+        ),
+    ]);
+
+    const d1 = local.d1;
+    const { db: racing, state: race } = interruptAfterHistoryRead(d1, async () => {
+      await room.stop(input.requestId);
+    });
+    const roomEnv = platform.env as unknown as { DB: D1Database };
+    roomEnv.DB = racing;
+    replies.queue.push([VALID_REPLY]);
+    await room.alarm();
+    roomEnv.DB = d1;
+
+    expect(race.armed).toBe(false);
+    expect(room.readEvents(input.requestId, 0).status).toBe("stopped");
+    expect(room.readEvents(input.requestId, 0).events.map((item) => item.event)).toEqual([
+      { type: "stopped" },
+    ]);
+    expect(replies.calls).toBe(0);
+  });
+
+  it("履歴の確認中に止められた再試行は、stopped を running へ起こし直さん", async () => {
+    const room = newRoom();
+    const conversationId = newConversation();
+    const input = {
+      requestId: "req-stop-recover",
+      conversationId,
+      text: "止める質問",
+    };
+    replies.queue.push([""]);
+    const failed = await submitAndRun(room, input);
+    expect(failed.status).toBe("failed");
+    expect(replies.calls).toBe(1);
+
+    const d1 = local.d1;
+    const { db: racing, state: race } = interruptAfterHistoryRead(d1, async () => {
+      platform.env = { ...platform.env, DB: d1 };
+      await room.stop(input.requestId);
+    });
+    race.armed = false;
+    platform.env = { ...platform.env, DB: racing };
+    expect((await room.submit({ ...input, retry: true, characterId })).status).toBe("accepted");
+    race.armed = true;
+    replies.queue.push([VALID_REPLY]);
+    await room.alarm();
+    platform.env = { ...platform.env, DB: d1 };
+
+    expect(race.armed).toBe(false);
+    expect(room.readEvents(input.requestId, 0).status).toBe("stopped");
+    expect(room.readEvents(input.requestId, 0).events.map((item) => item.event)).toEqual([
+      { type: "stopped" },
+    ]);
+    expect(replies.calls).toBe(1);
+  });
+
   describe("POST /api/chat", () => {
     const post = (
       body: Record<string, unknown>,
@@ -708,19 +990,35 @@ describe("ChatRoom", () => {
     const withRoom = (room: InstanceType<typeof ChatRoom>) => {
       platform.env = { ...platform.env, CHAT_ROOMS: { getByName: () => room } };
     };
-    const ErrorBodySchema = z.object({ code: z.string().optional(), message: z.string() });
+    const ErrorBodySchema = z.object({
+      code: z.string().optional(),
+      message: z.string(),
+    });
 
     it("作成中の会話への別の送信は 409 busy、同じ受付番号で中身が違う送信は 409 conflict を返す", async () => {
       const room = newRoom();
       withRoom(room);
       const conversationId = newConversation();
-      await room.submit({ requestId: "req-12a", conversationId, text: "先", characterId });
+      await room.submit({
+        requestId: "req-12a",
+        conversationId,
+        text: "先",
+        characterId,
+      });
 
-      const busy = await post({ conversationId, requestId: "req-12b", text: "後" });
+      const busy = await post({
+        conversationId,
+        requestId: "req-12b",
+        text: "後",
+      });
       expect(busy.status).toBe(409);
       expect(ErrorBodySchema.parse(await busy.json()).code).toBe("busy");
 
-      const conflict = await post({ conversationId, requestId: "req-12a", text: "書き換え" });
+      const conflict = await post({
+        conversationId,
+        requestId: "req-12a",
+        text: "書き換え",
+      });
       expect(conflict.status).toBe(409);
       expect(ErrorBodySchema.parse(await conflict.json()).code).toBe("conflict");
     });
@@ -741,7 +1039,12 @@ describe("ChatRoom", () => {
       const room = newRoom();
       withRoom(room);
       const conversationId = newConversation();
-      await room.submit({ requestId: "req-14", conversationId, text: "長い返事", characterId });
+      await room.submit({
+        requestId: "req-14",
+        conversationId,
+        text: "長い返事",
+        characterId,
+      });
       const insert = state.sqlite.prepare("INSERT INTO events (job_id,event) VALUES (?,?)");
       const judge = judgeChunk("synthetic fixture", {
         previousChunks: [],
@@ -760,7 +1063,12 @@ describe("ChatRoom", () => {
       }
       insert.run(
         "req-14",
-        JSON.stringify({ type: "done", conversationId, turn: 1, generationId: null }),
+        JSON.stringify({
+          type: "done",
+          conversationId,
+          turn: 1,
+          generationId: null,
+        }),
       );
       state.sqlite.exec("UPDATE jobs SET status = 'succeeded' WHERE id = 'req-14'");
 
@@ -768,7 +1076,11 @@ describe("ChatRoom", () => {
       expect(first.events).toHaveLength(100);
       expect(first.hasMore).toBe(true);
 
-      const response = await post({ conversationId, requestId: "req-14", text: "長い返事" });
+      const response = await post({
+        conversationId,
+        requestId: "req-14",
+        text: "長い返事",
+      });
       expect(response.status).toBe(200);
       const text = await response.text();
       expect(text.match(/^event: chunk$/gm)).toHaveLength(150);
@@ -885,14 +1197,31 @@ describe("ChatRoom", () => {
       const room = newRoom();
       const conversationId = newConversation();
       replies.queue.push([VALID_REPLY]);
-      await submitAndRun(room, { requestId: "req-s4a", conversationId, text: "済んだ送信" });
-      expect(await room.stop("req-s4a")).toEqual({ outcome: "already_saved", turn: 1 });
+      await submitAndRun(room, {
+        requestId: "req-s4a",
+        conversationId,
+        text: "済んだ送信",
+      });
+      expect(await room.stop("req-s4a")).toEqual({
+        outcome: "already_saved",
+        turn: 1,
+      });
 
       replies.queue.push([""]);
-      await submitAndRun(room, { requestId: "req-s4b", conversationId, text: "失敗した送信" });
-      expect(await room.stop("req-s4b")).toEqual({ outcome: "already_failed", turn: 2 });
+      await submitAndRun(room, {
+        requestId: "req-s4b",
+        conversationId,
+        text: "失敗した送信",
+      });
+      expect(await room.stop("req-s4b")).toEqual({
+        outcome: "already_failed",
+        turn: 2,
+      });
 
-      expect(await room.stop("req-never-sent")).toEqual({ outcome: "missing", turn: null });
+      expect(await room.stop("req-never-sent")).toEqual({
+        outcome: "missing",
+        turn: null,
+      });
     });
 
     it("試験故障 fail-after-chunk-once: 最初の塊が 1 個届いた直後に失敗で畳む（cut_off の再現）", async () => {
@@ -957,8 +1286,11 @@ describe("ChatRoom", () => {
         expect(page.events.map((item) => item.event.type)).toContain("done");
         expect(summary.calls).toBe(1);
         // 失敗は summary_failed だけを記録し、返事の失敗記録（chat_turn_failed）には触れん。
+        await vi.waitFor(() => {
+          const events = errors.mock.calls.map((call) => JSON.parse(String(call[0])).event);
+          expect(events).toContain("summary_failed");
+        });
         const events = errors.mock.calls.map((call) => JSON.parse(String(call[0])).event);
-        expect(events).toContain("summary_failed");
         expect(events).not.toContain("chat_turn_failed");
       } finally {
         errors.mockRestore();
@@ -970,8 +1302,14 @@ describe("ChatRoom", () => {
       const conversationId = newConversation();
       replies.queue.push([VALID_REPLY]);
       expect(
-        (await room.submit({ requestId: "req-sum-a", conversationId, text: "先", characterId }))
-          .status,
+        (
+          await room.submit({
+            requestId: "req-sum-a",
+            conversationId,
+            text: "先",
+            characterId,
+          })
+        ).status,
       ).toBe("accepted");
       // 直に queued の job を 1 本足す（alarm が走る時点で待ちが在る状態）。
       state.sqlite
@@ -1020,7 +1358,9 @@ describe("ChatRoom", () => {
       // alarm は返事の後で要約へ入る。要約が終わらんので await は後回し。
       const alarmRun = room.alarm();
       // 全部の試験が並ぶ環境でも要約が始まるまで待てるよう、締切は長めに取る。
-      await vi.waitFor(() => expect(observedSignal).toBeDefined(), { timeout: 10_000 });
+      await vi.waitFor(() => expect(observedSignal).toBeDefined(), {
+        timeout: 10_000,
+      });
       expect(observedSignal?.aborted).toBe(false);
 
       const second = await room.submit({
@@ -1044,6 +1384,53 @@ describe("ChatRoom", () => {
       expect(generated.status).toBe("succeeded");
       expect(replies.calls).toBe(callsBefore + 1);
       expect(replies.log.slice(-2)).toEqual(["abort", "generate"]);
+      // 止めた要約の後始末を待っとる間に見送った分は、最後に拾い直す。
+      await vi.waitFor(() => expect(summary.calls).toBe(2));
+    });
+
+    it("要約の後始末が残っとる間の次回は、重ねずに終わってから拾う", async () => {
+      const room = newRoom();
+      const conversationId = newConversation();
+      let finishFirst: ((value: string) => void) | undefined;
+      summary.impl = () => {
+        if (summary.calls === 1) {
+          return new Promise<string>((resolve) => {
+            finishFirst = resolve;
+          });
+        }
+        return Promise.resolve("idle");
+      };
+      replies.queue.push([VALID_REPLY]);
+      expect(
+        (
+          await room.submit({
+            requestId: "req-sum-pending-a",
+            conversationId,
+            text: "先",
+            characterId,
+          })
+        ).status,
+      ).toBe("accepted");
+      await room.alarm();
+      expect(summary.calls).toBe(1);
+
+      replies.queue.push([SECOND_REPLY]);
+      expect(
+        (
+          await room.submit({
+            requestId: "req-sum-pending-b",
+            conversationId,
+            text: "後",
+            characterId,
+          })
+        ).status,
+      ).toBe("accepted");
+      await room.alarm();
+      expect(room.readEvents("req-sum-pending-b", 0).status).toBe("succeeded");
+      expect(summary.calls).toBe(1);
+
+      finishFirst?.("aborted");
+      await vi.waitFor(() => expect(summary.calls).toBe(2));
     });
   });
 });
