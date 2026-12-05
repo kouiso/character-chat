@@ -222,6 +222,120 @@ describe("SettingsScreen（板 Settings）", () => {
     );
   });
 
+  it("返答スタイルの欄に、会話画面にまだ出ないこととチップは別であることを書く（#408）", async () => {
+    await renderScreen();
+
+    const region = within(screen.getByRole("region", { name: "返答スタイル" }));
+    // #359 の「分かれ道と候補チップは別」を利用者に伝える唯一の文なので、消えたら落とす。
+    expect(region.getByText(/返事のあとに物語の分かれ道を並べる予定です/)).toBeInTheDocument();
+    expect(region.getByText(/会話画面にはまだ出ません/)).toBeInTheDocument();
+    expect(
+      region.getByText(/次に言う文の候補は、会話ごとの切り替えのままです/),
+    ).toBeInTheDocument();
+  });
+
+  it("「選択肢」で描くと選択肢が選ばれており、「ふつう」へ戻すと replyStyle: normal を PUT する", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: true }));
+    await renderScreen({ ...BASE, replyStyle: "choices" });
+
+    expect(selectedIn("返答スタイル")?.textContent).toBe("選択肢");
+    fireEvent.click(screen.getByRole("radio", { name: "ふつう", checked: false }));
+    expect(selectedIn("返答スタイル")?.textContent).toBe("ふつう");
+    await waitFor(() => expect(calls).toEqual([{ replyStyle: "normal" }]));
+  });
+
+  it("凍結した settings でも保存でき、渡した物は変わらず、確定値が次の巻き戻し先になる", async () => {
+    // 成功は「選択肢」の1回目だけ。2回目（ふつう）は失敗させて、巻き戻し先を見る。
+    const calls = stubSettingsPut(async () => ({ ok: calls.length === 1 }));
+    const frozen = Object.freeze({ ...BASE });
+    await renderScreen(frozen);
+
+    fireEvent.click(screen.getByRole("radio", { name: "選択肢" }));
+    await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }]));
+    fireEvent.click(screen.getByRole("radio", { name: "ふつう", checked: false }));
+
+    await waitFor(() =>
+      expect(screen.getByText("保存できませんでした。前の設定のままです。")).toBeInTheDocument(),
+    );
+    // 確定値を props の物へ直接書くと凍結で投げ、巻き戻し先が「ふつう」のまま残る。
+    expect(selectedIn("返答スタイル")?.textContent).toBe("選択肢");
+    expect(frozen).toEqual(BASE);
+  });
+
+  it("矢印キーで選択が隣へ動き、焦点も付いていき、その項目だけ PUT する（#416）", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: true }));
+    await renderScreen();
+
+    const mode = within(screen.getByRole("radiogroup", { name: "返事の長さ" }));
+    const [quality, standard, light] = mode.getAllByRole("radio");
+    act(() => standard.focus());
+
+    fireEvent.keyDown(standard, { key: "ArrowRight" });
+    expect(light).toHaveAttribute("aria-checked", "true");
+    expect(standard).toHaveAttribute("aria-checked", "false");
+    expect(light).toHaveFocus();
+
+    // 端では反対側へ回る。
+    fireEvent.keyDown(light, { key: "ArrowDown" });
+    expect(quality).toHaveAttribute("aria-checked", "true");
+    expect(quality).toHaveFocus();
+
+    fireEvent.keyDown(quality, { key: "ArrowLeft" });
+    expect(light).toHaveAttribute("aria-checked", "true");
+    fireEvent.keyDown(light, { key: "ArrowUp" });
+    expect(standard).toHaveAttribute("aria-checked", "true");
+    fireEvent.keyDown(standard, { key: "End" });
+    expect(light).toHaveAttribute("aria-checked", "true");
+    fireEvent.keyDown(light, { key: "Home" });
+    expect(quality).toHaveAttribute("aria-checked", "true");
+
+    await waitFor(() =>
+      expect(calls).toEqual([
+        { chatMode: "light" },
+        { chatMode: "quality" },
+        { chatMode: "light" },
+        { chatMode: "standard" },
+        { chatMode: "light" },
+        { chatMode: "quality" },
+      ]),
+    );
+  });
+
+  it("どの切り替えも Tab の入口は選択中の1つだけ（roving tabindex、#416）", async () => {
+    stubSettingsPut(async () => ({ ok: true }));
+    await renderScreen({ ...BASE, narrationPov: "second", replyStyle: "choices" });
+
+    for (const name of ["返事の長さ", "文体", "語りの視点", "返答スタイル", "持つ手"]) {
+      const radios = within(screen.getByRole("radiogroup", { name })).getAllByRole("radio");
+      const stops = radios.filter((radio) => radio.tabIndex === 0);
+      expect(stops, name).toHaveLength(1);
+      expect(stops[0], name).toHaveAttribute("aria-checked", "true");
+    }
+
+    // 矢印で動くと入口も付いていく。
+    const pov = within(screen.getByRole("radiogroup", { name: "語りの視点" }));
+    fireEvent.keyDown(pov.getByRole("radio", { name: "二人称" }), { key: "ArrowRight" });
+    expect(pov.getByRole("radio", { name: "三人称" }).tabIndex).toBe(0);
+    expect(pov.getByRole("radio", { name: "二人称" }).tabIndex).toBe(-1);
+  });
+
+  it("矢印以外のキーは既定の動きに任せる（Tab・Space・Enter を奪わない、#416）", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: true }));
+    await renderScreen();
+
+    const left = screen.getByRole("radio", { name: "左" });
+    // fireEvent は既定の動きが止められていなければ true を返す。
+    for (const key of [" ", "Enter", "Tab"]) {
+      expect(fireEvent.keyDown(left, { key }), key).toBe(true);
+    }
+    expect(selectedIn("持つ手")?.textContent).toBe("右");
+    expect(calls).toEqual([]);
+    // 押した時の選び（ブラウザでは Space・Enter がここに来る）はそのまま効く。
+    fireEvent.click(left);
+    expect(selectedIn("持つ手")?.textContent).toBe("左");
+    await waitFor(() => expect(calls).toEqual([{ handedness: "left" }]));
+  });
+
   it("圏外の失敗はオフラインの文に替わる", async () => {
     const calls = stubSettingsPutThrow();
     const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);

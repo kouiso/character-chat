@@ -128,6 +128,25 @@ const RetryIcon = () => (
   </svg>
 );
 
+// radio グループの決まった操作（WAI-ARIA APG）。矢印は端で反対側へ回り、Home・End は端へ飛ぶ。
+// 選択が動かないキーは null を返し、既定の動き（Tab・Space など）に任せる。
+const arrowTargetIndex = (key: string, index: number, length: number): number | null => {
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowDown":
+      return (index + 1) % length;
+    case "ArrowLeft":
+    case "ArrowUp":
+      return (index - 1 + length) % length;
+    case "Home":
+      return 0;
+    case "End":
+      return length - 1;
+    default:
+      return null;
+  }
+};
+
 // /api/settings への 1 項目の書き込み。失敗（応答の失敗・圏外）は例外にせず成否で返す。
 const putSetting = async (
   body: Partial<Record<SettingKey, unknown>>,
@@ -237,17 +256,34 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
     options: { value: UserSettings[K]; label: string }[],
   ) => (
     <div role="radiogroup" aria-label={label} className="v2-settings-segmented">
-      {options.map((option) => {
+      {options.map((option, index) => {
         const selected = values[key] === option.value;
+        // 値が候補に無い時も Tab で入れるよう、先頭を入口にする。
+        const tabStop = selected || (index === 0 && !options.some((o) => o.value === values[key]));
         return (
           <button
             key={option.value}
             type="button"
             role="radio"
             aria-checked={selected}
+            // roving tabindex: Tab で入る先は選択中の1つだけにし、組の中は矢印キーで動く。
+            tabIndex={tabStop ? 0 : -1}
             className={`v2-settings-choice${selected ? " is-selected" : ""}`}
             onClick={() => {
               if (!selected) save(key, option.value);
+            }}
+            onKeyDown={(event) => {
+              const nextIndex = arrowTargetIndex(event.key, index, options.length);
+              if (nextIndex === null) return;
+              // 矢印でページが横・縦に流れんようにする。
+              event.preventDefault();
+              const radios =
+                event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                  '[role="radio"]',
+                );
+              radios?.[nextIndex]?.focus();
+              const next = options[nextIndex];
+              if (next && values[key] !== next.value) save(key, next.value);
             }}
           >
             {option.label}
