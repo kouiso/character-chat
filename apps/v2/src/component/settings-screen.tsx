@@ -285,7 +285,9 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
           <h2 className="v2-settings-section-title">返答スタイル</h2>
           {segmented("replyStyle", "返答スタイル", REPLY_OPTIONS)}
           {failures.replyStyle && <FailureBlock failure={failures.replyStyle} />}
-          <p className="v2-settings-note">選択肢の表示は準備中です。今は選んだ値だけ保存されます。</p>
+          <p className="v2-settings-note">
+            選択肢の表示は準備中です。今は選んだ値だけ保存されます。
+          </p>
         </section>
         <div className="v2-settings-gap-24" aria-hidden="true" />
 

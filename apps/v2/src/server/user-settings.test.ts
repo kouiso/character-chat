@@ -150,9 +150,9 @@ describe("readNarrationPov / setNarrationPov", () => {
   });
 
   it("narration_pov 列の無い DB では first へ倒す（migration 適用前の公開窓）", async () => {
-    expect(await readNarrationPov(throwingD1("D1_ERROR: no such column: narration_pov"), "local")).toBe(
-      "first",
-    );
+    expect(
+      await readNarrationPov(throwingD1("D1_ERROR: no such column: narration_pov"), "local"),
+    ).toBe("first");
   });
 });
 
@@ -203,9 +203,9 @@ describe("readReplyStyle / setReplyStyle", () => {
     await expect(
       readReplyStyle(throwingD1("D1_ERROR: no such column: narration_pov"), "local"),
     ).rejects.toThrow("narration_pov");
-    await expect(readReplyStyle(throwingD1("D1_ERROR: database is locked"), "local")).rejects.toThrow(
-      "database is locked",
-    );
+    await expect(
+      readReplyStyle(throwingD1("D1_ERROR: database is locked"), "local"),
+    ).rejects.toThrow("database is locked");
   });
 });
 

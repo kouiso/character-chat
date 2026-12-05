@@ -175,7 +175,9 @@ describe("SettingsScreen（板 Settings）", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
-    await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }, { replyStyle: "choices" }]));
+    await waitFor(() =>
+      expect(calls).toEqual([{ replyStyle: "choices" }, { replyStyle: "choices" }]),
+    );
   });
 
   it("語りの視点を選ぶと narrationPov だけ PUT する（#347）", async () => {
