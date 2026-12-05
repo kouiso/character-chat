@@ -240,7 +240,9 @@ describe("キャラ作成下書き", () => {
       throw new Error("quota");
     });
     render(<CreateFlow {...props()} />);
-    fireEvent.click(screen.getByText("シナリオからつくる"));
+    await act(async () => {
+      fireEvent.click(screen.getByText("シナリオからつくる"));
+    });
     expect(await screen.findByRole("alert")).toHaveTextContent("この端末に下書きを保存できません");
   });
 
