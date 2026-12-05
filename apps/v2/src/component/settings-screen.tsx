@@ -61,6 +61,12 @@ const HAND_OPTIONS: { value: Handedness; label: string }[] = [
   { value: "left", label: "左" },
 ];
 
+const nextSegmentedIndex = (key: string, index: number, length: number): number | null => {
+  if (key === "ArrowRight" || key === "ArrowDown") return (index + 1) % length;
+  if (key === "ArrowLeft" || key === "ArrowUp") return (index - 1 + length) % length;
+  return null;
+};
+
 const BackIcon = () => (
   <svg
     width="20"
@@ -238,7 +244,7 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
     options: { value: UserSettings[K]; label: string }[],
   ) => (
     <div role="radiogroup" aria-label={label} className="v2-settings-segmented">
-      {options.map((option) => {
+      {options.map((option, index) => {
         const selected = values[key] === option.value;
         return (
           <button
@@ -246,9 +252,22 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
             type="button"
             role="radio"
             aria-checked={selected}
+            tabIndex={selected ? 0 : -1}
             className={`v2-settings-choice${selected ? " is-selected" : ""}`}
             onClick={() => {
               if (!selected) save(key, option.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.altKey || event.ctrlKey || event.metaKey) return;
+              const nextIndex = nextSegmentedIndex(event.key, index, options.length);
+              if (nextIndex === null) return;
+              event.preventDefault();
+              const next = options[nextIndex];
+              if (!next || next.value === option.value) return;
+              save(key, next.value);
+              const group = event.currentTarget.closest('[role="radiogroup"]');
+              const target = group?.querySelectorAll('[role="radio"]')[nextIndex];
+              if (target instanceof HTMLElement) target.focus();
             }}
           >
             {option.label}
