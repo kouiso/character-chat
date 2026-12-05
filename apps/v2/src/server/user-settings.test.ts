@@ -1,9 +1,16 @@
 // RIT-199: セーフモード設定の確かめ — 既定 OFF・set/read の往復・upsert・
 // API GET/PUT・他ユーザーへの非波及を実 D1 で見る。
 // @vitest-environment node
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
+import {
+  FRESH_LOCAL_D1_TIMEOUT_MS,
+  openLocalD1,
+  type LocalD1,
+} from "../../../../packages/db/src/test/local-d1";
 
 const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 vi.mock("./platform", () => ({ getPlatform: async () => platform }));
@@ -65,6 +72,15 @@ beforeAll(async () => {
 afterAll(async () => {
   await local?.dispose();
 });
+
+const putSettings = (body: unknown) =>
+  handleSettingsWriteRequest(
+    new Request("https://x/api/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
 
 describe("readSafeMode / setSafeMode", () => {
   it("行が無いユーザーは既定で OFF", async () => {
@@ -197,11 +213,11 @@ describe("readReplyStyle / setReplyStyle", () => {
     expect(await readUserSettingsCore(local.d1, userId)).toMatchObject({ replyStyle: "choices" });
   });
 
-  it("保存値が不正なら normal へ倒す（#408）", async () => {
+  it("保存値が不正なら normal へ倒す（列に CHECK 制約が無いため）", async () => {
     const userId = `u-${crypto.randomUUID()}`;
     await local.d1
       .prepare("INSERT INTO v2_user_settings (user_id, reply_style, updated_at) VALUES (?, ?, ?)")
-      .bind(userId, "bad", T0)
+      .bind(userId, "stream", T0)
       .run();
     expect(await readReplyStyle(local.d1, userId)).toBe("normal");
   });
@@ -223,11 +239,50 @@ describe("readReplyStyle / setReplyStyle", () => {
       readReplyStyle(throwingD1("D1_ERROR: no such column: narration_pov"), "local"),
     ).rejects.toThrow("narration_pov");
     await expect(
+      readReplyStyle(throwingD1("D1_ERROR: no such column: user_id"), "local"),
+    ).rejects.toThrow("user_id");
+    await expect(
       readReplyStyle(throwingD1("D1_ERROR: no such column: reply_style_x"), "local"),
     ).rejects.toThrow("reply_style_x");
     await expect(
       readReplyStyle(throwingD1("D1_ERROR: database is locked"), "local"),
     ).rejects.toThrow("database is locked");
+  });
+});
+
+// migration より先に新しい Worker が公開された窓を、本物の D1 で列を消して再現する。
+// 偽の D1 に実装と同じ文言を投げさせると、D1 の実際の文言がずれても気づけない（#417）。
+describe("reply_style 列の無い D1（migration 適用前の公開窓）", () => {
+  let isolated: LocalD1 | undefined;
+  let persistRoot: string | undefined;
+
+  beforeAll(async () => {
+    persistRoot = await mkdtemp(join(tmpdir(), "v2-user-settings-no-reply-style-"));
+    isolated = await openLocalD1({ persistRoot });
+    await isolated.d1.prepare("ALTER TABLE v2_user_settings DROP COLUMN reply_style").run();
+  }, FRESH_LOCAL_D1_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await isolated?.dispose();
+    if (persistRoot) await rm(persistRoot, { recursive: true, force: true });
+  });
+
+  it("readReplyStyle は normal を返す", async () => {
+    expect(await readReplyStyle(isolated!.d1, "local")).toBe("normal");
+  });
+
+  it("replyStyle の PUT は 2xx を返さない（保存できたふりをしない）", async () => {
+    platform.env = { DB: isolated!.d1 };
+    try {
+      // 上の層（ルーター）で 500 になる。ここでは投げるか 2xx 以外かを見る。
+      const status = await putSettings({ replyStyle: "choices" }).then(
+        (res) => res.status,
+        () => "threw" as const,
+      );
+      expect(status === "threw" || status < 200 || status >= 300).toBe(true);
+    } finally {
+      platform.env = { DB: local.d1 };
+    }
   });
 });
 
@@ -423,8 +478,8 @@ describe("settings API", () => {
     );
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({
-      message:
-        "safeMode・chatMode・style・narrationPov・replyStyle のどれかを正しい値で指定してください。",
+      message: "replyStyle は normal・choices のどれかで指定してください。",
+      issues: [{ field: "replyStyle", allowed: ["normal", "choices"] }],
     });
     expect(await readReplyStyle(local.d1, "local")).toBe("choices");
     expect(await readChatMode(local.d1, "local")).toBe("light");
@@ -500,8 +555,8 @@ describe("settings API", () => {
     );
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({
-      message:
-        "safeMode・chatMode・style・narrationPov・replyStyle のどれかを正しい値で指定してください。",
+      message: "replyStyle は normal・choices のどれかで指定してください。",
+      issues: [{ field: "replyStyle", allowed: ["normal", "choices"] }],
     });
     expect(await readReplyStyle(local.d1, "local")).toBe("choices");
   });
@@ -545,6 +600,32 @@ describe("settings API", () => {
       );
       expect(res.status).toBe(400);
     }
+  });
+
+  it("400 の応答は不正な項目と許される値だけを名指しする", async () => {
+    const res = await putSettings({ safeMode: true, replyStyle: "stream" });
+    expect(res.status).toBe(400);
+    const body: { message: string; issues: { field: string; allowed?: string[] }[] } =
+      await res.json();
+    expect(body.issues).toEqual([{ field: "replyStyle", allowed: ["normal", "choices"] }]);
+    expect(body.message).toContain("replyStyle");
+    expect(body.message).toContain("normal・choices");
+    // 正しく送った safeMode を直す先として挙げない。
+    expect(body.message).not.toContain("safeMode");
+  });
+
+  it("400 の応答は型の違い・長すぎ・空の更新もそれぞれの文で返す", async () => {
+    type InvalidBody = { message: string; issues: { field: string; allowed?: string[] }[] };
+    const read = async (body: unknown): Promise<InvalidBody> => (await putSettings(body)).json();
+    const typed = await read({ safeMode: "yes" });
+    expect(typed.issues).toEqual([{ field: "safeMode", allowed: ["true", "false"] }]);
+
+    const tooLong = await read({ userPersona: "あ".repeat(100_000) });
+    expect(tooLong.issues).toEqual([{ field: "userPersona" }]);
+    expect(tooLong.message).toContain("文字以内");
+
+    const empty = await read({});
+    expect(empty.message).toBe("更新する項目を1つ以上指定してください。");
   });
 });
 
