@@ -9,6 +9,11 @@ import { CharacterMemorySection } from "./character-memory-section";
 
 export type CharacterFormValue = CharacterContent;
 
+const submitLabel = (busy: boolean, avatarSending: boolean): string => {
+  if (avatarSending) return "顔を送っています";
+  return busy ? "保存中…" : "保存して新しい会話を始める";
+};
+
 const EMPTY: CharacterFormValue = {
   name: "",
   bio: "",
@@ -82,6 +87,7 @@ export const CharacterForm = ({
     };
   });
   const [busy, setBusy] = useState(false);
+  const [avatarSending, setAvatarSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [persist, setPersist] = useState(false);
@@ -100,6 +106,8 @@ export const CharacterForm = ({
     setDraft((previous) => ({ ...previous, content: { ...previous.content, ...next } }));
   };
   const submit = async () => {
+    // 取り込み前の古い avatarRef で保存しない。ボタンの disabled だけでなく送信側でも止める。
+    if (avatarSending) return;
     const parsed = characterContentSchema.safeParse({
       ...draft.content,
       tags: draft.tagsText
@@ -160,6 +168,7 @@ export const CharacterForm = ({
           savedAvatarRef={initial?.avatarRef ?? null}
           avatarRef={draft.content.avatarRef}
           onChange={(avatarRef) => change({ avatarRef })}
+          onSendingChange={setAvatarSending}
         />
         {FIELDS.map((field) => (
           <label key={field.key}>
@@ -222,7 +231,9 @@ export const CharacterForm = ({
         <p className="v2-editor-note">
           公開設定は保存のみです。この操作で外部へ公開したりはしません。
         </p>
-        <button type="submit">{busy ? "保存中…" : "保存して新しい会話を始める"}</button>
+        <button type="submit" disabled={avatarSending}>
+          {submitLabel(busy, avatarSending)}
+        </button>
       </fieldset>
     </form>
   );

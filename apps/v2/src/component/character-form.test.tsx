@@ -122,6 +122,55 @@ describe("CharacterForm", () => {
     );
   });
 
+  it("顔の取り込み中は保存を止め、完了後は選んだ顔で保存できる", async () => {
+    let finishUpload: ((response: Response) => void) | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(
+        () =>
+          new Promise<Response>((resolve) => {
+            finishUpload = resolve;
+          }),
+      ),
+    );
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() }),
+    );
+    const save = vi.fn().mockResolvedValue(false);
+    render(
+      <CharacterForm
+        initial={content}
+        revision={1}
+        characterId="character"
+        draftKey={characterDraftKey("owner", "avatar-sending")}
+        onSubmit={save}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "顔を変える" }));
+    const file = new File([new Uint8Array([1, 2])], "a.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("顔にする画像のファイル"), {
+      target: { files: [file] },
+    });
+
+    const sendingButton = await screen.findByRole("button", { name: "顔を送っています" });
+    expect(sendingButton).toBeDisabled();
+    fireEvent.click(sendingButton);
+    expect(save).not.toHaveBeenCalled();
+
+    finishUpload?.(new Response(JSON.stringify({ avatarRef: "local/face.png" }), { status: 200 }));
+    const submitButton = await screen.findByRole("button", { name: submitName });
+    await waitFor(() => expect(submitButton).toBeEnabled());
+    fireEvent.click(submitButton);
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({ avatarRef: "local/face.png" }),
+        1,
+      ),
+    );
+    vi.unstubAllGlobals();
+  });
+
   it("アップロードで選んだ顔の参照が、保存の内容に入る", async () => {
     vi.stubGlobal(
       "fetch",
