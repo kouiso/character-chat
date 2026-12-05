@@ -54,7 +54,7 @@ disable-model-invocation: true
    ```
 
    スクリプトは次の順に動く。
-   - `stg` と `prod` は、消す前に `wrangler d1 export` で D1 全体の控えを `.work/backups/clear-history/<env>-<時刻>/d1-full.sql` に取る。控えが取れなければ止まる。
+   - 消す前に D1 全体の控えを `.work/backups/clear-history/<env>-<時刻>/` に取る。`stg` と `prod` は `wrangler d1 export --remote` で `d1-full.sql`、`local` は miniflare の D1 の置き場（`.wrangler/state/v3/d1`）を `local-d1/` へ写す（`d1 export --local` は `--persist-to` を受け付けず、別の空の DB を書き出すため）。控えが取れなければ止まる。
    - 消す記憶の Vectorize ベクトル id を控えの置き場へ書き出す。
    - 会話・学習の表の行だけを DELETE する（`assertDeleteSqlSafe` が DELETE 以外と、キャラの表に触る文を弾く）。
    - 消した後にキャラの表の件数を数え直し、前と違えば失敗として止まる（終了コード 1）。消し残りがあっても止まる。
@@ -63,7 +63,7 @@ disable-model-invocation: true
 
 ## 失敗した時
 
-- キャラの件数がずれた: すぐ持ち主に知らせる。控え `d1-full.sql` から戻せる（`wrangler d1 execute <db> --remote --file <控え>` は既存の表とぶつかるので、戻し方は持ち主と決める）。
+- キャラの件数がずれた: すぐ持ち主に知らせる。控え `d1-full.sql`（local は `local-d1/` を `.wrangler/state/v3/d1` へ戻す）から戻せる（`wrangler d1 execute <db> --remote --file <控え>` は既存の表とぶつかるので、戻し方は持ち主と決める）。
 - 「D1 の DELETE は流し済み。Vectorize は未実行」と出た: 同じコマンドの再実行では直らない（行が消えとるのでベクトル id を作り直せん）。出力の「次の手順」に従う。消した後の件数が取れんかった・突き合わせが合わんかった時は、まず dry-run で D1 の件数を見直し、キャラ側がずれていれば控えから戻すか持ち主と決め、合っていれば `vector-ids.txt` の id でベクトルを消す。
 - Vectorize の削除だけ落ちた: D1 は消え済み。控えの `vector-ids.txt` の id で `npx wrangler vectorize delete-vectors <index> -c apps/v2/wrangler.jsonc --env <rag|staging> --ids ...` をやり直す。
 
