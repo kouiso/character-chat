@@ -134,6 +134,22 @@ describe("伏線 CRUD（#372）", () => {
     ).toBe(400);
   });
 
+  it("他人の伏線は取得・更新・削除できない", async () => {
+    state.stories.set("other", { id: "other", user_id: "someone" });
+    state.rows.set("foreign-1", {
+      id: "foreign-1",
+      story_id: "other",
+      hint: "h",
+      condition: "c",
+      reveal: "r",
+      ord: 0,
+    });
+    expect((await handleForeshadowGet("other", "foreign-1")).status).toBe(404);
+    expect((await put("other", "foreign-1", { hint: "x" })).status).toBe(404);
+    expect((await handleForeshadowDelete("other", "foreign-1")).status).toBe(404);
+    expect(state.rows.has("foreign-1")).toBe(true);
+  });
+
   it("21件目は400にし、他人のストーリーは404にする", async () => {
     for (let i = 0; i < 20; i += 1) {
       expect((await post("story-1", { hint: "h", condition: "c", reveal: "r" })).status).toBe(201);
