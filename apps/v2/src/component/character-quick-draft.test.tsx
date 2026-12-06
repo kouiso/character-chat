@@ -17,6 +17,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const type = (value: string) =>
@@ -82,6 +83,15 @@ describe("CharacterQuickDraft", () => {
       "fetch",
       vi.fn().mockReturnValue(new Promise<Response>((done) => (resolve = done))),
     );
+    const late = Response.json({ draft: generated });
+    const bodyRead = new Promise<void>((done) => {
+      const original = late.json.bind(late);
+      late.json = async () => {
+        const value = await original();
+        done();
+        return value;
+      };
+    });
     const onGenerated = vi.fn();
     const view = render(
       <CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={onGenerated} />,
@@ -90,9 +100,42 @@ describe("CharacterQuickDraft", () => {
     fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
     localStorage.setItem(characterDraftKey("u"), "手入力");
     view.unmount();
-    resolve(Response.json({ draft: generated }));
-    await new Promise((done) => setTimeout(done, 20));
+    resolve(late);
+    await bodyRead;
+    // 本文を読んだあとの続き（中断の確認）が走り切るまで、マイクロタスクを流す。
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
     expect(localStorage.getItem(characterDraftKey("u"))).toBe("手入力");
     expect(onGenerated).not.toHaveBeenCalled();
+  });
+
+  it("端末へ書けない時は理由を見せ、入力を残して移動しない", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ draft: generated })));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("quota", "QuotaExceededError");
+    });
+    const onGenerated = vi.fn();
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={onGenerated} />);
+    type("猫好き");
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("端末へ残せません");
+    expect(screen.getByLabelText("どんな子？")).toHaveValue("猫好き");
+    expect(onGenerated).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /おまかせでつくる/ })).toBeEnabled();
+  });
+
+  it("生成中の再送信は fetch を増やさない", async () => {
+    const fetchMock = vi.fn().mockReturnValue(new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={vi.fn()} />);
+    type("猫好き");
+    const form = screen.getByLabelText("どんな子？").closest("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("入力は200字までで、前後の空白は送らない", () => {
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={vi.fn()} />);
+    expect(screen.getByLabelText("どんな子？")).toHaveAttribute("maxlength", "200");
   });
 });

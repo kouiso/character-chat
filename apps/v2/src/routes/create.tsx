@@ -2,11 +2,10 @@
 // クリップの生成そのものは /clips/new（板 ClipCreate）に置く。
 import { useEffect, useState } from "react";
 
-import { createFileRoute, getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/react-router";
 
-import { CharacterQuickDraft } from "../component/character-quick-draft";
+import { NewCharacterCard } from "../component/new-character-card";
 import {
-  ArrowIcon,
   ChevronIcon,
   EmptyState,
   ErrorCard,
@@ -58,35 +57,6 @@ const useNewCharacterDraft = (ownerUserId: string) => {
     setDraftName(draft ? draft.content.name.trim() : null);
   }, [ownerUserId]);
   return draftName;
-};
-
-const NewCharacterCard = ({
-  ownerUserId,
-  hasDraft,
-}: {
-  ownerUserId: string | null;
-  hasDraft: boolean;
-}) => {
-  const navigate = useNavigate();
-  return (
-    <div className="v2-make-card">
-      <div className="v2-make-card-title">新しい子をつくる</div>
-      <div className="v2-make-card-text">ひとことで、あとはおまかせ。</div>
-      <div className="v2-make-gap-16" aria-hidden="true" />
-      {ownerUserId !== null && (
-        <CharacterQuickDraft
-          ownerUserId={ownerUserId}
-          hasDraft={hasDraft}
-          onGenerated={() => navigate({ to: "/characters/new" })}
-        />
-      )}
-      <div className="v2-make-gap-12" aria-hidden="true" />
-      <Link to="/characters/new" className="v2-make-surface-button">
-        <span>こだわってつくる</span>
-        <ArrowIcon />
-      </Link>
-    </div>
-  );
 };
 
 const DraftRow = ({ name }: { name: string }) => (
