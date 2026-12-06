@@ -1,5 +1,6 @@
 // 出会う（板 Meet・MeetList・MeetEmpty）。デッキ（1人ずつ・左右に送る）と
-// 一覧（札・見たい子・名前さがしの 2 列）。会える子は local・移行元名義・公式。
+// 一覧（札・見たい子・名前さがしの 2 列）。会える子は local・移行元名義・公式で、
+// 「公開の子」だけは公開カタログ API から読む。
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
@@ -12,9 +13,11 @@ import "./make-screen.css";
 import "./meet-screen.css";
 
 import type { MeetCharacter } from "../server/api-meet";
+import type { CatalogItem } from "../server/api-publish";
 
 type MeetMode = "deck" | "list";
-type WantFilter = "all" | "official" | "own" | "talked" | "kept";
+type WantFilter = "all" | "official" | "own" | "talked" | "kept" | "published";
+type CatalogSort = "new" | "popular";
 
 type Toast =
   | { kind: "kept" }
@@ -31,6 +34,7 @@ const WANT_LABELS: Record<WantFilter, string> = {
   own: "つくった子",
   talked: "話したことがある子",
   kept: "とっておいた子",
+  published: "公開の子",
 };
 
 // 「左右に送れます」は初めての時だけ出る 1 行（板 Meet）
@@ -843,7 +847,9 @@ const MeetListEmpty = ({
         ? `「${query}」に合う子は、まだいません`
         : want === "kept"
           ? "まだ、とっておいた子はいません"
-          : "見つかりませんでした"}
+          : want === "published"
+            ? "公開の子は、まだいません"
+            : "見つかりませんでした"}
     </div>
     <div className="v2-meet-state-text">
       {searching
@@ -973,7 +979,7 @@ const MeetListTools = ({
         <input
           ref={searchRef}
           type="text"
-          aria-label="名前でさがす"
+          aria-label={want === "published" ? "言葉でさがす" : "名前でさがす"}
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           className="v2-meet-search"
@@ -1001,7 +1007,7 @@ const MeetListTools = ({
         </button>
         <button
           type="button"
-          aria-label="名前でさがす"
+          aria-label={want === "published" ? "言葉でさがす" : "名前でさがす"}
           className="v2-meet-search-button"
           onClick={onStartSearch}
         >
@@ -1011,6 +1017,18 @@ const MeetListTools = ({
     )}
   </div>
 );
+
+const catalogToMeet = (item: CatalogItem): MeetCharacter => ({
+  id: item.characterId,
+  name: item.name,
+  avatar: item.avatar,
+  greeting: item.greeting,
+  tags: item.tags,
+  official: false,
+  own: false,
+  lastTalkedAt: null,
+  keptAt: null,
+});
 
 const MeetListView = ({
   items,
@@ -1029,9 +1047,43 @@ const MeetListView = ({
   const [wantOpen, setWantOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<CatalogSort>("new");
+  const [catalogItems, setCatalogItems] = useState<MeetCharacter[]>([]);
+  const [catalogState, setCatalogState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [catalogReload, setCatalogReload] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (want !== "published") return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setCatalogState("loading");
+      const params = new URLSearchParams({ sort });
+      const q = query.trim();
+      if (q) params.set("q", q);
+      if (chips[0]) params.set("tag", chips[0]);
+      fetch(`/api/catalog?${params}`, { signal: controller.signal })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(`catalog ${response.status}`);
+          const body = (await response.json()) as { items: CatalogItem[] };
+          setCatalogItems(body.items.map(catalogToMeet));
+          setCatalogState("ready");
+        })
+        .catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === "AbortError") return;
+          setCatalogState("error");
+        });
+    }, 150);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [want, query, chips, sort, catalogReload]);
+
   const filtered = useMemo(() => {
+    if (want === "published") {
+      return catalogItems.filter((item) => matchesChips(item, chips.slice(1)));
+    }
     const q = query.trim();
     return items.filter(
       (item) =>
@@ -1039,7 +1091,7 @@ const MeetListView = ({
         matchesChips(item, chips) &&
         (q === "" || item.name.includes(q)),
     );
-  }, [items, want, chips, query, keptIds]);
+  }, [items, want, chips, query, keptIds, catalogItems]);
 
   return (
     <div className="v2-meet-list">
@@ -1079,7 +1131,44 @@ const MeetListView = ({
         onQuery={setQuery}
         onOpenWant={() => setWantOpen(true)}
       />
-      {filtered.length > 0 ? (
+      {want === "published" && (
+        <div role="group" aria-label="公開の子の並べ替え" className="v2-meet-tools">
+          <button
+            type="button"
+            aria-pressed={sort === "new"}
+            className="v2-meet-chip"
+            onClick={() => setSort("new")}
+          >
+            新しい順
+          </button>
+          <button
+            type="button"
+            aria-pressed={sort === "popular"}
+            className="v2-meet-chip"
+            onClick={() => setSort("popular")}
+          >
+            人気順
+          </button>
+        </div>
+      )}
+      {want === "published" && catalogState === "loading" ? (
+        <div className="v2-meet-state">
+          <div className="v2-meet-state-title">公開の子を読み込んでいます</div>
+        </div>
+      ) : want === "published" && catalogState === "error" ? (
+        <div className="v2-meet-state">
+          <div className="v2-meet-state-title">公開の子を読み込めませんでした</div>
+          <div className="v2-meet-state-actions">
+            <button
+              type="button"
+              className="v2-meet-quiet-button primary"
+              onClick={() => setCatalogReload((count) => count + 1)}
+            >
+              もう一度
+            </button>
+          </div>
+        </div>
+      ) : filtered.length > 0 ? (
         <div className="v2-meet-grid">
           {filtered.map((item) => (
             <MeetTile key={item.id} item={item} />
