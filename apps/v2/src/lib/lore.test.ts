@@ -57,7 +57,8 @@ describe("lore api client", () => {
       (cause: unknown) => cause,
     );
     expect(error).toBeInstanceOf(LoreRequestError);
-    expect((error as LoreRequestError).status).toBe(409);
-    expect((error as LoreRequestError).code).toBe("duplicate_keyword");
+    if (!(error instanceof LoreRequestError)) throw error;
+    expect(error.status).toBe(409);
+    expect(error.code).toBe("duplicate_keyword");
   });
 });

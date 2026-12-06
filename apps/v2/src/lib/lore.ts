@@ -55,9 +55,7 @@ const readErrorCode = async (response: Response): Promise<LoreErrorCode> => {
 };
 
 const isAbort = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  (error as { name?: unknown }).name === "AbortError";
+  error instanceof DOMException && error.name === "AbortError";
 
 const requestLore = async <T>(
   input: RequestInfo | URL,
