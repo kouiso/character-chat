@@ -104,8 +104,8 @@ describe("AppTabBar", () => {
     expect(screen.queryByRole("navigation", { name: "メイン" })).toBeNull();
   });
 
-  it("デザイン見本帳では帯を出さない", async () => {
-    await renderShell("/design-kit");
+  it.each(["/design-kit", "/design-kit/"])("デザイン見本帳では帯を出さない: %s", async (path) => {
+    await renderShell(path);
     expect(screen.queryByRole("navigation", { name: "メイン" })).toBeNull();
   });
 

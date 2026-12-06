@@ -205,10 +205,7 @@
 
   /* 動き（KIT 11）。減らす設定では opacity のみ 150ms */
   --motion-toast: 160ms;
-  --motion-sheet-close: 200ms;
   --motion-sheet-open: 240ms;
-  --motion-card-out: 250ms;
-  --motion-card-back: 180ms;
   --motion-reduced: 150ms;
   --motion-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }

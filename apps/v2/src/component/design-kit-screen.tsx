@@ -1,10 +1,52 @@
+import { Link } from "@tanstack/react-router";
+
 import type { ReactNode } from "react";
 
 import hinataFace from "../assets/design/hinata-face.jpg";
 import hinataImage from "../assets/design/hinata.jpg";
 import sakuraFace from "../assets/design/sakura-face.jpg";
 import suzuImage from "../assets/design/suzu.jpg";
+import { RouteState } from "./route-state";
 import "./design-kit-screen.css";
+
+export const DESIGN_KIT_SECTION_TITLES = [
+  "色・面の階層・文字",
+  "絵の頭（絵がシートへ溶ける）",
+  "絵の上の札（戻る・題・図像）",
+  "ふつうの頭（絵のない画面）",
+  "ボタン：塗り（主）",
+  "ボタン：面（副）",
+  "ボタン：文字だけ（静か）",
+  "ボタン：消す",
+  "図像のボタン",
+  "札：押せない（しるし）",
+  "札：選べる（絞り込み）",
+  "顔（写真）と頭文字の札",
+  "節の見出し（右に行き先）",
+  "一覧の行（顔＋名前＋ひとこと＋日時）",
+  "吹き出し（自分・相手・地の文・心の声）",
+  "返事の操作の 1 行",
+  "場面と雰囲気の丸薬",
+  "返事の候補の 1 行と入力（＋つき）",
+  "トレー（「＋」をひらいた時）のまとまり",
+  "画像の札と並び",
+  "入力欄（見出し・欄・補足・エラー）",
+  "長い入力欄",
+  "設定の札（選ぶ行・切り替えの行）",
+  "つまみ（値つき）と増減",
+  "切り替え（2〜4 択）",
+  "下からのシート（つまみ・題・閉じる）",
+  "確かめのシート（ふつう）",
+  "確かめのシート（消す時）",
+  "知らせ（元に戻す つき）",
+  "空の時",
+  "読み込み中（骨組み）",
+  "うまくいかなかった時",
+  "待っている時のしるし",
+  "下のタブ（5 つ）",
+  "状態の区切り（板に状態を積む時）",
+  "返事の「もっと」を開いた時",
+] as const;
 
 type IconProps = { children: ReactNode; strong?: boolean };
 
@@ -85,20 +127,6 @@ const ImageIcon = () => (
 const Phone = () => (
   <Icon>
     <path d="M6 4h4l1.5 5-2 1.5a12 12 0 0 0 4 4L15 13l5 1.5v4a2 2 0 0 1-2 2A16 16 0 0 1 4 6a2 2 0 0 1 2-2z" />
-  </Icon>
-);
-const Alert = () => (
-  <Icon>
-    <circle cx="12" cy="12" r="8.5" />
-    <path d="M12 7.5v5.5" />
-    <path d="M12 16v.5" />
-  </Icon>
-);
-const Lamp = () => (
-  <Icon>
-    <path d="M9 17h6" />
-    <path d="M10 20h4" />
-    <path d="M8.5 14a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2v1h-5v-1c0-.8-.4-1.5-1-2z" />
   </Icon>
 );
 const HomeIcon = () => (
@@ -229,19 +257,30 @@ const ColorAndType = () => (
   </Section>
 );
 
-const ScreenGround = () => (
-  <Section title="画面の地">
-    <div className="kit-ground-sample">
-      <span>地は朝焼けのグラデーション。上の面ほど灯に近く、下の帯はいちばん暗い。</span>
-    </div>
-  </Section>
-);
-
 const ImageHero = () => (
   <Section title="絵の頭（絵がシートへ溶ける）">
-    <div className="kit-hero">
-      <img src={suzuImage} alt="霜月鈴の見本画像" />
-      <div className="kit-hero-edge" />
+    <div className="kit-image-height-list">
+      <figure>
+        <div className="kit-hero">
+          <img src={suzuImage} alt="霜月鈴のトーク用見本画像" />
+          <div className="kit-hero-edge" />
+        </div>
+        <figcaption>トーク 264</figcaption>
+      </figure>
+      <figure>
+        <div className="kit-hero kit-hero--home">
+          <img src={hinataImage} alt="雛田のホーム用見本画像" />
+          <div className="kit-hero-edge" />
+        </div>
+        <figcaption>ホーム 420</figcaption>
+      </figure>
+      <figure>
+        <div className="kit-hero kit-hero--meet">
+          <img src={sakuraFace} alt="さくらの出会う用見本画像" />
+          <div className="kit-hero-edge" />
+        </div>
+        <figcaption>出会う 516</figcaption>
+      </figure>
     </div>
   </Section>
 );
@@ -553,7 +592,7 @@ const FormParts = () => (
         <strong>−　2　＋</strong>
       </div>
     </Section>
-    <Section title="切り替え（2〜4択）">
+    <Section title="切り替え（2〜4 択）">
       <div className="kit-segmented">
         <span>たっぷり</span>
         <span className="selected">ふつう</span>
@@ -620,35 +659,22 @@ const SheetsAndStates = () => (
       </div>
     </Section>
     <Section title="空の時">
-      <div className="kit-empty">
-        <span className="badge">
-          <Lamp />
-        </span>
-        <strong>まだ、とっておいた子はいません</strong>
-        <p>出会うで気になった子を、とっておけます。</p>
-        <button type="button">出会うへ</button>
+      <div className="kit-route-state-example">
+        <RouteState
+          state="empty"
+          title="まだ、とっておいた子はいません"
+          description="出会うで気になった子を、とっておけます。"
+        />
       </div>
     </Section>
     <Section title="読み込み中（骨組み）">
-      <div className="kit-skeleton-card">
-        <div className="skel-row">
-          <i className="circle" />
-          <i className="line w80" />
-        </div>
-        <div className="skel-row">
-          <i className="circle" />
-          <i className="line w60" />
-        </div>
+      <div className="kit-route-state-example">
+        <RouteState state="loading" title="画面を読み込んでいます" />
       </div>
     </Section>
     <Section title="うまくいかなかった時">
-      <div className="kit-error">
-        <Alert />
-        <strong>返事をつくれませんでした。</strong>
-        <button type="button">
-          <Retry />
-          もう一度
-        </button>
+      <div className="kit-route-state-example">
+        <RouteState state="error" title="返事をつくれませんでした。" onRetry={() => undefined} />
       </div>
     </Section>
   </>
@@ -697,23 +723,24 @@ const WaitingAndTabs = () => (
         </span>
       </nav>
     </Section>
-    <Section title="状態の区切り（板に状態を積む時）">
-      <div className="kit-state-separator">返事の「もっと」を開いた時</div>
-      <p className="kit-note">この帯は板の中だけの物で、アプリには作らない。</p>
-    </Section>
+    <Section title="状態の区切り（板に状態を積む時）">{null}</Section>
+    <Section title="返事の「もっと」を開いた時">{null}</Section>
   </>
 );
 
 export const DesignKitScreen = () => (
   <main className="design-kit-screen">
     <header className="kit-page-header">
+      <Link to="/" className="kit-back-link">
+        <Back />
+        <span>ホームへ</span>
+      </Link>
       <h1>燈 v2 部品集（Kit）</h1>
-      <p>色・文字・部品は design-token.css の変数だけで描く見本帳です。</p>
+      <p>止まった絵の見本帳です。色・文字・部品は design-token.css の変数だけで描きます。</p>
     </header>
     <div className="kit-columns">
       <div className="kit-column">
         <ColorAndType />
-        <ScreenGround />
         <ImageHero />
         <ImagePlateAndHeaders />
         <Buttons />

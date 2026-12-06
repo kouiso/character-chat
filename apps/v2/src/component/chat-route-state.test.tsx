@@ -102,7 +102,7 @@ describe("chat route state exits", () => {
     await screen.findByRole("heading", { name: "会話を読み込めませんでした" });
     expect(screen.queryByText("synthetic-internal-detail")).not.toBeInTheDocument();
     expectBack();
-    fireEvent.click(screen.getByRole("button", { name: "読み込みをやり直す" }));
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     expect(await screen.findByText(fixture.name)).toBeInTheDocument();
     expect(getCharacter).toHaveBeenCalledTimes(2);
   });
@@ -113,10 +113,10 @@ describe("chat route state exits", () => {
     getCharacter.mockRejectedValue(new Error("synthetic failure"));
     renderChat();
     await screen.findByRole("heading", { name: "会話を読み込めませんでした" });
-    fireEvent.click(screen.getByRole("button", { name: "読み込みをやり直す" }));
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     await screen.findByRole("heading", { name: "会話を読み込めませんでした" });
     expectBack();
-    expect(screen.getByRole("button", { name: "読み込みをやり直す" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "もう一度" })).toBeEnabled();
   });
 
   it("利用不能にも一覧への出口がある", async () => {
@@ -147,12 +147,12 @@ describe("chat route state exits", () => {
     getCharacter.mockRejectedValueOnce(new Error("synthetic offline")).mockResolvedValue(fixture);
     setOnline(false);
     renderChat();
-    await screen.findByRole("button", { name: "読み込みをやり直す" });
+    await screen.findByRole("button", { name: "もう一度" });
     expect(screen.getByRole("heading", { name: "オフラインです" })).toBeInTheDocument();
     expectBack();
     setOnline(true);
     expect(getCharacter).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "読み込みをやり直す" }));
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     expect(await screen.findByText(fixture.name)).toBeInTheDocument();
   });
 
