@@ -188,6 +188,15 @@ const validateStoryLink = async (
   return input.storyId;
 };
 
+const storyIdForAdmission = async (
+  env: Cloudflare.Env,
+  input: { characterId: string; conversationId: string; storyId?: string },
+  existing: JobPeek | null,
+): Promise<string | undefined> => {
+  if (existing) return undefined;
+  return validateStoryLink(env, input);
+};
+
 // 使いすぎ止め（RIT-103）。部屋にすでに在る受付番号（再接続・二重送信）では回数を重ねて
 // 数えんので、新しい受付の時だけ調べる。通す時は null。
 const dailyLimitResponse = async (
@@ -227,13 +236,15 @@ export const handleChatRequest = async (id: string, request: Request): Promise<R
     const existing = await peekOrNull(room, parsed.data.requestId);
     // 受付済みの番号では部屋の digest だけを確かめればよい。
     // 会話作成前にストーリーが消えても、再接続を 404 で止めない。
-    const storyId = existing
-      ? undefined
-      : await validateStoryLink(env, {
-          characterId: id,
-          conversationId: parsed.data.conversationId,
-          storyId: parsed.data.storyId,
-        });
+    const storyId = await storyIdForAdmission(
+      env,
+      {
+        characterId: id,
+        conversationId: parsed.data.conversationId,
+        storyId: parsed.data.storyId,
+      },
+      existing,
+    );
     const limited = await dailyLimitResponse(env, existing);
     if (limited) return limited;
     const receipt = await room.submit({
