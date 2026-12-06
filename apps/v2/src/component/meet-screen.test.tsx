@@ -300,9 +300,7 @@ describe("出会う（公開キャラ）", () => {
     expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "人気順" }));
-    await waitFor(() =>
-      expect(calls.some((url) => url.includes("sort=popular"))).toBe(true),
-    );
+    await waitFor(() => expect(calls.some((url) => url.includes("sort=popular"))).toBe(true));
 
     fireEvent.click(screen.getByRole("button", { name: "甘々" }));
     await waitFor(() =>
@@ -313,7 +311,10 @@ describe("出会う（公開キャラ）", () => {
       target: { value: "幼なじみ" },
     });
     await waitFor(
-      () => expect(calls.some((url) => url.includes("q=%E5%B9%BC%E3%81%AA%E3%81%98%E3%81%BF"))).toBe(true),
+      () =>
+        expect(calls.some((url) => url.includes("q=%E5%B9%BC%E3%81%AA%E3%81%98%E3%81%BF"))).toBe(
+          true,
+        ),
       { timeout: 1000 },
     );
   });
@@ -330,7 +331,9 @@ describe("出会う（公開キャラ）", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
       target: { value: "ななし" },
     });
-    expect(await screen.findByText("「ななし」に合う公開キャラは、まだいません")).toBeInTheDocument();
+    expect(
+      await screen.findByText("「ななし」に合う公開キャラは、まだいません"),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "絞り込みを外す" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "「ななし」のままつくる" })).toBeInTheDocument();
   });

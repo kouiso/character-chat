@@ -903,7 +903,6 @@
   color: var(--color-on-peach);
 }
 
-
 /* 一覧対象の切替が先頭の 72px を受け持つので、中の一覧は二重に空けない */
 .v2-catalog-kind + .v2-meet-list {
   padding-top: 0;

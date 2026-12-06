@@ -11,7 +11,6 @@ import type { CatalogItem } from "../lib/catalog";
 
 type Sort = "new" | "popular";
 
-
 // 頭文字の札は MeetList と同じ 4 色。同じ子はいつも同じ色。
 const plateTone = (id: string) => {
   let hash = 0;
@@ -30,7 +29,10 @@ const CatalogTile = ({ item }: { item: CatalogItem }) => (
       {item.avatar ? (
         <img src={avatarUrl(item.characterId, item.avatar) ?? undefined} alt="" loading="lazy" />
       ) : (
-        <span aria-hidden="true" className={`v2-meet-tile-plate plate-${plateTone(item.characterId)}`}>
+        <span
+          aria-hidden="true"
+          className={`v2-meet-tile-plate plate-${plateTone(item.characterId)}`}
+        >
           {item.name.slice(0, 1)}
         </span>
       )}
@@ -75,7 +77,9 @@ const CatalogEmpty = ({
         : "公開キャラは、まだいません"}
     </div>
     <div className="v2-meet-state-text">
-      {filtering ? "絞り込みを外すか、この言葉のままつくれます。" : "自分の子を公開するか、新しくつくれます。"}
+      {filtering
+        ? "絞り込みを外すか、この言葉のままつくれます。"
+        : "自分の子を公開するか、新しくつくれます。"}
     </div>
     <div className="v2-meet-state-actions">
       {filtering ? (
@@ -155,7 +159,11 @@ export const CatalogListView = () => {
           className="v2-meet-search v2-catalog-search"
         />
         <div role="group" aria-label="公開キャラの並び順" className="v2-catalog-sort">
-          <button type="button" aria-pressed={sort === "popular"} onClick={() => setSort("popular")}>
+          <button
+            type="button"
+            aria-pressed={sort === "popular"}
+            onClick={() => setSort("popular")}
+          >
             人気順
           </button>
           <button type="button" aria-pressed={sort === "new"} onClick={() => setSort("new")}>
