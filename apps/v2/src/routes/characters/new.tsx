@@ -10,8 +10,15 @@ export const newCharacterSearchSchema = z.object({
   name: z.string().optional(),
 });
 
-export const initialNameFromSearch = (name: string | undefined): string | undefined =>
-  name?.slice(0, 80);
+const nameSegmenter = new Intl.Segmenter("und", { granularity: "grapheme" });
+
+export const initialNameFromSearch = (name: string | undefined): string | undefined => {
+  if (name === undefined) return undefined;
+  return [...nameSegmenter.segment(name)]
+    .slice(0, 80)
+    .map((part) => part.segment)
+    .join("");
+};
 
 const NewCharacterPage = () => {
   const { ownerUserId } = routeApi.useLoaderData();

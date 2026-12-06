@@ -14,4 +14,9 @@ describe("/characters/new validateSearch", () => {
     expect(newCharacterSearchSchema.parse({ name })).toEqual({ name });
     expect(initialNameFromSearch(name)).toBe("あ".repeat(80));
   });
+
+  it("80字の境界が絵文字の途中でも名前を文字化けさせない", () => {
+    const name = `${"あ".repeat(79)}😀`;
+    expect(initialNameFromSearch(name)).toBe(name);
+  });
 });

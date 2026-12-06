@@ -1,5 +1,5 @@
 // 下から出る選択シート。開閉とフォーカス移動の振る舞いを画面ごとに複製しない。
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 
 import { CheckIcon, XIcon } from "./meet-icon";
 
@@ -7,6 +7,35 @@ export type OptionSheetItem<T extends string> = {
   value: T;
   label: string;
   count?: number;
+};
+
+const cycleSheetFocus = (event: KeyboardEvent<HTMLDivElement>, dialog: HTMLDivElement | null) => {
+  if (!dialog) return;
+  const focusable = [
+    ...dialog.querySelectorAll<HTMLElement>(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    ),
+  ].filter((element) => !element.hasAttribute("disabled"));
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (!first || !last) return;
+  const backward = event.shiftKey && document.activeElement === first;
+  const forward = !event.shiftKey && document.activeElement === last;
+  if (!backward && !forward) return;
+  event.preventDefault();
+  (backward ? last : first).focus();
+};
+
+const handleSheetKeyDown = (
+  event: KeyboardEvent<HTMLDivElement>,
+  dialog: HTMLDivElement | null,
+  onClose: () => void,
+) => {
+  if (event.key === "Escape") {
+    onClose();
+    return;
+  }
+  if (event.key === "Tab") cycleSheetFocus(event, dialog);
 };
 
 export const OptionSheet = <T extends string>({
@@ -43,9 +72,7 @@ export const OptionSheet = <T extends string>({
         ref={dialogRef}
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") onClose();
-        }}
+        onKeyDown={(event) => handleSheetKeyDown(event, dialogRef.current, onClose)}
       >
         <div className="v2-make-sheet-grabber" aria-hidden="true" />
         <div className="v2-make-sheet-head">

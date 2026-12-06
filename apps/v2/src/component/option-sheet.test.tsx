@@ -71,4 +71,30 @@ describe("OptionSheet", () => {
     expect(screen.queryByRole("dialog", { name: "並び順" })).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
   });
+
+  it("最後の選択肢でTabを押すと最初の操作へフォーカスを戻す", () => {
+    renderSheet();
+    const close = screen.getByRole("button", { name: "閉じる" });
+    const last = screen.getByRole("button", { name: "人気順" });
+    last.focus();
+    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    last.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(close).toHaveFocus();
+  });
+
+  it("最初の操作でShift+Tabを押すと最後の選択肢へフォーカスを戻す", () => {
+    renderSheet();
+    const close = screen.getByRole("button", { name: "閉じる" });
+    close.focus();
+    const event = new KeyboardEvent("keydown", {
+      key: "Tab",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    close.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.getByRole("button", { name: "人気順" })).toHaveFocus();
+  });
 });
