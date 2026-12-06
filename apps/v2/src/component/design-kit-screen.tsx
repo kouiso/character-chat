@@ -723,8 +723,18 @@ const WaitingAndTabs = () => (
         </span>
       </nav>
     </Section>
-    <Section title="状態の区切り（板に状態を積む時）">{null}</Section>
-    <Section title="返事の「もっと」を開いた時">{null}</Section>
+    <Section title="状態の区切り（板に状態を積む時）">
+      <div className="kit-state-separator">ここから未読</div>
+    </Section>
+    <Section title="返事の「もっと」を開いた時">
+      <div className="kit-sheet">
+        <strong>この返事をどうしますか？</strong>
+        <div className="confirm-actions">
+          <button type="button">コピー</button>
+          <button type="button" className="fill">別の返事</button>
+        </div>
+      </div>
+    </Section>
   </>
 );
 

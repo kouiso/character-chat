@@ -52,4 +52,12 @@ describe("DesignKitScreen", () => {
     expect(screen.getAllByRole("button", { name: /もう一度/ }).length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "読み込み中（骨組み）" })).toBeInTheDocument();
   });
+
+  it("末尾2節にも見本を出し、主ボタン指定が共通色へ負けない", async () => {
+    await renderDesignKit();
+
+    expect(screen.getByText("ここから未読")).toBeInTheDocument();
+    expect(screen.getByText("この返事をどうしますか？")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "別の返事" })).toBeInTheDocument();
+  });
 });
