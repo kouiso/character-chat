@@ -140,7 +140,15 @@ const Section = ({ title, children, className = "" }: SectionProps) => (
   </section>
 );
 
-const TokenSwatch = ({ name, text, className }: { name: string; text: string; className: string }) => (
+const TokenSwatch = ({
+  name,
+  text,
+  className,
+}: {
+  name: string;
+  text: string;
+  className: string;
+}) => (
   <div className="kit-token-row">
     <span className={`kit-token-swatch ${className}`} />
     <div>
@@ -153,17 +161,61 @@ const TokenSwatch = ({ name, text, className }: { name: string; text: string; cl
 const ColorAndType = () => (
   <Section title="色・面の階層・文字">
     <div className="kit-token-list">
-      <TokenSwatch name="文字 主 #FBF6F1" text="地 16.7 / 面 13.4 / 押せる面 12.5" className="swatch-text" />
-      <TokenSwatch name="文字 副 #DCD3CE" text="地 12.2 / 面 9.8 / 押せる面 9.1" className="swatch-sub" />
-      <TokenSwatch name="ピーチ #FFC9AC" text="文字と差し色。文字で使う時は 12.1" className="swatch-peach" />
-      <TokenSwatch name="消す・エラー #DBA199" text="地 8.2 / 面 6.6 / 押せる面 6.1" className="swatch-danger" />
-      <TokenSwatch name="灯 #F5D58C" text="居る印の点だけ（文字にしない）" className="swatch-lamp" />
-      <TokenSwatch name="面 #212941→#1D253B" text="吹き出し・一覧の札（階層 1）" className="swatch-surface" />
-      <TokenSwatch name="押せる面 #262E49→#212943" text="面のボタン・丸薬" className="swatch-press" />
-      <TokenSwatch name="自分の面 #3C2428→#352024" text="自分の吹き出し。主 13.3" className="swatch-own" />
-      <TokenSwatch name="絵の上の札 #0F1528" text="絵の上・知らせ（階層 2）。主 16.9" className="swatch-plate" />
-      <TokenSwatch name="下の帯 #1C171F" text="タブ・入力・シート。主 16.4" className="swatch-bar" />
-      <TokenSwatch name="窪み #0B0F1A＋枠 #8C8497" text="入力欄。主 17.8、枠は地に 5.0" className="swatch-well" />
+      <TokenSwatch
+        name="文字 主 #FBF6F1"
+        text="地 16.7 / 面 13.4 / 押せる面 12.5"
+        className="swatch-text"
+      />
+      <TokenSwatch
+        name="文字 副 #DCD3CE"
+        text="地 12.2 / 面 9.8 / 押せる面 9.1"
+        className="swatch-sub"
+      />
+      <TokenSwatch
+        name="ピーチ #FFC9AC"
+        text="文字と差し色。文字で使う時は 12.1"
+        className="swatch-peach"
+      />
+      <TokenSwatch
+        name="消す・エラー #DBA199"
+        text="地 8.2 / 面 6.6 / 押せる面 6.1"
+        className="swatch-danger"
+      />
+      <TokenSwatch
+        name="灯 #F5D58C"
+        text="居る印の点だけ（文字にしない）"
+        className="swatch-lamp"
+      />
+      <TokenSwatch
+        name="面 #212941→#1D253B"
+        text="吹き出し・一覧の札（階層 1）"
+        className="swatch-surface"
+      />
+      <TokenSwatch
+        name="押せる面 #262E49→#212943"
+        text="面のボタン・丸薬"
+        className="swatch-press"
+      />
+      <TokenSwatch
+        name="自分の面 #3C2428→#352024"
+        text="自分の吹き出し。主 13.3"
+        className="swatch-own"
+      />
+      <TokenSwatch
+        name="絵の上の札 #0F1528"
+        text="絵の上・知らせ（階層 2）。主 16.9"
+        className="swatch-plate"
+      />
+      <TokenSwatch
+        name="下の帯 #1C171F"
+        text="タブ・入力・シート。主 16.4"
+        className="swatch-bar"
+      />
+      <TokenSwatch
+        name="窪み #0B0F1A＋枠 #8C8497"
+        text="入力欄。主 17.8、枠は地に 5.0"
+        className="swatch-well"
+      />
     </div>
     <div className="kit-type-sample">
       <div className="kit-display">霜月 鈴</div>
@@ -192,17 +244,28 @@ const ImagePlateAndHeaders = () => (
       <div className="kit-image-plate">
         <img src={hinataImage} alt="雛田の見本画像" />
         <div className="kit-floating-top">
-          <span className="kit-round-icon"><Back /></span>
-          <span className="kit-plate-name"><i />霜月 鈴</span>
-          <span className="kit-round-icon"><Phone /></span>
-          <span className="kit-round-icon"><More /></span>
+          <span className="kit-round-icon">
+            <Back />
+          </span>
+          <span className="kit-plate-name">
+            <i />
+            霜月 鈴
+          </span>
+          <span className="kit-round-icon">
+            <Phone />
+          </span>
+          <span className="kit-round-icon">
+            <More />
+          </span>
         </div>
         <div className="kit-floating-bottom">出会う 今夜は？</div>
       </div>
     </Section>
     <Section title="ふつうの頭（絵のない画面）">
       <div className="kit-plain-header">
-        <span className="kit-round-icon"><Back /></span>
+        <span className="kit-round-icon">
+          <Back />
+        </span>
         <strong>霜月 鈴との設定</strong>
         <button type="button">保存</button>
       </div>
@@ -213,35 +276,64 @@ const ImagePlateAndHeaders = () => (
 const Buttons = () => (
   <>
     <Section title="ボタン：塗り（主）">
-      <button type="button" className="kit-btn-fill">ゆうべのつづき <Next /></button>
+      <button type="button" className="kit-btn-fill">
+        ゆうべのつづき <Next />
+      </button>
     </Section>
     <Section title="ボタン：面（副）">
       <div className="kit-inline-row">
-        <button type="button" className="kit-btn-surface"><Bookmark />とっておく</button>
-        <button type="button" className="kit-btn-surface"><Retry />もう一度</button>
+        <button type="button" className="kit-btn-surface">
+          <Bookmark />
+          とっておく
+        </button>
+        <button type="button" className="kit-btn-surface">
+          <Retry />
+          もう一度
+        </button>
       </div>
     </Section>
     <Section title="ボタン：文字だけ（静か）">
       <div className="kit-inline-row kit-quiet-row">
-        <button type="button"><Close />飛ばす</button>
+        <button type="button">
+          <Close />
+          飛ばす
+        </button>
         <button type="button">履歴</button>
         <button type="button">やめる</button>
       </div>
     </Section>
     <Section title="ボタン：消す">
       <div className="kit-inline-row">
-        <button type="button" className="kit-btn-delete"><Trash />削除する</button>
-        <button type="button" className="kit-btn-delete quiet"><Trash />会話を削除</button>
+        <button type="button" className="kit-btn-delete">
+          <Trash />
+          削除する
+        </button>
+        <button type="button" className="kit-btn-delete quiet">
+          <Trash />
+          会話を削除
+        </button>
       </div>
     </Section>
     <Section title="図像のボタン">
       <div className="kit-icon-button-row">
-        <button type="button" aria-label="足す"><Plus /></button>
-        <button type="button" aria-label="上へ"><Back /></button>
-        <button type="button" aria-label="四角"><span className="kit-stop" /></button>
-        <button type="button" aria-label="閉じる" className="active"><Close /></button>
-        <button type="button" aria-label="その他"><More /></button>
-        <button type="button" aria-label="消す"><Close /></button>
+        <button type="button" aria-label="足す">
+          <Plus />
+        </button>
+        <button type="button" aria-label="上へ">
+          <Back />
+        </button>
+        <button type="button" aria-label="四角">
+          <span className="kit-stop" />
+        </button>
+        <button type="button" aria-label="閉じる" className="active">
+          <Close />
+        </button>
+        <button type="button" aria-label="その他">
+          <More />
+        </button>
+        <button type="button" aria-label="消す">
+          <Close />
+        </button>
       </div>
     </Section>
   </>
@@ -251,12 +343,20 @@ const ChipsAndFaces = () => (
   <>
     <Section title="札：押せない（しるし）">
       <div className="kit-chip-row">
-        <span>＃ 初対面</span><span>＃ 甘々</span><span className="sub">別の流れ</span><span className="lamp">● 起きてる</span>
+        <span>＃ 初対面</span>
+        <span>＃ 甘々</span>
+        <span className="sub">別の流れ</span>
+        <span className="lamp">● 起きてる</span>
       </div>
     </Section>
     <Section title="札：選べる（絞り込み）">
       <div className="kit-chip-row selectable">
-        <span className="selected"><Check />職場</span><span>再会</span><span className="sub">初対面</span>
+        <span className="selected">
+          <Check />
+          職場
+        </span>
+        <span>再会</span>
+        <span className="sub">初対面</span>
       </div>
     </Section>
     <Section title="顔（写真）と頭文字の札">
@@ -275,18 +375,27 @@ const ChipsAndFaces = () => (
 const RowsAndBubbles = () => (
   <>
     <Section title="節の見出し（右に行き先）">
-      <div className="kit-section-heading"><strong>つづきから</strong><span>履歴 ›</span></div>
+      <div className="kit-section-heading">
+        <strong>つづきから</strong>
+        <span>履歴 ›</span>
+      </div>
     </Section>
     <Section title="一覧の行（顔＋名前＋ひとこと＋日時）">
       <div className="kit-list-card">
         <div className="kit-list-row">
           <img src={sakuraFace} alt="さくら" />
-          <div><strong>さくら</strong><small>「また、あのカフェで」</small></div>
+          <div>
+            <strong>さくら</strong>
+            <small>「また、あのカフェで」</small>
+          </div>
           <time>火曜</time>
         </div>
         <div className="kit-list-row">
           <span className="initial i1">澪</span>
-          <div><strong>霧島 澪</strong><small>「閉店の札はもう出したから」</small></div>
+          <div>
+            <strong>霧島 澪</strong>
+            <small>「閉店の札はもう出したから」</small>
+          </div>
           <time>10月23日</time>
         </div>
       </div>
@@ -296,7 +405,9 @@ const RowsAndBubbles = () => (
         <div className="bubble own">ただいま。少しだけ、話を聞いて。</div>
         <div className="bubble narration">鈴はペンを置き、ソファの端を空けた。</div>
         <div className="bubble other">「ん。…座れば。コーヒー、ぬるいけど」</div>
-        <div className="bubble heart"><small>心の声</small>来てくれて、ほっとした。</div>
+        <div className="bubble heart">
+          <small>心の声</small>来てくれて、ほっとした。
+        </div>
       </div>
     </Section>
   </>
@@ -307,8 +418,13 @@ const TalkParts = () => (
     <Section title="返事の操作の 1 行">
       <div className="kit-reply-actions">
         <button type="button">‹ 別の返事 2/3 ›</button>
-        <button type="button"><Retry />再生成</button>
-        <button type="button" aria-label="その他"><More /></button>
+        <button type="button">
+          <Retry />
+          再生成
+        </button>
+        <button type="button" aria-label="その他">
+          <More />
+        </button>
       </div>
     </Section>
     <Section title="場面と雰囲気の丸薬">
@@ -318,19 +434,46 @@ const TalkParts = () => (
       </div>
     </Section>
     <Section title="返事の候補の 1 行と入力（＋つき）">
-      <div className="kit-chip-row suggestions"><span>隣に座る</span><span>ぐちを言う</span><span>もらうよ</span></div>
-      <div className="kit-chat-input"><button type="button" aria-label="足す"><Plus /></button><span>なに話す？</span><button type="button" aria-label="送る"><Next /></button></div>
+      <div className="kit-chip-row suggestions">
+        <span>隣に座る</span>
+        <span>ぐちを言う</span>
+        <span>もらうよ</span>
+      </div>
+      <div className="kit-chat-input">
+        <button type="button" aria-label="足す">
+          <Plus />
+        </button>
+        <span>なに話す？</span>
+        <button type="button" aria-label="送る">
+          <Next />
+        </button>
+      </div>
     </Section>
     <Section title="トレー（「＋」をひらいた時）のまとまり">
       <div className="kit-tray">
         <div className="kit-inline-row">
-          <button type="button"><ImageIcon />画像をもらう</button>
-          <button type="button"><Phone />電話する</button>
+          <button type="button">
+            <ImageIcon />
+            画像をもらう
+          </button>
+          <button type="button">
+            <Phone />
+            電話する
+          </button>
         </div>
         <dl>
-          <div><dt>雰囲気</dt><dd>親しい</dd></div>
-          <div><dt>心の声</dt><dd>オフ</dd></div>
-          <div><dt>返事の候補</dt><dd>オン</dd></div>
+          <div>
+            <dt>雰囲気</dt>
+            <dd>親しい</dd>
+          </div>
+          <div>
+            <dt>心の声</dt>
+            <dd>オフ</dd>
+          </div>
+          <div>
+            <dt>返事の候補</dt>
+            <dd>オン</dd>
+          </div>
         </dl>
       </div>
     </Section>
@@ -347,27 +490,65 @@ const TalkParts = () => (
 const FormParts = () => (
   <>
     <Section title="入力欄（見出し・欄・補足・エラー）">
-      <label className="kit-field"><span>名前</span><input value="霜月 鈴" readOnly /></label>
+      <label className="kit-field">
+        <span>名前</span>
+        <input value="霜月 鈴" readOnly />
+      </label>
       <p className="kit-note">一覧とトークの上に出ます。</p>
-      <label className="kit-field error"><span>会話の名前</span><input value="例：金曜の夜" readOnly /><small>ⓘ 名前を入れてください。</small></label>
+      <label className="kit-field error">
+        <span>会話の名前</span>
+        <input value="例：金曜の夜" readOnly />
+        <small>ⓘ 名前を入れてください。</small>
+      </label>
     </Section>
     <Section title="長い入力欄">
-      <label className="kit-field"><span>秘めた面</span><textarea value="二人きりになると、先に袖をつかむ。" readOnly /></label>
+      <label className="kit-field">
+        <span>秘めた面</span>
+        <textarea value="二人きりになると、先に袖をつかむ。" readOnly />
+      </label>
       <div className="kit-count">17 / 2,000</div>
     </Section>
     <Section title="設定の札（選ぶ行・切り替えの行）">
       <div className="kit-settings-card">
-        <div className="setting-row"><span>返事の長さ</span><strong>ふつう ›</strong></div>
-        <div className="setting-row"><span>通知の文を隠す</span><i className="switch on" /></div>
-        <div className="setting-row"><span>心の声を表示</span><i className="switch" /></div>
+        <div className="setting-row">
+          <span>返事の長さ</span>
+          <strong>ふつう ›</strong>
+        </div>
+        <div className="setting-row">
+          <span>通知の文を隠す</span>
+          <i className="switch on" />
+        </div>
+        <div className="setting-row">
+          <span>心の声を表示</span>
+          <i className="switch" />
+        </div>
       </div>
     </Section>
     <Section title="つまみ（値つき）と増減">
-      <div className="kit-slider-block"><div className="setting-row"><span>話す速さ</span><strong>ふつう</strong></div><div className="slider"><i /></div><div className="slider-labels"><span>ゆっくり</span><span>はやい</span></div></div>
-      <div className="setting-row stepper"><span>一度に描く枚数</span><strong>−　2　＋</strong></div>
+      <div className="kit-slider-block">
+        <div className="setting-row">
+          <span>話す速さ</span>
+          <strong>ふつう</strong>
+        </div>
+        <div className="slider">
+          <i />
+        </div>
+        <div className="slider-labels">
+          <span>ゆっくり</span>
+          <span>はやい</span>
+        </div>
+      </div>
+      <div className="setting-row stepper">
+        <span>一度に描く枚数</span>
+        <strong>−　2　＋</strong>
+      </div>
     </Section>
     <Section title="切り替え（2〜4択）">
-      <div className="kit-segmented"><span>たっぷり</span><span className="selected">ふつう</span><span>短め</span></div>
+      <div className="kit-segmented">
+        <span>たっぷり</span>
+        <span className="selected">ふつう</span>
+        <span>短め</span>
+      </div>
     </Section>
   </>
 );
@@ -375,25 +556,90 @@ const FormParts = () => (
 const SheetsAndStates = () => (
   <>
     <Section title="下からのシート（つまみ・題・閉じる）">
-      <div className="kit-sheet"><i className="grabber" /><header><strong>雰囲気</strong><Close /></header><div className="sheet-row">ふだん</div><div className="sheet-row selected">親しい<Check /></div><div className="sheet-row">深まる</div><p>次の返事から、この雰囲気で進めます。</p></div>
+      <div className="kit-sheet">
+        <i className="grabber" />
+        <header>
+          <strong>雰囲気</strong>
+          <Close />
+        </header>
+        <div className="sheet-row">ふだん</div>
+        <div className="sheet-row selected">
+          親しい
+          <Check />
+        </div>
+        <div className="sheet-row">深まる</div>
+        <p>次の返事から、この雰囲気で進めます。</p>
+      </div>
     </Section>
     <Section title="確かめのシート（ふつう）">
-      <div className="kit-sheet confirm"><i className="grabber" /><p>返事を再生成します。よろしいですか？<br />いまの返事は「別の返事」に残ります。</p><button type="button" className="quiet">流れを分けて再生成 ›</button><div className="confirm-actions"><button type="button">やめる</button><button type="button" className="fill">このまま再生成</button></div></div>
+      <div className="kit-sheet confirm">
+        <i className="grabber" />
+        <p>
+          返事を再生成します。よろしいですか？
+          <br />
+          いまの返事は「別の返事」に残ります。
+        </p>
+        <button type="button" className="quiet">
+          流れを分けて再生成 ›
+        </button>
+        <div className="confirm-actions">
+          <button type="button">やめる</button>
+          <button type="button" className="fill">
+            このまま再生成
+          </button>
+        </div>
+      </div>
     </Section>
     <Section title="確かめのシート（消す時）">
-      <div className="kit-sheet delete"><strong>この会話を削除しますか？</strong><p>やり取りと、この会話の記憶・アルバムが消えます。元に戻せません。</p><div className="confirm-actions"><button type="button">やめる</button><button type="button" className="danger"><Trash />削除する</button></div></div>
+      <div className="kit-sheet delete">
+        <strong>この会話を削除しますか？</strong>
+        <p>やり取りと、この会話の記憶・アルバムが消えます。元に戻せません。</p>
+        <div className="confirm-actions">
+          <button type="button">やめる</button>
+          <button type="button" className="danger">
+            <Trash />
+            削除する
+          </button>
+        </div>
+      </div>
     </Section>
     <Section title="知らせ（元に戻す つき）">
-      <div className="kit-toast"><span>ひなたをとっておきました</span><button type="button">元に戻す</button></div>
+      <div className="kit-toast">
+        <span>ひなたをとっておきました</span>
+        <button type="button">元に戻す</button>
+      </div>
     </Section>
     <Section title="空の時">
-      <div className="kit-empty"><span className="badge"><Lamp /></span><strong>まだ、とっておいた子はいません</strong><p>出会うで気になった子を、とっておけます。</p><button type="button">出会うへ</button></div>
+      <div className="kit-empty">
+        <span className="badge">
+          <Lamp />
+        </span>
+        <strong>まだ、とっておいた子はいません</strong>
+        <p>出会うで気になった子を、とっておけます。</p>
+        <button type="button">出会うへ</button>
+      </div>
     </Section>
     <Section title="読み込み中（骨組み）">
-      <div className="kit-skeleton-card"><div className="skel-row"><i className="circle" /><i className="line w80" /></div><div className="skel-row"><i className="circle" /><i className="line w60" /></div></div>
+      <div className="kit-skeleton-card">
+        <div className="skel-row">
+          <i className="circle" />
+          <i className="line w80" />
+        </div>
+        <div className="skel-row">
+          <i className="circle" />
+          <i className="line w60" />
+        </div>
+      </div>
     </Section>
     <Section title="うまくいかなかった時">
-      <div className="kit-error"><Alert /><strong>返事をつくれませんでした。</strong><button type="button"><Retry />もう一度</button></div>
+      <div className="kit-error">
+        <Alert />
+        <strong>返事をつくれませんでした。</strong>
+        <button type="button">
+          <Retry />
+          もう一度
+        </button>
+      </div>
     </Section>
   </>
 );
@@ -401,16 +647,44 @@ const SheetsAndStates = () => (
 const WaitingAndTabs = () => (
   <>
     <Section title="待っている時のしるし">
-      <div className="kit-wait-dots"><i /><i /><i /></div>
-      <div className="kit-progress-card"><div className="setting-row"><span>まだ描いています</span><button type="button">止める</button></div><div className="progress"><i /></div><p>このまま待てます。</p></div>
+      <div className="kit-wait-dots">
+        <i />
+        <i />
+        <i />
+      </div>
+      <div className="kit-progress-card">
+        <div className="setting-row">
+          <span>まだ描いています</span>
+          <button type="button">止める</button>
+        </div>
+        <div className="progress">
+          <i />
+        </div>
+        <p>このまま待てます。</p>
+      </div>
     </Section>
     <Section title="下のタブ（5 つ）">
       <nav className="kit-tabbar" aria-label="見本のタブ">
-        <span className="active"><HomeIcon />ホーム</span>
-        <span><MeetIcon />出会う</span>
-        <span><WriteIcon />つくる</span>
-        <span><AlbumIcon />アルバム</span>
-        <span><MyIcon />マイ</span>
+        <span className="active">
+          <HomeIcon />
+          ホーム
+        </span>
+        <span>
+          <MeetIcon />
+          出会う
+        </span>
+        <span>
+          <WriteIcon />
+          つくる
+        </span>
+        <span>
+          <AlbumIcon />
+          アルバム
+        </span>
+        <span>
+          <MyIcon />
+          マイ
+        </span>
       </nav>
     </Section>
     <Section title="状態の区切り（板に状態を積む時）">
