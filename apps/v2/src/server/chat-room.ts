@@ -76,6 +76,7 @@ type Job = {
   id: string;
   character_id: string;
   conversation_id: string;
+  story_id: string | null;
   text: string;
   digest: string;
   turn: number;
@@ -96,6 +97,7 @@ export type SubmitTurn = {
   requestId: string;
   characterId: string;
   conversationId: string;
+  storyId?: string;
   text: string;
   retry?: boolean;
   kind?: JobKind;
@@ -195,6 +197,7 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
       "ALTER TABLE jobs ADD COLUMN stop_requested INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE jobs ADD COLUMN failure_code TEXT",
       "ALTER TABLE jobs ADD COLUMN branch_base INTEGER",
+      "ALTER TABLE jobs ADD COLUMN story_id TEXT",
     ]) {
       const name = ddl.match(/ADD COLUMN (\w+)/)?.[1];
       if (name && !columns.has(name)) this.ctx.storage.sql.exec(ddl);
@@ -285,10 +288,11 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
   // 遅れて届いた送信に返事を付けんため（入力に戻した文と二重になる）。
   private admitWithdrawn(input: SubmitTurn, digest: string, turn: number): TurnReceipt {
     this.ctx.storage.sql.exec(
-      "INSERT INTO jobs (id,character_id,conversation_id,text,digest,turn,attempts,status,kind,failure_code,finished_at,created_at) VALUES (?,?,?,?,?,?,?,'failed',?,'withdrawn',?,?)",
+      "INSERT INTO jobs (id,character_id,conversation_id,story_id,text,digest,turn,attempts,status,kind,failure_code,finished_at,created_at) VALUES (?,?,?,?,?,?,?,?,'failed',?,'withdrawn',?,?)",
       input.requestId,
       input.characterId,
       input.conversationId,
+      input.storyId ?? null,
       input.text,
       digest,
       turn,
@@ -343,10 +347,11 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
   private insertQueuedJob(input: SubmitTurn, digest: string, turn: number): void {
     const regenerate = input.kind === "regenerate";
     this.ctx.storage.sql.exec(
-      "INSERT INTO jobs (id,character_id,conversation_id,text,digest,turn,status,kind,branch_base,created_at) VALUES (?,?,?,?,?,?,'queued',?,?,?)",
+      "INSERT INTO jobs (id,character_id,conversation_id,story_id,text,digest,turn,status,kind,branch_base,created_at) VALUES (?,?,?,?,?,?,?,'queued',?,?,?)",
       input.requestId,
       input.characterId,
       input.conversationId,
+      input.storyId ?? null,
       input.text,
       digest,
       regenerate ? (input.turn ?? turn) : turn,
@@ -780,6 +785,7 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     const turn = await startTurn({
       characterId: job.character_id,
       conversationId: job.conversation_id,
+      storyId: job.story_id ?? undefined,
       text: job.text,
       expectedTurn: job.turn,
       branch: job.kind === "regenerate",

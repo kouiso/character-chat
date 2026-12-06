@@ -217,6 +217,7 @@ export const ensureConversationVersion = async (
     characterId: string;
     promptVersion: string;
     versionId: string;
+    storyId?: string;
   },
 ): Promise<string> => {
   const now = Date.now();
@@ -230,6 +231,7 @@ export const ensureConversationVersion = async (
       threadId: input.conversationId,
       promptVersion: input.promptVersion,
       characterVersionId: input.versionId,
+      storyId: input.storyId ?? null,
       createdAt: now,
       updatedAt: now,
     })

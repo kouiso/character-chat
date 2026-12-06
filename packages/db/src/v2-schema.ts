@@ -2,6 +2,7 @@
 // 列名・制約は drizzle/0070_v2_tables.sql と一致させる。
 import { sql } from "drizzle-orm";
 import {
+  type AnySQLiteColumn,
   blob,
   check,
   index,
@@ -29,6 +30,10 @@ export const v2ConversationTable = sqliteTable(
     promptVersion: text("prompt_version").notNull(),
     // 会話開始時のキャラ版を固定する。旧会話は NULL のまま character 行を使う。
     characterVersionId: text("character_version_id"),
+    // 会話とストーリーを結ぶ入口（RIT-218）。既存会話は NULL のまま動かす。
+    storyId: text("story_id").references((): AnySQLiteColumn => v2StoryTable.id, {
+      onDelete: "set null",
+    }),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

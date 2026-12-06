@@ -37,12 +37,12 @@ vi.mock("./engine", async (importOriginal) => ({
 
 const { handleChatRequest, handleStopRequest } = await import("./api-chat");
 
-const post = () =>
+const post = (extra: Record<string, unknown> = {}) =>
   handleChatRequest(
     "c",
     new Request("https://example.com/api/chat/c", {
       method: "POST",
-      body: JSON.stringify({ conversationId: "conv", requestId: "r1", text: "今" }),
+      body: JSON.stringify({ conversationId: "conv", requestId: "r1", text: "今", ...extra }),
     }),
   );
 
@@ -111,6 +111,55 @@ describe("POST /api/chat の履歴予算設定", () => {
     platform.env = envWith({});
     await post();
     expect(submit).toHaveBeenCalledOnce();
+  });
+});
+
+describe("POST /api/chat のストーリー連携（#371）", () => {
+  const dbWith = (story: unknown, conversation: unknown) => ({
+    prepare: (sql: string) => ({
+      bind: () => ({
+        first: async () => (sql.includes("FROM v2_story") ? story : conversation),
+      }),
+    }),
+  });
+
+  it("自分のストーリーなら会話作成の受付へ storyId を渡す", async () => {
+    platform.env = envWith({
+      DB: dbWith({ user_id: "local", character_id: "c" }, null),
+    });
+    submit.mockResolvedValue({ status: "busy", requestId: "r1" });
+    const response = await post({ storyId: "story1" });
+    expect(response.status).not.toBe(400);
+    expect(response.status).not.toBe(404);
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ storyId: "story1" }));
+  });
+
+  it.each([
+    ["存在しない", null],
+    ["他人の", { user_id: "other", character_id: "c" }],
+  ])("%sストーリーは404で受け付けない", async (_label, story) => {
+    platform.env = envWith({ DB: dbWith(story, null) });
+    const response = await post({ storyId: "missing" });
+    expect(response.status).toBe(404);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("別キャラのストーリーは400で受け付けない", async () => {
+    platform.env = envWith({
+      DB: dbWith({ user_id: "local", character_id: "other" }, null),
+    });
+    const response = await post({ storyId: "story1" });
+    expect(response.status).toBe(400);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("既存会話と違うストーリーなら400で受け付けない", async () => {
+    platform.env = envWith({
+      DB: dbWith({ user_id: "local", character_id: "c" }, { story_id: "other-story" }),
+    });
+    const response = await post({ storyId: "story1" });
+    expect(response.status).toBe(400);
+    expect(submit).not.toHaveBeenCalled();
   });
 });
 

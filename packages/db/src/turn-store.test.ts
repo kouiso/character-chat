@@ -35,6 +35,7 @@ import {
   v2MemorySourceTable,
   v2MemoryTable,
   v2MessageTable,
+  v2StoryTable,
 } from "./v2-schema";
 
 import type { JudgeResult } from "@v2/judge";
@@ -662,6 +663,44 @@ describe("createD1TurnStore", () => {
     // phase だけが新しく、場面・持ち物など残りは turn 2 の台帳のまま。
     expect(loaded.ledger).toEqual({ ...ledgerAt(2), phase: "intimate" });
     expect(loaded.turn).toBe(3);
+  });
+
+  it("会話の初回作成で storyId を保存し、結ばない会話は null のままにする", async () => {
+    const storyId = `story-${Date.now()}`;
+    await local.db.insert(v2StoryTable).values({
+      id: storyId,
+      userId: "vitest",
+      characterId,
+      title: "試験",
+      worldview: "",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const linked = newConversationId();
+    await ensureConversationVersion(local.db, {
+      conversationId: linked,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${linked}`,
+      storyId,
+    });
+    const unlinked = newConversationId();
+    await ensureConversationVersion(local.db, {
+      conversationId: unlinked,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${unlinked}`,
+    });
+    const rows = await local.db
+      .select({ id: v2ConversationTable.id, storyId: v2ConversationTable.storyId })
+      .from(v2ConversationTable)
+      .where(inArray(v2ConversationTable.id, [linked, unlinked]));
+    expect(Object.fromEntries(rows.map((row) => [row.id, row.storyId]))).toEqual({
+      [linked]: storyId,
+      [unlinked]: null,
+    });
   });
 
   it("台帳行が無い会話の phase 更新は null", async () => {
