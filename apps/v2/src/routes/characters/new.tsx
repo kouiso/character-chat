@@ -6,6 +6,12 @@ import { readCharacterEditorIdentity } from "../../server/character-editor-ident
 
 const routeApi = getRouteApi("/characters/new");
 
+export const newCharacterSearchSchema = z.object({
+  name: z.string().optional(),
+});
+
+export const initialNameFromSearch = (name: string | undefined): string | undefined => name?.slice(0, 80);
+
 const NewCharacterPage = () => {
   const { ownerUserId } = routeApi.useLoaderData();
   const { name } = routeApi.useSearch();
@@ -15,7 +21,7 @@ const NewCharacterPage = () => {
       <Link to="/">キャラクター一覧へ</Link>
       <CharacterEditor
         ownerUserId={ownerUserId}
-        initialName={name}
+        initialName={initialNameFromSearch(name)}
         onSaved={async (id) => {
           await navigate({
             to: "/chat/$id",
@@ -29,9 +35,7 @@ const NewCharacterPage = () => {
 };
 
 export const Route = createFileRoute("/characters/new")({
-  validateSearch: z.object({
-    name: z.string().max(80).optional(),
-  }),
+  validateSearch: newCharacterSearchSchema,
   loader: () => readCharacterEditorIdentity(),
   component: NewCharacterPage,
 });
