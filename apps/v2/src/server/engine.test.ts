@@ -20,6 +20,7 @@ const loreState = vi.hoisted(() => ({
     createdAt: number;
     updatedAt: number;
   }[],
+  error: undefined as Error | undefined,
 }));
 const versionState = vi.hoisted(() => ({ available: true, calls: [] as string[] }));
 
@@ -37,6 +38,7 @@ vi.mock("@v2/db", async (importOriginal) => ({
   listLegacySourceUserIds: async () => [],
   listLoreEntries: async (_db: unknown, scope: { userId: string; characterId: string }) => {
     loreState.scopes.push(scope);
+    if (loreState.error) throw loreState.error;
     return loreState.entries;
   },
   ensureCurrentVersion: async () => {
@@ -98,6 +100,7 @@ beforeEach(() => {
   captured.retrieveLoreEntries = undefined;
   loreState.scopes = [];
   loreState.entries = [];
+  loreState.error = undefined;
   versionState.available = true;
   versionState.calls = [];
 });
@@ -147,6 +150,13 @@ describe("startTurn の履歴予算", () => {
     expect(loreState.scopes).toEqual([{ userId: "local", characterId: "c" }]);
     expect(entries).toEqual([{ id: "lore-1", content: "【王都】城壁の都" }]);
     expect(await captured.retrieveLoreEntries?.("宿を探す")).toEqual([]);
+  });
+
+  it("資料の読み取りに失敗しても空の資料で返答生成へ進める (#380)", async () => {
+    platform.env = { APP_ENV: "test", V2_FAKE_MODEL: "1" };
+    loreState.error = new Error("d1 read failed");
+    await start();
+    expect(await captured.retrieveLoreEntries?.("王都へ着いた")).toEqual([]);
   });
 
   it("pins the conversation version before creating the generation graph", async () => {

@@ -283,14 +283,19 @@ export const startTurn = async (
         query,
       ),
     retrieveLoreEntries: async (query) => {
-      const entries = await listLoreEntries(db, {
-        userId: LOCAL_USER_ID,
-        characterId: input.characterId,
-      });
-      return matchLoreEntries({ entries, text: query }).map((entry) => ({
-        id: entry.id,
-        content: `【${entry.keyword}】${entry.content}`,
-      }));
+      try {
+        const entries = await listLoreEntries(db, {
+          userId: LOCAL_USER_ID,
+          characterId: input.characterId,
+        });
+        return matchLoreEntries({ entries, text: query }).map((entry) => ({
+          id: entry.id,
+          content: `【${entry.keyword}】${entry.content}`,
+        }));
+      } catch {
+        // 資料は返答の足しであって命綱ではないので、読めない時は資料なしで返答を続ける。
+        return [];
+      }
     },
     retrieveDocuments: memoryVectorReady(env)
       ? (query) =>

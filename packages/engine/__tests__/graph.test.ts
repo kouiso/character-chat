@@ -346,9 +346,8 @@ describe("createTurnGraph", () => {
     await drain(
       runTurn(graph, { conversationId: "conv-lore", userText: "宿を探す", character }, "conv-lore"),
     );
-    const secondQuery = retrieveLoreEntries.mock.calls.at(-1)?.[0] as string;
-    expect(secondQuery).toContain("宿を探す");
-    expect(secondQuery).toContain("王都へ着いた");
+    expect(retrieveLoreEntries).toHaveBeenLastCalledWith(expect.stringContaining("宿を探す"));
+    expect(retrieveLoreEntries).toHaveBeenLastCalledWith(expect.stringContaining("王都へ着いた"));
     expect(
       generationAt(store, 1, "conv-lore").request.some((message) =>
         String(message.content).includes("lore-capital"),
