@@ -426,7 +426,7 @@
 
 .kit-btn-delete {
   height: 52px;
-  padding: 0 var(--space-5, 20px);
+  padding: 0 var(--space-5);
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--gradient-own);
@@ -1084,7 +1084,7 @@
 
 .kit-empty {
   min-height: 220px;
-  padding: var(--space-5, 20px);
+  padding: var(--space-5);
   border-radius: var(--radius-card);
   background: var(--gradient-surface);
   box-shadow: var(--shadow-surface);
@@ -1117,7 +1117,7 @@
 .kit-empty button {
   height: 44px;
   margin-top: var(--space-2);
-  padding: 0 var(--space-5, 20px);
+  padding: 0 var(--space-5);
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--gradient-peach);

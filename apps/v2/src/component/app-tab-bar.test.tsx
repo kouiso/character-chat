@@ -37,6 +37,7 @@ const renderShell = async (entry: string) => {
     "/groups/$id",
     "/settings",
     "/notifications",
+    "/design-kit",
   ];
   const children = paths.map((path) =>
     createRoute({
@@ -100,6 +101,11 @@ describe("AppTabBar", () => {
 
   it("会話画面では帯を出さない（Talk ボードに帯は無い）", async () => {
     await renderShell("/chat/abc");
+    expect(screen.queryByRole("navigation", { name: "メイン" })).toBeNull();
+  });
+
+  it("デザイン見本帳では帯を出さない", async () => {
+    await renderShell("/design-kit");
     expect(screen.queryByRole("navigation", { name: "メイン" })).toBeNull();
   });
 
