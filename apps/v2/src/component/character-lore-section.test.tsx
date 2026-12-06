@@ -206,6 +206,25 @@ describe("CharacterLoreSection", () => {
     expect(mocks.list).toHaveBeenCalledTimes(1);
   });
 
+  it("読み直しに失敗しても、もう一度読み直せる", async () => {
+    mocks.list
+      .mockResolvedValueOnce([entry()])
+      .mockRejectedValueOnce(new LoreRequestError(0, null, true))
+      .mockResolvedValueOnce([entry({ content: "最新の本文。", updatedAt: 2 })]);
+    mocks.update.mockRejectedValue(new LoreRequestError(409, "conflict"));
+    render(<CharacterLoreSection characterId="char-1" />);
+    await openSection();
+    fireEvent.click(await screen.findByRole("button", { name: "王都を編集" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    fireEvent.click(await screen.findByRole("button", { name: "読み直す" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("接続できませんでした");
+    await waitFor(() => expect(screen.getByRole("button", { name: "読み直す" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
+    expect(await screen.findAllByText("最新の本文。")).toHaveLength(2);
+    expect(screen.getByLabelText("本文")).toHaveValue("最新の本文。");
+  });
+
   it("削除は確認してから API へ送り、一覧から外す", async () => {
     mocks.list.mockResolvedValue([entry()]);
     mocks.remove.mockResolvedValue(undefined);

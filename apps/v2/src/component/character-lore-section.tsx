@@ -396,6 +396,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
       setLoadState("ready");
     } catch (cause) {
       setError(requestErrorText(cause, "load"));
+      setCanReload(true);
     } finally {
       setBusy(false);
     }
