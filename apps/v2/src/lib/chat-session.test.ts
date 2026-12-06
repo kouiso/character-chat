@@ -149,6 +149,17 @@ describe("通信の失敗だけを再接続の案内にする", () => {
     baseTurn: 1,
   };
 
+  it("結んだストーリーの識別子を会話作成のPOSTへ載せる", async () => {
+    let body = "";
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      body = `${init?.body}`;
+      return new Response("data: {}\n\n");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await connectChatTurn({ ...pending, storyId: "story-1" }, new AbortController().signal);
+    expect(JSON.parse(body)).toMatchObject({ storyId: "story-1" });
+  });
+
   it("fetch が TypeError で落ちたら、再接続を促す ChatConnectionError にする", async () => {
     vi.stubGlobal(
       "fetch",

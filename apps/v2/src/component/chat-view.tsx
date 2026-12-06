@@ -87,6 +87,7 @@ export type ChatViewProps = {
   characterGreeting?: string | null;
   initialConversationId?: string;
   newConversationKey?: string;
+  storyId?: string;
   // 燈デザイン「持つ手」（板 TalkLeft）。左は送信・止めると「＋」を左右入れ替える。
   handedness?: "right" | "left";
   // 返答スタイル「選択肢」では、返事の候補の入切とは別に返事のあとへ選択肢を出す。
@@ -826,6 +827,7 @@ const ChatViewInner = ({
   characterGreeting,
   initialConversationId,
   newConversationKey,
+  storyId,
   handedness = "right",
   replyStyle,
 }: ChatViewProps & { replyStyle: ReplyStyle }) => {
@@ -1556,6 +1558,7 @@ const ChatViewInner = ({
     const turn: PendingTurn = {
       characterId,
       conversationId: conversationId.current ?? crypto.randomUUID(),
+      storyId,
       requestId: crypto.randomUUID(),
       text,
       baseTurn: nextTurn.current,
