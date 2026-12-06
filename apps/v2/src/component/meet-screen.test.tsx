@@ -365,7 +365,11 @@ describe("出会う（一覧）", () => {
     expect(screen.queryByRole("button", { name: "甘々" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "甘々な性格" }));
     await waitFor(() => expect(calls.some((url) => url.includes("tag=甘々な性格"))).toBe(true));
-    expect(screen.getByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+    const callsBeforeToggle = calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "甘々な性格" }));
+    await waitFor(() => expect(calls.length).toBeGreaterThan(callsBeforeToggle));
+    expect(calls.at(-1)).not.toContain("tag=");
   });
   it("公開キャラの空の言葉では空の検索語として扱わない", async () => {
     const calls: string[] = [];
@@ -460,6 +464,8 @@ describe("出会う（公開キャラ）", () => {
     expect(
       screen.getByRole("button", { name: "公開キャラの並び順 いまは新着順" }),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    expect(screen.getByRole("textbox", { name: "言葉でさがす" })).toHaveValue("");
   });
 
   it("言葉・札・並び順を GET /api/catalog の q・tag・sort へ渡す", async () => {
@@ -489,6 +495,54 @@ describe("出会う（公開キャラ）", () => {
         ),
       { timeout: 1000 },
     );
+  });
+
+  it("公開キャラの読み込み中を出す", async () => {
+    let resolveCatalog: ((response: Response) => void) | undefined;
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Promise<Response>((resolve) => {
+          resolveCatalog = resolve;
+        }),
+    );
+    await renderScreen([]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByText("公開キャラを読み込んでいます")).toBeInTheDocument();
+    resolveCatalog?.(Response.json({ items: [catalogItem()] }));
+    expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
+  });
+
+  it("入力中の古い応答で新しい絞り込み結果が上書きされない", async () => {
+    const pending = new Map<string, (response: Response) => void>();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = decodeURIComponent(String(input));
+      if (!url.includes("q=")) return Response.json({ items: [catalogItem({ name: "元の子" })] });
+      return new Promise<Response>((resolve) => pending.set(url, resolve));
+    });
+    await renderScreen([]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "元の子のプロフィール" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    const inputBox = screen.getByRole("textbox", { name: "言葉でさがす" });
+    fireEvent.change(inputBox, { target: { value: "古い" } });
+    await waitFor(() =>
+      expect([...pending.keys()].some((url) => url.includes("q=古い"))).toBe(true),
+    );
+    fireEvent.change(inputBox, { target: { value: "新しい" } });
+    await waitFor(() =>
+      expect([...pending.keys()].some((url) => url.includes("q=新しい"))).toBe(true),
+    );
+    const oldUrl = [...pending.keys()].find((url) => url.includes("q=古い"));
+    const newUrl = [...pending.keys()].find((url) => url.includes("q=新しい"));
+    pending.get(newUrl ?? "")?.(Response.json({ items: [catalogItem({ name: "新しい子" })] }));
+    expect(await screen.findByRole("link", { name: "新しい子のプロフィール" })).toBeInTheDocument();
+    pending.get(oldUrl ?? "")?.(Response.json({ items: [catalogItem({ name: "古い子" })] }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("link", { name: "古い子のプロフィール" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "新しい子のプロフィール" })).toBeInTheDocument();
   });
 
   it("0件の時は公開する・つくる導線を出し、絞り込み中は外せる", async () => {
