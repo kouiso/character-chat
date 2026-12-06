@@ -234,9 +234,9 @@ describe("lore store (local D1)", () => {
         }),
       ).toBeNull();
     }
-    expect((await listLoreEntries(local.db, scope)).find((item) => item.id === mine.id)?.content).toBe(
-      "自分の資料",
-    );
+    expect(
+      (await listLoreEntries(local.db, scope)).find((item) => item.id === mine.id)?.content,
+    ).toBe("自分の資料");
     await deleteLoreEntry(local.db, { scope, id: mine.id });
   });
 

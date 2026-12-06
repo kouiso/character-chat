@@ -385,10 +385,8 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
             return {
               ...current,
               entry: latest,
-              keyword:
-                current.keyword === current.entry.keyword ? latest.keyword : current.keyword,
-              content:
-                current.content === current.entry.content ? latest.content : current.content,
+              keyword: current.keyword === current.entry.keyword ? latest.keyword : current.keyword,
+              content: current.content === current.entry.content ? latest.content : current.content,
             };
           });
         } else {
@@ -413,9 +411,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
       setConfirmDelete(null);
     } catch (cause) {
       setError(requestErrorText(cause, "delete"));
-      setCanReload(
-        cause instanceof LoreRequestError && cause.code === "not_found",
-      );
+      setCanReload(cause instanceof LoreRequestError && cause.code === "not_found");
     } finally {
       setBusy(false);
     }
