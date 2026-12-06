@@ -150,9 +150,12 @@ const StoryRowSchema = z.object({ user_id: z.string(), character_id: z.string() 
 const ConversationStoryRowSchema = z.object({ story_id: z.string().nullable() });
 
 class StoryLinkValidationError extends Error {
-  constructor(readonly response: Response) {
+  readonly response: Response;
+
+  constructor(response: Response) {
     super("ストーリー連携を確認できませんでした。");
     this.name = "StoryLinkValidationError";
+    this.response = response;
   }
 }
 
