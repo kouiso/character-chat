@@ -239,6 +239,7 @@ describe("ChatRoom", () => {
       requestId: string;
       conversationId: string;
       text: string;
+      storyId?: string;
       retry?: boolean;
     },
   ) {
@@ -247,6 +248,48 @@ describe("ChatRoom", () => {
     await room.alarm();
     return room.readEvents(input.requestId, 0);
   }
+
+  it("storyId 付きの受付は jobs を通って会話の story_id まで届く", async () => {
+    const storyId = `story-room-${crypto.randomUUID()}`;
+    await local.d1
+      .prepare(
+        "INSERT INTO v2_story (id,user_id,character_id,title,worldview,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+      )
+      .bind(storyId, LOCAL_USER_ID, characterId, "部屋試験", "", 1, 1)
+      .run();
+    const room = newRoom();
+    const conversationId = newConversation();
+    const requestId = `req-story-${crypto.randomUUID()}`;
+    replies.queue.push([VALID_REPLY]);
+
+    const result = await submitAndRun(room, {
+      requestId,
+      conversationId,
+      text: "ただいま",
+      storyId,
+    });
+
+    expect(result.status).toBe("succeeded");
+    const job = state.sqlite.prepare("SELECT story_id FROM jobs WHERE id = ?").get(requestId) as
+      | { story_id: string | null }
+      | undefined;
+    expect(job?.story_id).toBe(storyId);
+    const conversation = await local.d1
+      .prepare("SELECT story_id FROM v2_conversation WHERE id = ?")
+      .bind(conversationId)
+      .first<{ story_id: string | null }>();
+    expect(conversation?.story_id).toBe(storyId);
+  });
+
+  it("同じ受付番号で storyId だけが違う送信は conflict にする", async () => {
+    const room = newRoom();
+    const conversationId = newConversation();
+    const input = { requestId: "req-story-conflict", conversationId, text: "同じ文", characterId };
+    const first = await room.submit({ ...input, storyId: "story-a" });
+    expect(first.status).toBe("accepted");
+    const second = await room.submit({ ...input, storyId: "story-b" });
+    expect(second.status).toBe("conflict");
+  });
 
   it("確定した返信の記憶をQueue失敗後も配送し、再配送で二重保存しない", async () => {
     const delivered: { body: unknown }[] = [];

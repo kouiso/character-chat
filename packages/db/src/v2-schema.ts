@@ -30,7 +30,7 @@ export const v2ConversationTable = sqliteTable(
     promptVersion: text("prompt_version").notNull(),
     // 会話開始時のキャラ版を固定する。旧会話は NULL のまま character 行を使う。
     characterVersionId: text("character_version_id"),
-    // 会話とストーリーを結ぶ入口（RIT-218）。既存会話は NULL のまま動かす。
+    // 会話とストーリーを結ぶ入口（#371）。既存会話は NULL のまま動かす。
     storyId: text("story_id").references((): AnySQLiteColumn => v2StoryTable.id, {
       onDelete: "set null",
     }),

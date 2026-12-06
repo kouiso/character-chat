@@ -115,22 +115,30 @@ describe("POST /api/chat の履歴予算設定", () => {
 });
 
 describe("POST /api/chat のストーリー連携（#371）", () => {
-  const dbWith = (story: unknown, conversation: unknown) => ({
-    prepare: (sql: string) => ({
-      bind: () => ({
-        first: async () => (sql.includes("FROM v2_story") ? story : conversation),
+  const dbWith = (story: unknown, conversation: unknown) => {
+    const binds = { conversation: [] as unknown[], story: [] as unknown[] };
+    return {
+      binds,
+      prepare: (sql: string) => ({
+        bind: (...values: unknown[]) => {
+          if (sql.includes("FROM v2_story")) binds.story = values;
+          else binds.conversation = values;
+          return {
+            first: async () => (sql.includes("FROM v2_story") ? story : conversation),
+          };
+        },
       }),
-    }),
-  });
+    };
+  };
 
   it("自分のストーリーなら会話作成の受付へ storyId を渡す", async () => {
-    platform.env = envWith({
-      DB: dbWith({ user_id: "local", character_id: "c" }, null),
-    });
+    const db = dbWith({ user_id: "local", character_id: "c" }, null);
+    platform.env = envWith({ DB: db });
     submit.mockResolvedValue({ status: "busy", requestId: "r1" });
     const response = await post({ storyId: "story1" });
-    expect(response.status).not.toBe(400);
-    expect(response.status).not.toBe(404);
+    expect(response.status).toBe(409);
+    expect(db.binds.conversation).toEqual(["conv"]);
+    expect(db.binds.story).toEqual(["story1"]);
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({ storyId: "story1" }));
   });
 
@@ -154,24 +162,24 @@ describe("POST /api/chat のストーリー連携（#371）", () => {
   });
 
   it("既存会話では入力よりDBの結び付きを優先する", async () => {
-    platform.env = envWith({
-      DB: dbWith(null, { story_id: "other-story" }),
-    });
+    const db = dbWith(null, { story_id: "other-story" });
+    platform.env = envWith({ DB: db });
     submit.mockResolvedValue({ status: "busy", requestId: "r1" });
     const response = await post({ storyId: "story1" });
-    expect(response.status).not.toBe(400);
-    expect(response.status).not.toBe(404);
+    expect(response.status).toBe(409);
+    expect(db.binds.conversation).toEqual(["conv"]);
+    expect(db.binds.story).toEqual([]);
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({ storyId: "other-story" }));
   });
 
   it("結んだストーリーが消えた既存会話では後続送信を止めない", async () => {
-    platform.env = envWith({
-      DB: dbWith(null, { story_id: null }),
-    });
+    const db = dbWith(null, { story_id: null });
+    platform.env = envWith({ DB: db });
     submit.mockResolvedValue({ status: "busy", requestId: "r1" });
     const response = await post({ storyId: "deleted-story" });
-    expect(response.status).not.toBe(400);
-    expect(response.status).not.toBe(404);
+    expect(response.status).toBe(409);
+    expect(db.binds.conversation).toEqual(["conv"]);
+    expect(db.binds.story).toEqual([]);
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({ storyId: undefined }));
   });
 });

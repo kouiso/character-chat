@@ -53,6 +53,20 @@ describe("再開する会話の端末保存", () => {
     expect(readChatSession("a", "c3").pending).toBeNull();
   });
 
+  it("storyId 付きの保留を保存し読み直しても落とさない", () => {
+    const pending = {
+      characterId: "a",
+      conversationId: "c-story",
+      storyId: "story-1",
+      requestId: "request-story",
+      text: "物語つきの質問",
+      baseTurn: 1,
+    };
+    writeChatSession("a", { version: 1, conversationId: "c-story", pending });
+    expect(readChatSession("a", "c-story").pending).toEqual(pending);
+    expect(readChatSession("a").pending).toEqual(pending);
+  });
+
   it("旧形式の保留を読み、会話を切り替えても失わず、完了後は蘇らせない", () => {
     const legacy = {
       characterId: "a",
