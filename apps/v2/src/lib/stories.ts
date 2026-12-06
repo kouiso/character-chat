@@ -38,6 +38,23 @@ export type StoryDetail = Omit<StorySummary, "chapterCount" | "characterName"> &
   chapters: StoryChapter[];
 };
 
+export type StoryForeshadow = {
+  id: string;
+  storyId: string;
+  hint: string;
+  condition: string;
+  reveal: string;
+  ord: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type ForeshadowInput = {
+  hint: string;
+  condition: string;
+  reveal: string;
+};
+
 const readJson = async <T>(res: Response): Promise<T> => {
   if (!res.ok) throw new Error(`api ${res.status}`);
   return (await res.json()) as T;
@@ -134,3 +151,35 @@ export const pollVideo = (
   fetch(
     `/api/stories/${encodeURIComponent(storyId)}/chapters/${encodeURIComponent(chapterId)}/video`,
   ).then((res) => readJson<{ status: string; videoUrl?: string }>(res));
+
+export const loadForeshadows = (storyId: string): Promise<StoryForeshadow[]> =>
+  fetch(`/api/stories/${encodeURIComponent(storyId)}/foreshadows`).then((res) =>
+    readJson<StoryForeshadow[]>(res),
+  );
+
+export const addForeshadow = (storyId: string, input: ForeshadowInput): Promise<{ id: string }> =>
+  fetch(`/api/stories/${encodeURIComponent(storyId)}/foreshadows`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  }).then((res) => readJson<{ id: string }>(res));
+
+export const saveForeshadow = (
+  storyId: string,
+  foreshadowId: string,
+  input: Partial<ForeshadowInput>,
+): Promise<void> =>
+  fetch(
+    `/api/stories/${encodeURIComponent(storyId)}/foreshadows/${encodeURIComponent(foreshadowId)}`,
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  ).then(() => undefined);
+
+export const deleteForeshadow = (storyId: string, foreshadowId: string): Promise<void> =>
+  fetch(
+    `/api/stories/${encodeURIComponent(storyId)}/foreshadows/${encodeURIComponent(foreshadowId)}`,
+    { method: "DELETE" },
+  ).then(() => undefined);

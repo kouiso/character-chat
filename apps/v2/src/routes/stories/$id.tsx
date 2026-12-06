@@ -1,5 +1,5 @@
 // ストーリー詳細・章エディタ（RIT-214）。世界観/タイトル編集＋章の追加・編集・並び替え。
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 
@@ -9,15 +9,20 @@ import {
   deleteStory,
   generateComic,
   generateIllustration,
+  loadForeshadows,
   loadStory,
   parseComicKeys,
   pollVideo,
   reorderChapters,
   saveChapter,
+  saveForeshadow,
+  addForeshadow,
+  deleteForeshadow,
   saveStory,
   startVideo,
   type StoryChapter,
   type StoryDetail,
+  type StoryForeshadow,
 } from "../../lib/stories";
 import { getStory } from "../../server/stories";
 
@@ -228,6 +233,141 @@ const ChapterEditor = ({
   );
 };
 
+const emptyForeshadow = { hint: "", condition: "", reveal: "" };
+
+const ForeshadowFields = ({
+  values,
+  onChange,
+}: {
+  values: typeof emptyForeshadow;
+  onChange: (next: typeof emptyForeshadow) => void;
+}) => (
+  <>
+    <label>
+      伏線
+      <textarea
+        value={values.hint}
+        onChange={(e) => onChange({ ...values, hint: e.target.value })}
+        rows={2}
+        maxLength={200}
+      />
+    </label>
+    <label>
+      解放条件
+      <textarea
+        value={values.condition}
+        onChange={(e) => onChange({ ...values, condition: e.target.value })}
+        rows={2}
+        maxLength={200}
+      />
+    </label>
+    <label>
+      解放後の真相
+      <textarea
+        value={values.reveal}
+        onChange={(e) => onChange({ ...values, reveal: e.target.value })}
+        rows={3}
+        maxLength={500}
+      />
+    </label>
+  </>
+);
+
+const ForeshadowItem = ({
+  storyId,
+  item,
+  onChanged,
+}: {
+  storyId: string;
+  item: StoryForeshadow;
+  onChanged: () => void;
+}) => {
+  const [values, setValues] = useState({
+    hint: item.hint,
+    condition: item.condition,
+    reveal: item.reveal,
+  });
+  const [busy, setBusy] = useState(false);
+  const run = (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    void fn()
+      .then(onChanged)
+      .finally(() => setBusy(false));
+  };
+  return (
+    <article className="v2-foreshadow-item">
+      <h3>伏線 {item.ord + 1}</h3>
+      <ForeshadowFields values={values} onChange={setValues} />
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => run(() => saveForeshadow(storyId, item.id, values))}
+      >
+        伏線を保存
+      </button>
+      <ConfirmButton
+        label="伏線を削除"
+        confirmLabel="本当に削除"
+        onConfirm={() => run(() => deleteForeshadow(storyId, item.id))}
+      />
+    </article>
+  );
+};
+
+const ForeshadowAddForm = ({ storyId, onAdded }: { storyId: string; onAdded: () => void }) => {
+  const [values, setValues] = useState(emptyForeshadow);
+  const [busy, setBusy] = useState(false);
+  const canAdd = values.hint.trim() && values.condition.trim() && values.reveal.trim();
+  return (
+    <form
+      className="v2-foreshadow-add"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!canAdd) return;
+        setBusy(true);
+        void addForeshadow(storyId, values)
+          .then(() => {
+            setValues(emptyForeshadow);
+            onAdded();
+          })
+          .finally(() => setBusy(false));
+      }}
+    >
+      <h3>伏線を追加</h3>
+      <ForeshadowFields values={values} onChange={setValues} />
+      <button type="submit" disabled={busy || !canAdd}>
+        追加
+      </button>
+    </form>
+  );
+};
+
+const ForeshadowPanel = ({ storyId }: { storyId: string }) => {
+  const [items, setItems] = useState<StoryForeshadow[] | null>(null);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void loadForeshadows(storyId).then((rows) => {
+      if (live) setItems(rows);
+    });
+    return () => {
+      live = false;
+    };
+  }, [storyId, version]);
+  const reload = () => setVersion((v) => v + 1);
+  return (
+    <section className="v2-foreshadows">
+      <h2>伏線</h2>
+      {items === null && <p>読み込み中…</p>}
+      {items?.length === 0 && <p>まだ伏線はありません。</p>}
+      {items?.map((item) => (
+        <ForeshadowItem key={item.id} storyId={storyId} item={item} onChanged={reload} />
+      ))}
+      <ForeshadowAddForm storyId={storyId} onAdded={reload} />
+    </section>
+  );
+};
+
 const StoryEditorPage = () => {
   const { id } = routeApi.useParams();
   const navigate = useNavigate();
@@ -311,6 +451,7 @@ const StoryEditorPage = () => {
         confirmLabel="本当に削除"
         onConfirm={() => void deleteStory(id).then(() => navigate({ to: "/stories" }))}
       />
+      <ForeshadowPanel storyId={id} />
       <section className="v2-chapters">
         <h2>章</h2>
         <button type="button" disabled={busy} onClick={() => void add()}>
