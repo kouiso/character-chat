@@ -157,3 +157,101 @@ export const handleForeshadowDelete = async (
   await env.DB.prepare("DELETE FROM v2_foreshadow WHERE id = ?").bind(foreshadowId).run();
   return json(200, { ok: true });
 };
+
+const unlockBodySchema = z.object({ conversationId: z.string().min(1).max(120) });
+
+type LinkedConversation = { user_id: string; story_id: string | null };
+
+const linkedConversation = async (
+  db: D1Database,
+  storyId: string,
+  conversationId: string,
+): Promise<LinkedConversation | null> => {
+  const row = await db
+    .prepare("SELECT user_id, story_id FROM v2_conversation WHERE id = ?")
+    .bind(conversationId)
+    .first<LinkedConversation>();
+  if (!row || row.user_id !== LOCAL_USER_ID || row.story_id !== storyId) return null;
+  return row;
+};
+
+const unlockRows = async (
+  db: D1Database,
+  storyId: string,
+  conversationId: string,
+): Promise<Record<string, unknown>[]> => {
+  const { results } = await db
+    .prepare(
+      "SELECT u.foreshadow_id AS foreshadowId, u.unlocked_turn AS unlockedTurn, u.unlocked_by AS unlockedBy FROM v2_foreshadow_unlock u JOIN v2_foreshadow f ON f.id = u.foreshadow_id WHERE u.conversation_id = ? AND f.story_id = ?",
+    )
+    .bind(conversationId, storyId)
+    .all<Record<string, unknown>>();
+  return results;
+};
+
+// 会話画面の表示と手動操作は解放記録だけを見る。reveal 本体はここへ載せず、生成へ渡すかは #373 が決める。
+export const handleForeshadowUnlocksGet = async (
+  storyId: string,
+  request: Request,
+): Promise<Response> => {
+  const conversationId = new URL(request.url).searchParams.get("conversationId") ?? "";
+  const { env } = await getPlatform();
+  if (!(await ownsStory(env.DB, storyId))) return json(404, { error: "story_not_found" });
+  if (!(await linkedConversation(env.DB, storyId, conversationId)))
+    return json(404, { error: "conversation_not_found" });
+  return json(200, await unlockRows(env.DB, storyId, conversationId));
+};
+
+const readUnlockInput = async (request: Request) => {
+  if (request.method === "DELETE") {
+    const query = new URL(request.url).searchParams.get("conversationId");
+    if (query) return { conversationId: query };
+  }
+  return unlockBodySchema.safeParse(await request.json().catch(() => null));
+};
+
+export const handleForeshadowUnlockPost = async (
+  storyId: string,
+  foreshadowId: string,
+  request: Request,
+): Promise<Response> => {
+  const input = unlockBodySchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) return json(400, { error: "invalid_body" });
+  const { env } = await getPlatform();
+  if (!(await ownsForeshadow(env.DB, storyId, foreshadowId)))
+    return json(404, { error: "foreshadow_not_found" });
+  if (!(await linkedConversation(env.DB, storyId, input.data.conversationId)))
+    return json(404, { error: "conversation_not_found" });
+  const turn = await env.DB.prepare(
+    "SELECT COALESCE(MAX(turn), 0) AS turn FROM v2_generation WHERE conversation_id = ?",
+  )
+    .bind(input.data.conversationId)
+    .first<{ turn: number }>();
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO v2_foreshadow_unlock (conversation_id, foreshadow_id, unlocked_turn, unlocked_by, created_at) VALUES (?, ?, ?, 'manual', ?)",
+  )
+    .bind(input.data.conversationId, foreshadowId, turn?.turn ?? 0, Date.now())
+    .run();
+  return json(200, { ok: true });
+};
+
+export const handleForeshadowUnlockDelete = async (
+  storyId: string,
+  foreshadowId: string,
+  request: Request,
+): Promise<Response> => {
+  const input = await readUnlockInput(request);
+  const parsed = unlockBodySchema.safeParse(input);
+  if (!parsed.success) return json(400, { error: "invalid_body" });
+  const { env } = await getPlatform();
+  if (!(await ownsForeshadow(env.DB, storyId, foreshadowId)))
+    return json(404, { error: "foreshadow_not_found" });
+  if (!(await linkedConversation(env.DB, storyId, parsed.data.conversationId)))
+    return json(404, { error: "conversation_not_found" });
+  await env.DB.prepare(
+    "DELETE FROM v2_foreshadow_unlock WHERE conversation_id = ? AND foreshadow_id = ?",
+  )
+    .bind(parsed.data.conversationId, foreshadowId)
+    .run();
+  return json(200, { ok: true });
+};

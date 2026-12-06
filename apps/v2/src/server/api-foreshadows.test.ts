@@ -5,6 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   stories: new Map<string, { id: string; user_id: string }>(),
   rows: new Map<string, Record<string, unknown>>(),
+  conversations: new Map<string, { user_id: string; story_id: string | null }>(),
+  generationTurns: new Map<string, number>(),
+  unlocks: new Map<string, Record<string, unknown>>(),
 }));
 
 const storyRow = (args: unknown[]) => state.stories.get(`${args[0]}`) ?? null;
@@ -27,11 +30,26 @@ const firstRow = (sql: string, args: unknown[]): unknown => {
   if (sql.includes("FROM v2_story")) return storyRow(args);
   if (sql.includes("JOIN v2_story")) return joinedOwnerRow(args);
   if (sql.includes("COUNT(*)")) return countRow(args);
+  if (sql.includes("FROM v2_conversation")) return state.conversations.get(`${args[0]}`) ?? null;
+  if (sql.includes("MAX(turn)")) return { turn: state.generationTurns.get(`${args[0]}`) ?? 0 };
   if (sql.includes("FROM v2_foreshadow")) return state.rows.get(`${args[0]}`) ?? null;
   return null;
 };
 
 const runWrite = (sql: string, args: unknown[]): void => {
+  if (sql.includes("INSERT OR IGNORE INTO v2_foreshadow_unlock")) {
+    state.unlocks.set(`${args[0]}:${args[1]}`, {
+      conversation_id: args[0],
+      foreshadow_id: args[1],
+      unlocked_turn: args[2],
+      unlocked_by: "manual",
+    });
+    return;
+  }
+  if (sql.includes("DELETE FROM v2_foreshadow_unlock")) {
+    state.unlocks.delete(`${args[0]}:${args[1]}`);
+    return;
+  }
   if (sql.includes("INSERT")) {
     state.rows.set(`${args[0]}`, {
       id: args[0],
@@ -62,9 +80,17 @@ vi.mock("./platform", () => ({
           bind: (...args: unknown[]) => ({
             first: async () => firstRow(sql, args),
             all: async () => ({
-              results: [...state.rows.values()]
-                .filter((row) => row.story_id === args[0])
-                .sort((a, b) => (a.ord as number) - (b.ord as number)),
+              results: sql.includes("v2_foreshadow_unlock")
+                ? [...state.unlocks.values()]
+                    .filter((row) => row.conversation_id === args[0])
+                    .map((row) => ({
+                      foreshadowId: row.foreshadow_id,
+                      unlockedTurn: row.unlocked_turn,
+                      unlockedBy: row.unlocked_by,
+                    }))
+                : [...state.rows.values()]
+                    .filter((row) => row.story_id === args[0])
+                    .sort((a, b) => (a.ord as number) - (b.ord as number)),
             }),
             run: async () => {
               runWrite(sql, args);
@@ -83,6 +109,9 @@ import {
   handleForeshadowPut,
   handleForeshadowsGet,
   handleForeshadowsPost,
+  handleForeshadowUnlockDelete,
+  handleForeshadowUnlockPost,
+  handleForeshadowUnlocksGet,
 } from "./api-foreshadows";
 
 const post = (storyId: string, body: unknown) =>
@@ -100,7 +129,12 @@ const put = (storyId: string, id: string, body: unknown) =>
 beforeEach(() => {
   state.stories.clear();
   state.rows.clear();
+  state.conversations.clear();
+  state.generationTurns.clear();
+  state.unlocks.clear();
   state.stories.set("story-1", { id: "story-1", user_id: "local" });
+  state.conversations.set("conv-1", { user_id: "local", story_id: "story-1" });
+  state.generationTurns.set("conv-1", 7);
 });
 
 describe("伏線 CRUD（#372）", () => {
@@ -158,5 +192,45 @@ describe("伏線 CRUD（#372）", () => {
     state.stories.set("other", { id: "other", user_id: "someone" });
     expect((await post("other", { hint: "h", condition: "c", reveal: "r" })).status).toBe(404);
     expect((await handleForeshadowsGet("other")).status).toBe(404);
+  });
+
+  it("手で解放・取消でき、会話が結ばれていなければ404にする", async () => {
+    const created = await post("story-1", {
+      hint: "匂わせ",
+      condition: "約束に触れた",
+      reveal: "真相",
+    });
+    const { id } = (await created.json()) as { id: string };
+    const body = JSON.stringify({ conversationId: "conv-1" });
+    const unlock = await handleForeshadowUnlockPost(
+      "story-1",
+      id,
+      new Request("http://local", { method: "POST", body }),
+    );
+    expect(unlock.status).toBe(200);
+    expect(state.unlocks.get(`conv-1:${id}`)?.unlocked_turn).toBe(7);
+    const listed = await handleForeshadowUnlocksGet(
+      "story-1",
+      new Request("http://local?conversationId=conv-1"),
+    );
+    expect(((await listed.json()) as unknown[]).length).toBe(1);
+    const removed = await handleForeshadowUnlockDelete(
+      "story-1",
+      id,
+      new Request("http://local?conversationId=conv-1", { method: "DELETE" }),
+    );
+    expect(removed.status).toBe(200);
+    expect(state.unlocks.size).toBe(0);
+
+    state.conversations.set("conv-other-story", { user_id: "local", story_id: null });
+    const rejected = await handleForeshadowUnlockPost(
+      "story-1",
+      id,
+      new Request("http://local", {
+        method: "POST",
+        body: JSON.stringify({ conversationId: "conv-other-story" }),
+      }),
+    );
+    expect(rejected.status).toBe(404);
   });
 });

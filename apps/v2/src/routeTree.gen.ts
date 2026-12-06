@@ -115,6 +115,7 @@ import { Route as ApiCharactersIdVersionsVersionAvatarRouteImport } from './rout
 import { Route as ApiStoriesIdChaptersCidComicRouteImport } from './routes/api/stories/$id_/chapters/$cid_/comic'
 import { Route as ApiStoriesIdChaptersCidIllustrationRouteImport } from './routes/api/stories/$id_/chapters/$cid_/illustration'
 import { Route as ApiStoriesIdChaptersCidVideoRouteImport } from './routes/api/stories/$id_/chapters/$cid_/video'
+import { Route as ApiStoriesIdForeshadowsFidUnlockRouteImport } from './routes/api/stories/$id_/foreshadows/$fid_/unlock'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -658,6 +659,12 @@ const ApiStoriesIdChaptersCidVideoRoute =
     path: '/$cid/video',
     getParentRoute: () => ApiStoriesIdChaptersRoute,
   })
+const ApiStoriesIdForeshadowsFidUnlockRoute =
+  ApiStoriesIdForeshadowsFidUnlockRouteImport.update({
+    id: '/$fid_/unlock',
+    path: '/$fid/unlock',
+    getParentRoute: () => ApiStoriesIdForeshadowsRoute,
+  })
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -766,6 +773,7 @@ export interface FileRoutesByFullPath {
   '/api/stories/$id/chapters/$cid/comic': typeof ApiStoriesIdChaptersCidComicRoute
   '/api/stories/$id/chapters/$cid/illustration': typeof ApiStoriesIdChaptersCidIllustrationRoute
   '/api/stories/$id/chapters/$cid/video': typeof ApiStoriesIdChaptersCidVideoRoute
+  '/api/stories/$id/foreshadows/$fid/unlock': typeof ApiStoriesIdForeshadowsFidUnlockRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -874,6 +882,7 @@ export interface FileRoutesByTo {
   '/api/stories/$id/chapters/$cid/comic': typeof ApiStoriesIdChaptersCidComicRoute
   '/api/stories/$id/chapters/$cid/illustration': typeof ApiStoriesIdChaptersCidIllustrationRoute
   '/api/stories/$id/chapters/$cid/video': typeof ApiStoriesIdChaptersCidVideoRoute
+  '/api/stories/$id/foreshadows/$fid/unlock': typeof ApiStoriesIdForeshadowsFidUnlockRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -983,6 +992,7 @@ export interface FileRoutesById {
   '/api/stories/$id_/chapters/$cid_/comic': typeof ApiStoriesIdChaptersCidComicRoute
   '/api/stories/$id_/chapters/$cid_/illustration': typeof ApiStoriesIdChaptersCidIllustrationRoute
   '/api/stories/$id_/chapters/$cid_/video': typeof ApiStoriesIdChaptersCidVideoRoute
+  '/api/stories/$id_/foreshadows/$fid_/unlock': typeof ApiStoriesIdForeshadowsFidUnlockRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1093,6 +1103,7 @@ export interface FileRouteTypes {
     | '/api/stories/$id/chapters/$cid/comic'
     | '/api/stories/$id/chapters/$cid/illustration'
     | '/api/stories/$id/chapters/$cid/video'
+    | '/api/stories/$id/foreshadows/$fid/unlock'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1201,6 +1212,7 @@ export interface FileRouteTypes {
     | '/api/stories/$id/chapters/$cid/comic'
     | '/api/stories/$id/chapters/$cid/illustration'
     | '/api/stories/$id/chapters/$cid/video'
+    | '/api/stories/$id/foreshadows/$fid/unlock'
   id:
     | '__root__'
     | '/'
@@ -1309,6 +1321,7 @@ export interface FileRouteTypes {
     | '/api/stories/$id_/chapters/$cid_/comic'
     | '/api/stories/$id_/chapters/$cid_/illustration'
     | '/api/stories/$id_/chapters/$cid_/video'
+    | '/api/stories/$id_/foreshadows/$fid_/unlock'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -2123,6 +2136,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStoriesIdChaptersCidVideoRouteImport
       parentRoute: typeof ApiStoriesIdChaptersRoute
     }
+    '/api/stories/$id_/foreshadows/$fid_/unlock': {
+      id: '/api/stories/$id_/foreshadows/$fid_/unlock'
+      path: '/$fid/unlock'
+      fullPath: '/api/stories/$id/foreshadows/$fid/unlock'
+      preLoaderRoute: typeof ApiStoriesIdForeshadowsFidUnlockRouteImport
+      parentRoute: typeof ApiStoriesIdForeshadowsRoute
+    }
   }
 }
 
@@ -2325,11 +2345,14 @@ const ApiStoriesIdChaptersRouteWithChildren =
 
 interface ApiStoriesIdForeshadowsRouteChildren {
   ApiStoriesIdForeshadowsFidRoute: typeof ApiStoriesIdForeshadowsFidRoute
+  ApiStoriesIdForeshadowsFidUnlockRoute: typeof ApiStoriesIdForeshadowsFidUnlockRoute
 }
 
 const ApiStoriesIdForeshadowsRouteChildren: ApiStoriesIdForeshadowsRouteChildren =
   {
     ApiStoriesIdForeshadowsFidRoute: ApiStoriesIdForeshadowsFidRoute,
+    ApiStoriesIdForeshadowsFidUnlockRoute:
+      ApiStoriesIdForeshadowsFidUnlockRoute,
   }
 
 const ApiStoriesIdForeshadowsRouteWithChildren =
