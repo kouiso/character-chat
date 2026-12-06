@@ -760,6 +760,70 @@ describe("createTurnGraph", () => {
     }
   });
 
+  describe("心の声の費用と回数の上限（#369）", () => {
+    const runInner = async (response: string, rewrite: string, conversationId: string) => {
+      const store = createMemoryTurnStore();
+      const model = new FakeListChatModel({ responses: [response, rewrite] });
+      // 書き直しは generation の記録を増やさず invoke で走るので、呼び出し回数は invoke で数える。
+      const invokeSpy = vi.spyOn(model, "invoke");
+      // 初回生成は stream で走るので、結果を捨てる追加の stream もここで数える。
+      const streamSpy = vi.spyOn(model, "stream");
+      const graph = createTurnGraph({ model, store, extendBelowRatio: 0 });
+      const events: TurnEvent[] = [];
+      for await (const event of runTurn(
+        graph,
+        { conversationId, userText: "一回目", character },
+        conversationId,
+      )) {
+        events.push(event);
+      }
+      return { store, events, invokeSpy, streamSpy };
+    };
+
+    test("心の声は返事と同じ1回の生成に入り、心の声のための追加の生成は走らん", async () => {
+      const { store, events, invokeSpy, streamSpy } = await runInner(
+        VALID_XML,
+        VALID_XML,
+        "conv-inner-cost",
+      );
+      expect(invokeSpy).not.toHaveBeenCalled();
+      expect(streamSpy).toHaveBeenCalledTimes(1);
+      const saved = store.turns.get("conv-inner-cost") ?? [];
+      const generations = (saved[0]?.events ?? []).filter(isGenerationEvent);
+      expect(generations).toHaveLength(1);
+      expect(generations[0]?.rawOutput).toContain("<inner>");
+      expect(events.filter((event) => event.type === "dropped")).toHaveLength(0);
+    });
+
+    test("1返事に2つ目の心の声が出ても、配られるのは1つだけ", async () => {
+      const second = "<inner>もう一つの本音がここに混ざる</inner>";
+      const response = `<response><action>窓を少し開けて夜風を入れる</action><inner>やっと会えて嬉しい</inner>${second}</response>`;
+      const { events } = await runInner(
+        response,
+        "<action>棚から古い地図を取り出す</action>",
+        "conv-inner-two",
+      );
+      const delivered = events
+        .filter(isChunkEvent)
+        .filter((event) => event.text.includes("<inner>"));
+      expect(delivered).toHaveLength(1);
+      expect(delivered[0]?.text).toContain("やっと会えて嬉しい");
+    });
+
+    test("120字を超える心の声は配られず、dropped になる", async () => {
+      const long = `<response><action>窓を少し開けて夜風を入れる</action><inner>${"あ".repeat(121)}</inner></response>`;
+      const { events } = await runInner(
+        long,
+        `<inner>${"い".repeat(121)}</inner>`,
+        "conv-inner-long",
+      );
+      expect(events.filter(isChunkEvent).some((event) => event.text.includes("<inner>"))).toBe(
+        false,
+      );
+      expect(events.some((event) => event.type === "dropped")).toBe(true);
+    });
+  });
+
   test("書き直しても落ちた塊は配らん: chunk イベントに出ず dropped イベントになり、保存本文にも入らん", async () => {
     const store = createMemoryTurnStore();
     const repeated = "とてもよく似た言い回しをそのまま繰り返す一節がここに置かれている";
