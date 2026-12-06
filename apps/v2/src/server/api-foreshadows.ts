@@ -178,13 +178,14 @@ const linkedConversation = async (
 const unlockRows = async (
   db: D1Database,
   storyId: string,
+  foreshadowId: string,
   conversationId: string,
 ): Promise<Record<string, unknown>[]> => {
   const { results } = await db
     .prepare(
-      "SELECT u.foreshadow_id AS foreshadowId, u.unlocked_turn AS unlockedTurn, u.unlocked_by AS unlockedBy FROM v2_foreshadow_unlock u JOIN v2_foreshadow f ON f.id = u.foreshadow_id WHERE u.conversation_id = ? AND f.story_id = ?",
+      "SELECT u.foreshadow_id AS foreshadowId, u.unlocked_turn AS unlockedTurn, u.unlocked_by AS unlockedBy FROM v2_foreshadow_unlock u JOIN v2_foreshadow f ON f.id = u.foreshadow_id WHERE u.conversation_id = ? AND f.story_id = ? AND u.foreshadow_id = ?",
     )
-    .bind(conversationId, storyId)
+    .bind(conversationId, storyId, foreshadowId)
     .all<Record<string, unknown>>();
   return results;
 };
@@ -192,14 +193,16 @@ const unlockRows = async (
 // 会話画面の表示と手動操作は解放記録だけを見る。reveal 本体はここへ載せず、生成へ渡すかは #373 が決める。
 export const handleForeshadowUnlocksGet = async (
   storyId: string,
+  foreshadowId: string,
   request: Request,
 ): Promise<Response> => {
   const conversationId = new URL(request.url).searchParams.get("conversationId") ?? "";
   const { env } = await getPlatform();
-  if (!(await ownsStory(env.DB, storyId))) return json(404, { error: "story_not_found" });
+  if (!(await ownsForeshadow(env.DB, storyId, foreshadowId)))
+    return json(404, { error: "foreshadow_not_found" });
   if (!(await linkedConversation(env.DB, storyId, conversationId)))
     return json(404, { error: "conversation_not_found" });
-  return json(200, await unlockRows(env.DB, storyId, conversationId));
+  return json(200, await unlockRows(env.DB, storyId, foreshadowId, conversationId));
 };
 
 const readUnlockInput = async (request: Request) => {

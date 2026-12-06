@@ -26,6 +26,7 @@ const storedTurnSchema = z.object({
   answered: z.boolean(),
 });
 const historySchema = z.object({
+  storyId: z.string().nullable().optional(),
   history: z.array(
     z.object({
       id: z.string(),
@@ -247,7 +248,12 @@ export const loadChatHistory = async (
   conversationId: string,
   signal: AbortSignal,
   requestId?: string,
-): Promise<{ bubbles: ChatBubble[]; nextTurn: number; storedTurn?: StoredTurn | null }> => {
+): Promise<{
+  bubbles: ChatBubble[];
+  nextTurn: number;
+  storyId?: string | null;
+  storedTurn?: StoredTurn | null;
+}> => {
   const query = new URLSearchParams({ conversationId });
   if (requestId !== undefined) query.set("requestId", requestId);
   const response = await throughNetwork(() =>
@@ -268,6 +274,7 @@ export const loadChatHistory = async (
       turn: item.turn,
     })),
     nextTurn: history.turn,
+    storyId: history.storyId ?? null,
     storedTurn: history.storedTurn,
   };
 };

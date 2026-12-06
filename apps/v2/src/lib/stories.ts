@@ -152,6 +152,12 @@ export const pollVideo = (
     `/api/stories/${encodeURIComponent(storyId)}/chapters/${encodeURIComponent(chapterId)}/video`,
   ).then((res) => readJson<{ status: string; videoUrl?: string }>(res));
 
+export type ForeshadowUnlock = {
+  foreshadowId: string;
+  unlockedTurn: number;
+  unlockedBy: "model" | "manual";
+};
+
 export const loadForeshadows = (storyId: string): Promise<StoryForeshadow[]> =>
   fetch(`/api/stories/${encodeURIComponent(storyId)}/foreshadows`).then((res) =>
     readJson<StoryForeshadow[]>(res),
@@ -183,3 +189,37 @@ export const deleteForeshadow = (storyId: string, foreshadowId: string): Promise
     `/api/stories/${encodeURIComponent(storyId)}/foreshadows/${encodeURIComponent(foreshadowId)}`,
     { method: "DELETE" },
   ).then(() => undefined);
+
+const unlockUrl = (storyId: string, foreshadowId: string, conversationId?: string) => {
+  const base = `/api/stories/${encodeURIComponent(storyId)}/foreshadows/${encodeURIComponent(foreshadowId)}/unlock`;
+  return conversationId ? `${base}?conversationId=${encodeURIComponent(conversationId)}` : base;
+};
+
+export const loadForeshadowUnlocks = (
+  storyId: string,
+  foreshadowId: string,
+  conversationId: string,
+): Promise<ForeshadowUnlock[]> =>
+  fetch(unlockUrl(storyId, foreshadowId, conversationId)).then((res) =>
+    readJson<ForeshadowUnlock[]>(res),
+  );
+
+export const unlockForeshadow = (
+  storyId: string,
+  foreshadowId: string,
+  conversationId: string,
+): Promise<void> =>
+  fetch(unlockUrl(storyId, foreshadowId), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ conversationId }),
+  }).then(() => undefined);
+
+export const relockForeshadow = (
+  storyId: string,
+  foreshadowId: string,
+  conversationId: string,
+): Promise<void> =>
+  fetch(unlockUrl(storyId, foreshadowId, conversationId), { method: "DELETE" }).then(
+    () => undefined,
+  );

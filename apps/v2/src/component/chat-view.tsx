@@ -41,6 +41,7 @@ import { followTurn } from "../lib/turn-stream";
 import { playVoiceText, readVoiceAutoplay, type VoicePlayback } from "../lib/tts";
 
 import { BranchControls } from "./branch-controls";
+import { ForeshadowPanel } from "./foreshadow-panel";
 import { BookmarkPanel } from "./bookmark-panel";
 import { ChatHeaderControls } from "./chat-header-controls";
 import { ChatImage } from "./chat-image";
@@ -73,6 +74,25 @@ import "./talk-screen.css";
 
 import type { ChatSseEvent } from "../lib/sse-events";
 import type { ReplyStyle } from "../server/user-settings";
+
+const StoryForeshadowSlot = ({
+  storyId,
+  getConversationId,
+  reloadSignal,
+}: {
+  storyId: string | null;
+  getConversationId: () => string | null;
+  reloadSignal: string;
+}) => {
+  if (!storyId) return null;
+  return (
+    <ForeshadowPanel
+      storyId={storyId}
+      getConversationId={getConversationId}
+      reloadSignal={reloadSignal}
+    />
+  );
+};
 
 // 直近の確定アシスタント発話（自動再生・通話ループの発話対象）。
 const isPlayableAssistant = (bubble: ChatBubble): boolean =>
@@ -857,9 +877,11 @@ const ChatViewInner = ({
   // 枝操作で同じ位置の返事が差し替わっても変わるよう、履歴の読み直しの度に進める番号。
   // 候補チップは返事の並び番号と合わせて使い、枝替わりでも取り直し・閉じた印の解除が効く。
   const [historyNonce, setHistoryNonce] = useState(0);
+  const [storyId, setStoryId] = useState<string | null>(null);
   // トレイ側の雰囲気シートで変えた時に場面帯へ読み直しを伝える合図。
   const [sceneReload, setSceneReload] = useState(0);
   const conversationId = useRef<string | null>(null);
+  const getCurrentConversationId = useCallback(() => conversationId.current, []);
   const nextTurn = useRef(1);
   const controller = useRef<AbortController | null>(null);
   // 最後の失敗の形（「もう一度」の中身を決める）。
@@ -1215,6 +1237,7 @@ const ChatViewInner = ({
       new AbortController().signal,
     );
     nextTurn.current = history.nextTurn;
+    setStoryId(history.storyId ?? null);
     setBubbles(history.bubbles);
     // 同じ位置の返事が差し替わっても候補チップへ「進んだ」ことを伝える。
     setHistoryNonce((count) => count + 1);
@@ -1507,6 +1530,7 @@ const ChatViewInner = ({
         const history = await loadChatHistory(characterId, saved.conversationId, abort.signal);
         if (abort.signal.aborted) return;
         nextTurn.current = history.nextTurn;
+        setStoryId(history.storyId ?? null);
         // 確定済みの発言が残る会話へ「初回のひとこと」を足すと、あとから挨拶が混ざる。
         setGreeting((previous) => (history.bubbles.length === 0 ? previous : null));
         bubblesRef.current = history.bubbles;
@@ -1690,6 +1714,7 @@ const ChatViewInner = ({
     try {
       const history = await loadChatHistory(characterId, targetConversationId, abort.signal);
       nextTurn.current = history.nextTurn;
+      setStoryId(history.storyId ?? null);
       setBubbles(history.bubbles);
     } catch (cause) {
       setError(failureMessage(cause));
@@ -1735,6 +1760,7 @@ const ChatViewInner = ({
       bubble.role === "assistant" && !bubble.pending && bubble.turn !== undefined ? index : last,
     -1,
   );
+  const historyVersion = `${lastAssistantIndex}.${nextTurn.current}.${historyNonce}`;
   const learnedLinkFor = (bubble: ChatBubble, index: number) => {
     if (index !== lastAssistantIndex) return null;
     if (pending !== null || bubble.turn === undefined || conversationId.current === null) {
@@ -1866,6 +1892,11 @@ const ChatViewInner = ({
                 <span>返事の候補</span>
                 <span className="v2-talk-row-value">{suggestOn ? "オン" : "オフ"}</span>
               </button>
+              <StoryForeshadowSlot
+                storyId={storyId}
+                getConversationId={getCurrentConversationId}
+                reloadSignal={historyVersion}
+              />
             </div>
             <p className="v2-talk-caption">場面</p>
             <div className="v2-talk-card">
@@ -1921,7 +1952,7 @@ const ChatViewInner = ({
         // nextTurn は通常の返信確定でも進むので版に混ぜる。混ぜんと、小出しで
         // 追加される泡は turn を持たず lastAssistantIndex が進まんため、
         // 「候補を閉じる→通常送信→返信完了」で新しい候補を取っても閉じた印が残る。
-        historyVersion={`${lastAssistantIndex}.${nextTurn.current}.${historyNonce}`}
+        historyVersion={historyVersion}
         choicesReady={lastAssistantIndex >= 0}
         suggestOn={suggestOn}
         replyStyle={replyStyle}

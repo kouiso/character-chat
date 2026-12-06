@@ -10,7 +10,7 @@ import {
 export const Route = createFileRoute("/api/stories/$id_/foreshadows/$fid_/unlock")({
   server: {
     handlers: {
-      GET: ({ request, params }) => handleForeshadowUnlocksGet(params.id, request),
+      GET: ({ request, params }) => handleForeshadowUnlocksGet(params.id, params.fid, request),
       POST: ({ request, params }) => handleForeshadowUnlockPost(params.id, params.fid, request),
       DELETE: ({ request, params }) => handleForeshadowUnlockDelete(params.id, params.fid, request),
     },

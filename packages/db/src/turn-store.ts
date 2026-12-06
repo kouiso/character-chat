@@ -556,7 +556,7 @@ export const readDisplayHistory = async (
   db: V2Db,
   opts: D1TurnStoreOptions,
   conversationId: string,
-): Promise<{ turn: number; history: DisplayHistoryRow[] }> => {
+): Promise<{ turn: number; history: DisplayHistoryRow[]; storyId: string | null }> => {
   await assertConversationOwner(db, opts, conversationId);
   const rawRows = await db
     .select({
@@ -579,7 +579,11 @@ export const readDisplayHistory = async (
     imageKey: row.imageKey ?? row.legacyImageKey,
   }));
   const { live, nextTurn } = splitDeadTurns(rows);
-  return { turn: nextTurn, history: live };
+  const [conversation] = await db
+    .select({ storyId: v2ConversationTable.storyId })
+    .from(v2ConversationTable)
+    .where(eq(v2ConversationTable.id, conversationId));
+  return { turn: nextTurn, history: live, storyId: conversation?.storyId ?? null };
 };
 
 export type ConversationImageRow = {

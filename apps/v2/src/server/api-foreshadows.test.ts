@@ -82,7 +82,9 @@ vi.mock("./platform", () => ({
             all: async () => ({
               results: sql.includes("v2_foreshadow_unlock")
                 ? [...state.unlocks.values()]
-                    .filter((row) => row.conversation_id === args[0])
+                    .filter(
+                      (row) => row.conversation_id === args[0] && row.foreshadow_id === args[2],
+                    )
                     .map((row) => ({
                       foreshadowId: row.foreshadow_id,
                       unlockedTurn: row.unlocked_turn,
@@ -211,6 +213,7 @@ describe("伏線 CRUD（#372）", () => {
     expect(state.unlocks.get(`conv-1:${id}`)?.unlocked_turn).toBe(7);
     const listed = await handleForeshadowUnlocksGet(
       "story-1",
+      id,
       new Request("http://local?conversationId=conv-1"),
     );
     expect(((await listed.json()) as unknown[]).length).toBe(1);

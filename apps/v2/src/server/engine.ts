@@ -349,6 +349,7 @@ export const startTurn = async (
 
 export type ConversationHistory = {
   conversationId: string;
+  storyId: string | null;
   // 次に保存されるターン番号（= 保存済みターン数 + 1）。
   turn: number;
   history: (HistoryMessage & {
@@ -378,6 +379,7 @@ export const loadHistory = async (input: {
   );
   return {
     conversationId: input.conversationId,
+    storyId: display.storyId,
     turn: display.turn,
     history: display.history.map((row) => ({
       id: row.id,
