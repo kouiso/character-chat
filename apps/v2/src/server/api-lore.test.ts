@@ -159,6 +159,21 @@ describe("資料 API", () => {
     expect(duplicateBody.code).toBe("duplicate_keyword");
   });
 
+  it("expectedUpdatedAt が数値でなければ invalid を返す", async () => {
+    const created = await handleLoreCreate(
+      characterId,
+      request({ keyword: "王都", content: "首都" }),
+    );
+    const createdBody = entryBodySchema.parse(await created.json());
+    const response = await handleLoreUpdate(
+      characterId,
+      createdBody.entry.id,
+      request({ keyword: "王都", content: "城壁の都", expectedUpdatedAt: "abc" }),
+    );
+    expect(response.status).toBe(422);
+    expect(errorBodySchema.parse(await response.json()).code).toBe("invalid");
+  });
+
   it("存在しない・見られないキャラは404", async () => {
     expect((await handleLoreList(`missing-${crypto.randomUUID()}`)).status).toBe(404);
     expect(

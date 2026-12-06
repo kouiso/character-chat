@@ -172,6 +172,74 @@ describe("lore store (local D1)", () => {
     await deleteLoreEntry(local.db, { scope, id: added.id });
   });
 
+  it("更新時刻が進まなくても版を必ず進め、直後の古い版は conflict", async () => {
+    const added = await addLoreEntry(local.db, {
+      scope,
+      keyword: "時計の丘",
+      content: "古い本文",
+      now: 10,
+    });
+    const updated = await updateLoreEntry(local.db, {
+      scope,
+      id: added.id,
+      keyword: "時計の丘",
+      content: "新しい本文",
+      now: 5,
+      expectedUpdatedAt: 10,
+    });
+    expect(updated?.updatedAt).toBe(11);
+    await expect(
+      updateLoreEntry(local.db, {
+        scope,
+        id: added.id,
+        keyword: "時計の丘",
+        content: "古い版からの本文",
+        now: 6,
+        expectedUpdatedAt: 10,
+      }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    await deleteLoreEntry(local.db, { scope, id: added.id });
+  });
+
+  it("expectedUpdatedAt 付きでも削除済みと別 scope は conflict でなく null", async () => {
+    expect(
+      await updateLoreEntry(local.db, {
+        scope,
+        id: `missing-${crypto.randomUUID()}`,
+        keyword: "欠けた資料",
+        content: "ない",
+        now: 20,
+        expectedUpdatedAt: 1,
+      }),
+    ).toBeNull();
+
+    const mine = await addLoreEntry(local.db, {
+      scope,
+      keyword: "境界の森",
+      content: "自分の資料",
+      now: 10,
+    });
+    for (const foreign of [
+      { userId: other, characterId },
+      { userId: owner, characterId: otherCharacterId },
+    ]) {
+      expect(
+        await updateLoreEntry(local.db, {
+          scope: foreign,
+          id: mine.id,
+          keyword: "境界の森",
+          content: "他人からの更新",
+          now: 20,
+          expectedUpdatedAt: 10,
+        }),
+      ).toBeNull();
+    }
+    expect((await listLoreEntries(local.db, scope)).find((item) => item.id === mine.id)?.content).toBe(
+      "自分の資料",
+    );
+    await deleteLoreEntry(local.db, { scope, id: mine.id });
+  });
+
   it("他の人・他のキャラの資料は見えず、直せず、消せない", async () => {
     const mine = await addLoreEntry(local.db, {
       scope,

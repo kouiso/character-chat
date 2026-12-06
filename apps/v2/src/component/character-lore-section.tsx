@@ -14,7 +14,10 @@ import {
 import "./character-lore-section.css";
 
 type LoadState = "idle" | "loading" | "ready" | "error";
-type FormState = { type: "add" } | { type: "edit"; entry: LoreEntry } | null;
+type FormState =
+  | { type: "add"; keyword: string; content: string }
+  | { type: "edit"; entry: LoreEntry; keyword: string; content: string }
+  | null;
 
 const inputError = (keyword: string, content: string): string | null => {
   const trimmedKeyword = keyword.trim();
@@ -57,20 +60,21 @@ const LoreForm = ({
   onCancel,
   onSaved,
   onReload,
+  onFieldChange,
 }: {
   form: NonNullable<FormState>;
   busy: boolean;
   error: string | null;
   canReload: boolean;
   onCancel: () => void;
-  onSaved: (input: { keyword: string; content: string }) => void;
+  onSaved: () => void;
   onReload: () => void;
+  onFieldChange: (field: "keyword" | "content", value: string) => void;
 }) => {
   const keywordId = useId();
   const contentId = useId();
-  const [keyword, setKeyword] = useState(form.type === "edit" ? form.entry.keyword : "");
-  const [content, setContent] = useState(form.type === "edit" ? form.entry.content : "");
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const { keyword, content } = form;
   const localError = inputError(keyword, content);
   return (
     <form
@@ -81,7 +85,7 @@ const LoreForm = ({
           setSubmitAttempted(true);
           return;
         }
-        onSaved({ keyword, content });
+        onSaved();
       }}
     >
       <div className="v2-lore-field">
@@ -90,7 +94,7 @@ const LoreForm = ({
           id={keywordId}
           value={keyword}
           disabled={busy}
-          onChange={(event) => setKeyword(event.target.value)}
+          onChange={(event) => onFieldChange("keyword", event.target.value)}
         />
       </div>
       <div className="v2-lore-field">
@@ -100,7 +104,7 @@ const LoreForm = ({
           rows={4}
           value={content}
           disabled={busy}
-          onChange={(event) => setContent(event.target.value)}
+          onChange={(event) => onFieldChange("content", event.target.value)}
         />
       </div>
       {(error || (submitAttempted && localError)) && (
@@ -231,6 +235,7 @@ const LoreReadyPanel = ({
   onSave,
   onStartAdd,
   onReload,
+  onFieldChange,
 }: {
   entries: LoreEntry[];
   confirmDelete: LoreEntry | null;
@@ -243,9 +248,10 @@ const LoreReadyPanel = ({
   onCancelDelete: () => void;
   onDelete: (entry: LoreEntry) => void;
   onCancelForm: () => void;
-  onSave: (input: { keyword: string; content: string }) => void;
+  onSave: () => void;
   onStartAdd: () => void;
   onReload: () => void;
+  onFieldChange: (field: "keyword" | "content", value: string) => void;
 }) => (
   <>
     <LoreEntryList
@@ -277,6 +283,7 @@ const LoreReadyPanel = ({
         onCancel={onCancelForm}
         onSaved={onSave}
         onReload={onReload}
+        onFieldChange={onFieldChange}
       />
     ) : (
       <button type="button" className="v2-lore-add" disabled={busy} onClick={onStartAdd}>
@@ -328,13 +335,13 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
     if (!open && loadState === "loading") lastLoadKey.current = "";
   }, [loadState, open]);
 
-  const save = async ({ keyword, content }: { keyword: string; content: string }) => {
+  const save = async () => {
     if (!form) return;
     setBusy(true);
     setError(null);
     setCanReload(false);
     try {
-      const input = { keyword: keyword.trim(), content: content.trim() };
+      const input = { keyword: form.keyword.trim(), content: form.content.trim() };
       const saved =
         form.type === "edit"
           ? await updateLoreEntry(characterId, form.entry.id, {
@@ -359,6 +366,43 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
     }
   };
 
+  const reloadLatest = async () => {
+    const editingId = form?.type === "edit" ? form.entry.id : null;
+    setBusy(true);
+    setError(null);
+    setCanReload(false);
+    try {
+      const loaded = await listLoreEntries(characterId);
+      setEntries(loaded);
+      setConfirmDelete(null);
+      if (editingId) {
+        const latest = loaded.find((entry) => entry.id === editingId);
+        if (latest) {
+          setForm((current) => {
+            if (current?.type !== "edit") return current;
+            // なぜ: 読み直しで利用者の編集中の欄だけを残す。触っていない欄まで
+            //      古い値のまま残すと、別場所で直った語を気づかず上書きする。
+            return {
+              ...current,
+              entry: latest,
+              keyword:
+                current.keyword === current.entry.keyword ? latest.keyword : current.keyword,
+              content:
+                current.content === current.entry.content ? latest.content : current.content,
+            };
+          });
+        } else {
+          setForm(null);
+        }
+      }
+      setLoadState("ready");
+    } catch (cause) {
+      setError(requestErrorText(cause, "load"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const remove = async (entry: LoreEntry) => {
     setBusy(true);
     setError(null);
@@ -370,8 +414,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
     } catch (cause) {
       setError(requestErrorText(cause, "delete"));
       setCanReload(
-        cause instanceof LoreRequestError &&
-          (cause.code === "not_found" || cause.code === "conflict"),
+        cause instanceof LoreRequestError && cause.code === "not_found",
       );
     } finally {
       setBusy(false);
@@ -445,7 +488,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
                 setError(null);
                 setCanReload(false);
                 setConfirmDelete(null);
-                setForm({ type: "edit", entry });
+                setForm({ type: "edit", entry, keyword: entry.keyword, content: entry.content });
               }}
               onRequestDelete={(entry) => {
                 setError(null);
@@ -460,20 +503,17 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
                 setCanReload(false);
                 setForm(null);
               }}
-              onSave={(input) => void save(input)}
+              onSave={() => void save()}
               onStartAdd={() => {
                 setError(null);
                 setCanReload(false);
                 setConfirmDelete(null);
-                setForm({ type: "add" });
+                setForm({ type: "add", keyword: "", content: "" });
               }}
-              onReload={() => {
-                setError(null);
-                setCanReload(false);
-                setForm(null);
-                setConfirmDelete(null);
-                setReloadKey((value) => value + 1);
-              }}
+              onReload={() => void reloadLatest()}
+              onFieldChange={(field, value) =>
+                setForm((current) => (current ? { ...current, [field]: value } : current))
+              }
             />
           </>
         )}

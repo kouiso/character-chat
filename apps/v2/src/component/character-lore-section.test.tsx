@@ -167,20 +167,43 @@ describe("CharacterLoreSection", () => {
     expect(screen.getByLabelText("本文")).toHaveValue("封印された剣。");
   });
 
-  it("別場所で更新されていたら上書きせず読み直せる", async () => {
+  it("別場所で更新されていたら入力を残して読み直し、新版で保存できる", async () => {
     mocks.list
       .mockResolvedValueOnce([entry()])
       .mockResolvedValueOnce([entry({ keyword: "新しい王都", updatedAt: 2 })]);
-    mocks.update.mockRejectedValue(new LoreRequestError(409, "conflict"));
+    mocks.update
+      .mockRejectedValueOnce(new LoreRequestError(409, "conflict"))
+      .mockResolvedValueOnce(entry({ content: "古い画面の本文。", updatedAt: 3 }));
     render(<CharacterLoreSection characterId="char-1" />);
     await openSection();
     fireEvent.click(await screen.findByRole("button", { name: "王都を編集" }));
+    fireEvent.change(screen.getByLabelText("本文"), { target: { value: "古い画面の本文。" } });
     fireEvent.click(screen.getByRole("button", { name: "保存する" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "別の場所で内容が変わっています。最新の内容を読み直してください。",
     );
     fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
     expect(await screen.findByText("新しい王都")).toBeInTheDocument();
+    expect(screen.getByLabelText("本文")).toHaveValue("古い画面の本文。");
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    await waitFor(() =>
+      expect(mocks.update).toHaveBeenLastCalledWith("char-1", "lore-1", {
+        keyword: "新しい王都",
+        content: "古い画面の本文。",
+        expectedUpdatedAt: 2,
+      }),
+    );
+  });
+
+  it("エラー状態で畳んで開き直しても再取得せず再試行を残す", async () => {
+    mocks.list.mockRejectedValueOnce(new LoreRequestError(0, null, true));
+    render(<CharacterLoreSection characterId="char-1" />);
+    await openSection();
+    expect(await screen.findByRole("alert")).toHaveTextContent("接続できませんでした");
+    fireEvent.click(screen.getByRole("button", { name: /^資料（キーワード）/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^資料（キーワード）/ }));
+    expect(screen.getByRole("button", { name: "再試行" })).toBeInTheDocument();
+    expect(mocks.list).toHaveBeenCalledTimes(1);
   });
 
   it("削除は確認してから API へ送り、一覧から外す", async () => {
