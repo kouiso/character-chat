@@ -1645,6 +1645,52 @@ describe("ChatView", () => {
       container.remove();
     }
   });
+
+  it("音声通話に対応した端末でも SSR との差で hydration 警告を出さない", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ turn: 1, history: [] })),
+    );
+    const { renderToString } = await import("react-dom/server");
+    const { hydrateRoot } = await import("react-dom/client");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const speechWindow = window as unknown as {
+      SpeechRecognition?: unknown;
+      webkitSpeechRecognition?: unknown;
+    };
+    const originalSpeechRecognition = speechWindow.SpeechRecognition;
+    const originalWebkitSpeechRecognition = speechWindow.webkitSpeechRecognition;
+    delete speechWindow.SpeechRecognition;
+    delete speechWindow.webkitSpeechRecognition;
+    // サーバーは SpeechRecognition を持たないので、HTML には通話ボタンが無い。
+    container.innerHTML = renderToString(<ChatView characterId="a" characterName="案内役" />);
+    expect(container.querySelector('[aria-label="電話する"]')).toBeNull();
+    class FakeSpeechRecognition {}
+    speechWindow.SpeechRecognition = FakeSpeechRecognition;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <ChatView characterId="a" characterName="案内役" />);
+      });
+      expect(errors).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(container.querySelector('[aria-label="電話する"]')).not.toBeNull();
+      });
+    } finally {
+      errors.mockRestore();
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+      if (originalSpeechRecognition === undefined) delete speechWindow.SpeechRecognition;
+      else speechWindow.SpeechRecognition = originalSpeechRecognition;
+      if (originalWebkitSpeechRecognition === undefined)
+        delete speechWindow.webkitSpeechRecognition;
+      else speechWindow.webkitSpeechRecognition = originalWebkitSpeechRecognition;
+    }
+  });
 });
 
 describe("ChatView 小出しの最中の送信（#196）", () => {

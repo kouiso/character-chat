@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { useMessageMarks } from "../hook/use-message-marks";
-import { useVoiceCall, voiceCallSupported, type VoiceCallState } from "../hook/use-voice-call";
+import { useVoiceCall, useVoiceCallSupported, type VoiceCallState } from "../hook/use-voice-call";
 import { runBranchAction } from "../lib/branch";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
 import {
@@ -389,6 +389,7 @@ const ChatTray = ({
   "busy" | "imageBusy" | "pending" | "onImage" | "trayContent" | "call"
 >) => {
   const inCall = call.state !== "idle";
+  const callSupported = useVoiceCallSupported();
   return (
     <section className="v2-talk-tray" aria-label="トークの操作">
       <div className="v2-talk-handle" aria-hidden="true" />
@@ -403,7 +404,7 @@ const ChatTray = ({
           <TalkIcon name="image" />
           {imageBusy ? "描いています" : "画像をもらう"}
         </button>
-        {voiceCallSupported() && (
+        {callSupported && (
           <button
             type="button"
             className="v2-talk-tile"
