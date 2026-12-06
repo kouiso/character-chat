@@ -877,7 +877,8 @@ const ChatViewInner = ({
   // 枝操作で同じ位置の返事が差し替わっても変わるよう、履歴の読み直しの度に進める番号。
   // 候補チップは返事の並び番号と合わせて使い、枝替わりでも取り直し・閉じた印の解除が効く。
   const [historyNonce, setHistoryNonce] = useState(0);
-  const [storyId, setStoryId] = useState<string | null>(null);
+  const [linkedStoryId, setLinkedStoryId] = useState<string | null>(null);
+  const effectiveStoryId = linkedStoryId ?? storyId ?? null;
   // トレイ側の雰囲気シートで変えた時に場面帯へ読み直しを伝える合図。
   const [sceneReload, setSceneReload] = useState(0);
   const conversationId = useRef<string | null>(null);
@@ -1237,7 +1238,7 @@ const ChatViewInner = ({
       new AbortController().signal,
     );
     nextTurn.current = history.nextTurn;
-    setStoryId(history.storyId ?? null);
+    setLinkedStoryId(history.storyId ?? null);
     setBubbles(history.bubbles);
     // 同じ位置の返事が差し替わっても候補チップへ「進んだ」ことを伝える。
     setHistoryNonce((count) => count + 1);
@@ -1530,7 +1531,7 @@ const ChatViewInner = ({
         const history = await loadChatHistory(characterId, saved.conversationId, abort.signal);
         if (abort.signal.aborted) return;
         nextTurn.current = history.nextTurn;
-        setStoryId(history.storyId ?? null);
+        setLinkedStoryId(history.storyId ?? null);
         // 確定済みの発言が残る会話へ「初回のひとこと」を足すと、あとから挨拶が混ざる。
         setGreeting((previous) => (history.bubbles.length === 0 ? previous : null));
         bubblesRef.current = history.bubbles;
@@ -1582,7 +1583,7 @@ const ChatViewInner = ({
     const turn: PendingTurn = {
       characterId,
       conversationId: conversationId.current ?? crypto.randomUUID(),
-      storyId,
+      storyId: effectiveStoryId ?? undefined,
       requestId: crypto.randomUUID(),
       text,
       baseTurn: nextTurn.current,
@@ -1714,7 +1715,7 @@ const ChatViewInner = ({
     try {
       const history = await loadChatHistory(characterId, targetConversationId, abort.signal);
       nextTurn.current = history.nextTurn;
-      setStoryId(history.storyId ?? null);
+      setLinkedStoryId(history.storyId ?? null);
       setBubbles(history.bubbles);
     } catch (cause) {
       setError(failureMessage(cause));
@@ -1893,7 +1894,7 @@ const ChatViewInner = ({
                 <span className="v2-talk-row-value">{suggestOn ? "オン" : "オフ"}</span>
               </button>
               <StoryForeshadowSlot
-                storyId={storyId}
+                storyId={effectiveStoryId}
                 getConversationId={getCurrentConversationId}
                 reloadSignal={historyVersion}
               />

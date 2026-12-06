@@ -9,6 +9,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { characterTable } from "../../../src/schema/character";
 import { userTable } from "../../../src/schema/user";
 
+import { loadUnlockedForeshadowPromptEntries } from "./foreshadow-prompt";
 import { openLocalD1, type LocalD1 } from "./test/local-d1";
 import {
   v2ConversationTable,
@@ -76,6 +77,12 @@ describe("v2_foreshadow migration", () => {
       unlockedBy: "manual",
       createdAt: 1,
     });
+    expect(await loadUnlockedForeshadowPromptEntries(local.db, conversationId)).toEqual([
+      { id: `foreshadow:${foreshadowId}`, content: "【解放済み伏線】h: r" },
+    ]);
+    expect(await loadUnlockedForeshadowPromptEntries(local.db, `${conversationId}-other`)).toEqual(
+      [],
+    );
 
     await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.id, foreshadowId));
     const afterForeshadowDelete = await local.db

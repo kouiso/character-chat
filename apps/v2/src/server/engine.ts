@@ -6,6 +6,7 @@ import {
   createDb,
   ensureConversationVersion,
   ensureCurrentVersion,
+  loadUnlockedForeshadowPromptEntries,
   loadVersionedCharacter,
   readDisplayHistory,
   readD1StoredTurn,
@@ -43,6 +44,7 @@ import {
   readUserPersonaForPrompt,
   type ChatMode,
 } from "./user-settings";
+
 
 export { LOCAL_USER_ID } from "./identity";
 
@@ -293,9 +295,10 @@ export const startTurn = async (
         },
         query,
       ),
-    retrieveDocuments: memoryVectorReady(env)
-      ? (query) =>
-          retrieveDocumentChunks(
+    retrieveDocuments: async (query) => {
+      const foreshadows = await loadUnlockedForeshadowPromptEntries(db, conversationId);
+      const documents = memoryVectorReady(env)
+        ? await retrieveDocumentChunks(
             db,
             env,
             { userId: LOCAL_USER_ID, characterId: input.characterId },
@@ -306,7 +309,9 @@ export const startTurn = async (
               content: `【${entry.title}】${entry.content}`,
             })),
           )
-      : undefined,
+        : [];
+      return [...foreshadows, ...documents];
+    },
     store: guardStopped(
       createStore(
         db,

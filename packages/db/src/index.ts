@@ -27,6 +27,7 @@ export * from "./push-subscription-store";
 export * from "./group-store";
 export * from "./usage-store";
 export * from "./document-store";
+export * from "./foreshadow-prompt";
 export * from "./log";
 export * from "./user-settings-store";
 export * from "./lore-store";
