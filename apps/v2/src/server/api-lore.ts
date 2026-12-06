@@ -19,6 +19,7 @@ const json = (status: number, body: Record<string, unknown>): Response =>
 const bodySchema = z.object({
   keyword: z.string(),
   content: z.string(),
+  expectedUpdatedAt: z.number().optional(),
 });
 
 const errorResponse = (error: unknown): Response => {
@@ -79,6 +80,7 @@ export const handleLoreUpdate = async (
       id: loreId,
       keyword: parsed.data.keyword,
       content: parsed.data.content,
+      expectedUpdatedAt: parsed.data.expectedUpdatedAt,
     });
     if (!entry) return json(404, { code: "not_found" });
     return json(200, { entry });

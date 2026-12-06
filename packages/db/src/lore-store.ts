@@ -2,6 +2,7 @@
 // 全操作を利用者×キャラで絞る。他の人の資料は読めず、直せず、消せん。
 import { and, asc, eq, sql } from "drizzle-orm";
 
+import { LORE_CONTENT_MAX, LORE_ENTRY_LIMIT, LORE_KEYWORD_MAX } from "./lore-limits";
 import { v2LoreEntryTable } from "./v2-schema";
 
 import type { V2Db } from "./client";
@@ -15,14 +16,11 @@ export type LoreEntry = {
   updatedAt: number;
 };
 
-export const LORE_KEYWORD_MAX = 40;
-export const LORE_CONTENT_MAX = 800;
-// 1キャラの資料の上限。語の照合は全件を舐めるので、青天井にはせん。
-export const LORE_ENTRY_LIMIT = 100;
+export { LORE_CONTENT_MAX, LORE_ENTRY_LIMIT, LORE_KEYWORD_MAX };
 // 1回の返答へ渡す資料の上限。指示文を資料で埋め尽くさんための床。
 export const LORE_MATCH_LIMIT = 5;
 
-export type LoreErrorCode = "invalid" | "duplicate_keyword" | "limit_reached";
+export type LoreErrorCode = "invalid" | "duplicate_keyword" | "limit_reached" | "conflict";
 
 export class LoreError extends Error {
   code: LoreErrorCode;
@@ -126,22 +124,40 @@ export const updateLoreEntry = async (
     keyword,
     content,
     now = Date.now(),
+    expectedUpdatedAt,
   }: {
     scope: LoreScope;
     id: string;
     keyword: string;
     content: string;
     now?: number;
+    expectedUpdatedAt?: number;
   },
 ): Promise<LoreEntry | null> => {
   const value = normalize({ keyword, content });
   try {
     const [row] = await db
       .update(v2LoreEntryTable)
-      .set({ ...value, updatedAt: now })
-      .where(and(scopeWhere(scope), eq(v2LoreEntryTable.id, id)))
+      .set({ ...value, updatedAt: sql`max(${now}, ${v2LoreEntryTable.updatedAt} + 1)` })
+      .where(
+        and(
+          scopeWhere(scope),
+          eq(v2LoreEntryTable.id, id),
+          ...(expectedUpdatedAt === undefined
+            ? []
+            : [eq(v2LoreEntryTable.updatedAt, expectedUpdatedAt)]),
+        ),
+      )
       .returning(columns);
-    return row ?? null;
+    if (row) return row;
+    if (expectedUpdatedAt !== undefined) {
+      const [current] = await db
+        .select({ id: v2LoreEntryTable.id })
+        .from(v2LoreEntryTable)
+        .where(and(scopeWhere(scope), eq(v2LoreEntryTable.id, id)));
+      if (current) throw new LoreError("conflict");
+    }
+    return null;
   } catch (error) {
     if (isUniqueViolation(error)) throw new LoreError("duplicate_keyword");
     throw error;

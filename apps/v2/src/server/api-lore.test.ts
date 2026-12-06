@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { addLoreEntry } from "@v2/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
@@ -21,9 +22,18 @@ const request = (body: unknown) =>
     body: JSON.stringify(body),
   });
 
-type EntryBody = { entry: { id: string; keyword: string; content: string } };
-type ListBody = { entries: { id: string; keyword: string; content: string }[] };
-type ErrorBody = { code: string };
+const entryBodySchema = z.object({
+  entry: z.object({
+    id: z.string(),
+    keyword: z.string(),
+    content: z.string(),
+    updatedAt: z.number(),
+  }),
+});
+const listBodySchema = z.object({
+  entries: z.array(z.object({ id: z.string(), keyword: z.string(), content: z.string() })),
+});
+const errorBodySchema = z.object({ code: z.string() });
 
 describe("資料 API", () => {
   let local: LocalD1;
@@ -73,11 +83,11 @@ describe("資料 API", () => {
       request({ keyword: "王都", content: "首都" }),
     );
     expect(created.status).toBe(201);
-    const createdBody: EntryBody = await created.json();
+    const createdBody = entryBodySchema.parse(await created.json());
     expect(createdBody.entry).toMatchObject({ keyword: "王都", content: "首都" });
 
     const listed = await handleLoreList(characterId);
-    const listBody: ListBody = await listed.json();
+    const listBody = listBodySchema.parse(await listed.json());
     expect(listed.status).toBe(200);
     expect(listBody.entries.map((entry) => entry.keyword)).toEqual(["王都"]);
 
@@ -87,14 +97,43 @@ describe("資料 API", () => {
       request({ keyword: "王都", content: "城壁の都" }),
     );
     expect(updated.status).toBe(200);
-    const updatedBody: EntryBody = await updated.json();
+    const updatedBody = entryBodySchema.parse(await updated.json());
     expect(updatedBody.entry.content).toBe("城壁の都");
 
     const deleted = await handleLoreDelete(characterId, createdBody.entry.id);
     expect(deleted.status).toBe(200);
     expect((await handleLoreList(characterId)).status).toBe(200);
-    const afterDelete: ListBody = await (await handleLoreList(characterId)).json();
+    const afterDelete = listBodySchema.parse(await (await handleLoreList(characterId)).json());
     expect(afterDelete.entries).toEqual([]);
+  });
+
+  it("更新時の版が古ければ conflict を返す", async () => {
+    const created = await handleLoreCreate(
+      characterId,
+      request({ keyword: "王都", content: "古い本文" }),
+    );
+    const createdBody = entryBodySchema.parse(await created.json());
+    const first = await handleLoreUpdate(
+      characterId,
+      createdBody.entry.id,
+      request({
+        keyword: "王都",
+        content: "新しい本文",
+        expectedUpdatedAt: createdBody.entry.updatedAt,
+      }),
+    );
+    expect(first.status).toBe(200);
+    const stale = await handleLoreUpdate(
+      characterId,
+      createdBody.entry.id,
+      request({
+        keyword: "王都",
+        content: "古い版からの本文",
+        expectedUpdatedAt: createdBody.entry.updatedAt,
+      }),
+    );
+    expect(stale.status).toBe(409);
+    expect(errorBodySchema.parse(await stale.json()).code).toBe("conflict");
   });
 
   it("入力不正は invalid、重複は duplicate_keyword で返る", async () => {
@@ -106,7 +145,7 @@ describe("資料 API", () => {
     ]) {
       const response = await handleLoreCreate(characterId, request(body));
       expect(response.status).toBe(422);
-      const errorBody: ErrorBody = await response.json();
+      const errorBody = errorBodySchema.parse(await response.json());
       expect(errorBody.code).toBe("invalid");
     }
 
@@ -116,7 +155,7 @@ describe("資料 API", () => {
       request({ keyword: "魔剣", content: "2" }),
     );
     expect(duplicate.status).toBe(409);
-    const duplicateBody: ErrorBody = await duplicate.json();
+    const duplicateBody = errorBodySchema.parse(await duplicate.json());
     expect(duplicateBody.code).toBe("duplicate_keyword");
   });
 
@@ -140,7 +179,7 @@ describe("資料 API", () => {
       content: "別キャラ",
     });
 
-    const listed: ListBody = await (await handleLoreList(characterId)).json();
+    const listed = listBodySchema.parse(await (await handleLoreList(characterId)).json());
     expect(listed.entries).toEqual([]);
     for (const [id, body] of [
       [foreign.id, { keyword: "上書き", content: "x" }],

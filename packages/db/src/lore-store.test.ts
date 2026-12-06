@@ -142,6 +142,36 @@ describe("lore store (local D1)", () => {
     expect(await deleteLoreEntry(local.db, { scope, id: added.id })).toBe(false);
   });
 
+  it("更新時の版が古ければ conflict で上書きしない", async () => {
+    const added = await addLoreEntry(local.db, {
+      scope,
+      keyword: "王都",
+      content: "古い本文",
+      now: 10,
+    });
+    const updated = await updateLoreEntry(local.db, {
+      scope,
+      id: added.id,
+      keyword: "王都",
+      content: "新しい本文",
+      now: 20,
+      expectedUpdatedAt: 10,
+    });
+    expect(updated?.updatedAt).toBe(20);
+    await expect(
+      updateLoreEntry(local.db, {
+        scope,
+        id: added.id,
+        keyword: "王都",
+        content: "古い版からの本文",
+        now: 30,
+        expectedUpdatedAt: 10,
+      }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    expect((await listLoreEntries(local.db, scope))[0]?.content).toBe("新しい本文");
+    await deleteLoreEntry(local.db, { scope, id: added.id });
+  });
+
   it("他の人・他のキャラの資料は見えず、直せず、消せない", async () => {
     const mine = await addLoreEntry(local.db, {
       scope,

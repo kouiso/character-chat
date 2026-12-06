@@ -13,6 +13,7 @@ import {
 } from "../lib/character-editor";
 
 import { CharacterForm } from "./character-form";
+import { CharacterLoreSection } from "./character-lore-section";
 
 import type { CharacterContent } from "@v2/db/character-version";
 
@@ -48,6 +49,9 @@ const CharacterActionConfirmation = ({
       </button>
     </section>
   ) : null;
+
+const CharacterLoreEditorSection = ({ characterId }: { characterId?: string }) =>
+  characterId ? <CharacterLoreSection characterId={characterId} /> : null;
 
 const EditorResourceLinks = ({ characterId }: { characterId?: string }) =>
   characterId ? (
@@ -196,6 +200,7 @@ export const CharacterEditor = ({
         onSubmit={save}
         disabled={editingDisabled}
       />
+      <CharacterLoreEditorSection characterId={characterId} />
       {/* 版の一覧・戻しは専用の画面へ（板 Versions）。編集の画面は「ほか」の行から入る。 */}
       <EditorResourceLinks characterId={characterId} />
       <CharacterActionConfirmation

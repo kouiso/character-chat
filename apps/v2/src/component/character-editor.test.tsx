@@ -84,6 +84,7 @@ describe("CharacterEditor", () => {
       expect.objectContaining({ method: "POST" }),
     );
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty("userId");
+    expect(screen.queryByRole("button", { name: /^資料（キーワード）/ })).toBeNull();
   });
 
   it("古いrevisionの保存を拒否されても入力を保持する", async () => {
@@ -122,5 +123,6 @@ describe("CharacterEditor", () => {
       "href",
       "/chat/character/documents",
     );
+    expect(screen.getByRole("button", { name: /^資料（キーワード）/ })).toBeInTheDocument();
   });
 });
