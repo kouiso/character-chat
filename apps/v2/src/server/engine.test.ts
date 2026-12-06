@@ -9,6 +9,18 @@ const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 const captured = vi.hoisted(() => ({
   budget: undefined as Partial<ContextBudget> | undefined,
   model: undefined as { responses?: string[] } | undefined,
+  retrieveLoreEntries: undefined as ((query: string) => Promise<unknown[]>) | undefined,
+}));
+const loreState = vi.hoisted(() => ({
+  scopes: [] as { userId: string; characterId: string }[],
+  entries: [] as {
+    id: string;
+    keyword: string;
+    content: string;
+    createdAt: number;
+    updatedAt: number;
+  }[],
+  error: undefined as Error | undefined,
 }));
 const versionState = vi.hoisted(() => ({ available: true, calls: [] as string[] }));
 
@@ -24,6 +36,11 @@ vi.mock("@v2/db", async (importOriginal) => ({
   createDb: () => ({}),
   createD1TurnStore: () => ({}),
   listLegacySourceUserIds: async () => [],
+  listLoreEntries: async (_db: unknown, scope: { userId: string; characterId: string }) => {
+    loreState.scopes.push(scope);
+    if (loreState.error) throw loreState.error;
+    return loreState.entries;
+  },
   ensureCurrentVersion: async () => {
     versionState.calls.push("ensure-current");
     return { versionId: "version-1", revision: 1 };
@@ -62,10 +79,12 @@ vi.mock("@v2/engine", async (importOriginal) => ({
   createTurnGraph: (deps: {
     contextBudget?: Partial<ContextBudget>;
     model?: { responses?: string[] };
+    retrieveLoreEntries?: (query: string) => Promise<unknown[]>;
   }) => {
     versionState.calls.push("create-graph");
     captured.budget = deps.contextBudget;
     captured.model = deps.model;
+    captured.retrieveLoreEntries = deps.retrieveLoreEntries;
     return {};
   },
   runTurn: async function* () {},
@@ -78,6 +97,10 @@ const start = () => startTurn({ characterId: "c", conversationId: "conv", text: 
 beforeEach(() => {
   captured.budget = undefined;
   captured.model = undefined;
+  captured.retrieveLoreEntries = undefined;
+  loreState.scopes = [];
+  loreState.entries = [];
+  loreState.error = undefined;
   versionState.available = true;
   versionState.calls = [];
 });
@@ -109,6 +132,31 @@ describe("startTurn の履歴予算", () => {
     versionState.available = false;
     await expect(start()).rejects.toBeInstanceOf(CharacterNotFoundError);
     expect(versionState.calls).toEqual(["ensure-current", "pin-conversation", "load-pinned"]);
+  });
+
+  it("資料の取得は local user × 対象キャラで絞り、当たった語だけを資料形で返す (#380)", async () => {
+    platform.env = { APP_ENV: "test", V2_FAKE_MODEL: "1" };
+    loreState.entries = [
+      {
+        id: "lore-1",
+        keyword: "王都",
+        content: "城壁の都",
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ];
+    await start();
+    const entries = await captured.retrieveLoreEntries?.("王都へ着いた");
+    expect(loreState.scopes).toEqual([{ userId: "local", characterId: "c" }]);
+    expect(entries).toEqual([{ id: "lore-1", content: "【王都】城壁の都" }]);
+    expect(await captured.retrieveLoreEntries?.("宿を探す")).toEqual([]);
+  });
+
+  it("資料の読み取りに失敗しても空の資料で返答生成へ進める (#380)", async () => {
+    platform.env = { APP_ENV: "test", V2_FAKE_MODEL: "1" };
+    loreState.error = new Error("d1 read failed");
+    await start();
+    expect(await captured.retrieveLoreEntries?.("王都へ着いた")).toEqual([]);
   });
 
   it("pins the conversation version before creating the generation graph", async () => {

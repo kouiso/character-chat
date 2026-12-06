@@ -293,12 +293,17 @@ export const buildMemoryQuery = (userText: string, history: HistoryMessage[]): s
   return `${userText}\n${previous.slice(-room)}`;
 };
 
+export const buildLoreQuery = (userText: string, history: HistoryMessage[]): string =>
+  [userText, ...history.slice(-4).map((message) => message.content)].join("\n");
+
 export type TurnGraphDeps = {
   contextBudget?: Partial<ContextBudget>;
   // 記憶の取り出し（RIT-84）。束ねが無くても注入する（固定だけでも入るので）。
   retrieveMemories?: (conversationId: string, query: string) => Promise<MemoryRetrievalResult>;
   // RIT-115: キャラの設定資料の検索。記憶とは別口（キャラごと・会話を跨ぐ）。
   retrieveDocuments?: (query: string) => Promise<MemoryContextEntry[]>;
+  // #380: 登録語に当たったロアブック。文脈検索とは別口で、語が出た時だけ入る。
+  retrieveLoreEntries?: (query: string) => Promise<MemoryContextEntry[]>;
   model: TurnModel;
   // RIT-102: 拒否・時間切れ・5xx で順に試す逃げ道チェーン。未指定時は model 1 本だけ。
   models?: ModelCandidate[];
@@ -674,7 +679,7 @@ const buildContextBlocks = async (
     : MEMORY_CONTEXT_HEADER + (state.retrieved.join("\n") || "該当する記憶はありません。");
   // 設定資料は記憶の後ろ。資料が無い時はメッセージ自体を出さん（空約束を書かん）。
   const documentsBlock =
-    deps.retrieveDocuments && state.retrievedDocuments.length > 0
+    (deps.retrieveDocuments || deps.retrieveLoreEntries) && state.retrievedDocuments.length > 0
       ? DOCUMENT_CONTEXT_HEADER + state.retrievedDocuments.join("\n")
       : null;
   // ユーザーの人物像は会話履歴の直前。記憶や資料より新しい指示として読ませる。
@@ -853,9 +858,11 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           retrievedMemories: packed.used,
           // 検索の終わり方の印（RIT-84）。取り出しの注入が無い時は null のまま。
           memoryRetrieval: memory?.status ?? null,
-          retrievedDocuments: packDocumentContext(
-            (await deps.retrieveDocuments?.(state.userText)) ?? [],
-          ),
+          retrievedDocuments: packDocumentContext([
+            ...((await deps.retrieveLoreEntries?.(buildLoreQuery(state.userText, state.history))) ??
+              []),
+            ...((await deps.retrieveDocuments?.(state.userText)) ?? []),
+          ]),
         };
       })
       .addNode("compose", async (state) => {
