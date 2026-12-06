@@ -1115,6 +1115,35 @@ describe("ChatRoom", () => {
       await retry.body?.cancel();
     });
 
+    it("会話作成前にストーリーが消えても同じ受付番号の再接続を 404 にしない", async () => {
+      const room = newRoom();
+      withRoom(room);
+      const conversationId = newConversation();
+      const storyId = `story-precreate-${crypto.randomUUID()}`;
+      const requestId = `req-precreate-${crypto.randomUUID()}`;
+      await insertStory(storyId);
+
+      const first = await post({
+        conversationId,
+        requestId,
+        text: "同じ文",
+        storyId,
+      });
+      expect(first.status).toBe(200);
+      await first.body?.cancel();
+
+      await local.d1.prepare("DELETE FROM v2_story WHERE id = ?").bind(storyId).run();
+      const reconnect = await post({
+        conversationId,
+        requestId,
+        text: "同じ文",
+        storyId,
+      });
+
+      expect(reconnect.status).toBe(200);
+      await reconnect.body?.cancel();
+    });
+
     it("同じ受付番号で画面入力の storyId が違えば API 経路でも conflict にする", async () => {
       const room = newRoom();
       withRoom(room);

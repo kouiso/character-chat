@@ -223,13 +223,18 @@ export const handleChatRequest = async (id: string, request: Request): Promise<R
     ({ env } = await getPlatform());
     // 設定ミスを ChatRoom の3回リトライまで持ち込まず、受付前に1回で落とす。
     contextBudgetFromEnv(env);
-    const storyId = await validateStoryLink(env, {
-      characterId: id,
-      conversationId: parsed.data.conversationId,
-      storyId: parsed.data.storyId,
-    });
     const room = chatRoomFor(env, parsed.data.conversationId);
-    const limited = await dailyLimitResponse(env, await peekOrNull(room, parsed.data.requestId));
+    const existing = await peekOrNull(room, parsed.data.requestId);
+    // 受付済みの番号では部屋の digest だけを確かめればよい。
+    // 会話作成前にストーリーが消えても、再接続を 404 で止めない。
+    const storyId = existing
+      ? undefined
+      : await validateStoryLink(env, {
+          characterId: id,
+          conversationId: parsed.data.conversationId,
+          storyId: parsed.data.storyId,
+        });
+    const limited = await dailyLimitResponse(env, existing);
     if (limited) return limited;
     const receipt = await room.submit({
       ...parsed.data,
