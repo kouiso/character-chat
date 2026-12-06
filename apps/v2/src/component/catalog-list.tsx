@@ -56,7 +56,7 @@ const uniqueTags = (items: CatalogItem[]) => {
       tags.push(tag);
     }
   }
-  return tags.slice(0, 12);
+  return tags;
 };
 
 const CatalogEmpty = ({
