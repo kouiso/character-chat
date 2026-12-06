@@ -3,6 +3,7 @@
 import { Link } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { dayLabel, timeLabel } from "../lib/day-label";
 
 import {
   AlertIcon,
@@ -21,28 +22,9 @@ import type { CharacterListItem } from "../server/characters";
 
 import "./home-screen.css";
 
-const WEEKDAYS = ["日曜", "月曜", "火曜", "水曜", "木曜", "金曜", "土曜"] as const;
+export const formatHomeDay = (time: number) => dayLabel(time);
 
-const dayStart = (time: number) => {
-  const d = new Date(time);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-};
-
-// 暦の語はひらがな（きょう・きのう）。1 週間以内は曜日、それより前は日付（WORDING.md）
-export const formatHomeDay = (time: number) => {
-  const diffDays = Math.round((dayStart(Date.now()) - dayStart(time)) / 86_400_000);
-  if (diffDays <= 0) return "きょう";
-  if (diffDays === 1) return "きのう";
-  if (diffDays < 7) return WEEKDAYS[new Date(time).getDay()];
-  const d = new Date(time);
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
-};
-
-export const formatHomeTime = (time: number) => {
-  const d = new Date(time);
-  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
+export const formatHomeTime = (time: number) => timeLabel(time);
 
 // セリフの吹き出しと行のプレビューは板どおり「」で包む。本文に既に括弧があればそのまま
 const quoteLine = (text: string) => (text.startsWith("「") ? text : `「${text}」`);

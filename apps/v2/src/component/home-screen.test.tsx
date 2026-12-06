@@ -17,11 +17,13 @@ import {
   HomeLoadingScreen,
   HomeScreen,
   formatHomeDay,
+  formatHomeTime,
   type HomeContinuation,
 } from "./home-screen";
 
 import type { AnyRootRoute } from "@tanstack/react-router";
 import type { CharacterListItem } from "../server/characters";
+import { jstDateKey } from "../server/jst-date";
 
 const character = (over: Partial<CharacterListItem> = {}): CharacterListItem => ({
   id: crypto.randomUUID(),
@@ -186,12 +188,10 @@ describe("ホーム（いつもの子が迎える）", () => {
     expect(within(chatRow).getByText("さくら")).toBeInTheDocument();
     expect(within(groupRow).getByText("宅飲みの夜")).toBeInTheDocument();
     const weekdays = ["日曜", "月曜", "火曜", "水曜", "木曜", "金曜", "土曜"] as const;
-    expect(
-      within(chatRow).getByText(weekdays[new Date(older.updatedAt).getDay()]),
-    ).toBeInTheDocument();
-    expect(
-      within(groupRow).getByText(weekdays[new Date(group.updatedAt).getDay()]),
-    ).toBeInTheDocument();
+    const weekdayOf = (time: number) =>
+      weekdays[new Date(`${jstDateKey(time)}T00:00:00Z`).getUTCDay()];
+    expect(within(chatRow).getByText(weekdayOf(older.updatedAt))).toBeInTheDocument();
+    expect(within(groupRow).getByText(weekdayOf(group.updatedAt))).toBeInTheDocument();
     // グループ（2 日前）が会話（3 日前）より先に並ぶ
     expect(
       groupRow.compareDocumentPosition(chatRow) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -293,8 +293,15 @@ describe("日付の書き方（WORDING.md）", () => {
     expect(formatHomeDay(Date.now() - day)).toBe("きのう");
     const threeDaysAgo = new Date(Date.now() - 3 * day);
     const weekdays = ["日曜", "月曜", "火曜", "水曜", "木曜", "金曜", "土曜"] as const;
-    expect(formatHomeDay(threeDaysAgo.getTime())).toBe(weekdays[threeDaysAgo.getDay()]);
+    const threeDayKey = jstDateKey(threeDaysAgo.getTime());
+    const weekday = weekdays[new Date(`${threeDayKey}T00:00:00Z`).getUTCDay()];
+    expect(formatHomeDay(threeDaysAgo.getTime())).toBe(weekday);
     const old = new Date(Date.now() - 30 * day);
-    expect(formatHomeDay(old.getTime())).toBe(`${old.getMonth() + 1}月${old.getDate()}日`);
+    const [, month, date] = jstDateKey(old.getTime()).split("-").map(Number);
+    expect(formatHomeDay(old.getTime())).toBe(`${month}月${date}日`);
+  });
+
+  it("時刻はサーバーの TZ ではなく JST で書く", () => {
+    expect(formatHomeTime(Date.parse("2026-01-01T00:30:00+09:00"))).toBe("0:30");
   });
 });
