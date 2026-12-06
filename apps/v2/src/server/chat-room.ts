@@ -98,6 +98,9 @@ export type SubmitTurn = {
   characterId: string;
   conversationId: string;
   storyId?: string;
+  // 重複受付の digest だけに使う、画面が送った元の storyId。
+  // DB 解決後の storyId が削除で undefined へ変わっても、同じ送信の retry を conflict にしない。
+  requestedStoryId?: string;
   text: string;
   retry?: boolean;
   kind?: JobKind;
@@ -144,7 +147,12 @@ const hashInput = async (input: SubmitTurn): Promise<string> => {
     JSON.stringify(
       input.kind === "regenerate"
         ? [input.characterId, input.conversationId, "regenerate", input.turn]
-        : [input.characterId, input.conversationId, input.text, input.storyId ?? null],
+        : [
+            input.characterId,
+            input.conversationId,
+            input.text,
+            input.requestedStoryId ?? input.storyId ?? null,
+          ],
     ),
   );
   const digest = await crypto.subtle.digest("SHA-256", bytes);

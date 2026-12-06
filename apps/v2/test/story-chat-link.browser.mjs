@@ -22,6 +22,9 @@ try {
   });
   const page = await context.newPage();
   await page.goto(`${base}/stories`);
+  // SSR の見た目だけではクリックの受け口が無い。導線自体を見る試験なので、
+  // client entry が読み込まれるまで待ってから操作する。
+  await page.waitForLoadState("networkidle");
   await page
     .getByRole("button", { name: /ストーリーをつくる/ })
     .first()
@@ -29,7 +32,7 @@ try {
   await page.locator('[role="radio"]').first().click();
   const title = `導線試験 ${Date.now()}`;
   await page.locator("#story-title").fill(title);
-  await page.getByRole("button", { name: "つくる" }).click();
+  await page.getByRole("button", { name: "つくる", exact: true }).click();
   await page.waitForURL(/\/stories\/[^/]+$/, { timeout: 10_000 });
   const storyId = new URL(page.url()).pathname.split("/").at(-1);
   assert.ok(storyId, "story id が URL にある");

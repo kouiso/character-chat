@@ -720,6 +720,38 @@ describe("createD1TurnStore", () => {
     expect(row).toEqual({ id: conversationId, storyId: null });
   });
 
+  it.each([
+    ["他人のストーリー", { userId: "other-user", storyCharacterId: null }],
+    ["別キャラのストーリー", { userId: "vitest", storyCharacterId: "other-character" }],
+  ])("会話作成で%sなら story_id は null にする", async (_label, input) => {
+    const storyId = `story-boundary-${crypto.randomUUID()}`;
+    await local.db.insert(v2StoryTable).values({
+      id: storyId,
+      userId: input.userId,
+      characterId: input.storyCharacterId ?? characterId,
+      title: "境界試験",
+      worldview: "",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const conversationId = newConversationId();
+
+    await ensureConversationVersion(local.db, {
+      conversationId,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${conversationId}`,
+      storyId,
+    });
+
+    const [row] = await local.db
+      .select({ id: v2ConversationTable.id, storyId: v2ConversationTable.storyId })
+      .from(v2ConversationTable)
+      .where(eq(v2ConversationTable.id, conversationId));
+    expect(row).toEqual({ id: conversationId, storyId: null });
+  });
+
   it("結んだストーリーを消しても会話行が残り story_id は null へ戻る", async () => {
     const storyId = `story-delete-${crypto.randomUUID()}`;
     await local.db.insert(v2StoryTable).values({

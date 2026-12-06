@@ -231,7 +231,12 @@ export const handleChatRequest = async (id: string, request: Request): Promise<R
     const room = chatRoomFor(env, parsed.data.conversationId);
     const limited = await dailyLimitResponse(env, await peekOrNull(room, parsed.data.requestId));
     if (limited) return limited;
-    const receipt = await room.submit({ ...parsed.data, storyId, characterId: id });
+    const receipt = await room.submit({
+      ...parsed.data,
+      storyId,
+      requestedStoryId: parsed.data.storyId,
+      characterId: id,
+    });
     if (receipt.status !== "accepted") {
       return rejectedReceiptResponse(room, receipt);
     }
