@@ -20,7 +20,7 @@ export const initialNameFromSearch = (name: string | undefined): string | undefi
     .join("");
 };
 
-const NewCharacterPage = () => {
+export const NewCharacterPage = () => {
   const { ownerUserId } = routeApi.useLoaderData();
   const { name } = routeApi.useSearch();
   const navigate = useNavigate();

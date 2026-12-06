@@ -510,6 +510,7 @@ describe("出会う（公開キャラ）", () => {
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
     fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
     expect(await screen.findByText("公開キャラを読み込んでいます")).toBeInTheDocument();
+    await waitFor(() => expect(resolveCatalog).toBeDefined());
     resolveCatalog?.(Response.json({ items: [catalogItem()] }));
     expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
   });
@@ -539,8 +540,9 @@ describe("出会う（公開キャラ）", () => {
     const newUrl = [...pending.keys()].find((url) => url.includes("q=新しい"));
     pending.get(newUrl ?? "")?.(Response.json({ items: [catalogItem({ name: "新しい子" })] }));
     expect(await screen.findByRole("link", { name: "新しい子のプロフィール" })).toBeInTheDocument();
-    pending.get(oldUrl ?? "")?.(Response.json({ items: [catalogItem({ name: "古い子" })] }));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => {
+      pending.get(oldUrl ?? "")?.(Response.json({ items: [catalogItem({ name: "古い子" })] }));
+    });
     expect(screen.queryByRole("link", { name: "古い子のプロフィール" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "新しい子のプロフィール" })).toBeInTheDocument();
   });
