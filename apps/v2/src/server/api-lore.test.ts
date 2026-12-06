@@ -23,6 +23,7 @@ const request = (body: unknown) =>
 
 type EntryBody = { entry: { id: string; keyword: string; content: string } };
 type ListBody = { entries: { id: string; keyword: string; content: string }[] };
+type ErrorBody = { code: string };
 
 describe("資料 API", () => {
   let local: LocalD1;
@@ -86,7 +87,8 @@ describe("資料 API", () => {
       request({ keyword: "王都", content: "城壁の都" }),
     );
     expect(updated.status).toBe(200);
-    expect(((await updated.json()) as EntryBody).entry.content).toBe("城壁の都");
+    const updatedBody: EntryBody = await updated.json();
+    expect(updatedBody.entry.content).toBe("城壁の都");
 
     const deleted = await handleLoreDelete(characterId, createdBody.entry.id);
     expect(deleted.status).toBe(200);
@@ -104,7 +106,8 @@ describe("資料 API", () => {
     ]) {
       const response = await handleLoreCreate(characterId, request(body));
       expect(response.status).toBe(422);
-      expect(((await response.json()) as { code: string }).code).toBe("invalid");
+      const errorBody: ErrorBody = await response.json();
+      expect(errorBody.code).toBe("invalid");
     }
 
     await handleLoreCreate(characterId, request({ keyword: "魔剣", content: "1" }));
@@ -113,7 +116,8 @@ describe("資料 API", () => {
       request({ keyword: "魔剣", content: "2" }),
     );
     expect(duplicate.status).toBe(409);
-    expect(((await duplicate.json()) as { code: string }).code).toBe("duplicate_keyword");
+    const duplicateBody: ErrorBody = await duplicate.json();
+    expect(duplicateBody.code).toBe("duplicate_keyword");
   });
 
   it("存在しない・見られないキャラは404", async () => {
