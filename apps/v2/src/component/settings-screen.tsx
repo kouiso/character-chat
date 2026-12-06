@@ -48,6 +48,7 @@ const POV_OPTIONS: { value: NarrationPov; label: string }[] = [
 const REPLY_STYLE_OPTIONS: { value: ReplyStyle; label: string }[] = [
   { value: "normal", label: "ふつう" },
   { value: "choices", label: "選択肢" },
+  { value: "burst", label: "連続" },
 ];
 
 const HAND_OPTIONS: { value: Handedness; label: string }[] = [
