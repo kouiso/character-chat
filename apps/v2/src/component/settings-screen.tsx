@@ -48,6 +48,7 @@ const POV_OPTIONS: { value: NarrationPov; label: string }[] = [
 const REPLY_STYLE_OPTIONS: { value: ReplyStyle; label: string }[] = [
   { value: "normal", label: "ふつう" },
   { value: "choices", label: "選択肢" },
+  { value: "burst", label: "連続" },
 ];
 
 const HAND_OPTIONS: { value: Handedness; label: string }[] = [
@@ -330,7 +331,7 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
           {failures.replyStyle && <FailureBlock failure={failures.replyStyle} />}
           <p className="v2-settings-note">
             {
-              "選択肢にすると、返事のあとに物語の分かれ道を並べる予定です。今は選んだ値を保存するだけで、会話画面にはまだ出ません。次に言う文の候補は、会話ごとの切り替えのままです。"
+              "選択肢にすると、返事のあとに物語の分かれ道を並べる予定です。今は選んだ値を保存するだけで、選択肢は会話画面にはまだ出ません。連続も返事の出方にはまだ効きません。次に言う文の候補は、会話ごとの切り替えのままです。"
             }
           </p>
         </section>
