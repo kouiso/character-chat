@@ -144,7 +144,7 @@ const hashInput = async (input: SubmitTurn): Promise<string> => {
     JSON.stringify(
       input.kind === "regenerate"
         ? [input.characterId, input.conversationId, "regenerate", input.turn]
-        : [input.characterId, input.conversationId, input.text],
+        : [input.characterId, input.conversationId, input.text, input.storyId ?? null],
     ),
   );
   const digest = await crypto.subtle.digest("SHA-256", bytes);

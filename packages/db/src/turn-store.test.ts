@@ -703,6 +703,53 @@ describe("createD1TurnStore", () => {
     });
   });
 
+  it("会話作成時にストーリーが無ければ落とさず story_id を null にする", async () => {
+    const conversationId = newConversationId();
+    await ensureConversationVersion(local.db, {
+      conversationId,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${conversationId}`,
+      storyId: `missing-${crypto.randomUUID()}`,
+    });
+    const [row] = await local.db
+      .select({ id: v2ConversationTable.id, storyId: v2ConversationTable.storyId })
+      .from(v2ConversationTable)
+      .where(eq(v2ConversationTable.id, conversationId));
+    expect(row).toEqual({ id: conversationId, storyId: null });
+  });
+
+  it("結んだストーリーを消しても会話行が残り story_id は null へ戻る", async () => {
+    const storyId = `story-delete-${crypto.randomUUID()}`;
+    await local.db.insert(v2StoryTable).values({
+      id: storyId,
+      userId: "vitest",
+      characterId,
+      title: "削除試験",
+      worldview: "",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const conversationId = newConversationId();
+    await ensureConversationVersion(local.db, {
+      conversationId,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${conversationId}`,
+      storyId,
+    });
+
+    await local.db.delete(v2StoryTable).where(eq(v2StoryTable.id, storyId));
+
+    const [row] = await local.db
+      .select({ id: v2ConversationTable.id, storyId: v2ConversationTable.storyId })
+      .from(v2ConversationTable)
+      .where(eq(v2ConversationTable.id, conversationId));
+    expect(row).toEqual({ id: conversationId, storyId: null });
+  });
+
   it("台帳行が無い会話の phase 更新は null", async () => {
     const conversationId = newConversationId();
     await ensureConversationVersion(local.db, {
