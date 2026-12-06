@@ -153,6 +153,9 @@ const hashInput = async (input: SubmitTurn): Promise<string> => {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+// SQLite では未連携が NULL なので、生成入力の optional との変換だけを1か所へ寄せる。
+const storyIdOf = (job: Job): string | undefined => job.story_id ?? undefined;
+
 export class ChatRoom extends DurableObject<Cloudflare.Env> {
   private running = false;
   private runningJobId: string | null = null;
@@ -785,7 +788,7 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     const turn = await startTurn({
       characterId: job.character_id,
       conversationId: job.conversation_id,
-      storyId: job.story_id ?? undefined,
+      storyId: storyIdOf(job),
       text: job.text,
       expectedTurn: job.turn,
       branch: job.kind === "regenerate",

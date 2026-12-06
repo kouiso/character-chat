@@ -46,6 +46,7 @@ const toErrorResponse = (error: unknown, env: unknown, route: string): Response 
   if (error instanceof CharacterNotFoundError || error instanceof ConversationAccessError) {
     return json(404, { message: "会話またはキャラクターが見つかりません。" });
   }
+  if (error instanceof StoryLinkValidationError) return error.response;
   if (error instanceof CharacterInvalidError) {
     return json(422, { message: "キャラクターの設定を確認してください。" });
   }
@@ -148,23 +149,32 @@ const rejectedReceiptResponse = async (
 const StoryRowSchema = z.object({ user_id: z.string(), character_id: z.string() });
 const ConversationStoryRowSchema = z.object({ story_id: z.string().nullable() });
 
+class StoryLinkValidationError extends Error {
+  constructor(readonly response: Response) {
+    super("ストーリー連携を確認できませんでした。");
+    this.name = "StoryLinkValidationError";
+  }
+}
+
 // 会話作成時だけストーリーを結ぶ。既存会話へあとから別のストーリーを足すと、
 // 解放記録の属する物語が途中で入れ替わるので拒否する。
 const validateStoryLink = async (
   env: Cloudflare.Env,
   input: { characterId: string; conversationId: string; storyId?: string },
-): Promise<Response | null> => {
-  if (!input.storyId) return null;
+): Promise<void> => {
+  if (!input.storyId) return;
   const story = StoryRowSchema.safeParse(
     await env.DB.prepare("SELECT user_id, character_id FROM v2_story WHERE id = ?")
       .bind(input.storyId)
       .first(),
   );
   if (!story.success || story.data.user_id !== LOCAL_USER_ID) {
-    return json(404, { message: "ストーリーが見つかりません。" });
+    throw new StoryLinkValidationError(json(404, { message: "ストーリーが見つかりません。" }));
   }
   if (story.data.character_id !== input.characterId) {
-    return json(400, { message: "ストーリーとキャラクターが一致しません。" });
+    throw new StoryLinkValidationError(
+      json(400, { message: "ストーリーとキャラクターが一致しません。" }),
+    );
   }
   const conversation = ConversationStoryRowSchema.safeParse(
     await env.DB.prepare("SELECT story_id FROM v2_conversation WHERE id = ?")
@@ -172,9 +182,10 @@ const validateStoryLink = async (
       .first(),
   );
   if (conversation.success && conversation.data.story_id !== input.storyId) {
-    return json(400, { message: "この会話には別のストーリーが結ばれています。" });
+    throw new StoryLinkValidationError(
+      json(400, { message: "この会話には別のストーリーが結ばれています。" }),
+    );
   }
-  return null;
 };
 
 // 使いすぎ止め（RIT-103）。部屋にすでに在る受付番号（再接続・二重送信）では回数を重ねて
@@ -212,12 +223,11 @@ export const handleChatRequest = async (id: string, request: Request): Promise<R
     ({ env } = await getPlatform());
     // 設定ミスを ChatRoom の3回リトライまで持ち込まず、受付前に1回で落とす。
     contextBudgetFromEnv(env);
-    const invalidStory = await validateStoryLink(env, {
+    await validateStoryLink(env, {
       characterId: id,
       conversationId: parsed.data.conversationId,
       storyId: parsed.data.storyId,
     });
-    if (invalidStory) return invalidStory;
     const room = chatRoomFor(env, parsed.data.conversationId);
     const limited = await dailyLimitResponse(env, await peekOrNull(room, parsed.data.requestId));
     if (limited) return limited;
