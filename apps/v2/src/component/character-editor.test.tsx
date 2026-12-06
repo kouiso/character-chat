@@ -122,5 +122,6 @@ describe("CharacterEditor", () => {
       "href",
       "/chat/character/documents",
     );
+    expect(screen.getByRole("button", { name: /^資料（キーワード）/ })).toBeInTheDocument();
   });
 });

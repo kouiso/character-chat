@@ -1,0 +1,329 @@
+import { useEffect, useId, useState } from "react";
+
+import {
+  createLoreEntry,
+  deleteLoreEntry,
+  listLoreEntries,
+  LoreRequestError,
+  updateLoreEntry,
+  type LoreEntry,
+} from "../lib/lore";
+
+import "./character-lore-section.css";
+
+const KEYWORD_MAX = 40;
+const CONTENT_MAX = 800;
+
+type LoadState = "idle" | "loading" | "ready" | "error";
+type FormState = { type: "add" } | { type: "edit"; entry: LoreEntry } | null;
+
+const inputError = (keyword: string, content: string): string | null => {
+  const trimmedKeyword = keyword.trim();
+  const trimmedContent = content.trim();
+  if (!trimmedKeyword || !trimmedContent) return "登録語と本文を入力してください。";
+  if (trimmedKeyword.length > KEYWORD_MAX) return "登録語は40文字以内で入力してください。";
+  if (trimmedContent.length > CONTENT_MAX) return "本文は800文字以内で入力してください。";
+  return null;
+};
+
+const requestErrorText = (error: unknown, action: "load" | "save" | "delete"): string => {
+  if (error instanceof LoreRequestError) {
+    if (error.offline || error.status === 0) {
+      return "接続できませんでした。接続を確認して再試行してください。";
+    }
+    if (error.code === "duplicate_keyword") {
+      return "同じ登録語の資料があります。別の語に変えてください。";
+    }
+    if (error.code === "invalid") {
+      return "登録語は1〜40文字、本文は1〜800文字で入力してください。";
+    }
+    if (error.code === "limit_reached") {
+      return "資料は100件までです。不要な資料を消してから足してください。";
+    }
+    if (error.code === "not_found") {
+      return "資料が見つかりませんでした。最新の内容を読み直してください。";
+    }
+  }
+  if (action === "load") return "資料を読めませんでした。接続を確認して再試行してください。";
+  if (action === "delete") return "資料を消せませんでした。接続を確認して再試行してください。";
+  return "資料を保存できませんでした。入力は残っています。接続を確認して再試行してください。";
+};
+
+const LoreForm = ({
+  form,
+  busy,
+  error,
+  onCancel,
+  onSaved,
+}: {
+  form: NonNullable<FormState>;
+  busy: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onSaved: (input: { keyword: string; content: string }) => void;
+}) => {
+  const keywordId = useId();
+  const contentId = useId();
+  const [keyword, setKeyword] = useState(form.type === "edit" ? form.entry.keyword : "");
+  const [content, setContent] = useState(form.type === "edit" ? form.entry.content : "");
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const localError = inputError(keyword, content);
+  return (
+    <form
+      className="v2-lore-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (localError) {
+          setSubmitAttempted(true);
+          return;
+        }
+        onSaved({ keyword, content });
+      }}
+    >
+      <div className="v2-lore-field">
+        <label htmlFor={keywordId}>登録語</label>
+        <input
+          id={keywordId}
+          value={keyword}
+          maxLength={KEYWORD_MAX}
+          disabled={busy}
+          onChange={(event) => setKeyword(event.target.value)}
+        />
+      </div>
+      <div className="v2-lore-field">
+        <label htmlFor={contentId}>本文</label>
+        <textarea
+          id={contentId}
+          rows={4}
+          value={content}
+          maxLength={CONTENT_MAX}
+          disabled={busy}
+          onChange={(event) => setContent(event.target.value)}
+        />
+      </div>
+      {(error || (submitAttempted && localError)) && <p role="alert">{error ?? localError}</p>}
+      <div className="v2-lore-actions">
+        <button type="button" disabled={busy} onClick={onCancel}>
+          キャンセル
+        </button>
+        <button type="submit" disabled={busy}>
+          {form.type === "edit" ? "保存する" : "追加する"}
+        </button>
+      </div>
+    </form>
+  );
+};
+
+export const CharacterLoreSection = ({ characterId }: { characterId: string }) => {
+  const [open, setOpen] = useState(false);
+  const [loadState, setLoadState] = useState<LoadState>("idle");
+  const [entries, setEntries] = useState<LoreEntry[]>([]);
+  const [form, setForm] = useState<FormState>(null);
+  const [confirmDelete, setConfirmDelete] = useState<LoreEntry | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setLoadState("loading");
+    setError(null);
+    listLoreEntries(characterId, controller.signal)
+      .then((loaded) => {
+        if (controller.signal.aborted) return;
+        setEntries(loaded);
+        setLoadState("ready");
+      })
+      .catch((cause) => {
+        if (controller.signal.aborted) return;
+        setError(requestErrorText(cause, "load"));
+        setLoadState("error");
+      });
+    return () => controller.abort();
+  }, [characterId, open, reloadKey]);
+
+  const save = async ({ keyword, content }: { keyword: string; content: string }) => {
+    if (!form) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const input = { keyword: keyword.trim(), content: content.trim() };
+      const saved =
+        form.type === "edit"
+          ? await updateLoreEntry(characterId, form.entry.id, input)
+          : await createLoreEntry(characterId, input);
+      setEntries((current) =>
+        form.type === "edit"
+          ? current.map((entry) => (entry.id === saved.id ? saved : entry))
+          : [...current, saved],
+      );
+      setForm(null);
+    } catch (cause) {
+      setError(requestErrorText(cause, "save"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (entry: LoreEntry) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteLoreEntry(characterId, entry.id);
+      setEntries((current) => current.filter((item) => item.id !== entry.id));
+      setConfirmDelete(null);
+    } catch (cause) {
+      setError(requestErrorText(cause, "delete"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="v2-lore-section" aria-label="資料（キーワード）">
+      <button
+        type="button"
+        className="v2-lore-section-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((previous) => !previous)}
+      >
+        <span className="v2-lore-section-heading">
+          <span className="v2-lore-section-title">資料（キーワード）</span>
+          {!open && (
+            <span className="v2-lore-section-summary">
+              {loadState === "idle" ? "登録語で返答に使う資料" : `${entries.length}件`}
+            </span>
+          )}
+        </span>
+        <span className="v2-lore-section-chevron" aria-hidden="true">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M5 9l7 7 7-7" />
+          </svg>
+        </span>
+      </button>
+      {open && (
+        <div className="v2-lore-section-body">
+          <p className="v2-lore-note">
+            登録語が今の発言か直近の会話に出た時だけ、本文を返答へ渡します。
+          </p>
+          {loadState === "loading" && <p role="status">資料を読み込んでいます…</p>}
+          {loadState === "error" && (
+            <div>
+              <p role="alert">{error}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoadState("idle");
+                  setReloadKey((value) => value + 1);
+                }}
+              >
+                再試行
+              </button>
+            </div>
+          )}
+          {loadState === "ready" && (
+            <>
+              {entries.length === 0 ? (
+                <p className="v2-lore-empty">まだ資料はありません。</p>
+              ) : (
+                <ul className="v2-lore-list">
+                  {entries.map((entry) => (
+                    <li key={entry.id} className="v2-lore-item">
+                      <div className="v2-lore-item-text">
+                        <strong>{entry.keyword}</strong>
+                        <p>{entry.content}</p>
+                      </div>
+                      {confirmDelete?.id === entry.id ? (
+                        <div
+                          className="v2-lore-actions"
+                          role="group"
+                          aria-label={`${entry.keyword}を消す確認`}
+                        >
+                          <span className="v2-lore-confirm-text">消しますか？</span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setConfirmDelete(null)}
+                          >
+                            キャンセル
+                          </button>
+                          <button type="button" disabled={busy} onClick={() => void remove(entry)}>
+                            削除する
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="v2-lore-actions">
+                          <button
+                            type="button"
+                            aria-label={`${entry.keyword}を編集`}
+                            disabled={busy}
+                            onClick={() => {
+                              setError(null);
+                              setConfirmDelete(null);
+                              setForm({ type: "edit", entry });
+                            }}
+                          >
+                            編集
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`${entry.keyword}を削除`}
+                            disabled={busy}
+                            onClick={() => {
+                              setError(null);
+                              setForm(null);
+                              setConfirmDelete(entry);
+                            }}
+                          >
+                            削除
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {error && loadState === "ready" && !form && <p role="alert">{error}</p>}
+              {form ? (
+                <LoreForm
+                  key={form.type === "edit" ? form.entry.id : "add"}
+                  form={form}
+                  busy={busy}
+                  error={error}
+                  onCancel={() => {
+                    setError(null);
+                    setForm(null);
+                  }}
+                  onSaved={(input) => void save(input)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="v2-lore-add"
+                  disabled={busy}
+                  onClick={() => {
+                    setError(null);
+                    setConfirmDelete(null);
+                    setForm({ type: "add" });
+                  }}
+                >
+                  資料を追加する
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};
