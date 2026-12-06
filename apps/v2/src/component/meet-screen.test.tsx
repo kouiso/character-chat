@@ -288,10 +288,31 @@ describe("出会う（公開キャラ）", () => {
     fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
     expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
     expect(screen.getByText("12 回再生")).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "言葉でさがす" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "人気順" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "新着順" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "言葉でさがす" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "公開キャラの並び順 いまは新着順" }),
+    ).toBeInTheDocument();
     expect(calls.some((url) => url.includes("/api/catalog"))).toBe(true);
+  });
+
+  it("検索は板どおりアイコンで開き、閉じると入力を消す", async () => {
+    stubCatalog();
+    await renderScreen([]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "言葉でさがす" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "鈴" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "さがすのをやめる" }));
+
+    expect(screen.queryByRole("textbox", { name: "言葉でさがす" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "公開キャラの並び順 いまは新着順" }),
+    ).toBeInTheDocument();
   });
 
   it("言葉・札・並び順を GET /api/catalog の q・tag・sort へ渡す", async () => {
@@ -301,7 +322,8 @@ describe("出会う（公開キャラ）", () => {
     fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
     expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "人気順" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラの並び順 いまは新着順" }));
+    fireEvent.click(await screen.findByRole("button", { name: "人気順" }));
     await waitFor(() => expect(calls.some((url) => url.includes("sort=popular"))).toBe(true));
 
     fireEvent.click(screen.getByRole("button", { name: "甘々" }));
@@ -309,6 +331,7 @@ describe("出会う（公開キャラ）", () => {
       expect(calls.some((url) => url.includes("tag=%E7%94%98%E3%80%85"))).toBe(true),
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
     fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
       target: { value: "幼なじみ" },
     });
@@ -330,6 +353,7 @@ describe("出会う（公開キャラ）", () => {
     expect(screen.getByRole("link", { name: "自分の子を公開する" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "自分でつくる" })).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
     fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
       target: { value: "ななし" },
     });

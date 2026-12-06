@@ -1,15 +1,27 @@
 // 公開カタログの一覧。絞り込みと並べ替えはクライアント側で重ねず、
 // 操作ごとに GET /api/catalog の q・tag・sort へ渡す（#384 の契約）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { Link } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
 import { listCatalogItems } from "../lib/catalog";
+import { ChevronDownIcon, SearchIcon, XIcon } from "./meet-icon";
+import { OptionSheet } from "./option-sheet";
 
 import type { CatalogItem } from "../lib/catalog";
 
 type Sort = "new" | "popular";
+
+const SORT_LABELS: Record<Sort, string> = {
+  new: "新着順",
+  popular: "人気順",
+};
+
+const SORT_OPTIONS: { value: Sort; label: string }[] = [
+  { value: "new", label: SORT_LABELS.new },
+  { value: "popular", label: SORT_LABELS.popular },
+];
 
 // 頭文字の札は MeetList と同じ 4 色。同じ子はいつも同じ色。
 const plateTone = (id: string) => {
@@ -58,6 +70,90 @@ const uniqueTags = (items: CatalogItem[]) => {
   }
   return tags;
 };
+
+const CatalogSortSheet = ({
+  sort,
+  onPick,
+  onClose,
+}: {
+  sort: Sort;
+  onPick: (sort: Sort) => void;
+  onClose: () => void;
+}) => (
+  <OptionSheet
+    title="公開キャラの並び順"
+    closeLabel="公開キャラの並び順を閉じる"
+    options={SORT_OPTIONS}
+    value={sort}
+    onPick={onPick}
+    onClose={onClose}
+  />
+);
+
+const CatalogListTools = ({
+  searching,
+  sort,
+  query,
+  searchRef,
+  onStartSearch,
+  onStopSearch,
+  onQuery,
+  onOpenSort,
+}: {
+  searching: boolean;
+  sort: Sort;
+  query: string;
+  searchRef: RefObject<HTMLInputElement | null>;
+  onStartSearch: () => void;
+  onStopSearch: () => void;
+  onQuery: (query: string) => void;
+  onOpenSort: () => void;
+}) => (
+  <div className="v2-meet-tools">
+    {searching ? (
+      <>
+        <input
+          ref={searchRef}
+          type="text"
+          aria-label="言葉でさがす"
+          placeholder="名前・紹介・札でさがす"
+          value={query}
+          onChange={(event) => onQuery(event.target.value)}
+          className="v2-meet-search"
+        />
+        <button
+          type="button"
+          aria-label="さがすのをやめる"
+          className="v2-meet-search-button"
+          onClick={onStopSearch}
+        >
+          <XIcon />
+        </button>
+      </>
+    ) : (
+      <>
+        <button
+          type="button"
+          aria-label={`公開キャラの並び順 いまは${SORT_LABELS[sort]}`}
+          aria-haspopup="dialog"
+          className="v2-meet-want"
+          onClick={onOpenSort}
+        >
+          <span>{SORT_LABELS[sort]}</span>
+          <ChevronDownIcon />
+        </button>
+        <button
+          type="button"
+          aria-label="言葉でさがす"
+          className="v2-meet-search-button"
+          onClick={onStartSearch}
+        >
+          <SearchIcon />
+        </button>
+      </>
+    )}
+  </div>
+);
 
 const CatalogEmpty = ({
   filtering,
@@ -118,6 +214,9 @@ export const CatalogListView = () => {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
+  const [searching, setSearching] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
   const trimmed = query.trim();
 
   useEffect(() => {
@@ -153,28 +252,6 @@ export const CatalogListView = () => {
 
   return (
     <div className="v2-meet-list v2-catalog-list">
-      <div className="v2-catalog-tools">
-        <input
-          type="text"
-          aria-label="言葉でさがす"
-          placeholder="名前・紹介・札でさがす"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="v2-meet-search v2-catalog-search"
-        />
-        <div role="group" aria-label="公開キャラの並び順" className="v2-catalog-sort">
-          <button
-            type="button"
-            aria-pressed={sort === "popular"}
-            onClick={() => setSort("popular")}
-          >
-            人気順
-          </button>
-          <button type="button" aria-pressed={sort === "new"} onClick={() => setSort("new")}>
-            新着順
-          </button>
-        </div>
-      </div>
       {tagOptions.length > 0 && (
         <div role="group" aria-label="札で絞る" className="v2-meet-chips">
           {tagOptions.map((candidate) => (
@@ -190,6 +267,22 @@ export const CatalogListView = () => {
           ))}
         </div>
       )}
+      <CatalogListTools
+        searching={searching}
+        sort={sort}
+        query={query}
+        searchRef={searchRef}
+        onStartSearch={() => {
+          setSearching(true);
+          requestAnimationFrame(() => searchRef.current?.focus());
+        }}
+        onStopSearch={() => {
+          setSearching(false);
+          setQuery("");
+        }}
+        onQuery={setQuery}
+        onOpenSort={() => setSortOpen(true)}
+      />
       {loading ? (
         <div className="v2-meet-state" role="status">
           <div className="v2-meet-state-title">公開キャラを読み込んでいます</div>
@@ -221,6 +314,16 @@ export const CatalogListView = () => {
             setQuery("");
             setTag("");
           }}
+        />
+      )}
+      {sortOpen && (
+        <CatalogSortSheet
+          sort={sort}
+          onPick={(next) => {
+            setSort(next);
+            setSortOpen(false);
+          }}
+          onClose={() => setSortOpen(false)}
         />
       )}
     </div>
