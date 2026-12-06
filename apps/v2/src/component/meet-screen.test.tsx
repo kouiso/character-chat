@@ -545,6 +545,42 @@ describe("出会う（公開キャラ）", () => {
     expect(screen.getByRole("link", { name: "新しい子のプロフィール" })).toBeInTheDocument();
   });
 
+  it("同じ札をもう一度押すと絞り込みを外す", async () => {
+    const calls = stubCatalog([catalogItem({ name: "ミア", tags: ["職場"] })]);
+    await renderScreen([]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "職場" }));
+    await waitFor(() => expect(calls.some((url) => url.includes("tag="))).toBe(true));
+    const before = calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "職場" }));
+
+    await waitFor(() => expect(calls.length).toBeGreaterThan(before));
+    expect(decodeURIComponent(calls[calls.length - 1] ?? "")).not.toContain("tag=職場");
+  });
+
+  it("一覧の対象を切り替えると公開キャラ側の入力状態を残さない", async () => {
+    stubCatalog([catalogItem({ name: "ミア" })]);
+    await renderScreen([meet()]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "ミア" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "会える子" }));
+    expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+
+    expect(screen.queryByRole("textbox", { name: "言葉でさがす" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "言葉でさがす" })).toBeInTheDocument();
+  });
+
   it("0件の時は公開する・つくる導線を出し、絞り込み中は外せる", async () => {
     stubCatalog([]);
     await renderScreen([]);
