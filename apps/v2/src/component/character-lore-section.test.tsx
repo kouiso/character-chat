@@ -203,6 +203,23 @@ describe("CharacterLoreSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
     expect(await screen.findByText("まだ資料はありません。")).toBeInTheDocument();
     expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByLabelText("登録語")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("削除がnot_foundなら読み直す操作を出し、一覧を再取得する", async () => {
+    mocks.list.mockResolvedValueOnce([entry()]).mockResolvedValueOnce([]);
+    mocks.remove.mockRejectedValue(new LoreRequestError(404, "not_found"));
+    render(<CharacterLoreSection characterId="char-1" />);
+    await openSection();
+    fireEvent.click(await screen.findByRole("button", { name: "王都を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("最新の内容を読み直してください");
+    fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
+    expect(await screen.findByText("まだ資料はありません。")).toBeInTheDocument();
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("消しますか？")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("削除に失敗すると資料を残して失敗を出す", async () => {
@@ -274,5 +291,16 @@ describe("CharacterLoreSection", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       `登録語は${LORE_KEYWORD_MAX}文字以内で入力してください。`,
     );
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByLabelText("登録語"), { target: { value: "登録語" } });
+    fireEvent.change(screen.getByLabelText("本文"), {
+      target: { value: "い".repeat(LORE_CONTENT_MAX + 1) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `本文は${LORE_CONTENT_MAX}文字以内で入力してください。`,
+    );
+    expect(mocks.create).toHaveBeenCalledTimes(1);
   });
 });
