@@ -4,7 +4,11 @@ import { FakeListChatModel } from "@langchain/core/utils/testing";
 import { addGroupMember, createGroup, listGroupHistory, listGroupMemories } from "@v2/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
+import {
+  FRESH_LOCAL_D1_TIMEOUT_MS,
+  openLocalD1,
+  type LocalD1,
+} from "../../../../packages/db/src/test/local-d1";
 
 import { pickNextSpeaker, postUserToGroup, runGroupTurn } from "./group-turn";
 
@@ -59,7 +63,7 @@ describe("runGroupTurn", () => {
   beforeEach(async () => {
     local = await openLocalD1();
     groupId = await setup(local);
-  });
+  }, FRESH_LOCAL_D1_TIMEOUT_MS);
 
   afterEach(async () => {
     await local.dispose();

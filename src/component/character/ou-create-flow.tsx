@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ChevronLeft } from "lucide-react";
 
@@ -242,9 +242,16 @@ export const CreateFlow = ({
     details: "",
   });
 
+  // 画面を移る操作と同じ同期処理で確認を戻す。passive effect へ寄せると、
+  // 描画を見て押した 1 回目より後に取り消しが走って確認だけが消えることがある。
+  const changeStep = useCallback<typeof setStep>((next) => {
+    setConfirmDiscard(false);
+    setStep(next);
+  }, []);
+
   const reset = () => {
     generationId.current += 1;
-    setStep("entry");
+    changeStep("entry");
     setSelections(initialSelections);
     setSituation("");
     setDetails("");
@@ -302,10 +309,10 @@ export const CreateFlow = ({
   useEffect(() => {
     if (!open) {
       generationId.current += 1;
-      setStep((previous) => (previous === "generating" ? "entry" : previous));
+      changeStep((previous) => (previous === "generating" ? "entry" : previous));
       setIsRegenerating(false);
     }
-  }, [open]);
+  }, [open, changeStep]);
 
   // 素材管理から画像を持って開かれたら、アップロード側に寄せた状態で始める（#823）。
   // CreateFlow は常時マウントされ open で開閉するので、useState の初期値では
@@ -321,13 +328,9 @@ export const CreateFlow = ({
     setImageMode("upload");
     setUploadedImageDataUrl(initialUploadedImage);
     if (resultRef.current?.avatar !== initialUploadedImage) {
-      setStep((previous) => (previous === "preview" ? "entry" : previous));
+      changeStep((previous) => (previous === "preview" ? "entry" : previous));
     }
-  }, [open, initialUploadedImage]);
-
-  useEffect(() => {
-    setConfirmDiscard(false);
-  }, [step]);
+  }, [open, initialUploadedImage, changeStep]);
 
   useEffect(() => {
     if (step !== "generating") return undefined;
@@ -351,24 +354,24 @@ export const CreateFlow = ({
   const leavePreview = () => {
     generationId.current += 1;
     clearPreviewState();
-    setStep("entry");
+    changeStep("entry");
   };
 
   const runGenerate = async (request: GenerateRequest) => {
     const requestId = ++generationId.current;
     clearPreviewState();
     setLastRequest(request);
-    setStep("generating");
+    changeStep("generating");
     try {
       const generated = await generateCharacter({ ...request, model });
       if (requestId !== generationId.current) return;
       if (imageMode === "upload" && uploadedImageDataUrl) generated.avatar = uploadedImageDataUrl;
       setResult(generated);
-      setStep("preview");
+      changeStep("preview");
     } catch {
       if (requestId !== generationId.current) return;
       // design原則: 「モデル/API/429」等の技術語はユーザーに見せない
-      setStep("error");
+      changeStep("error");
     }
   };
 
@@ -446,12 +449,12 @@ export const CreateFlow = ({
   // ヘッダーの戻る先（無い画面は閉じる）
   const backTarget: Partial<Record<FlowStep, () => void>> = {
     entry: () => onOpenChange(false),
-    auto: () => setStep("entry"),
-    scenario: () => setStep("entry"),
-    "wizard-step1": () => setStep("entry"),
-    "wizard-step2": () => setStep("wizard-step1"),
+    auto: () => changeStep("entry"),
+    scenario: () => changeStep("entry"),
+    "wizard-step1": () => changeStep("entry"),
+    "wizard-step2": () => changeStep("wizard-step1"),
     preview: leavePreview,
-    error: () => setStep("entry"),
+    error: () => changeStep("entry"),
   };
   const onBack = backTarget[step];
 
@@ -470,7 +473,7 @@ export const CreateFlow = ({
         type="button"
         onClick={() => {
           generationId.current += 1;
-          setStep("entry");
+          changeStep("entry");
         }}
         className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md px-3 font-sans-ui text-[13px] text-[var(--dim)] hover:text-[var(--lamp)]"
       >
@@ -495,9 +498,9 @@ export const CreateFlow = ({
       case "entry":
         return (
           <OuCreateEntry
-            onSelectAuto={() => setStep("auto")}
-            onSelectScenario={() => setStep("scenario")}
-            onSelectWizard={() => setStep("wizard-step1")}
+            onSelectAuto={() => changeStep("auto")}
+            onSelectScenario={() => changeStep("scenario")}
+            onSelectWizard={() => changeStep("wizard-step1")}
           />
         );
       case "auto":
@@ -524,7 +527,7 @@ export const CreateFlow = ({
           <WizardStep1
             selections={selections}
             onUpdate={(patch) => setSelections((prev) => ({ ...prev, ...patch }))}
-            onNext={() => setStep("wizard-step2")}
+            onNext={() => changeStep("wizard-step2")}
           />
         );
       case "wizard-step2":
@@ -541,7 +544,7 @@ export const CreateFlow = ({
             onUploadedImageChange={setUploadedImageDataUrl}
             onSituationChange={setSituation}
             onDetailsChange={setDetails}
-            onBack={() => setStep("wizard-step1")}
+            onBack={() => changeStep("wizard-step1")}
             onGenerate={() => void runGenerate({ selections, situation, details })}
             isGenerating={false}
           />
@@ -552,7 +555,7 @@ export const CreateFlow = ({
         return (
           <ErrorView
             onRetry={() => lastRequest && void runGenerate(lastRequest)}
-            onBackToEntry={() => setStep("entry")}
+            onBackToEntry={() => changeStep("entry")}
           />
         );
       case "preview":
@@ -581,7 +584,7 @@ export const CreateFlow = ({
         if (saving.current) return;
         if (!isOpen) {
           generationId.current += 1;
-          if (step === "generating") setStep("entry");
+          if (step === "generating") changeStep("entry");
         }
         onOpenChange(isOpen);
       }}

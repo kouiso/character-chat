@@ -185,6 +185,7 @@ describe("出会う（デッキ）", () => {
     const kept = meet({ name: "鈴", keptAt: Date.now() });
     await renderScreen([kept]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "会える子" }));
     const want = await screen.findByRole("button", { name: /見たい子を選ぶ/ });
     fireEvent.click(want);
     const dialog = await screen.findByRole("dialog", { name: "見たい子" });
@@ -200,6 +201,7 @@ describe("出会う（一覧）", () => {
       meet({ name: "茜", official: true, own: false }),
     ]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "会える子" }));
     expect(await screen.findByRole("group", { name: "状況・関係で絞る" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "相手の態度で絞る" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /見たい子を選ぶ/ })).toBeInTheDocument();
@@ -210,6 +212,7 @@ describe("出会う（一覧）", () => {
   it("名前でさがすと絞れる。合う子がいない時は空の状態を出す", async () => {
     await renderScreen([meet({ name: "鈴" }), meet({ name: "茜" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "会える子" }));
     fireEvent.click(await screen.findByRole("button", { name: "名前でさがす" }));
     const input = screen.getByRole("textbox", { name: "名前でさがす" });
     fireEvent.change(input, { target: { value: "鈴" } });
@@ -217,7 +220,9 @@ describe("出会う（一覧）", () => {
     expect(screen.queryByRole("link", { name: "茜のプロフィール" })).not.toBeInTheDocument();
     fireEvent.change(input, { target: { value: "ななし" } });
     expect(await screen.findByText("「ななし」に合う子は、まだいません")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "「ななし」のままつくる" })).toBeInTheDocument();
+    const createLink = screen.getByRole("link", { name: "「ななし」のままつくる" });
+    expect(createLink).toBeInTheDocument();
+    expect(createLink.getAttribute("href")).toContain("name=");
   });
 
   it("札で絞れて、外せば全部に戻る", async () => {
@@ -226,6 +231,7 @@ describe("出会う（一覧）", () => {
       meet({ name: "茜", tags: ["同僚", "職場"] }),
     ]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "会える子" }));
     fireEvent.click(await screen.findByRole("button", { name: "職場" }));
     expect(screen.getByRole("link", { name: "茜のプロフィール" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "鈴のプロフィール" })).not.toBeInTheDocument();
@@ -239,6 +245,7 @@ describe("出会う（一覧）", () => {
       meet({ name: "茜", official: true, own: false }),
     ]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "会える子" }));
     fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
     const dialog = await screen.findByRole("dialog", { name: "見たい子" });
     fireEvent.click(within(dialog).getByRole("button", { name: "公式の子" }));
@@ -246,31 +253,14 @@ describe("出会う（一覧）", () => {
     expect(screen.queryByRole("link", { name: "鈴のプロフィール" })).not.toBeInTheDocument();
   });
 
-  it("公開の子はAPIの言葉・タグ・並べ替えで絞り込める", async () => {
+  it("公開キャラはAPIの言葉・タグ・並べ替えで絞り込める", async () => {
     const calls: string[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       calls.push(decodeURIComponent(String(input)));
-      return Response.json({
-        items: [
-          {
-            characterId: "published-1",
-            name: "ミア",
-            avatar: null,
-            greeting: "おはよう",
-            tags: ["職場"],
-            summary: "同僚の子",
-            authorUserId: "local",
-            publishedAt: 1,
-            playCount: 8,
-          },
-        ],
-      });
+      return Response.json({ items: [catalogItem({ name: "ミア", tags: ["職場"] })] });
     });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
-    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
-    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
 
     expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
     await waitFor(() => expect(calls.some((url) => url.includes("sort=new"))).toBe(true));
@@ -284,7 +274,8 @@ describe("出会う（一覧）", () => {
     fireEvent.click(screen.getByRole("button", { name: "職場" }));
     await waitFor(() => expect(calls.some((url) => url.includes("tag=職場"))).toBe(true));
 
-    fireEvent.click(screen.getByRole("button", { name: "人気順" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラの並び順 いまは新着順" }));
+    fireEvent.click(await screen.findByRole("button", { name: "人気順" }));
     await waitFor(() =>
       expect(
         calls.some(
@@ -294,8 +285,7 @@ describe("出会う（一覧）", () => {
       ).toBe(true),
     );
   });
-
-  it("公開の子の読み込みに失敗した時はやり直せる", async () => {
+  it("公開キャラの読み込みに失敗した時はやり直せる", async () => {
     let calls = 0;
     vi.stubGlobal("fetch", async () => {
       calls += 1;
@@ -303,38 +293,34 @@ describe("出会う（一覧）", () => {
     });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
-    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
-    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
 
-    expect(await screen.findByText("公開の子を読み込めませんでした")).toBeInTheDocument();
+    expect(await screen.findByText("公開キャラを読み込めませんでした")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
-    expect(await screen.findByText("公開の子は、まだいません")).toBeInTheDocument();
+    expect(await screen.findByText("公開キャラは、まだいません")).toBeInTheDocument();
     expect(calls).toBe(2);
   });
-
-  it("公開の子が0件でも絞り込みを外して戻れる", async () => {
-    let calls = 0;
-    vi.stubGlobal("fetch", async () => {
-      calls += 1;
-      return Response.json({ items: [] });
+  it("公開キャラが0件でも絞り込みを外して戻れる", async () => {
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      return Response.json({
+        items: url.searchParams.get("q") ? [] : [catalogItem({ name: "ミア" })],
+      });
     });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
-    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
-    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
 
-    expect(screen.queryByText("公開の子は、まだいません")).not.toBeInTheDocument();
-    expect(screen.getByText("公開の子を読み込んでいます")).toBeInTheDocument();
-    expect(await screen.findByText("公開の子は、まだいません")).toBeInTheDocument();
-    expect(calls).toBe(1);
-    expect(screen.getByRole("link", { name: "自分でつくる" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "ななし" },
+    });
+    expect(
+      await screen.findByText("「ななし」に合う公開キャラは、まだいません"),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "絞り込みを外す" }));
-    expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
   });
-
-  it("公開の子の言葉が100字を超える時はAPIを呼ばず修正を促す", async () => {
+  it("公開キャラの言葉が100字を超える時はAPIを呼ばず修正を促す", async () => {
     const calls: string[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
       calls.push(String(input));
@@ -342,9 +328,6 @@ describe("出会う（一覧）", () => {
     });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
-    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
-    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
     expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
     const before = calls.length;
 
@@ -363,10 +346,11 @@ describe("出会う（一覧）", () => {
     await waitFor(() => expect(calls.length).toBeGreaterThan(before));
     expect(screen.queryByText("言葉は100字以内になるよう直してください")).not.toBeInTheDocument();
   });
-
-  it("公開の子の札は選択順に関係なくAPIと同じ完全一致で絞る", async () => {
+  it("公開キャラの札はAPIと同じ完全一致で選ぶ", async () => {
     const item = catalogItem({ tags: ["職場", "甘々な性格"] });
+    const calls: string[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      calls.push(decodeURIComponent(String(input)));
       const url = new URL(String(input), "http://localhost");
       const tag = url.searchParams.get("tag");
       const items = tag
@@ -376,37 +360,40 @@ describe("出会う（一覧）", () => {
     });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
-    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
-    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
     expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "職場" }));
-    fireEvent.click(screen.getByRole("button", { name: "甘々" }));
-
-    await waitFor(() =>
-      expect(screen.queryByRole("link", { name: "ミアのプロフィール" })).not.toBeInTheDocument(),
-    );
-    expect(await screen.findByText("公開の子は、まだいません")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "甘々" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "甘々な性格" }));
+    await waitFor(() => expect(calls.some((url) => url.includes("tag=甘々な性格"))).toBe(true));
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+    const callsBeforeToggle = calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "甘々な性格" }));
+    await waitFor(() => expect(calls.length).toBeGreaterThan(callsBeforeToggle));
+    expect(calls.at(-1)).not.toContain("tag=");
   });
-
-  it("公開の子の空の言葉では空の検索語として扱わない", async () => {
-    vi.stubGlobal("fetch", async () => Response.json({ items: [] }));
+  it("公開キャラの空の言葉では空の検索語として扱わない", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return Response.json({ items: [] });
+    });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
-    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
-    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
     fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "   " },
+    });
 
-    expect(await screen.findByText("公開の子は、まだいません")).toBeInTheDocument();
-    expect(screen.queryByText("「」に合う子は、まだいません")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "絞り込みを外す" })).toBeInTheDocument();
+    expect(await screen.findByText("公開キャラは、まだいません")).toBeInTheDocument();
+    expect(screen.queryByText("「」に合う公開キャラは、まだいません")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "絞り込みを外す" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "自分でつくる" })).toBeInTheDocument();
+    expect(calls.every((url) => !url.includes("q="))).toBe(true);
   });
-
   it("とっておいた子がいない時は空の状態と「1 人ずつ見る」を出す", async () => {
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "会える子" }));
     fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
     const dialog = await screen.findByRole("dialog", { name: "見たい子" });
     fireEvent.click(within(dialog).getByRole("button", { name: /とっておいた子/ }));
@@ -418,5 +405,203 @@ describe("出会う（一覧）", () => {
     expect(singles).toHaveLength(1);
     fireEvent.click(singles[0]);
     expect(await screen.findByRole("button", { name: "鈴を飛ばす" })).toBeInTheDocument();
+  });
+});
+
+describe("出会う（公開キャラ）", () => {
+  const catalogItem = (over: Record<string, unknown> = {}) => ({
+    characterId: crypto.randomUUID(),
+    name: "鈴",
+    avatar: null,
+    greeting: "今夜ひま？",
+    summary: "幼なじみの公開キャラ",
+    authorUserId: "local",
+    publishedAt: 1,
+    tags: ["幼なじみ", "甘々"],
+    playCount: 12,
+    ...over,
+  });
+
+  const stubCatalog = (items: unknown[] = [catalogItem()]) => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return Response.json({ items });
+    });
+    return calls;
+  };
+
+  it("公開キャラを API から読み、札・人気順・新着順を出す", async () => {
+    const item = catalogItem();
+    const calls = stubCatalog([item]);
+    await renderScreen([]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
+    expect(screen.getByText("12 回再生")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "言葉でさがす" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "公開キャラの並び順 いまは新着順" }),
+    ).toBeInTheDocument();
+    expect(calls.some((url) => url.includes("/api/catalog"))).toBe(true);
+  });
+
+  it("検索は板どおりアイコンで開き、閉じると入力を消す", async () => {
+    stubCatalog();
+    await renderScreen([]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "言葉でさがす" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "鈴" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "さがすのをやめる" }));
+
+    expect(screen.queryByRole("textbox", { name: "言葉でさがす" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "公開キャラの並び順 いまは新着順" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    expect(screen.getByRole("textbox", { name: "言葉でさがす" })).toHaveValue("");
+  });
+
+  it("言葉・札・並び順を GET /api/catalog の q・tag・sort へ渡す", async () => {
+    const calls = stubCatalog();
+    await renderScreen([]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラの並び順 いまは新着順" }));
+    fireEvent.click(await screen.findByRole("button", { name: "人気順" }));
+    await waitFor(() => expect(calls.some((url) => url.includes("sort=popular"))).toBe(true));
+
+    fireEvent.click(screen.getByRole("button", { name: "甘々" }));
+    await waitFor(() =>
+      expect(calls.some((url) => url.includes("tag=%E7%94%98%E3%80%85"))).toBe(true),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "幼なじみ" },
+    });
+    await waitFor(
+      () =>
+        expect(calls.some((url) => url.includes("q=%E5%B9%BC%E3%81%AA%E3%81%98%E3%81%BF"))).toBe(
+          true,
+        ),
+      { timeout: 1000 },
+    );
+  });
+
+  it("公開キャラの読み込み中を出す", async () => {
+    let resolveCatalog: ((response: Response) => void) | undefined;
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Promise<Response>((resolve) => {
+          resolveCatalog = resolve;
+        }),
+    );
+    await renderScreen([]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByText("公開キャラを読み込んでいます")).toBeInTheDocument();
+    await waitFor(() => expect(resolveCatalog).toBeDefined());
+    resolveCatalog?.(Response.json({ items: [catalogItem()] }));
+    expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
+  });
+
+  it("入力中の古い応答で新しい絞り込み結果が上書きされない", async () => {
+    const pending = new Map<string, (response: Response) => void>();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = decodeURIComponent(String(input));
+      if (!url.includes("q=")) return Response.json({ items: [catalogItem({ name: "元の子" })] });
+      return new Promise<Response>((resolve) => pending.set(url, resolve));
+    });
+    await renderScreen([]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "元の子のプロフィール" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    const inputBox = screen.getByRole("textbox", { name: "言葉でさがす" });
+    fireEvent.change(inputBox, { target: { value: "古い" } });
+    await waitFor(() =>
+      expect([...pending.keys()].some((url) => url.includes("q=古い"))).toBe(true),
+    );
+    fireEvent.change(inputBox, { target: { value: "新しい" } });
+    await waitFor(() =>
+      expect([...pending.keys()].some((url) => url.includes("q=新しい"))).toBe(true),
+    );
+    const oldUrl = [...pending.keys()].find((url) => url.includes("q=古い"));
+    const newUrl = [...pending.keys()].find((url) => url.includes("q=新しい"));
+    pending.get(newUrl ?? "")?.(Response.json({ items: [catalogItem({ name: "新しい子" })] }));
+    expect(await screen.findByRole("link", { name: "新しい子のプロフィール" })).toBeInTheDocument();
+    await act(async () => {
+      pending.get(oldUrl ?? "")?.(Response.json({ items: [catalogItem({ name: "古い子" })] }));
+    });
+    expect(screen.queryByRole("link", { name: "古い子のプロフィール" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "新しい子のプロフィール" })).toBeInTheDocument();
+  });
+
+  it("同じ札をもう一度押すと絞り込みを外す", async () => {
+    const calls = stubCatalog([catalogItem({ name: "ミア", tags: ["職場"] })]);
+    await renderScreen([]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "職場" }));
+    await waitFor(() => expect(calls.some((url) => url.includes("tag="))).toBe(true));
+    const before = calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "職場" }));
+
+    await waitFor(() => expect(calls.length).toBeGreaterThan(before));
+    expect(decodeURIComponent(calls[calls.length - 1] ?? "")).not.toContain("tag=職場");
+  });
+
+  it("一覧の対象を切り替えると公開キャラ側の入力状態を残さない", async () => {
+    stubCatalog([catalogItem({ name: "ミア" })]);
+    await renderScreen([meet()]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "ミア" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "会える子" }));
+    expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+
+    expect(screen.queryByRole("textbox", { name: "言葉でさがす" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "言葉でさがす" })).toBeInTheDocument();
+  });
+
+  it("0件の時は公開する・つくる導線を出し、絞り込み中は外せる", async () => {
+    stubCatalog([]);
+    await renderScreen([]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
+    expect(await screen.findByText("公開キャラは、まだいません")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "自分の子を公開する" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "自分でつくる" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "ななし" },
+    });
+    expect(
+      await screen.findByText("「ななし」に合う公開キャラは、まだいません"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "絞り込みを外す" })).toBeInTheDocument();
+    const createLink = screen.getByRole("link", { name: "「ななし」のままつくる" });
+    expect(createLink).toBeInTheDocument();
+    expect(createLink.getAttribute("href")).toContain("name=");
   });
 });
