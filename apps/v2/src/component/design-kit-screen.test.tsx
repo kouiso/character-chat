@@ -1,4 +1,9 @@
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -47,5 +52,4 @@ describe("DesignKitScreen", () => {
     expect(screen.getAllByRole("button", { name: /もう一度/ }).length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "読み込み中（骨組み）" })).toBeInTheDocument();
   });
-
 });
