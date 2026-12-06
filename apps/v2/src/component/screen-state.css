@@ -141,6 +141,112 @@
   margin-top: 24px;
 }
 
+/* 板 Kit 6.31〜6.33 の、本文の中に置く状態。RouteState が使う */
+.v2-route-state {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.v2-route-loading {
+  padding: var(--space-4) var(--space-5) var(--space-6);
+}
+
+.v2-route-empty {
+  padding: var(--space-6) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.v2-route-empty h1 {
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-route-empty-note {
+  color: var(--color-text-sub);
+}
+
+.v2-route-error {
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.v2-route-error-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2-route-error-line h1 {
+  margin: 0;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+}
+
+.v2-route-error-icon {
+  flex: none;
+  color: var(--color-danger);
+  display: flex;
+}
+
+.v2-route-error-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.v2-route-error-note {
+  color: var(--color-text-sub);
+}
+
+.v2-surface-btn {
+  min-height: var(--height-touch);
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.v2-surface-btn svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: block;
+}
+
+.v2-route-screen-header {
+  flex: none;
+  padding: var(--space-2) var(--space-gutter) 0;
+  display: flex;
+  justify-content: flex-start;
+}
+
 /* 下の帯（板 HomeStates の「時間がかかっています」「オフラインです」）。
    タブのある画面はタブのすぐ上、無い画面は画面の下端に置く */
 .v2-screen-band {

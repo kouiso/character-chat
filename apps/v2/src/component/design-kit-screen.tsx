@@ -30,19 +30,19 @@ export const DESIGN_KIT_SECTION_TITLES = [
   "返事の候補の 1 行と入力（＋つき）",
   "トレー（「＋」をひらいた時）のまとまり",
   "画像の札と並び",
+  "待っている時のしるし",
+  "下からのシート（つまみ・題・閉じる）",
+  "確かめのシート（ふつう）",
   "入力欄（見出し・欄・補足・エラー）",
   "長い入力欄",
   "設定の札（選ぶ行・切り替えの行）",
   "つまみ（値つき）と増減",
   "切り替え（2〜4 択）",
-  "下からのシート（つまみ・題・閉じる）",
-  "確かめのシート（ふつう）",
   "確かめのシート（消す時）",
   "知らせ（元に戻す つき）",
   "空の時",
   "読み込み中（骨組み）",
   "うまくいかなかった時",
-  "待っている時のしるし",
   "下のタブ（5 つ）",
   "状態の区切り（板に状態を積む時）",
   "返事の「もっと」を開いた時",
@@ -533,6 +533,58 @@ const TalkParts = () => (
         <img src={sakuraFace} alt="さくら" />
       </div>
     </Section>
+    <Section title="待っている時のしるし">
+      <div className="kit-wait-dots">
+        <i />
+        <i />
+        <i />
+      </div>
+      <div className="kit-progress-card">
+        <div className="setting-row">
+          <span>まだ描いています</span>
+          <button type="button">止める</button>
+        </div>
+        <div className="progress">
+          <i />
+        </div>
+        <p>このまま待てます。</p>
+      </div>
+    </Section>
+    <Section title="下からのシート（つまみ・題・閉じる）">
+      <div className="kit-sheet">
+        <i className="grabber" />
+        <header>
+          <strong>雰囲気</strong>
+          <Close />
+        </header>
+        <div className="sheet-row">ふだん</div>
+        <div className="sheet-row selected">
+          親しい
+          <Check />
+        </div>
+        <div className="sheet-row">深まる</div>
+        <p>次の返事から、この雰囲気で進めます。</p>
+      </div>
+    </Section>
+    <Section title="確かめのシート（ふつう）">
+      <div className="kit-sheet confirm">
+        <i className="grabber" />
+        <p>
+          返事を再生成します。よろしいですか？
+          <br />
+          いまの返事は「別の返事」に残ります。
+        </p>
+        <button type="button" className="quiet">
+          流れを分けて再生成 ›
+        </button>
+        <div className="confirm-actions">
+          <button type="button">やめる</button>
+          <button type="button" className="fill">
+            このまま再生成
+          </button>
+        </div>
+      </div>
+    </Section>
   </>
 );
 
@@ -604,41 +656,6 @@ const FormParts = () => (
 
 const SheetsAndStates = () => (
   <>
-    <Section title="下からのシート（つまみ・題・閉じる）">
-      <div className="kit-sheet">
-        <i className="grabber" />
-        <header>
-          <strong>雰囲気</strong>
-          <Close />
-        </header>
-        <div className="sheet-row">ふだん</div>
-        <div className="sheet-row selected">
-          親しい
-          <Check />
-        </div>
-        <div className="sheet-row">深まる</div>
-        <p>次の返事から、この雰囲気で進めます。</p>
-      </div>
-    </Section>
-    <Section title="確かめのシート（ふつう）">
-      <div className="kit-sheet confirm">
-        <i className="grabber" />
-        <p>
-          返事を再生成します。よろしいですか？
-          <br />
-          いまの返事は「別の返事」に残ります。
-        </p>
-        <button type="button" className="quiet">
-          流れを分けて再生成 ›
-        </button>
-        <div className="confirm-actions">
-          <button type="button">やめる</button>
-          <button type="button" className="fill">
-            このまま再生成
-          </button>
-        </div>
-      </div>
-    </Section>
     <Section title="確かめのシート（消す時）">
       <div className="kit-sheet delete">
         <strong>この会話を削除しますか？</strong>
@@ -659,46 +676,29 @@ const SheetsAndStates = () => (
       </div>
     </Section>
     <Section title="空の時">
-      <div className="kit-route-state-example">
-        <RouteState
-          state="empty"
-          title="まだ、とっておいた子はいません"
-          description="出会うで気になった子を、とっておけます。"
-        />
-      </div>
+      <RouteState
+        state="empty"
+        title="まだ、とっておいた子はいません"
+        description="出会うで気になった子を、とっておけます。"
+        action={
+          <Link to="/catalog" className="v2-surface-btn">
+            <span>出会うへ</span>
+            <Next />
+          </Link>
+        }
+      />
     </Section>
     <Section title="読み込み中（骨組み）">
-      <div className="kit-route-state-example">
-        <RouteState state="loading" title="画面を読み込んでいます" />
-      </div>
+      <RouteState state="loading" title="画面を読み込んでいます" />
     </Section>
     <Section title="うまくいかなかった時">
-      <div className="kit-route-state-example">
-        <RouteState state="error" title="返事をつくれませんでした。" onRetry={() => undefined} />
-      </div>
+      <RouteState state="error" title="返事をつくれませんでした。" onRetry={() => undefined} />
     </Section>
   </>
 );
 
 const WaitingAndTabs = () => (
   <>
-    <Section title="待っている時のしるし">
-      <div className="kit-wait-dots">
-        <i />
-        <i />
-        <i />
-      </div>
-      <div className="kit-progress-card">
-        <div className="setting-row">
-          <span>まだ描いています</span>
-          <button type="button">止める</button>
-        </div>
-        <div className="progress">
-          <i />
-        </div>
-        <p>このまま待てます。</p>
-      </div>
-    </Section>
     <Section title="下のタブ（5 つ）">
       <nav className="kit-tabbar" aria-label="見本のタブ">
         <span className="active">

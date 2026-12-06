@@ -1470,22 +1470,3 @@
     animation: none;
   }
 }
-
-.kit-route-state-example {
-  overflow: hidden;
-  border-radius: var(--radius-card);
-  background: var(--gradient-ground);
-  box-shadow: var(--shadow-plate);
-}
-
-.kit-route-state-example .v2-screen {
-  min-height: 360px;
-}
-
-.kit-route-state-example .v2-screen-block {
-  padding-bottom: var(--space-8);
-}
-
-.kit-route-state-example .v2-app-skel {
-  padding-top: var(--space-6);
-}
