@@ -442,19 +442,21 @@ const TalkParts = () => (
       </div>
     </Section>
     <Section title="返事の候補の 1 行と入力（＋つき）">
-      <div className="kit-chip-row suggestions">
-        <span>隣に座る</span>
-        <span>ぐちを言う</span>
-        <span>もらうよ</span>
-      </div>
       <div className="kit-chat-input">
-        <button type="button" aria-label="足す">
-          <Plus />
-        </button>
-        <span>なに話す？</span>
-        <button type="button" aria-label="送る">
-          <Next />
-        </button>
+        <div className="kit-chip-row suggestions">
+          <span>隣に座る</span>
+          <span>ぐちを言う</span>
+          <span>もらうよ</span>
+        </div>
+        <div className="kit-chat-input-row">
+          <button type="button" aria-label="足す">
+            <Plus />
+          </button>
+          <span className="kit-chat-field">なに話す？</span>
+          <button type="button" aria-label="送る">
+            <Next />
+          </button>
+        </div>
       </div>
     </Section>
     <Section title="トレー（「＋」をひらいた時）のまとまり">

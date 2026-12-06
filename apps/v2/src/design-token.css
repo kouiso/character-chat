@@ -187,6 +187,7 @@
 
   /* 部品の高さと絵の寸法（KIT 3・6） */
   --height-fill-button: 56px;
+  --height-touch: 44px;
   --height-icon-button: 48px;
   --height-input: 48px;
   --height-row: 64px;

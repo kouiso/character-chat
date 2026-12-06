@@ -276,8 +276,8 @@
 .kit-round-icon,
 .kit-icon-button-row button,
 .kit-chat-input button {
-  width: 40px;
-  height: 40px;
+  width: var(--height-touch);
+  height: var(--height-touch);
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
@@ -297,7 +297,7 @@
 }
 
 .kit-plate-name {
-  height: 40px;
+  height: var(--height-touch);
   padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
   background: var(--color-plate);
@@ -322,7 +322,7 @@
   position: absolute;
   left: var(--space-2);
   bottom: var(--space-2);
-  height: 40px;
+  height: var(--height-touch);
   padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
   background: var(--color-plate);
@@ -464,6 +464,22 @@
 .kit-icon-button-row {
   display: flex;
   gap: var(--space-2);
+}
+
+.kit-icon-button-row button:nth-child(-n + 4) {
+  width: var(--height-icon-button);
+  height: var(--height-icon-button);
+}
+
+.kit-icon-button-row button:nth-child(n + 5) {
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-sub);
+}
+
+.kit-icon-button-row button:nth-child(-n + 4) svg {
+  width: 22px;
+  height: 22px;
 }
 
 .kit-icon-button-row button.active {
@@ -701,31 +717,60 @@
 }
 
 .kit-chat-input {
-  height: var(--height-input);
-  padding: var(--space-1);
-  border-radius: var(--radius-pill);
+  padding: var(--space-3) 0 var(--space-4);
+  border-radius: 0;
   background: var(--color-bar);
   box-shadow: var(--edge-top);
   box-sizing: border-box;
   display: flex;
+  flex-direction: column;
+}
+
+.kit-chat-input .kit-chip-row {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  padding: 0 0 var(--space-3) var(--space-4);
+}
+
+.kit-chat-input-row {
+  display: flex;
   align-items: center;
   gap: var(--space-2);
+  padding: 0 var(--space-4);
 }
 
-.kit-chat-input > span {
-  flex: 1;
-  color: var(--color-text-sub);
-}
-
-.kit-chat-input button {
+.kit-chat-input-row button {
+  width: var(--height-icon-button);
+  height: var(--height-icon-button);
+  flex: none;
   background: var(--gradient-press);
   box-shadow: var(--shadow-press);
 }
 
-.kit-chat-input button:last-child {
+.kit-chat-input-row button:last-child {
   background: var(--color-peach);
   color: var(--color-on-peach);
   box-shadow: var(--shadow-peach);
+}
+
+.kit-chat-input-row svg {
+  width: 22px;
+  height: 22px;
+}
+
+.kit-chat-field {
+  flex: 1;
+  min-width: 0;
+  height: var(--height-input);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--color-well-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-well);
+  color: var(--color-text-sub);
+  display: flex;
+  align-items: center;
+  font-size: var(--text-body-size);
+  line-height: var(--text-input-line);
 }
 
 .kit-tray {
@@ -1318,7 +1363,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: calc(var(--space-1) / 2);
   color: var(--color-text-sub);
   font-size: var(--text-tab-size);
   line-height: var(--text-tab-line);
