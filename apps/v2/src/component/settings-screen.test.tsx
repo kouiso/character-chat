@@ -330,6 +330,7 @@ describe("SettingsScreen（板 Settings）", () => {
     // #359 の「分かれ道と候補チップは別」を利用者に伝える唯一の文なので、消えたら落とす。
     expect(region.getByText(/返事のあとに物語の分かれ道を並べる予定です/)).toBeInTheDocument();
     expect(region.getByText(/会話画面にはまだ出ません/)).toBeInTheDocument();
+    expect(region.getByText(/連続も返事の出方にはまだ効きません/)).toBeInTheDocument();
     expect(
       region.getByText(/次に言う文の候補は、会話ごとの切り替えのままです/),
     ).toBeInTheDocument();
