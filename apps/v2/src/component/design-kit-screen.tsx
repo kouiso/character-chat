@@ -229,6 +229,14 @@ const ColorAndType = () => (
   </Section>
 );
 
+const ScreenGround = () => (
+  <Section title="画面の地">
+    <div className="kit-ground-sample">
+      <span>地は朝焼けのグラデーション。上の面ほど灯に近く、下の帯はいちばん暗い。</span>
+    </div>
+  </Section>
+);
+
 const ImageHero = () => (
   <Section title="絵の頭（絵がシートへ溶ける）">
     <div className="kit-hero">
@@ -703,6 +711,7 @@ export const DesignKitScreen = () => (
     <div className="kit-columns">
       <div className="kit-column">
         <ColorAndType />
+        <ScreenGround />
         <ImageHero />
         <ImagePlateAndHeaders />
         <Buttons />

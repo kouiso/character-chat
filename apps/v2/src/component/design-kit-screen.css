@@ -216,6 +216,19 @@
   line-height: var(--text-tab-line);
 }
 
+.kit-ground-sample {
+  min-height: 96px;
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--gradient-ground);
+  box-shadow: var(--shadow-plate);
+  display: flex;
+  align-items: end;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
 .kit-hero {
   position: relative;
   height: 220px;

@@ -16,7 +16,7 @@ describe("DesignKitScreen", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "燈 v2 部品集（Kit）" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(35);
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(36);
     expect(screen.getByRole("heading", { name: "色・面の階層・文字" })).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "吹き出し（自分・相手・地の文・心の声）" }),
