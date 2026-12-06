@@ -1213,7 +1213,7 @@ const MeetListView = ({
         </div>
       ) : (
         <MeetListEmpty
-          searching={searching}
+          searching={searching && query.trim() !== ""}
           query={query.trim()}
           want={want}
           onClear={() => {

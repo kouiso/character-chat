@@ -384,6 +384,20 @@ describe("出会う（一覧）", () => {
     expect(await screen.findByText("公開の子は、まだいません")).toBeInTheDocument();
   });
 
+  it("公開の子の空の言葉では空の検索語として扱わない", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ items: [] }));
+    await renderScreen([meet({ name: "鈴" })]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
+    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+
+    expect(await screen.findByText("公開の子は、まだいません")).toBeInTheDocument();
+    expect(screen.queryByText("「」に合う子は、まだいません")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "絞り込みを外す" })).toBeInTheDocument();
+  });
+
   it("とっておいた子がいない時は空の状態と「1 人ずつ見る」を出す", async () => {
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
