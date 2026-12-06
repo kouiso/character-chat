@@ -153,13 +153,26 @@ describe("POST /api/chat のストーリー連携（#371）", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
-  it("既存会話と違うストーリーなら400で受け付けない", async () => {
+  it("既存会話では入力よりDBの結び付きを優先する", async () => {
     platform.env = envWith({
-      DB: dbWith({ user_id: "local", character_id: "c" }, { story_id: "other-story" }),
+      DB: dbWith(null, { story_id: "other-story" }),
     });
+    submit.mockResolvedValue({ status: "busy", requestId: "r1" });
     const response = await post({ storyId: "story1" });
-    expect(response.status).toBe(400);
-    expect(submit).not.toHaveBeenCalled();
+    expect(response.status).not.toBe(400);
+    expect(response.status).not.toBe(404);
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ storyId: "other-story" }));
+  });
+
+  it("結んだストーリーが消えた既存会話では後続送信を止めない", async () => {
+    platform.env = envWith({
+      DB: dbWith(null, { story_id: null }),
+    });
+    submit.mockResolvedValue({ status: "busy", requestId: "r1" });
+    const response = await post({ storyId: "deleted-story" });
+    expect(response.status).not.toBe(400);
+    expect(response.status).not.toBe(404);
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ storyId: undefined }));
   });
 });
 
