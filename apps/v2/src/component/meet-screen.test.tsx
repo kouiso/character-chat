@@ -15,6 +15,7 @@ import { MeetScreen } from "./meet-screen";
 
 import type { AnyRootRoute } from "@tanstack/react-router";
 import type { MeetCharacter } from "../server/api-meet";
+import type { CatalogItem } from "../server/api-publish";
 
 const meet = (over: Partial<MeetCharacter> = {}): MeetCharacter => ({
   id: crypto.randomUUID(),
@@ -26,6 +27,19 @@ const meet = (over: Partial<MeetCharacter> = {}): MeetCharacter => ({
   own: true,
   lastTalkedAt: null,
   keptAt: null,
+  ...over,
+});
+
+const catalogItem = (over: Partial<CatalogItem> = {}): CatalogItem => ({
+  characterId: crypto.randomUUID(),
+  name: "ミア",
+  avatar: null,
+  greeting: "おはよう",
+  tags: ["職場"],
+  summary: "同僚の子",
+  authorUserId: "local",
+  publishedAt: 1,
+  playCount: 8,
   ...over,
 });
 
@@ -230,6 +244,164 @@ describe("出会う（一覧）", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "公式の子" }));
     expect(screen.getByRole("link", { name: "茜のプロフィール" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "鈴のプロフィール" })).not.toBeInTheDocument();
+  });
+
+  it("公開の子はAPIの言葉・タグ・並べ替えで絞り込める", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      calls.push(decodeURIComponent(String(input)));
+      return Response.json({
+        items: [
+          {
+            characterId: "published-1",
+            name: "ミア",
+            avatar: null,
+            greeting: "おはよう",
+            tags: ["職場"],
+            summary: "同僚の子",
+            authorUserId: "local",
+            publishedAt: 1,
+            playCount: 8,
+          },
+        ],
+      });
+    });
+    await renderScreen([meet({ name: "鈴" })]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
+    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
+
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((url) => url.includes("sort=new"))).toBe(true));
+
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "ミア" },
+    });
+    await waitFor(() => expect(calls.some((url) => url.includes("q=ミア"))).toBe(true));
+
+    fireEvent.click(screen.getByRole("button", { name: "職場" }));
+    await waitFor(() => expect(calls.some((url) => url.includes("tag=職場"))).toBe(true));
+
+    fireEvent.click(screen.getByRole("button", { name: "人気順" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (url) =>
+            url.includes("sort=popular") && url.includes("q=ミア") && url.includes("tag=職場"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("公開の子の読み込みに失敗した時はやり直せる", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => {
+      calls += 1;
+      return calls === 1 ? new Response("x", { status: 500 }) : Response.json({ items: [] });
+    });
+    await renderScreen([meet({ name: "鈴" })]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
+    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
+
+    expect(await screen.findByText("公開の子を読み込めませんでした")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    expect(await screen.findByText("公開の子は、まだいません")).toBeInTheDocument();
+    expect(calls).toBe(2);
+  });
+
+  it("公開の子が0件でも絞り込みを外して戻れる", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => {
+      calls += 1;
+      return Response.json({ items: [] });
+    });
+    await renderScreen([meet({ name: "鈴" })]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
+    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
+
+    expect(screen.queryByText("公開の子は、まだいません")).not.toBeInTheDocument();
+    expect(screen.getByText("公開の子を読み込んでいます")).toBeInTheDocument();
+    expect(await screen.findByText("公開の子は、まだいません")).toBeInTheDocument();
+    expect(calls).toBe(1);
+    expect(screen.getByRole("link", { name: "自分でつくる" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "絞り込みを外す" }));
+    expect(await screen.findByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
+  });
+
+  it("公開の子の言葉が100字を超える時はAPIを呼ばず修正を促す", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return Response.json({ items: [catalogItem()] });
+    });
+    await renderScreen([meet({ name: "鈴" })]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
+    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+    const before = calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "あ".repeat(101) },
+    });
+
+    expect(await screen.findByText("言葉は100字以内になるよう直してください")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    expect(calls).toHaveLength(before);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "あ".repeat(100) },
+    });
+    await waitFor(() => expect(calls.length).toBeGreaterThan(before));
+    expect(screen.queryByText("言葉は100字以内になるよう直してください")).not.toBeInTheDocument();
+  });
+
+  it("公開の子の札は選択順に関係なくAPIと同じ完全一致で絞る", async () => {
+    const item = catalogItem({ tags: ["職場", "甘々な性格"] });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      const tag = url.searchParams.get("tag");
+      const items = tag
+        ? [item].filter((candidate) => candidate.tags.some((value) => value === tag))
+        : [item];
+      return Response.json({ items });
+    });
+    await renderScreen([meet({ name: "鈴" })]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
+    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
+    expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "職場" }));
+    fireEvent.click(screen.getByRole("button", { name: "甘々" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "ミアのプロフィール" })).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText("公開の子は、まだいません")).toBeInTheDocument();
+  });
+
+  it("公開の子の空の言葉では空の検索語として扱わない", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ items: [] }));
+    await renderScreen([meet({ name: "鈴" })]);
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: /見たい子を選ぶ/ }));
+    const dialog = await screen.findByRole("dialog", { name: "見たい子" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "公開の子" }));
+    fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
+
+    expect(await screen.findByText("公開の子は、まだいません")).toBeInTheDocument();
+    expect(screen.queryByText("「」に合う子は、まだいません")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "絞り込みを外す" })).toBeInTheDocument();
   });
 
   it("とっておいた子がいない時は空の状態と「1 人ずつ見る」を出す", async () => {

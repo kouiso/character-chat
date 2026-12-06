@@ -4,6 +4,8 @@ import {
   createD1SummaryStore,
   createD1TurnStore,
   createDb,
+  listLoreEntries,
+  matchLoreEntries,
   ensureConversationVersion,
   ensureCurrentVersion,
   loadVersionedCharacter,
@@ -219,6 +221,16 @@ const resolveConversationCharacter = async (
   return { character: applyCharacterVersion(sheet, version.content), versionId };
 };
 
+// 会話が固定した版のキャラを、本文生成以外の補助生成からも同じ姿で読む。
+export const loadConversationCharacter = async (
+  characterId: string,
+  conversationId: string,
+): Promise<CharacterSheet> => {
+  const db = await getDb();
+  const resolved = await resolveConversationCharacter(db, { characterId, conversationId });
+  return resolved.character;
+};
+
 // D1 が無い環境（単体の起動）では既定の設定で回す。
 const readTurnSettings = async (database: D1Database | undefined) =>
   database
@@ -280,6 +292,21 @@ export const startTurn = async (
         },
         query,
       ),
+    retrieveLoreEntries: async (query) => {
+      try {
+        const entries = await listLoreEntries(db, {
+          userId: LOCAL_USER_ID,
+          characterId: input.characterId,
+        });
+        return matchLoreEntries({ entries, text: query }).map((entry) => ({
+          id: entry.id,
+          content: `【${entry.keyword}】${entry.content}`,
+        }));
+      } catch {
+        // 資料は返答の足しであって命綱ではないので、読めない時は資料なしで返答を続ける。
+        return [];
+      }
+    },
     retrieveDocuments: memoryVectorReady(env)
       ? (query) =>
           retrieveDocumentChunks(

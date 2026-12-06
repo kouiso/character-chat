@@ -257,9 +257,9 @@ describe("VersionsScreen", () => {
     );
     const sheet = await screen.findByRole("alertdialog");
     fireEvent.click(within(sheet).getByRole("button", { name: "戻す" }));
-    expect(await screen.findByText(/別の画面で変更がありました/)).toBeInTheDocument();
-    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
-    const reconfirm = within(screen.getByRole("alertdialog")).getByRole("button", { name: "戻す" });
+    const reopened = await screen.findByRole("alertdialog");
+    expect(within(reopened).getByText(/別の画面で変更がありました/)).toBeInTheDocument();
+    const reconfirm = within(reopened).getByRole("button", { name: "戻す" });
     await waitFor(() => expect(reconfirm).toBeEnabled());
     fireEvent.click(reconfirm);
     await waitFor(() =>
@@ -297,8 +297,8 @@ describe("VersionsScreen", () => {
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "戻す" }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "もう一度" }));
-    expect(await screen.findByText(/別の画面で変更がありました/)).toBeInTheDocument();
-    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    const reopened = await screen.findByRole("alertdialog");
+    expect(within(reopened).getByText(/別の画面で変更がありました/)).toBeInTheDocument();
     expect(screen.queryByText("前の設定に戻せませんでした。")).not.toBeInTheDocument();
   });
 
