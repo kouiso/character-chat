@@ -325,6 +325,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
     if (!form) return;
     setBusy(true);
     setError(null);
+    setCanReload(false);
     try {
       const input = { keyword: keyword.trim(), content: content.trim() };
       const saved =
@@ -348,6 +349,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
   const remove = async (entry: LoreEntry) => {
     setBusy(true);
     setError(null);
+    setCanReload(false);
     try {
       await deleteLoreEntry(characterId, entry.id);
       setEntries((current) => current.filter((item) => item.id !== entry.id));
