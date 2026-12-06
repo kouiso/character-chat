@@ -94,6 +94,16 @@ const StoryForeshadowSlot = ({
   );
 };
 
+const useEffectiveStoryId = (initialStoryId?: string) => {
+  const [linkedStoryId, setLinkedStoryId] = useState<string | null>(null);
+  return {
+    effectiveStoryId: linkedStoryId ?? initialStoryId ?? null,
+    setLinkedStoryId,
+  };
+};
+
+const optionalStoryId = (storyId: string | null) => storyId ?? undefined;
+
 // 直近の確定アシスタント発話（自動再生・通話ループの発話対象）。
 const isPlayableAssistant = (bubble: ChatBubble): boolean =>
   bubble.role === "assistant" && !bubble.pending && Boolean(bubble.text);
@@ -877,8 +887,7 @@ const ChatViewInner = ({
   // 枝操作で同じ位置の返事が差し替わっても変わるよう、履歴の読み直しの度に進める番号。
   // 候補チップは返事の並び番号と合わせて使い、枝替わりでも取り直し・閉じた印の解除が効く。
   const [historyNonce, setHistoryNonce] = useState(0);
-  const [linkedStoryId, setLinkedStoryId] = useState<string | null>(null);
-  const effectiveStoryId = linkedStoryId ?? storyId ?? null;
+  const { effectiveStoryId, setLinkedStoryId } = useEffectiveStoryId(storyId);
   // トレイ側の雰囲気シートで変えた時に場面帯へ読み直しを伝える合図。
   const [sceneReload, setSceneReload] = useState(0);
   const conversationId = useRef<string | null>(null);
@@ -1583,7 +1592,7 @@ const ChatViewInner = ({
     const turn: PendingTurn = {
       characterId,
       conversationId: conversationId.current ?? crypto.randomUUID(),
-      storyId: effectiveStoryId ?? undefined,
+      storyId: optionalStoryId(effectiveStoryId),
       requestId: crypto.randomUUID(),
       text,
       baseTurn: nextTurn.current,
