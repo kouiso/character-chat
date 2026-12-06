@@ -102,8 +102,8 @@ describe("CharacterQuickDraft", () => {
     view.unmount();
     resolve(late);
     await bodyRead;
-    // 本文を読んだあとの続き（中断の確認）が走り切るまで、マイクロタスクを流す。
-    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+    // 本文を読んだ後の続きはマイクロタスクだけで進むので、次のマクロタスクまで待てば必ず走り切っている。
+    await new Promise<void>((done) => setTimeout(done, 0));
     expect(localStorage.getItem(characterDraftKey("u"))).toBe("手入力");
     expect(onGenerated).not.toHaveBeenCalled();
   });
@@ -128,7 +128,9 @@ describe("CharacterQuickDraft", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={vi.fn()} />);
     type("猫好き");
-    const form = screen.getByLabelText("どんな子？").closest("form") as HTMLFormElement;
+    const form = screen.getByLabelText("どんな子？").closest("form");
+    expect(form).toBeInstanceOf(HTMLFormElement);
+    if (!(form instanceof HTMLFormElement)) return;
     fireEvent.submit(form);
     fireEvent.submit(form);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -137,5 +139,71 @@ describe("CharacterQuickDraft", () => {
   it("入力は200字までで、前後の空白は送らない", () => {
     render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={vi.fn()} />);
     expect(screen.getByLabelText("どんな子？")).toHaveAttribute("maxlength", "200");
+  });
+
+  it("空白だけでは送れず、前後の空白は取って送る", () => {
+    const fetchMock = vi.fn().mockReturnValue(new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={vi.fn()} />);
+    const form = screen.getByLabelText("どんな子？").closest("form");
+    if (!(form instanceof HTMLFormElement)) throw new Error("form が無い");
+    type("   ");
+    fireEvent.submit(form);
+    expect(fetchMock).not.toHaveBeenCalled();
+    type("  猫  ");
+    fireEvent.submit(form);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ keywords: "猫" });
+  });
+
+  it("確認画面へ移る処理が失敗しても、ボタンを押せる状態へ戻す", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ draft: generated })));
+    render(
+      <CharacterQuickDraft
+        ownerUserId="u"
+        hasDraft={false}
+        onGenerated={vi.fn().mockRejectedValue(new Error("navigate"))}
+      />,
+    );
+    type("猫");
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("移れませんでした");
+    expect(screen.getByRole("button", { name: /おまかせでつくる/ })).toBeEnabled();
+  });
+
+  it("別タブで手入力の下書きができていたら、警告してから置き換える", async () => {
+    // 2回呼ばれるので、本文を読み終えた Response を使い回さない
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => Response.json({ draft: generated })),
+    );
+    const onGenerated = vi.fn();
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={onGenerated} />);
+    type("猫");
+    // 画面を開いた後に、別タブがこの所有者の下書きを保存した状況
+    localStorage.setItem(characterDraftKey("u"), "別タブの手入力");
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("置き換えます");
+    expect(localStorage.getItem(characterDraftKey("u"))).toBe("別タブの手入力");
+    expect(onGenerated).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    await waitFor(() => expect(onGenerated).toHaveBeenCalledTimes(1));
+    expect(localStorage.getItem(characterDraftKey("u"))).toContain("ミナト");
+  });
+
+  it("生成中に下書きができた場合も、書く前に止めて警告する", async () => {
+    let resolve: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockReturnValue(new Promise<Response>((done) => (resolve = done))),
+    );
+    const onGenerated = vi.fn();
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={onGenerated} />);
+    type("猫");
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    localStorage.setItem(characterDraftKey("u"), "生成中の手入力");
+    resolve(Response.json({ draft: generated }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("置き換えます");
+    expect(localStorage.getItem(characterDraftKey("u"))).toBe("生成中の手入力");
+    expect(onGenerated).not.toHaveBeenCalled();
   });
 });

@@ -52,4 +52,16 @@ describe("requestCharacterDraft", () => {
     respond(new Response("<html>", { status: 200 }));
     expect(await requestCharacterDraft("猫")).toMatchObject({ ok: false });
   });
+
+  it("通信が落ちたら失敗にして、例外を投げない", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    expect(await requestCharacterDraft("猫")).toMatchObject({ ok: false });
+  });
+
+  it("中断されたら失敗として返す", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("aborted", "AbortError")));
+    expect(await requestCharacterDraft("猫", new AbortController().signal)).toMatchObject({
+      ok: false,
+    });
+  });
 });
