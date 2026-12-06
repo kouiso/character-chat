@@ -195,6 +195,24 @@ describe("CharacterLoreSection", () => {
     );
   });
 
+  it("元の値へ戻した編集も、読み直しでは利用者の入力として残す", async () => {
+    mocks.list
+      .mockResolvedValueOnce([entry()])
+      .mockResolvedValueOnce([entry({ content: "別場所の最新本文。", updatedAt: 2 })]);
+    mocks.update.mockRejectedValueOnce(new LoreRequestError(409, "conflict"));
+    render(<CharacterLoreSection characterId="char-1" />);
+    await openSection();
+    fireEvent.click(await screen.findByRole("button", { name: "王都を編集" }));
+    fireEvent.change(screen.getByLabelText("本文"), { target: { value: "一時的な本文。" } });
+    fireEvent.change(screen.getByLabelText("本文"), {
+      target: { value: "城壁に囲まれた都。" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    fireEvent.click(await screen.findByRole("button", { name: "読み直す" }));
+    expect(await screen.findByText("別場所の最新本文。")).toBeInTheDocument();
+    expect(screen.getByLabelText("本文")).toHaveValue("城壁に囲まれた都。");
+  });
+
   it("エラー状態で畳んで開き直しても再取得せず再試行を残す", async () => {
     mocks.list.mockRejectedValueOnce(new LoreRequestError(0, null, true));
     render(<CharacterLoreSection characterId="char-1" />);

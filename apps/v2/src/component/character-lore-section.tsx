@@ -15,8 +15,15 @@ import "./character-lore-section.css";
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 type FormState =
-  | { type: "add"; keyword: string; content: string }
-  | { type: "edit"; entry: LoreEntry; keyword: string; content: string }
+  | { type: "add"; keyword: string; content: string; keywordDirty: boolean; contentDirty: boolean }
+  | {
+      type: "edit";
+      entry: LoreEntry;
+      keyword: string;
+      content: string;
+      keywordDirty: boolean;
+      contentDirty: boolean;
+    }
   | null;
 
 const inputError = (keyword: string, content: string): string | null => {
@@ -385,8 +392,8 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
             return {
               ...current,
               entry: latest,
-              keyword: current.keyword === current.entry.keyword ? latest.keyword : current.keyword,
-              content: current.content === current.entry.content ? latest.content : current.content,
+              keyword: current.keywordDirty ? current.keyword : latest.keyword,
+              content: current.contentDirty ? current.content : latest.content,
             };
           });
         } else {
@@ -485,7 +492,14 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
                 setError(null);
                 setCanReload(false);
                 setConfirmDelete(null);
-                setForm({ type: "edit", entry, keyword: entry.keyword, content: entry.content });
+                setForm({
+                  type: "edit",
+                  entry,
+                  keyword: entry.keyword,
+                  content: entry.content,
+                  keywordDirty: false,
+                  contentDirty: false,
+                });
               }}
               onRequestDelete={(entry) => {
                 setError(null);
@@ -505,11 +519,25 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
                 setError(null);
                 setCanReload(false);
                 setConfirmDelete(null);
-                setForm({ type: "add", keyword: "", content: "" });
+                setForm({
+                  type: "add",
+                  keyword: "",
+                  content: "",
+                  keywordDirty: false,
+                  contentDirty: false,
+                });
               }}
               onReload={() => void reloadLatest()}
               onFieldChange={(field, value) =>
-                setForm((current) => (current ? { ...current, [field]: value } : current))
+                setForm((current) =>
+                  current
+                    ? {
+                        ...current,
+                        [field]: value,
+                        ...(field === "keyword" ? { keywordDirty: true } : { contentDirty: true }),
+                      }
+                    : current,
+                )
               }
             />
           </>
