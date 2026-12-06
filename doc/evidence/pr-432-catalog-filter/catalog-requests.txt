@@ -1,0 +1,3 @@
+http://localhost:3100/api/catalog?sort=new
+http://localhost:3100/api/catalog?q=%E3%82%AB%E3%82%BF%E3%83%AD%E3%82%B0&sort=new
+http://localhost:3100/api/catalog?q=%E3%82%AB%E3%82%BF%E3%83%AD%E3%82%B0&sort=popular
