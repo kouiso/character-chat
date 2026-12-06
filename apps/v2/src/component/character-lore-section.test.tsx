@@ -129,10 +129,39 @@ describe("CharacterLoreSection", () => {
       expect(mocks.update).toHaveBeenCalledWith("char-1", "lore-1", {
         keyword: "旧王都",
         content: "滅んだ都。",
+        expectedUpdatedAt: 1,
       }),
     );
     expect(await screen.findByText("旧王都")).toBeInTheDocument();
     expect(screen.getByText("滅んだ都。")).toBeInTheDocument();
+  });
+
+  it("畳んで開き直しても未保存の入力を残す", async () => {
+    render(<CharacterLoreSection characterId="char-1" />);
+    await openSection();
+    fireEvent.click(screen.getByRole("button", { name: "資料を追加する" }));
+    fireEvent.change(screen.getByLabelText("登録語"), { target: { value: "魔剣" } });
+    fireEvent.change(screen.getByLabelText("本文"), { target: { value: "封印された剣。" } });
+    fireEvent.click(screen.getByRole("button", { name: /^資料（キーワード）/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^資料（キーワード）/ }));
+    expect(await screen.findByLabelText("登録語")).toHaveValue("魔剣");
+    expect(screen.getByLabelText("本文")).toHaveValue("封印された剣。");
+  });
+
+  it("別場所で更新されていたら上書きせず読み直せる", async () => {
+    mocks.list
+      .mockResolvedValueOnce([entry()])
+      .mockResolvedValueOnce([entry({ keyword: "新しい王都", updatedAt: 2 })]);
+    mocks.update.mockRejectedValue(new LoreRequestError(409, "conflict"));
+    render(<CharacterLoreSection characterId="char-1" />);
+    await openSection();
+    fireEvent.click(await screen.findByRole("button", { name: "王都を編集" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "別の場所で内容が変わっています。最新の内容を読み直してください。",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
+    expect(await screen.findByText("新しい王都")).toBeInTheDocument();
   });
 
   it("削除は確認してから API へ送り、一覧から外す", async () => {
@@ -286,6 +315,7 @@ describe("CharacterLoreSection", () => {
     fireEvent.change(screen.getByLabelText("登録語"), {
       target: { value: "あ".repeat(LORE_KEYWORD_MAX + 1) },
     });
+    expect(screen.getByLabelText("登録語")).not.toHaveAttribute("maxlength");
     fireEvent.change(screen.getByLabelText("本文"), { target: { value: "本文" } });
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -297,6 +327,7 @@ describe("CharacterLoreSection", () => {
     fireEvent.change(screen.getByLabelText("本文"), {
       target: { value: "い".repeat(LORE_CONTENT_MAX + 1) },
     });
+    expect(screen.getByLabelText("本文")).not.toHaveAttribute("maxlength");
     fireEvent.click(screen.getByRole("button", { name: "追加する" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       `本文は${LORE_CONTENT_MAX}文字以内で入力してください。`,

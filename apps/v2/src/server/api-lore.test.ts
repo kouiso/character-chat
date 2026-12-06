@@ -23,7 +23,12 @@ const request = (body: unknown) =>
   });
 
 const entryBodySchema = z.object({
-  entry: z.object({ id: z.string(), keyword: z.string(), content: z.string() }),
+  entry: z.object({
+    id: z.string(),
+    keyword: z.string(),
+    content: z.string(),
+    updatedAt: z.number(),
+  }),
 });
 const listBodySchema = z.object({
   entries: z.array(z.object({ id: z.string(), keyword: z.string(), content: z.string() })),
@@ -100,6 +105,35 @@ describe("資料 API", () => {
     expect((await handleLoreList(characterId)).status).toBe(200);
     const afterDelete = listBodySchema.parse(await (await handleLoreList(characterId)).json());
     expect(afterDelete.entries).toEqual([]);
+  });
+
+  it("更新時の版が古ければ conflict を返す", async () => {
+    const created = await handleLoreCreate(
+      characterId,
+      request({ keyword: "王都", content: "古い本文" }),
+    );
+    const createdBody = entryBodySchema.parse(await created.json());
+    const first = await handleLoreUpdate(
+      characterId,
+      createdBody.entry.id,
+      request({
+        keyword: "王都",
+        content: "新しい本文",
+        expectedUpdatedAt: createdBody.entry.updatedAt,
+      }),
+    );
+    expect(first.status).toBe(200);
+    const stale = await handleLoreUpdate(
+      characterId,
+      createdBody.entry.id,
+      request({
+        keyword: "王都",
+        content: "古い版からの本文",
+        expectedUpdatedAt: createdBody.entry.updatedAt,
+      }),
+    );
+    expect(stale.status).toBe(409);
+    expect(errorBodySchema.parse(await stale.json()).code).toBe("conflict");
   });
 
   it("入力不正は invalid、重複は duplicate_keyword で返る", async () => {

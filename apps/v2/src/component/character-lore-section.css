@@ -69,6 +69,10 @@
   transform: rotate(180deg);
 }
 
+.v2-lore-section .v2-lore-section-body[hidden] {
+  display: none;
+}
+
 .v2-lore-section .v2-lore-section-body {
   display: flex;
   flex-direction: column;

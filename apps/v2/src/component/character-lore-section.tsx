@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { LORE_CONTENT_MAX, LORE_ENTRY_LIMIT, LORE_KEYWORD_MAX } from "@v2/db/lore-limits";
 
@@ -27,23 +27,22 @@ const inputError = (keyword: string, content: string): string | null => {
   return null;
 };
 
+const loreCodeText = {
+  duplicate_keyword: () => "同じ登録語の資料があります。別の語に変えてください。",
+  invalid: () =>
+    `登録語は1〜${LORE_KEYWORD_MAX}文字、本文は1〜${LORE_CONTENT_MAX}文字で入力してください。`,
+  limit_reached: () =>
+    `資料は${LORE_ENTRY_LIMIT}件までです。不要な資料を消してから足してください。`,
+  not_found: () => "資料が見つかりませんでした。最新の内容を読み直してください。",
+  conflict: () => "別の場所で内容が変わっています。最新の内容を読み直してください。",
+} as const;
+
 const requestErrorText = (error: unknown, action: "load" | "save" | "delete"): string => {
   if (error instanceof LoreRequestError) {
     if (error.offline || error.status === 0) {
       return "接続できませんでした。接続を確認して再試行してください。";
     }
-    if (error.code === "duplicate_keyword") {
-      return "同じ登録語の資料があります。別の語に変えてください。";
-    }
-    if (error.code === "invalid") {
-      return `登録語は1〜${LORE_KEYWORD_MAX}文字、本文は1〜${LORE_CONTENT_MAX}文字で入力してください。`;
-    }
-    if (error.code === "limit_reached") {
-      return `資料は${LORE_ENTRY_LIMIT}件までです。不要な資料を消してから足してください。`;
-    }
-    if (error.code === "not_found") {
-      return "資料が見つかりませんでした。最新の内容を読み直してください。";
-    }
+    if (error.code) return loreCodeText[error.code]();
   }
   if (action === "load") return "資料を読めませんでした。接続を確認して再試行してください。";
   if (action === "delete") return "資料を消せませんでした。接続を確認して再試行してください。";
@@ -90,7 +89,6 @@ const LoreForm = ({
         <input
           id={keywordId}
           value={keyword}
-          maxLength={LORE_KEYWORD_MAX}
           disabled={busy}
           onChange={(event) => setKeyword(event.target.value)}
         />
@@ -101,7 +99,6 @@ const LoreForm = ({
           id={contentId}
           rows={4}
           value={content}
-          maxLength={LORE_CONTENT_MAX}
           disabled={busy}
           onChange={(event) => setContent(event.target.value)}
         />
@@ -299,9 +296,12 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
   const [error, setError] = useState<string | null>(null);
   const [canReload, setCanReload] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const lastLoadKey = useRef("");
 
   useEffect(() => {
-    if (!open) return;
+    const loadKey = `${characterId}:${reloadKey}`;
+    if (!open || lastLoadKey.current === loadKey) return;
+    lastLoadKey.current = loadKey;
     const controller = new AbortController();
     setLoadState("loading");
     setError(null);
@@ -330,7 +330,10 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
       const input = { keyword: keyword.trim(), content: content.trim() };
       const saved =
         form.type === "edit"
-          ? await updateLoreEntry(characterId, form.entry.id, input)
+          ? await updateLoreEntry(characterId, form.entry.id, {
+              ...input,
+              expectedUpdatedAt: form.entry.updatedAt,
+            })
           : await createLoreEntry(characterId, input);
       setEntries((current) =>
         form.type === "edit"
@@ -340,7 +343,10 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
       setForm(null);
     } catch (cause) {
       setError(requestErrorText(cause, "save"));
-      setCanReload(cause instanceof LoreRequestError && cause.code === "not_found");
+      setCanReload(
+        cause instanceof LoreRequestError &&
+          (cause.code === "not_found" || cause.code === "conflict"),
+      );
     } finally {
       setBusy(false);
     }
@@ -356,7 +362,10 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
       setConfirmDelete(null);
     } catch (cause) {
       setError(requestErrorText(cause, "delete"));
-      setCanReload(cause instanceof LoreRequestError && cause.code === "not_found");
+      setCanReload(
+        cause instanceof LoreRequestError &&
+          (cause.code === "not_found" || cause.code === "conflict"),
+      );
     } finally {
       setBusy(false);
     }
@@ -397,73 +406,71 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
           </svg>
         </span>
       </button>
-      {open && (
-        <div className="v2-lore-section-body">
-          <p className="v2-lore-note">
-            登録語が今の発言か直近の会話に出た時だけ、本文を返答へ渡します。
-          </p>
-          {loadState === "loading" && <p role="status">資料を読み込んでいます…</p>}
-          {loadState === "error" && (
-            <div>
-              <p role="alert">{error}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setLoadState("idle");
-                  setReloadKey((value) => value + 1);
-                }}
-              >
-                再試行
-              </button>
-            </div>
-          )}
-          {loadState === "ready" && (
-            <>
-              <LoreReadyPanel
-                entries={entries}
-                confirmDelete={confirmDelete}
-                busy={busy}
-                error={error}
-                canReload={canReload}
-                form={form}
-                onEdit={(entry) => {
-                  setError(null);
-                  setCanReload(false);
-                  setConfirmDelete(null);
-                  setForm({ type: "edit", entry });
-                }}
-                onRequestDelete={(entry) => {
-                  setError(null);
-                  setCanReload(false);
-                  setForm(null);
-                  setConfirmDelete(entry);
-                }}
-                onCancelDelete={() => setConfirmDelete(null)}
-                onDelete={(entry) => void remove(entry)}
-                onCancelForm={() => {
-                  setError(null);
-                  setCanReload(false);
-                  setForm(null);
-                }}
-                onSave={(input) => void save(input)}
-                onStartAdd={() => {
-                  setError(null);
-                  setCanReload(false);
-                  setConfirmDelete(null);
-                  setForm({ type: "add" });
-                }}
-                onReload={() => {
-                  setError(null);
-                  setCanReload(false);
-                  setForm(null);
-                  setConfirmDelete(null);
-                  setReloadKey((value) => value + 1);
-                }}
-              />
-            </>
-          )}
-        </div>
-      )}
+      <div className="v2-lore-section-body" hidden={!open}>
+        <p className="v2-lore-note">
+          登録語が今の発言か直近の会話に出た時だけ、本文を返答へ渡します。
+        </p>
+        {loadState === "loading" && <p role="status">資料を読み込んでいます…</p>}
+        {loadState === "error" && (
+          <div>
+            <p role="alert">{error}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoadState("idle");
+                setReloadKey((value) => value + 1);
+              }}
+            >
+              再試行
+            </button>
+          </div>
+        )}
+        {loadState === "ready" && (
+          <>
+            <LoreReadyPanel
+              entries={entries}
+              confirmDelete={confirmDelete}
+              busy={busy}
+              error={error}
+              canReload={canReload}
+              form={form}
+              onEdit={(entry) => {
+                setError(null);
+                setCanReload(false);
+                setConfirmDelete(null);
+                setForm({ type: "edit", entry });
+              }}
+              onRequestDelete={(entry) => {
+                setError(null);
+                setCanReload(false);
+                setForm(null);
+                setConfirmDelete(entry);
+              }}
+              onCancelDelete={() => setConfirmDelete(null)}
+              onDelete={(entry) => void remove(entry)}
+              onCancelForm={() => {
+                setError(null);
+                setCanReload(false);
+                setForm(null);
+              }}
+              onSave={(input) => void save(input)}
+              onStartAdd={() => {
+                setError(null);
+                setCanReload(false);
+                setConfirmDelete(null);
+                setForm({ type: "add" });
+              }}
+              onReload={() => {
+                setError(null);
+                setCanReload(false);
+                setForm(null);
+                setConfirmDelete(null);
+                setReloadKey((value) => value + 1);
+              }}
+            />
+          </>
+        )}
+      </div>
     </section>
   );
 };

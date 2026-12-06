@@ -16,7 +16,13 @@ const entrySchema = z.object({ entry: loreEntrySchema });
 const deleteSchema = z.object({ deleted: z.literal(true) });
 const errorSchema = z.object({ code: z.string() });
 
-export type LoreErrorCode = "invalid" | "duplicate_keyword" | "limit_reached" | "not_found" | null;
+export type LoreErrorCode =
+  | "invalid"
+  | "duplicate_keyword"
+  | "limit_reached"
+  | "not_found"
+  | "conflict"
+  | null;
 
 export class LoreRequestError extends Error {
   readonly status: number;
@@ -44,7 +50,8 @@ const readErrorCode = async (response: Response): Promise<LoreErrorCode> => {
       code === "invalid" ||
       code === "duplicate_keyword" ||
       code === "limit_reached" ||
-      code === "not_found"
+      code === "not_found" ||
+      code === "conflict"
     ) {
       return code;
     }
@@ -95,7 +102,7 @@ export const createLoreEntry = (
 export const updateLoreEntry = (
   characterId: string,
   loreId: string,
-  input: { keyword: string; content: string },
+  input: { keyword: string; content: string; expectedUpdatedAt?: number },
 ): Promise<LoreEntry> =>
   requestLore(
     endpoint(characterId, `/${encodeURIComponent(loreId)}`),
