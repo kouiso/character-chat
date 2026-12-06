@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { useMessageMarks } from "../hook/use-message-marks";
+import { useEffectiveStoryId } from "./use-effective-story-id";
 import { useVoiceCall, useVoiceCallSupported, type VoiceCallState } from "../hook/use-voice-call";
 import { runBranchAction } from "../lib/branch";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
@@ -92,14 +93,6 @@ const StoryForeshadowSlot = ({
       reloadSignal={reloadSignal}
     />
   );
-};
-
-const useEffectiveStoryId = (initialStoryId?: string) => {
-  const [linkedStoryId, setLinkedStoryId] = useState<string | null>(null);
-  return {
-    effectiveStoryId: linkedStoryId ?? initialStoryId ?? null,
-    setLinkedStoryId,
-  };
 };
 
 const optionalStoryId = (storyId: string | null) => storyId ?? undefined;
