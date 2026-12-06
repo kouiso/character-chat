@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { characterContentSchema } from "@v2/db/character-version";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { characterDraftKey } from "../lib/character-draft";
+import { characterDraftKey, writeGeneratedCharacterDraft } from "../lib/character-draft";
 
 import { CharacterForm } from "./character-form";
 
@@ -21,6 +21,21 @@ afterEach(() => {
 });
 
 describe("CharacterForm", () => {
+  it("おまかせの下書きを新しい子の入力欄へ復元する", () => {
+    const key = characterDraftKey("owner");
+    writeGeneratedCharacterDraft(key, {
+      name: "ミナト",
+      bio: "紹介",
+      personality: "人格",
+      speechStyle: "口調",
+      greeting: "ひとこと",
+    });
+    render(<CharacterForm revision={0} draftKey={key} onSubmit={vi.fn()} />);
+    expect(screen.getByLabelText("名前")).toHaveValue("ミナト");
+    expect(screen.getByLabelText("初回のひとこと")).toHaveValue("ひとこと");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("未完成の下書きと元のrevisionを復元し、別所有者には混ぜない", async () => {
     const key = characterDraftKey("owner", "character");
     const first = render(

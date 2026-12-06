@@ -2,8 +2,9 @@
 // クリップの生成そのものは /clips/new（板 ClipCreate）に置く。
 import { useEffect, useState } from "react";
 
-import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 
+import { CharacterQuickDraft } from "../component/character-quick-draft";
 import {
   ArrowIcon,
   ChevronIcon,
@@ -59,17 +60,34 @@ const useNewCharacterDraft = (ownerUserId: string) => {
   return draftName;
 };
 
-const NewCharacterCard = () => (
-  <div className="v2-make-card">
-    <div className="v2-make-card-title">新しい子をつくる</div>
-    <div className="v2-make-card-text">ひとことで、あとはおまかせ。</div>
-    <div className="v2-make-gap-16" aria-hidden="true" />
-    <Link to="/characters/new" className="v2-make-primary">
-      <span>つくる</span>
-      <ArrowIcon />
-    </Link>
-  </div>
-);
+const NewCharacterCard = ({
+  ownerUserId,
+  hasDraft,
+}: {
+  ownerUserId: string | null;
+  hasDraft: boolean;
+}) => {
+  const navigate = useNavigate();
+  return (
+    <div className="v2-make-card">
+      <div className="v2-make-card-title">新しい子をつくる</div>
+      <div className="v2-make-card-text">ひとことで、あとはおまかせ。</div>
+      <div className="v2-make-gap-16" aria-hidden="true" />
+      {ownerUserId !== null && (
+        <CharacterQuickDraft
+          ownerUserId={ownerUserId}
+          hasDraft={hasDraft}
+          onGenerated={() => navigate({ to: "/characters/new" })}
+        />
+      )}
+      <div className="v2-make-gap-12" aria-hidden="true" />
+      <Link to="/characters/new" className="v2-make-surface-button">
+        <span>こだわってつくる</span>
+        <ArrowIcon />
+      </Link>
+    </div>
+  );
+};
 
 const DraftRow = ({ name }: { name: string }) => (
   <>
@@ -279,15 +297,17 @@ const MadeThings = ({ characters, stories, clips, groups }: MadeLists) => {
 
 const CreateFrame = ({
   draftName,
+  ownerUserId,
   children,
 }: {
   draftName: string | null;
+  ownerUserId: string | null;
   children: React.ReactNode;
 }) => (
   <main className="v2-make">
     <RootHeader title="つくる" />
     <div className="v2-make-body">
-      <NewCharacterCard />
+      <NewCharacterCard ownerUserId={ownerUserId} hasDraft={draftName !== null} />
       {draftName !== null && <DraftRow name={draftName} />}
       <div className="v2-make-gap-24" aria-hidden="true" />
       <OtherMakes />
@@ -302,14 +322,14 @@ const CreatePage = () => {
   const { ownerUserId, ...lists } = routeApi.useLoaderData();
   const draftName = useNewCharacterDraft(ownerUserId);
   return (
-    <CreateFrame draftName={draftName}>
+    <CreateFrame draftName={draftName} ownerUserId={ownerUserId}>
       <MadeThings {...lists} />
     </CreateFrame>
   );
 };
 
 const CreatePending = () => (
-  <CreateFrame draftName={null}>
+  <CreateFrame draftName={null} ownerUserId={null}>
     <SectionHead title="つくった子" level={3} />
     <SkeletonRows count={3} />
   </CreateFrame>
@@ -318,7 +338,7 @@ const CreatePending = () => (
 const CreateError = () => {
   const router = useRouter();
   return (
-    <CreateFrame draftName={null}>
+    <CreateFrame draftName={null} ownerUserId={null}>
       <ErrorCard
         message="つくったものを読み込めませんでした。"
         onRetry={() => void router.invalidate()}
