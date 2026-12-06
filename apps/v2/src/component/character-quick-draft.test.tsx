@@ -75,4 +75,24 @@ describe("CharacterQuickDraft", () => {
     render(<CharacterQuickDraft ownerUserId="u" hasDraft onGenerated={vi.fn()} />);
     expect(screen.getByText(/置き換わります/)).toBeInTheDocument();
   });
+
+  it("生成中に画面を離れたら、遅れて返った結果で下書きを上書きしない", async () => {
+    let resolve: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockReturnValue(new Promise<Response>((done) => (resolve = done))),
+    );
+    const onGenerated = vi.fn();
+    const view = render(
+      <CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={onGenerated} />,
+    );
+    type("猫好き");
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    localStorage.setItem(characterDraftKey("u"), "手入力");
+    view.unmount();
+    resolve(Response.json({ draft: generated }));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(localStorage.getItem(characterDraftKey("u"))).toBe("手入力");
+    expect(onGenerated).not.toHaveBeenCalled();
+  });
 });

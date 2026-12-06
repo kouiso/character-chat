@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { characterDraftKey, writeGeneratedCharacterDraft } from "../lib/character-draft";
 import { requestCharacterDraft } from "../lib/character-draft-request";
@@ -22,12 +22,24 @@ export const CharacterQuickDraft = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const empty = keywords.trim() === "";
+  const controller = useRef<AbortController | null>(null);
+
+  // 生成中に「こだわってつくる」へ移ると手入力の下書きができるので、離れた後の応答では何も書かない。
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+    },
+    [],
+  );
 
   const generate = async () => {
     if (busy || empty) return;
     setBusy(true);
     setError(null);
-    const result = await requestCharacterDraft(keywords.trim());
+    const current = new AbortController();
+    controller.current = current;
+    const result = await requestCharacterDraft(keywords.trim(), current.signal);
+    if (current.signal.aborted) return;
     if (!result.ok) {
       setError(result.message);
       setBusy(false);
