@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../lib/lore", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../lib/lore")>();
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     listLoreEntries: mocks.list,

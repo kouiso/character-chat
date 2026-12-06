@@ -114,6 +114,152 @@ const LoreForm = ({
   );
 };
 
+const LoreEntryRow = ({
+  entry,
+  confirming,
+  busy,
+  onEdit,
+  onRequestDelete,
+  onCancelDelete,
+  onDelete,
+}: {
+  entry: LoreEntry;
+  confirming: boolean;
+  busy: boolean;
+  onEdit: (entry: LoreEntry) => void;
+  onRequestDelete: (entry: LoreEntry) => void;
+  onCancelDelete: () => void;
+  onDelete: (entry: LoreEntry) => void;
+}) => (
+  <li className="v2-lore-item">
+    <div className="v2-lore-item-text">
+      <strong>{entry.keyword}</strong>
+      <p>{entry.content}</p>
+    </div>
+    {confirming ? (
+      <div className="v2-lore-actions" role="group" aria-label={`${entry.keyword}を消す確認`}>
+        <span className="v2-lore-confirm-text">消しますか？</span>
+        <button type="button" disabled={busy} onClick={onCancelDelete}>
+          キャンセル
+        </button>
+        <button type="button" disabled={busy} onClick={() => onDelete(entry)}>
+          削除する
+        </button>
+      </div>
+    ) : (
+      <div className="v2-lore-actions">
+        <button
+          type="button"
+          aria-label={`${entry.keyword}を編集`}
+          disabled={busy}
+          onClick={() => onEdit(entry)}
+        >
+          編集
+        </button>
+        <button
+          type="button"
+          aria-label={`${entry.keyword}を削除`}
+          disabled={busy}
+          onClick={() => onRequestDelete(entry)}
+        >
+          削除
+        </button>
+      </div>
+    )}
+  </li>
+);
+
+const LoreEntryList = ({
+  entries,
+  confirmDelete,
+  busy,
+  onEdit,
+  onRequestDelete,
+  onCancelDelete,
+  onDelete,
+}: {
+  entries: LoreEntry[];
+  confirmDelete: LoreEntry | null;
+  busy: boolean;
+  onEdit: (entry: LoreEntry) => void;
+  onRequestDelete: (entry: LoreEntry) => void;
+  onCancelDelete: () => void;
+  onDelete: (entry: LoreEntry) => void;
+}) =>
+  entries.length === 0 ? (
+    <p className="v2-lore-empty">まだ資料はありません。</p>
+  ) : (
+    <ul className="v2-lore-list">
+      {entries.map((entry) => (
+        <LoreEntryRow
+          key={entry.id}
+          entry={entry}
+          confirming={confirmDelete?.id === entry.id}
+          busy={busy}
+          onEdit={onEdit}
+          onRequestDelete={onRequestDelete}
+          onCancelDelete={onCancelDelete}
+          onDelete={onDelete}
+        />
+      ))}
+    </ul>
+  );
+
+const LoreReadyPanel = ({
+  entries,
+  confirmDelete,
+  busy,
+  error,
+  form,
+  onEdit,
+  onRequestDelete,
+  onCancelDelete,
+  onDelete,
+  onCancelForm,
+  onSave,
+  onStartAdd,
+}: {
+  entries: LoreEntry[];
+  confirmDelete: LoreEntry | null;
+  busy: boolean;
+  error: string | null;
+  form: FormState;
+  onEdit: (entry: LoreEntry) => void;
+  onRequestDelete: (entry: LoreEntry) => void;
+  onCancelDelete: () => void;
+  onDelete: (entry: LoreEntry) => void;
+  onCancelForm: () => void;
+  onSave: (input: { keyword: string; content: string }) => void;
+  onStartAdd: () => void;
+}) => (
+  <>
+    <LoreEntryList
+      entries={entries}
+      confirmDelete={confirmDelete}
+      busy={busy}
+      onEdit={onEdit}
+      onRequestDelete={onRequestDelete}
+      onCancelDelete={onCancelDelete}
+      onDelete={onDelete}
+    />
+    {error && !form && <p role="alert">{error}</p>}
+    {form ? (
+      <LoreForm
+        key={form.type === "edit" ? form.entry.id : "add"}
+        form={form}
+        busy={busy}
+        error={error}
+        onCancel={onCancelForm}
+        onSaved={onSave}
+      />
+    ) : (
+      <button type="button" className="v2-lore-add" disabled={busy} onClick={onStartAdd}>
+        資料を追加する
+      </button>
+    )}
+  </>
+);
+
 export const CharacterLoreSection = ({ characterId }: { characterId: string }) => {
   const [open, setOpen] = useState(false);
   const [loadState, setLoadState] = useState<LoadState>("idle");
@@ -233,93 +379,35 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
           )}
           {loadState === "ready" && (
             <>
-              {entries.length === 0 ? (
-                <p className="v2-lore-empty">まだ資料はありません。</p>
-              ) : (
-                <ul className="v2-lore-list">
-                  {entries.map((entry) => (
-                    <li key={entry.id} className="v2-lore-item">
-                      <div className="v2-lore-item-text">
-                        <strong>{entry.keyword}</strong>
-                        <p>{entry.content}</p>
-                      </div>
-                      {confirmDelete?.id === entry.id ? (
-                        <div
-                          className="v2-lore-actions"
-                          role="group"
-                          aria-label={`${entry.keyword}を消す確認`}
-                        >
-                          <span className="v2-lore-confirm-text">消しますか？</span>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => setConfirmDelete(null)}
-                          >
-                            キャンセル
-                          </button>
-                          <button type="button" disabled={busy} onClick={() => void remove(entry)}>
-                            削除する
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="v2-lore-actions">
-                          <button
-                            type="button"
-                            aria-label={`${entry.keyword}を編集`}
-                            disabled={busy}
-                            onClick={() => {
-                              setError(null);
-                              setConfirmDelete(null);
-                              setForm({ type: "edit", entry });
-                            }}
-                          >
-                            編集
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`${entry.keyword}を削除`}
-                            disabled={busy}
-                            onClick={() => {
-                              setError(null);
-                              setForm(null);
-                              setConfirmDelete(entry);
-                            }}
-                          >
-                            削除
-                          </button>
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {error && loadState === "ready" && !form && <p role="alert">{error}</p>}
-              {form ? (
-                <LoreForm
-                  key={form.type === "edit" ? form.entry.id : "add"}
-                  form={form}
-                  busy={busy}
-                  error={error}
-                  onCancel={() => {
-                    setError(null);
-                    setForm(null);
-                  }}
-                  onSaved={(input) => void save(input)}
-                />
-              ) : (
-                <button
-                  type="button"
-                  className="v2-lore-add"
-                  disabled={busy}
-                  onClick={() => {
-                    setError(null);
-                    setConfirmDelete(null);
-                    setForm({ type: "add" });
-                  }}
-                >
-                  資料を追加する
-                </button>
-              )}
+              <LoreReadyPanel
+                entries={entries}
+                confirmDelete={confirmDelete}
+                busy={busy}
+                error={error}
+                form={form}
+                onEdit={(entry) => {
+                  setError(null);
+                  setConfirmDelete(null);
+                  setForm({ type: "edit", entry });
+                }}
+                onRequestDelete={(entry) => {
+                  setError(null);
+                  setForm(null);
+                  setConfirmDelete(entry);
+                }}
+                onCancelDelete={() => setConfirmDelete(null)}
+                onDelete={(entry) => void remove(entry)}
+                onCancelForm={() => {
+                  setError(null);
+                  setForm(null);
+                }}
+                onSave={(input) => void save(input)}
+                onStartAdd={() => {
+                  setError(null);
+                  setConfirmDelete(null);
+                  setForm({ type: "add" });
+                }}
+              />
             </>
           )}
         </div>

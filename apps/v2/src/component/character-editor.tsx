@@ -50,6 +50,9 @@ const CharacterActionConfirmation = ({
     </section>
   ) : null;
 
+const CharacterLoreEditorSection = ({ characterId }: { characterId?: string }) =>
+  characterId ? <CharacterLoreSection characterId={characterId} /> : null;
+
 const EditorResourceLinks = ({ characterId }: { characterId?: string }) =>
   characterId ? (
     <>
@@ -197,7 +200,7 @@ export const CharacterEditor = ({
         onSubmit={save}
         disabled={editingDisabled}
       />
-      {characterId && <CharacterLoreSection characterId={characterId} />}
+      <CharacterLoreEditorSection characterId={characterId} />
       {/* 版の一覧・戻しは専用の画面へ（板 Versions）。編集の画面は「ほか」の行から入る。 */}
       <EditorResourceLinks characterId={characterId} />
       <CharacterActionConfirmation
