@@ -9,6 +9,9 @@ const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 const captured = vi.hoisted(() => ({
   budget: undefined as Partial<ContextBudget> | undefined,
   model: undefined as { responses?: string[] } | undefined,
+  retrieveDocuments: undefined as
+    | ((query: string) => Promise<{ id: string; content: string }[]>)
+    | undefined,
 }));
 const versionState = vi.hoisted(() => ({ available: true, calls: [] as string[] }));
 
@@ -32,6 +35,9 @@ vi.mock("@v2/db", async (importOriginal) => ({
     versionState.calls.push("pin-conversation");
     return "version-1";
   },
+  loadUnlockedForeshadowPromptEntries: async () => [
+    { id: "foreshadow:f1", content: "【解放済み伏線】閉架の鍵: 案内役が預かっていた" },
+  ],
   loadVersionedCharacter: async () => {
     versionState.calls.push("load-pinned");
     return versionState.available
@@ -62,10 +68,12 @@ vi.mock("@v2/engine", async (importOriginal) => ({
   createTurnGraph: (deps: {
     contextBudget?: Partial<ContextBudget>;
     model?: { responses?: string[] };
+    retrieveDocuments?: (query: string) => Promise<{ id: string; content: string }[]>;
   }) => {
     versionState.calls.push("create-graph");
     captured.budget = deps.contextBudget;
     captured.model = deps.model;
+    captured.retrieveDocuments = deps.retrieveDocuments;
     return {};
   },
   runTurn: async function* () {},
@@ -78,6 +86,7 @@ const start = () => startTurn({ characterId: "c", conversationId: "conv", text: 
 beforeEach(() => {
   captured.budget = undefined;
   captured.model = undefined;
+  captured.retrieveDocuments = undefined;
   versionState.available = true;
   versionState.calls = [];
 });
@@ -109,6 +118,15 @@ describe("startTurn の履歴予算", () => {
     versionState.available = false;
     await expect(start()).rejects.toBeInstanceOf(CharacterNotFoundError);
     expect(versionState.calls).toEqual(["ensure-current", "pin-conversation", "load-pinned"]);
+  });
+
+  it("解放済み伏線を資料検索の無い環境でも次ターンの材料へ渡す", async () => {
+    platform.env = { APP_ENV: "test", V2_FAKE_MODEL: "1" };
+    await start();
+    expect(captured.retrieveDocuments).toBeTypeOf("function");
+    await expect(captured.retrieveDocuments?.("鍵について")).resolves.toEqual([
+      { id: "foreshadow:f1", content: "【解放済み伏線】閉架の鍵: 案内役が預かっていた" },
+    ]);
   });
 
   it("pins the conversation version before creating the generation graph", async () => {

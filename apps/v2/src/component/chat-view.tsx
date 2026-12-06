@@ -1252,7 +1252,7 @@ const ChatViewInner = ({
     // 同じ位置の返事が差し替わっても候補チップへ「進んだ」ことを伝える。
     setHistoryNonce((count) => count + 1);
     void reloadMarks();
-  }, [characterId, reloadMarks]);
+  }, [characterId, reloadMarks, setLinkedStoryId]);
 
   // RIT-202: 枝操作は永続行（id/turn あり・送信完了済み）にだけ出す。
   const bubbleControls = (bubble: ChatBubble, latestAssistant: boolean) => {
@@ -1576,6 +1576,7 @@ const ChatViewInner = ({
     newConversationKey,
     reloadMarks,
     resumeSavedPending,
+    setLinkedStoryId,
   ]);
 
   // RIT-203: 候補チップからも同じ送信経路を使えるよう本文だけ受ける形に分ける。

@@ -1,4 +1,4 @@
-// 伏線 CRUD（RIT-219）。reveal はここで管理するだけで、生成プロンプトへは #373 が載せる。
+// 伏線 CRUD（RIT-219）。解放済みの reveal だけを次ターンの指示文へ載せる。
 import { z } from "zod";
 
 import { LOCAL_USER_ID } from "./identity";
@@ -74,16 +74,13 @@ export const handleForeshadowsPost = async (
   if (!parsed.success) return json(400, { error: "invalid_body" });
   const { env } = await getPlatform();
   if (!(await ownsStory(env.DB, storyId))) return json(404, { error: "story_not_found" });
-  const count = await env.DB.prepare(
-    "SELECT COUNT(*) AS count, MAX(ord) AS maxOrd FROM v2_foreshadow WHERE story_id = ?",
-  )
-    .bind(storyId)
-    .first<{ count: number; maxOrd: number | null }>();
-  if ((count?.count ?? 0) >= 20) return json(400, { error: "foreshadow_limit" });
   const id = newId();
   const now = Date.now();
-  await env.DB.prepare(
-    "INSERT INTO v2_foreshadow (id, story_id, hint, condition, reveal, ord, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  // 件数確認と挿入は1文にする。別々だと同時追加が両方とも上限未満を見て21件目を通す。
+  const inserted = await env.DB.prepare(
+    `INSERT INTO v2_foreshadow (id, story_id, hint, condition, reveal, ord, created_at, updated_at)
+     SELECT ?, ?, ?, ?, ?, COALESCE((SELECT MAX(ord) FROM v2_foreshadow WHERE story_id = ?), -1) + 1, ?, ?
+     WHERE (SELECT COUNT(*) FROM v2_foreshadow WHERE story_id = ?) < 20`,
   )
     .bind(
       id,
@@ -91,11 +88,13 @@ export const handleForeshadowsPost = async (
       parsed.data.hint,
       parsed.data.condition,
       parsed.data.reveal,
-      (count?.maxOrd ?? -1) + 1,
+      storyId,
       now,
       now,
+      storyId,
     )
     .run();
+  if (!inserted.meta.changes) return json(400, { error: "foreshadow_limit" });
   return json(201, { id });
 };
 
@@ -190,7 +189,7 @@ const unlockRows = async (
   return results;
 };
 
-// 会話画面の表示と手動操作は解放記録だけを見る。reveal 本体はここへ載せず、生成へ渡すかは #373 が決める。
+// 会話画面の表示と手動操作は解放記録だけを見る。未解放の reveal は生成へも画面へも出さない。
 export const handleForeshadowUnlocksGet = async (
   storyId: string,
   foreshadowId: string,

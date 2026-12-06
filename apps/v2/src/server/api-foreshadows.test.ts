@@ -36,7 +36,7 @@ const firstRow = (sql: string, args: unknown[]): unknown => {
   return null;
 };
 
-const runWrite = (sql: string, args: unknown[]): void => {
+const runWrite = (sql: string, args: unknown[]): number => {
   if (sql.includes("INSERT OR IGNORE INTO v2_foreshadow_unlock")) {
     state.unlocks.set(`${args[0]}:${args[1]}`, {
       conversation_id: args[0],
@@ -44,22 +44,24 @@ const runWrite = (sql: string, args: unknown[]): void => {
       unlocked_turn: args[2],
       unlocked_by: "manual",
     });
-    return;
+    return 1;
   }
   if (sql.includes("DELETE FROM v2_foreshadow_unlock")) {
     state.unlocks.delete(`${args[0]}:${args[1]}`);
-    return;
+    return 1;
   }
   if (sql.includes("INSERT")) {
+    const list = [...state.rows.values()].filter((row) => row.story_id === args[8]);
+    if (list.length >= 20) return 0;
     state.rows.set(`${args[0]}`, {
       id: args[0],
       story_id: args[1],
       hint: args[2],
       condition: args[3],
       reveal: args[4],
-      ord: args[5],
+      ord: list.length ? Math.max(...list.map((row) => row.ord as number)) + 1 : 0,
     });
-    return;
+    return 1;
   }
   if (sql.includes("UPDATE")) {
     Object.assign(state.rows.get(`${args[4]}`) ?? {}, {
@@ -67,9 +69,10 @@ const runWrite = (sql: string, args: unknown[]): void => {
       condition: args[1],
       reveal: args[2],
     });
-    return;
+    return 1;
   }
   if (sql.includes("DELETE")) state.rows.delete(`${args[0]}`);
+  return 1;
 };
 
 vi.mock("./platform", () => ({
@@ -94,10 +97,7 @@ vi.mock("./platform", () => ({
                     .filter((row) => row.story_id === args[0])
                     .sort((a, b) => (a.ord as number) - (b.ord as number)),
             }),
-            run: async () => {
-              runWrite(sql, args);
-              return { success: true };
-            },
+            run: async () => ({ success: true, meta: { changes: runWrite(sql, args) } }),
           }),
         }),
       },
