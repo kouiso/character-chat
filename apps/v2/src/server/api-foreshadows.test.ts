@@ -1,0 +1,146 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// RIT-219: 伏線 CRUD。所有者だけ・20件上限・condition/reveal の上限を見る。
+const state = vi.hoisted(() => ({
+  stories: new Map<string, { id: string; user_id: string }>(),
+  rows: new Map<string, Record<string, unknown>>(),
+}));
+
+const storyRow = (args: unknown[]) => state.stories.get(`${args[0]}`) ?? null;
+
+const joinedOwnerRow = (args: unknown[]) => {
+  const row = state.rows.get(`${args[0]}`);
+  if (!row || row.story_id !== args[1]) return null;
+  return { user_id: state.stories.get(`${row.story_id}`)?.user_id };
+};
+
+const countRow = (args: unknown[]) => {
+  const list = [...state.rows.values()].filter((row) => row.story_id === args[0]);
+  return {
+    count: list.length,
+    maxOrd: list.length ? Math.max(...list.map((row) => row.ord as number)) : null,
+  };
+};
+
+const firstRow = (sql: string, args: unknown[]): unknown => {
+  if (sql.includes("FROM v2_story")) return storyRow(args);
+  if (sql.includes("JOIN v2_story")) return joinedOwnerRow(args);
+  if (sql.includes("COUNT(*)")) return countRow(args);
+  if (sql.includes("FROM v2_foreshadow")) return state.rows.get(`${args[0]}`) ?? null;
+  return null;
+};
+
+const runWrite = (sql: string, args: unknown[]): void => {
+  if (sql.includes("INSERT")) {
+    state.rows.set(`${args[0]}`, {
+      id: args[0],
+      story_id: args[1],
+      hint: args[2],
+      condition: args[3],
+      reveal: args[4],
+      ord: args[5],
+    });
+    return;
+  }
+  if (sql.includes("UPDATE")) {
+    Object.assign(state.rows.get(`${args[4]}`) ?? {}, {
+      hint: args[0],
+      condition: args[1],
+      reveal: args[2],
+    });
+    return;
+  }
+  if (sql.includes("DELETE")) state.rows.delete(`${args[0]}`);
+};
+
+vi.mock("./platform", () => ({
+  getPlatform: vi.fn(async () => ({
+    env: {
+      DB: {
+        prepare: (sql: string) => ({
+          bind: (...args: unknown[]) => ({
+            first: async () => firstRow(sql, args),
+            all: async () => ({
+              results: [...state.rows.values()]
+                .filter((row) => row.story_id === args[0])
+                .sort((a, b) => (a.ord as number) - (b.ord as number)),
+            }),
+            run: async () => {
+              runWrite(sql, args);
+              return { success: true };
+            },
+          }),
+        }),
+      },
+    },
+  })),
+}));
+
+import {
+  handleForeshadowDelete,
+  handleForeshadowGet,
+  handleForeshadowPut,
+  handleForeshadowsGet,
+  handleForeshadowsPost,
+} from "./api-foreshadows";
+
+const post = (storyId: string, body: unknown) =>
+  handleForeshadowsPost(
+    storyId,
+    new Request("http://local", { method: "POST", body: JSON.stringify(body) }),
+  );
+const put = (storyId: string, id: string, body: unknown) =>
+  handleForeshadowPut(
+    storyId,
+    id,
+    new Request("http://local", { method: "PUT", body: JSON.stringify(body) }),
+  );
+
+beforeEach(() => {
+  state.stories.clear();
+  state.rows.clear();
+  state.stories.set("story-1", { id: "story-1", user_id: "local" });
+});
+
+describe("伏線 CRUD（#372）", () => {
+  it("作成・一覧・取得・更新・削除できる", async () => {
+    const created = await post("story-1", {
+      hint: "匂わせ",
+      condition: "約束に触れた",
+      reveal: "真相",
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+
+    expect((await handleForeshadowsGet("story-1")).status).toBe(200);
+    expect((await handleForeshadowGet("story-1", id)).status).toBe(200);
+    expect((await put("story-1", id, { reveal: "明かす" })).status).toBe(200);
+    expect(state.rows.get(id)?.reveal).toBe("明かす");
+    expect((await handleForeshadowDelete("story-1", id)).status).toBe(200);
+    expect(state.rows.has(id)).toBe(false);
+  });
+
+  it("condition 200字・reveal 500字は通し、超過は400にする", async () => {
+    expect(
+      (await post("story-1", { hint: "h", condition: "c".repeat(200), reveal: "r".repeat(500) }))
+        .status,
+    ).toBe(201);
+    expect(
+      (await post("story-1", { hint: "h", condition: "c".repeat(201), reveal: "r" })).status,
+    ).toBe(400);
+    expect(
+      (await post("story-1", { hint: "h", condition: "c", reveal: "r".repeat(501) })).status,
+    ).toBe(400);
+  });
+
+  it("21件目は400にし、他人のストーリーは404にする", async () => {
+    for (let i = 0; i < 20; i += 1) {
+      expect((await post("story-1", { hint: "h", condition: "c", reveal: "r" })).status).toBe(201);
+    }
+    expect((await post("story-1", { hint: "h", condition: "c", reveal: "r" })).status).toBe(400);
+    state.stories.set("other", { id: "other", user_id: "someone" });
+    expect((await post("other", { hint: "h", condition: "c", reveal: "r" })).status).toBe(404);
+    expect((await handleForeshadowsGet("other")).status).toBe(404);
+  });
+});

@@ -903,6 +903,44 @@ export const v2ChapterTable = sqliteTable(
   (table) => [index("idx_v2_chapter_story").on(table.storyId, table.ord)],
 );
 
+// RIT-219: 伏線。reveal は解放までモデルへ渡さんので、伏線本体と会話ごとの解放記録を分ける。
+export const v2ForeshadowTable = sqliteTable(
+  "v2_foreshadow",
+  {
+    id: text("id").primaryKey(),
+    storyId: text("story_id")
+      .notNull()
+      .references(() => v2StoryTable.id, { onDelete: "cascade" }),
+    hint: text("hint").notNull(),
+    condition: text("condition").notNull(),
+    reveal: text("reveal").notNull(),
+    ord: integer("ord").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [index("idx_v2_foreshadow_story").on(table.storyId, table.ord)],
+);
+
+export const v2ForeshadowUnlockTable = sqliteTable(
+  "v2_foreshadow_unlock",
+  {
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => v2ConversationTable.id, { onDelete: "cascade" }),
+    foreshadowId: text("foreshadow_id")
+      .notNull()
+      .references(() => v2ForeshadowTable.id, { onDelete: "cascade" }),
+    unlockedTurn: integer("unlocked_turn").notNull(),
+    unlockedBy: text("unlocked_by", { enum: ["model", "manual"] }).notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conversationId, table.foreshadowId] }),
+    index("idx_v2_foreshadow_unlock_foreshadow").on(table.foreshadowId),
+    check("v2_foreshadow_unlock_by_check", sql`${table.unlockedBy} in ('model','manual')`),
+  ],
+);
+
 // RIT-77 台帳: 旧表のどの行を、どの v2 の行へ、いつ写したかを 1 行ずつ残す。
 // v2 の行が消えても台帳が残る事で「v2 で消した」と「まだ移していない」を見分けるため、
 // v2_conversation / v2_message への外部キーは付けない（消す側も台帳は残す約束）。
