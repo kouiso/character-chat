@@ -199,7 +199,7 @@ const CatalogEmpty = ({
             search={query ? { name: query } : {}}
             className="v2-meet-quiet-button primary"
           >
-            {query ? `「${query}」のままつくる` : "自分でつくる"}
+            {query ? "この言葉でつくる" : "自分でつくる"}
           </Link>
         </>
       ) : (

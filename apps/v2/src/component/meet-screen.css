@@ -859,6 +859,7 @@
 }
 
 .v2-meet-state-title {
+  overflow-wrap: anywhere;
   font-size: var(--text-title-size);
   line-height: var(--text-title-line);
   font-weight: 700;
@@ -876,12 +877,15 @@
 .v2-meet-state-actions {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
 }
 
 .v2-meet-quiet-button {
-  height: 48px;
-  padding: 0 20px;
+  min-height: 48px;
+  padding: 10px 20px;
   border-radius: var(--radius-pill);
   background: var(--gradient-press);
   box-shadow: var(--shadow-press);

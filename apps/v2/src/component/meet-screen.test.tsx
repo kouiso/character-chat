@@ -600,7 +600,7 @@ describe("出会う（公開キャラ）", () => {
       await screen.findByText("「ななし」に合う公開キャラは、まだいません"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "絞り込みを外す" })).toBeInTheDocument();
-    const createLink = screen.getByRole("link", { name: "「ななし」のままつくる" });
+    const createLink = screen.getByRole("link", { name: "この言葉でつくる" });
     expect(createLink).toBeInTheDocument();
     expect(createLink.getAttribute("href")).toContain("name=");
   });
