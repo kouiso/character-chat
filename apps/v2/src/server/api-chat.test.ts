@@ -37,12 +37,12 @@ vi.mock("./engine", async (importOriginal) => ({
 
 const { handleChatRequest, handleStopRequest } = await import("./api-chat");
 
-const post = () =>
+const post = (extra: Record<string, unknown> = {}) =>
   handleChatRequest(
     "c",
     new Request("https://example.com/api/chat/c", {
       method: "POST",
-      body: JSON.stringify({ conversationId: "conv", requestId: "r1", text: "今" }),
+      body: JSON.stringify({ conversationId: "conv", requestId: "r1", text: "今", ...extra }),
     }),
   );
 
@@ -111,6 +111,76 @@ describe("POST /api/chat の履歴予算設定", () => {
     platform.env = envWith({});
     await post();
     expect(submit).toHaveBeenCalledOnce();
+  });
+});
+
+describe("POST /api/chat のストーリー連携（#371）", () => {
+  const dbWith = (story: unknown, conversation: unknown) => {
+    const binds = { conversation: [] as unknown[], story: [] as unknown[] };
+    return {
+      binds,
+      prepare: (sql: string) => ({
+        bind: (...values: unknown[]) => {
+          if (sql.includes("FROM v2_story")) binds.story = values;
+          else binds.conversation = values;
+          return {
+            first: async () => (sql.includes("FROM v2_story") ? story : conversation),
+          };
+        },
+      }),
+    };
+  };
+
+  it("自分のストーリーなら会話作成の受付へ storyId を渡す", async () => {
+    const db = dbWith({ user_id: "local", character_id: "c" }, null);
+    platform.env = envWith({ DB: db });
+    submit.mockResolvedValue({ status: "busy", requestId: "r1" });
+    const response = await post({ storyId: "story1" });
+    expect(response.status).toBe(409);
+    expect(db.binds.conversation).toEqual(["conv"]);
+    expect(db.binds.story).toEqual(["story1"]);
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ storyId: "story1" }));
+  });
+
+  it.each([
+    ["存在しない", null],
+    ["他人の", { user_id: "other", character_id: "c" }],
+  ])("%sストーリーは404で受け付けない", async (_label, story) => {
+    platform.env = envWith({ DB: dbWith(story, null) });
+    const response = await post({ storyId: "missing" });
+    expect(response.status).toBe(404);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("別キャラのストーリーは400で受け付けない", async () => {
+    platform.env = envWith({
+      DB: dbWith({ user_id: "local", character_id: "other" }, null),
+    });
+    const response = await post({ storyId: "story1" });
+    expect(response.status).toBe(400);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("既存会話では入力よりDBの結び付きを優先する", async () => {
+    const db = dbWith(null, { story_id: "other-story" });
+    platform.env = envWith({ DB: db });
+    submit.mockResolvedValue({ status: "busy", requestId: "r1" });
+    const response = await post({ storyId: "story1" });
+    expect(response.status).toBe(409);
+    expect(db.binds.conversation).toEqual(["conv"]);
+    expect(db.binds.story).toEqual([]);
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ storyId: "other-story" }));
+  });
+
+  it("結んだストーリーが消えた既存会話では後続送信を止めない", async () => {
+    const db = dbWith(null, { story_id: null });
+    platform.env = envWith({ DB: db });
+    submit.mockResolvedValue({ status: "busy", requestId: "r1" });
+    const response = await post({ storyId: "deleted-story" });
+    expect(response.status).toBe(409);
+    expect(db.binds.conversation).toEqual(["conv"]);
+    expect(db.binds.story).toEqual([]);
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ storyId: undefined }));
   });
 });
 

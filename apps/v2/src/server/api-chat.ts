@@ -22,6 +22,7 @@ import type { ChatRoom, JobPeek, TurnReceipt } from "./chat-room";
 
 const BodySchema = z.object({
   conversationId: z.string().min(1).max(120),
+  storyId: z.string().min(1).max(120).optional(),
   requestId: z.string().min(1).max(120),
   text: z.string().min(1).max(MAX_MESSAGE_LENGTH),
   retry: z.boolean().optional(),
@@ -45,6 +46,7 @@ const toErrorResponse = (error: unknown, env: unknown, route: string): Response 
   if (error instanceof CharacterNotFoundError || error instanceof ConversationAccessError) {
     return json(404, { message: "会話またはキャラクターが見つかりません。" });
   }
+  if (error instanceof StoryLinkValidationError) return error.response;
   if (error instanceof CharacterInvalidError) {
     return json(422, { message: "キャラクターの設定を確認してください。" });
   }
@@ -144,6 +146,48 @@ const rejectedReceiptResponse = async (
   });
 };
 
+const StoryRowSchema = z.object({ user_id: z.string(), character_id: z.string() });
+const ConversationStoryRowSchema = z.object({ story_id: z.string().nullable() });
+
+class StoryLinkValidationError extends Error {
+  readonly response: Response;
+
+  constructor(response: Response) {
+    super("ストーリー連携を確認できませんでした。");
+    this.name = "StoryLinkValidationError";
+    this.response = response;
+  }
+}
+
+// storyId は会話作成の入力。既存会話では DB の結び付きだけを使い、
+// ストーリー削除で NULL へ戻った会話でも後続の送信を止めない。
+const validateStoryLink = async (
+  env: Cloudflare.Env,
+  input: { characterId: string; conversationId: string; storyId?: string },
+): Promise<string | undefined> => {
+  if (!input.storyId) return undefined;
+  const conversation = ConversationStoryRowSchema.safeParse(
+    await env.DB.prepare("SELECT story_id FROM v2_conversation WHERE id = ?")
+      .bind(input.conversationId)
+      .first(),
+  );
+  if (conversation.success) return conversation.data.story_id ?? undefined;
+  const story = StoryRowSchema.safeParse(
+    await env.DB.prepare("SELECT user_id, character_id FROM v2_story WHERE id = ?")
+      .bind(input.storyId)
+      .first(),
+  );
+  if (!story.success || story.data.user_id !== LOCAL_USER_ID) {
+    throw new StoryLinkValidationError(json(404, { message: "ストーリーが見つかりません。" }));
+  }
+  if (story.data.character_id !== input.characterId) {
+    throw new StoryLinkValidationError(
+      json(400, { message: "ストーリーとキャラクターが一致しません。" }),
+    );
+  }
+  return input.storyId;
+};
+
 // 使いすぎ止め（RIT-103）。部屋にすでに在る受付番号（再接続・二重送信）では回数を重ねて
 // 数えんので、新しい受付の時だけ調べる。通す時は null。
 const dailyLimitResponse = async (
@@ -179,10 +223,20 @@ export const handleChatRequest = async (id: string, request: Request): Promise<R
     ({ env } = await getPlatform());
     // 設定ミスを ChatRoom の3回リトライまで持ち込まず、受付前に1回で落とす。
     contextBudgetFromEnv(env);
+    const storyId = await validateStoryLink(env, {
+      characterId: id,
+      conversationId: parsed.data.conversationId,
+      storyId: parsed.data.storyId,
+    });
     const room = chatRoomFor(env, parsed.data.conversationId);
     const limited = await dailyLimitResponse(env, await peekOrNull(room, parsed.data.requestId));
     if (limited) return limited;
-    const receipt = await room.submit({ ...parsed.data, characterId: id });
+    const receipt = await room.submit({
+      ...parsed.data,
+      storyId,
+      requestedStoryId: parsed.data.storyId,
+      characterId: id,
+    });
     if (receipt.status !== "accepted") {
       return rejectedReceiptResponse(room, receipt);
     }

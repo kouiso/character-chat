@@ -22,6 +22,7 @@ import {
   v2MemorySourceTable,
   v2MemoryTable,
   v2MessageTable,
+  v2StoryTable,
 } from "./v2-schema";
 
 import type { V2Db } from "./client";
@@ -217,6 +218,7 @@ export const ensureConversationVersion = async (
     characterId: string;
     promptVersion: string;
     versionId: string;
+    storyId?: string;
   },
 ): Promise<string> => {
   const now = Date.now();
@@ -230,6 +232,11 @@ export const ensureConversationVersion = async (
       threadId: input.conversationId,
       promptVersion: input.promptVersion,
       characterVersionId: input.versionId,
+      // 受付からジョブ実行までにストーリーが消えても外部キー違反で初回送信を落とさない。
+      // INSERT と同じ SQL で所有者つきの存在を引き、消えていれば NULL で会話を残す。
+      storyId: input.storyId
+        ? sql`(select ${v2StoryTable.id} from ${v2StoryTable} where ${v2StoryTable.id} = ${input.storyId} and ${v2StoryTable.userId} = ${input.userId} and ${v2StoryTable.characterId} = ${input.characterId} limit 1)`
+        : null,
       createdAt: now,
       updatedAt: now,
     })

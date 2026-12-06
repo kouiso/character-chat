@@ -239,6 +239,7 @@ describe("ChatRoom", () => {
       requestId: string;
       conversationId: string;
       text: string;
+      storyId?: string;
       retry?: boolean;
     },
   ) {
@@ -247,6 +248,48 @@ describe("ChatRoom", () => {
     await room.alarm();
     return room.readEvents(input.requestId, 0);
   }
+
+  it("storyId 付きの受付は jobs を通って会話の story_id まで届く", async () => {
+    const storyId = `story-room-${crypto.randomUUID()}`;
+    await local.d1
+      .prepare(
+        "INSERT INTO v2_story (id,user_id,character_id,title,worldview,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+      )
+      .bind(storyId, LOCAL_USER_ID, characterId, "部屋試験", "", 1, 1)
+      .run();
+    const room = newRoom();
+    const conversationId = newConversation();
+    const requestId = `req-story-${crypto.randomUUID()}`;
+    replies.queue.push([VALID_REPLY]);
+
+    const result = await submitAndRun(room, {
+      requestId,
+      conversationId,
+      text: "ただいま",
+      storyId,
+    });
+
+    expect(result.status).toBe("succeeded");
+    const job = state.sqlite.prepare("SELECT story_id FROM jobs WHERE id = ?").get(requestId) as
+      | { story_id: string | null }
+      | undefined;
+    expect(job?.story_id).toBe(storyId);
+    const conversation = await local.d1
+      .prepare("SELECT story_id FROM v2_conversation WHERE id = ?")
+      .bind(conversationId)
+      .first<{ story_id: string | null }>();
+    expect(conversation?.story_id).toBe(storyId);
+  });
+
+  it("同じ受付番号で storyId だけが違う送信は conflict にする", async () => {
+    const room = newRoom();
+    const conversationId = newConversation();
+    const input = { requestId: "req-story-conflict", conversationId, text: "同じ文", characterId };
+    const first = await room.submit({ ...input, storyId: "story-a" });
+    expect(first.status).toBe("accepted");
+    const second = await room.submit({ ...input, storyId: "story-b" });
+    expect(second.status).toBe("conflict");
+  });
 
   it("確定した返信の記憶をQueue失敗後も配送し、再配送で二重保存しない", async () => {
     const delivered: { body: unknown }[] = [];
@@ -1019,6 +1062,108 @@ describe("ChatRoom", () => {
         requestId: "req-12a",
         text: "書き換え",
       });
+      expect(conflict.status).toBe(409);
+      expect(ErrorBodySchema.parse(await conflict.json()).code).toBe("conflict");
+    });
+
+    const insertStory = async (storyId: string) => {
+      await local.d1
+        .prepare(
+          "INSERT INTO v2_story (id,user_id,character_id,title,worldview,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+        )
+        .bind(storyId, LOCAL_USER_ID, characterId, "再送試験", "", 1, 1)
+        .run();
+    };
+
+    it("結んだストーリーが消えても同じ受付番号の retry を conflict にしない", async () => {
+      const room = newRoom();
+      withRoom(room);
+      const conversationId = newConversation();
+      const storyId = `story-retry-${crypto.randomUUID()}`;
+      const requestId = `req-retry-${crypto.randomUUID()}`;
+      await insertStory(storyId);
+      replies.queue.push([""]);
+
+      const first = await post({
+        conversationId,
+        requestId,
+        text: "同じ文",
+        storyId,
+      });
+      expect(first.status).toBe(200);
+      await first.body?.cancel();
+      await room.alarm();
+      expect(room.readEvents(requestId, 0).status).toBe("failed");
+
+      await local.d1.prepare("DELETE FROM v2_story WHERE id = ?").bind(storyId).run();
+      const conversation = await local.d1
+        .prepare("SELECT story_id FROM v2_conversation WHERE id = ?")
+        .bind(conversationId)
+        .first<{ story_id: string | null }>();
+      expect(conversation?.story_id).toBeNull();
+
+      replies.queue.push([VALID_REPLY]);
+      const retry = await post({
+        conversationId,
+        requestId,
+        text: "同じ文",
+        storyId,
+        retry: true,
+      });
+
+      expect(retry.status).toBe(200);
+      await retry.body?.cancel();
+    });
+
+    it("同じ受付番号で画面入力の storyId が違えば API 経路でも conflict にする", async () => {
+      const room = newRoom();
+      withRoom(room);
+      const conversationId = newConversation();
+      const storyA = `story-conflict-a-${crypto.randomUUID()}`;
+      const storyB = `story-conflict-b-${crypto.randomUUID()}`;
+      const requestId = `req-conflict-${crypto.randomUUID()}`;
+      await insertStory(storyA);
+      await insertStory(storyB);
+
+      const first = await post({
+        conversationId,
+        requestId,
+        text: "同じ文",
+        storyId: storyA,
+      });
+      expect(first.status).toBe(200);
+      await first.body?.cancel();
+
+      const conflict = await post({
+        conversationId,
+        requestId,
+        text: "同じ文",
+        storyId: storyB,
+      });
+
+      expect(conflict.status).toBe(409);
+      expect(ErrorBodySchema.parse(await conflict.json()).code).toBe("conflict");
+    });
+
+    it("同じ受付番号で storyId の無しと有りが違えば conflict にする", async () => {
+      const room = newRoom();
+      withRoom(room);
+      const conversationId = newConversation();
+      const storyId = `story-undefined-${crypto.randomUUID()}`;
+      const requestId = `req-undefined-${crypto.randomUUID()}`;
+      await insertStory(storyId);
+
+      const first = await post({ conversationId, requestId, text: "同じ文" });
+      expect(first.status).toBe(200);
+      await first.body?.cancel();
+
+      const conflict = await post({
+        conversationId,
+        requestId,
+        text: "同じ文",
+        storyId,
+      });
+
       expect(conflict.status).toBe(409);
       expect(ErrorBodySchema.parse(await conflict.json()).code).toBe("conflict");
     });
