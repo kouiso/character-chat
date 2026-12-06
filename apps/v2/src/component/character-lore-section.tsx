@@ -54,6 +54,7 @@ const LoreForm = ({
   form,
   busy,
   error,
+  canReload,
   onCancel,
   onSaved,
   onReload,
@@ -61,6 +62,7 @@ const LoreForm = ({
   form: NonNullable<FormState>;
   busy: boolean;
   error: string | null;
+  canReload: boolean;
   onCancel: () => void;
   onSaved: (input: { keyword: string; content: string }) => void;
   onReload: () => void;
@@ -107,7 +109,7 @@ const LoreForm = ({
       {(error || (submitAttempted && localError)) && (
         <div>
           <p role="alert">{error ?? localError}</p>
-          {error?.includes("読み直してください") && (
+          {canReload && (
             <button type="button" disabled={busy} onClick={onReload}>
               読み直す
             </button>
@@ -222,6 +224,7 @@ const LoreReadyPanel = ({
   confirmDelete,
   busy,
   error,
+  canReload,
   form,
   onEdit,
   onRequestDelete,
@@ -236,6 +239,7 @@ const LoreReadyPanel = ({
   confirmDelete: LoreEntry | null;
   busy: boolean;
   error: string | null;
+  canReload: boolean;
   form: FormState;
   onEdit: (entry: LoreEntry) => void;
   onRequestDelete: (entry: LoreEntry) => void;
@@ -259,7 +263,7 @@ const LoreReadyPanel = ({
     {error && !form && (
       <div>
         <p role="alert">{error}</p>
-        {error.includes("読み直してください") && (
+        {canReload && (
           <button type="button" disabled={busy} onClick={onReload}>
             読み直す
           </button>
@@ -272,6 +276,7 @@ const LoreReadyPanel = ({
         form={form}
         busy={busy}
         error={error}
+        canReload={canReload}
         onCancel={onCancelForm}
         onSaved={onSave}
         onReload={onReload}
@@ -292,6 +297,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
   const [confirmDelete, setConfirmDelete] = useState<LoreEntry | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [canReload, setCanReload] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -299,6 +305,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
     const controller = new AbortController();
     setLoadState("loading");
     setError(null);
+    setCanReload(false);
     listLoreEntries(characterId, controller.signal)
       .then((loaded) => {
         if (controller.signal.aborted) return;
@@ -308,6 +315,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
       .catch((cause) => {
         if (controller.signal.aborted) return;
         setError(requestErrorText(cause, "load"));
+        setCanReload(false);
         setLoadState("error");
       });
     return () => controller.abort();
@@ -331,6 +339,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
       setForm(null);
     } catch (cause) {
       setError(requestErrorText(cause, "save"));
+      setCanReload(cause instanceof LoreRequestError && cause.code === "not_found");
     } finally {
       setBusy(false);
     }
@@ -345,6 +354,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
       setConfirmDelete(null);
     } catch (cause) {
       setError(requestErrorText(cause, "delete"));
+      setCanReload(cause instanceof LoreRequestError && cause.code === "not_found");
     } finally {
       setBusy(false);
     }
@@ -388,7 +398,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
       {open && (
         <div className="v2-lore-section-body">
           <p className="v2-lore-note">
-            登録語と本文を資料として保存します。返答への利用は別の変更でつなぎます。
+            登録語が今の発言か直近の会話に出た時だけ、本文を返答へ渡します。
           </p>
           {loadState === "loading" && <p role="status">資料を読み込んでいます…</p>}
           {loadState === "error" && (
@@ -412,14 +422,17 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
                 confirmDelete={confirmDelete}
                 busy={busy}
                 error={error}
+                canReload={canReload}
                 form={form}
                 onEdit={(entry) => {
                   setError(null);
+                  setCanReload(false);
                   setConfirmDelete(null);
                   setForm({ type: "edit", entry });
                 }}
                 onRequestDelete={(entry) => {
                   setError(null);
+                  setCanReload(false);
                   setForm(null);
                   setConfirmDelete(entry);
                 }}
@@ -427,15 +440,23 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
                 onDelete={(entry) => void remove(entry)}
                 onCancelForm={() => {
                   setError(null);
+                  setCanReload(false);
                   setForm(null);
                 }}
                 onSave={(input) => void save(input)}
                 onStartAdd={() => {
                   setError(null);
+                  setCanReload(false);
                   setConfirmDelete(null);
                   setForm({ type: "add" });
                 }}
-                onReload={() => setReloadKey((value) => value + 1)}
+                onReload={() => {
+                  setError(null);
+                  setCanReload(false);
+                  setForm(null);
+                  setConfirmDelete(null);
+                  setReloadKey((value) => value + 1);
+                }}
               />
             </>
           )}
