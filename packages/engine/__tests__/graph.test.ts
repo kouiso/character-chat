@@ -680,6 +680,8 @@ describe("createTurnGraph", () => {
     const runInner = async (response: string, rewrite: string, conversationId: string) => {
       const store = createMemoryTurnStore();
       const model = new FakeListChatModel({ responses: [response, rewrite] });
+      // 書き直しは generation の記録を増やさず invoke で走るので、呼び出し回数は invoke で数える。
+      const invokeSpy = vi.spyOn(model, "invoke");
       const graph = createTurnGraph({ model, store, extendBelowRatio: 0 });
       const events: TurnEvent[] = [];
       for await (const event of runTurn(
@@ -689,11 +691,12 @@ describe("createTurnGraph", () => {
       )) {
         events.push(event);
       }
-      return { store, events };
+      return { store, events, invokeSpy };
     };
 
     test("心の声は返事と同じ1回の生成に入り、心の声のための追加の生成は走らん", async () => {
-      const { store, events } = await runInner(VALID_XML, VALID_XML, "conv-inner-cost");
+      const { store, events, invokeSpy } = await runInner(VALID_XML, VALID_XML, "conv-inner-cost");
+      expect(invokeSpy).not.toHaveBeenCalled();
       const saved = store.turns.get("conv-inner-cost") ?? [];
       const generations = (saved[0]?.events ?? []).filter(isGenerationEvent);
       expect(generations).toHaveLength(1);
