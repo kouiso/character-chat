@@ -53,7 +53,7 @@ describe("DesignKitScreen", () => {
     expect(screen.getByRole("heading", { name: "読み込み中（骨組み）" })).toBeInTheDocument();
   });
 
-  it("末尾2節にも見本を出し、主ボタン指定が共通色へ負けない", async () => {
+  it("末尾2節にも見本を出す", async () => {
     await renderDesignKit();
 
     expect(screen.getByText("ここから未読")).toBeInTheDocument();
