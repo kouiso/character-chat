@@ -136,6 +136,25 @@ describe("CharacterLoreSection", () => {
     expect(screen.getByText("滅んだ都。")).toBeInTheDocument();
   });
 
+  it("読み込み中に畳んでも開き直しで再読み込みできる", async () => {
+    let resolveFirst: (value: LoreEntry[]) => void = () => {};
+    mocks.list
+      .mockImplementationOnce(
+        () =>
+          new Promise<LoreEntry[]>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce([entry()]);
+    render(<CharacterLoreSection characterId="char-1" />);
+    await openSection();
+    fireEvent.click(screen.getByRole("button", { name: /^資料（キーワード）/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^資料（キーワード）/ }));
+    resolveFirst([]);
+    expect(await screen.findByText("王都")).toBeInTheDocument();
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+  });
+
   it("畳んで開き直しても未保存の入力を残す", async () => {
     render(<CharacterLoreSection characterId="char-1" />);
     await openSection();

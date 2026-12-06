@@ -321,6 +321,13 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
     return () => controller.abort();
   }, [characterId, open, reloadKey]);
 
+  useEffect(() => {
+    // なぜ: 読み込み中に畳むと effect cleanup で fetch が止まる。
+    //      同じ loadKey のままでは開き直しで再試行せず loading のまま残るため、
+    //      入力フォームがまだ出ていない読み込み中だけ次回へ回す。
+    if (!open && loadState === "loading") lastLoadKey.current = "";
+  }, [loadState, open]);
+
   const save = async ({ keyword, content }: { keyword: string; content: string }) => {
     if (!form) return;
     setBusy(true);
