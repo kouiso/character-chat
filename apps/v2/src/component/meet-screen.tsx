@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { CATALOG_TEXT_MAX, foldCatalogText, visibleLength } from "../lib/catalog-shared";
 import { useChatOnline } from "../lib/chat-online";
 import { setCharacterKept } from "../lib/meet";
 
@@ -772,6 +773,13 @@ const matchesWant = (item: MeetCharacter, want: WantFilter, keptIds: Set<string>
 const matchesChips = (item: MeetCharacter, chips: readonly string[]) =>
   chips.every((chip) => item.tags.some((tag) => tag.includes(chip)));
 
+// 公開カタログはAPIの完全一致に揃える。チップの選択順で結果が変わらないようにする。
+const matchesCatalogChips = (item: MeetCharacter, chips: readonly string[]) =>
+  chips.every((chip) => {
+    const wanted = foldCatalogText(chip);
+    return item.tags.some((tag) => foldCatalogText(tag) === wanted);
+  });
+
 const ChipRow = ({
   label,
   row,
@@ -1030,6 +1038,41 @@ const catalogToMeet = (item: CatalogItem): MeetCharacter => ({
   keptAt: null,
 });
 
+const MeetCatalogState = ({
+  state,
+  onRetry,
+}: {
+  state: "idle" | "loading" | "ready" | "error" | "invalid";
+  onRetry: () => void;
+}) => {
+  if (state === "loading" || state === "idle" || state === "ready") {
+    return (
+      <div className="v2-meet-state">
+        <div className="v2-meet-state-title">公開の子を読み込んでいます</div>
+      </div>
+    );
+  }
+  if (state === "invalid") {
+    return (
+      <div className="v2-meet-state">
+        <div className="v2-meet-state-title">
+          言葉は{CATALOG_TEXT_MAX}字以内になるよう直してください
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="v2-meet-state">
+      <div className="v2-meet-state-title">公開の子を読み込めませんでした</div>
+      <div className="v2-meet-state-actions">
+        <button type="button" className="v2-meet-quiet-button primary" onClick={onRetry}>
+          もう一度
+        </button>
+      </div>
+    </div>
+  );
+};
+
 const MeetListView = ({
   items,
   keptIds,
@@ -1049,17 +1092,23 @@ const MeetListView = ({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<CatalogSort>("new");
   const [catalogItems, setCatalogItems] = useState<MeetCharacter[]>([]);
-  const [catalogState, setCatalogState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [catalogState, setCatalogState] = useState<
+    "idle" | "loading" | "ready" | "error" | "invalid"
+  >("idle");
   const [catalogReload, setCatalogReload] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (want !== "published") return;
+    const q = query.trim();
+    if (visibleLength(q) > CATALOG_TEXT_MAX) {
+      setCatalogState("invalid");
+      return;
+    }
+    setCatalogState("loading");
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      setCatalogState("loading");
       const params = new URLSearchParams({ sort });
-      const q = query.trim();
       if (q) params.set("q", q);
       if (chips[0]) params.set("tag", chips[0]);
       fetch(`/api/catalog?${params}`, { signal: controller.signal })
@@ -1082,7 +1131,7 @@ const MeetListView = ({
 
   const filtered = useMemo(() => {
     if (want === "published") {
-      return catalogItems.filter((item) => matchesChips(item, chips.slice(1)));
+      return catalogItems.filter((item) => matchesCatalogChips(item, chips.slice(1)));
     }
     const q = query.trim();
     return items.filter(
@@ -1151,23 +1200,11 @@ const MeetListView = ({
           </button>
         </div>
       )}
-      {want === "published" && catalogState === "loading" ? (
-        <div className="v2-meet-state">
-          <div className="v2-meet-state-title">公開の子を読み込んでいます</div>
-        </div>
-      ) : want === "published" && catalogState === "error" ? (
-        <div className="v2-meet-state">
-          <div className="v2-meet-state-title">公開の子を読み込めませんでした</div>
-          <div className="v2-meet-state-actions">
-            <button
-              type="button"
-              className="v2-meet-quiet-button primary"
-              onClick={() => setCatalogReload((count) => count + 1)}
-            >
-              もう一度
-            </button>
-          </div>
-        </div>
+      {want === "published" && catalogState !== "ready" ? (
+        <MeetCatalogState
+          state={catalogState}
+          onRetry={() => setCatalogReload((count) => count + 1)}
+        />
       ) : filtered.length > 0 ? (
         <div className="v2-meet-grid">
           {filtered.map((item) => (
