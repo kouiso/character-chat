@@ -19,7 +19,7 @@
   letter-spacing: inherit;
 }
 
-.design-kit-screen button {
+.design-kit-screen :where(button) {
   color: inherit;
 }
 
