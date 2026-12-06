@@ -168,6 +168,7 @@ const UNAUTHENTICATED_PROBES = [
   ["GET", "/album"],
   ["GET", "/my"],
   ["GET", "/settings"],
+  ["GET", "/design-kit"],
   ["GET", "/api/clips"],
   ["GET", "/api/clip-media/example"],
   ["GET", "/api/clips/example"],
