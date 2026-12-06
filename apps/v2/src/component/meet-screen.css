@@ -902,3 +902,67 @@
   box-shadow: var(--shadow-peach);
   color: var(--color-on-peach);
 }
+
+
+/* 一覧対象の切替が先頭の 72px を受け持つので、中の一覧は二重に空けない */
+.v2-catalog-kind + .v2-meet-list {
+  padding-top: 0;
+}
+
+/* 公開カタログの絞り込み。一覧の札カードは MeetList と同じ骨格を使う */
+.v2-catalog-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+  padding: 0 var(--space-gutter);
+}
+
+.v2-catalog-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-catalog-sort {
+  height: 36px;
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  display: flex;
+  flex: none;
+}
+
+.v2-catalog-sort button {
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  font-weight: 700;
+}
+
+.v2-catalog-sort button[aria-pressed="true"] {
+  background: var(--color-skeleton-hi);
+  color: var(--color-peach);
+}
+
+.v2-catalog-kind {
+  display: flex;
+  gap: 8px;
+  padding: 72px var(--space-gutter) 0;
+}
+
+.v2-catalog-kind button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  font-weight: 700;
+}
+
+.v2-catalog-kind button[aria-pressed="true"] {
+  background: var(--color-skeleton-hi);
+  color: var(--color-peach);
+}

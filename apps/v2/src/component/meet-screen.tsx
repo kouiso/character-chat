@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { CatalogListView } from "./catalog-list";
 import { useChatOnline } from "../lib/chat-online";
 import { setCharacterKept } from "../lib/meet";
 
@@ -1120,6 +1121,7 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
     () => new Set(items.filter((item) => item.keptAt !== null).map((item) => item.id)),
   );
   const [want, setWant] = useState<WantFilter>("all");
+  const [listKind, setListKind] = useState<"catalog" | "meet">("catalog");
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
 
   // 知らせは 6 秒で消す（板は消え方を書いていないので、次の操作まで残り過ぎない程度）
@@ -1143,19 +1145,42 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
           onKept={onKept}
           onShowKept={() => {
             setWant("kept");
+            setListKind("meet");
             setMode("list");
           }}
           toast={toast}
           setToast={setToast}
         />
       ) : (
-        <MeetListView
-          items={items}
-          keptIds={keptIds}
-          want={want}
-          onWant={setWant}
-          onShowDeck={() => setMode("deck")}
-        />
+        <>
+          <div role="group" aria-label="一覧の対象" className="v2-catalog-kind">
+            <button
+              type="button"
+              aria-pressed={listKind === "catalog"}
+              onClick={() => setListKind("catalog")}
+            >
+              公開キャラ
+            </button>
+            <button
+              type="button"
+              aria-pressed={listKind === "meet"}
+              onClick={() => setListKind("meet")}
+            >
+              会える子
+            </button>
+          </div>
+          {listKind === "catalog" ? (
+            <CatalogListView />
+          ) : (
+            <MeetListView
+              items={items}
+              keptIds={keptIds}
+              want={want}
+              onWant={setWant}
+              onShowDeck={() => setMode("deck")}
+            />
+          )}
+        </>
       )}
     </div>
   );
