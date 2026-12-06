@@ -159,6 +159,8 @@ export const CLEARABLE_TABLES: readonly TableSpec[] = [
       c.what === "history" ? `source_message_id IN (${c.m1})` : c.cond("user_id", "character_id"),
   },
   // ── 会話の履歴（v2） ──
+  // 伏線の定義（v2_foreshadow）は物語の設定なので残す。会話ごとの解放記録だけは履歴と一緒に消す。
+  { table: "v2_foreshadow_unlock", kind: "history", where: (c) => `conversation_id IN (${c.c2})` },
   { table: "v2_chunk", kind: "history", where: (c) => `message_id IN (${c.m2})` },
   { table: "v2_message_mark", kind: "history", where: (c) => `conversation_id IN (${c.c2})` },
   { table: "v2_image_generation", kind: "history", where: (c) => `conversation_id IN (${c.c2})` },
