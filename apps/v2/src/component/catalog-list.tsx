@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
 import { listCatalogItems } from "../lib/catalog";
+import { CATALOG_TEXT_MAX, foldCatalogText, visibleLength } from "../lib/catalog-shared";
 import { ChevronDownIcon, SearchIcon, XIcon } from "./meet-icon";
 import { OptionSheet } from "./option-sheet";
 
@@ -62,7 +63,7 @@ const uniqueTags = (items: CatalogItem[]) => {
   const tags: string[] = [];
   for (const item of items) {
     for (const tag of item.tags) {
-      const key = tag.toLowerCase();
+      const key = foldCatalogText(tag);
       if (seen.has(key)) continue;
       seen.add(key);
       tags.push(tag);
@@ -112,6 +113,16 @@ const CatalogListTools = ({
   <div className="v2-meet-tools">
     {searching ? (
       <>
+        <button
+          type="button"
+          aria-label={`公開キャラの並び順 いまは${SORT_LABELS[sort]}`}
+          aria-haspopup="dialog"
+          className="v2-meet-want"
+          onClick={onOpenSort}
+        >
+          <span>{SORT_LABELS[sort]}</span>
+          <ChevronDownIcon />
+        </button>
         <input
           ref={searchRef}
           type="text"
@@ -218,8 +229,10 @@ export const CatalogListView = () => {
   const [sortOpen, setSortOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const trimmed = query.trim();
+  const overLimit = visibleLength(trimmed) > CATALOG_TEXT_MAX;
 
   useEffect(() => {
+    if (overLimit) return undefined;
     const controller = new AbortController();
     const timer = window.setTimeout(
       () => {
@@ -246,7 +259,7 @@ export const CatalogListView = () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [trimmed, tag, sort, reload]);
+  }, [trimmed, tag, sort, reload, overLimit]);
 
   const filtering = trimmed !== "" || tag !== "";
 
@@ -258,9 +271,13 @@ export const CatalogListView = () => {
             <button
               key={candidate}
               type="button"
-              aria-pressed={tag === candidate}
+              aria-pressed={foldCatalogText(tag) === foldCatalogText(candidate)}
               className="v2-meet-chip"
-              onClick={() => setTag((prev) => (prev === candidate ? "" : candidate))}
+              onClick={() =>
+                setTag((prev) =>
+                  foldCatalogText(prev) === foldCatalogText(candidate) ? "" : candidate,
+                )
+              }
             >
               <span>{candidate}</span>
             </button>
@@ -283,7 +300,13 @@ export const CatalogListView = () => {
         onQuery={setQuery}
         onOpenSort={() => setSortOpen(true)}
       />
-      {loading ? (
+      {overLimit ? (
+        <div className="v2-meet-state" role="alert">
+          <div className="v2-meet-state-title">
+            言葉は{CATALOG_TEXT_MAX}字以内になるよう直してください
+          </div>
+        </div>
+      ) : loading ? (
         <div className="v2-meet-state" role="status">
           <div className="v2-meet-state-title">公開キャラを読み込んでいます</div>
         </div>
