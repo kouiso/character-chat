@@ -36,6 +36,12 @@ export const applyLocalMigrations = (
       "--persist-to",
       opts.persistRoot ?? PERSIST_ROOT,
     ],
-    { cwd: REPO_ROOT, stdio: opts.quiet ? ["ignore", 2, 2] : "inherit" },
+    {
+      cwd: REPO_ROOT,
+      // wrangler は CI 環境では migration 適用の確認を省く。hook や vitest から
+      // 対話入力を渡せず、新しい migration がある時だけ黙って止まるため明示する。
+      env: { ...process.env, CI: "true" },
+      stdio: opts.quiet ? ["ignore", 2, 2] : "inherit",
+    },
   );
 };

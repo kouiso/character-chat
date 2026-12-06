@@ -64,6 +64,13 @@ describe("assertLocalOnly", () => {
   );
 });
 
+describe("applyLocalMigrations", () => {
+  it("ローカル migration は確認プロンプトなしで進む", () => {
+    const source = readFileSync(path.join(packageRoot, "src/migrate.ts"), "utf8");
+    expect(source).toContain('CI: "true"');
+  });
+});
+
 describe("assertNotProdD1", () => {
   it("v2 local id is not the production database", () => {
     expect(V2_LOCAL_D1_ID).not.toEqual(V1_PROD_D1_ID);

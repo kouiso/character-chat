@@ -17,6 +17,8 @@ import {
   v2CharacterKeepTable,
   v2ChunkTable,
   v2ConversationTable,
+  v2ForeshadowTable,
+  v2ForeshadowUnlockTable,
   v2GenerationTable,
   v2GenerationMemoryTable,
   v2LedgerTable,
@@ -46,6 +48,8 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
 
   const drizzleTables = [
     v2ConversationTable,
+    v2ForeshadowTable,
+    v2ForeshadowUnlockTable,
     v2MessageTable,
     v2ChunkTable,
     v2LedgerTable,
@@ -85,6 +89,8 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         "v2_currency_ledger",
         "v2_feature_pass",
         "v2_follow",
+        "v2_foreshadow",
+        "v2_foreshadow_unlock",
         "v2_generation",
         "v2_generation_memory",
         "v2_group",
