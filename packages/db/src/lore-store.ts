@@ -2,6 +2,7 @@
 // 全操作を利用者×キャラで絞る。他の人の資料は読めず、直せず、消せん。
 import { and, asc, eq, sql } from "drizzle-orm";
 
+import { LORE_CONTENT_MAX, LORE_ENTRY_LIMIT, LORE_KEYWORD_MAX } from "./lore-limits";
 import { v2LoreEntryTable } from "./v2-schema";
 
 import type { V2Db } from "./client";
@@ -15,10 +16,7 @@ export type LoreEntry = {
   updatedAt: number;
 };
 
-export const LORE_KEYWORD_MAX = 40;
-export const LORE_CONTENT_MAX = 800;
-// 1キャラの資料の上限。語の照合は全件を舐めるので、青天井にはせん。
-export const LORE_ENTRY_LIMIT = 100;
+export { LORE_CONTENT_MAX, LORE_ENTRY_LIMIT, LORE_KEYWORD_MAX };
 // 1回の返答へ渡す資料の上限。指示文を資料で埋め尽くさんための床。
 export const LORE_MATCH_LIMIT = 5;
 

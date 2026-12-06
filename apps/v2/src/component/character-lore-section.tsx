@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from "react";
 
+import { LORE_CONTENT_MAX, LORE_ENTRY_LIMIT, LORE_KEYWORD_MAX } from "@v2/db/lore-limits";
+
 import {
   createLoreEntry,
   deleteLoreEntry,
@@ -11,9 +13,6 @@ import {
 
 import "./character-lore-section.css";
 
-const KEYWORD_MAX = 40;
-const CONTENT_MAX = 800;
-
 type LoadState = "idle" | "loading" | "ready" | "error";
 type FormState = { type: "add" } | { type: "edit"; entry: LoreEntry } | null;
 
@@ -21,8 +20,10 @@ const inputError = (keyword: string, content: string): string | null => {
   const trimmedKeyword = keyword.trim();
   const trimmedContent = content.trim();
   if (!trimmedKeyword || !trimmedContent) return "登録語と本文を入力してください。";
-  if (trimmedKeyword.length > KEYWORD_MAX) return "登録語は40文字以内で入力してください。";
-  if (trimmedContent.length > CONTENT_MAX) return "本文は800文字以内で入力してください。";
+  if (trimmedKeyword.length > LORE_KEYWORD_MAX)
+    return `登録語は${LORE_KEYWORD_MAX}文字以内で入力してください。`;
+  if (trimmedContent.length > LORE_CONTENT_MAX)
+    return `本文は${LORE_CONTENT_MAX}文字以内で入力してください。`;
   return null;
 };
 
@@ -35,10 +36,10 @@ const requestErrorText = (error: unknown, action: "load" | "save" | "delete"): s
       return "同じ登録語の資料があります。別の語に変えてください。";
     }
     if (error.code === "invalid") {
-      return "登録語は1〜40文字、本文は1〜800文字で入力してください。";
+      return `登録語は1〜${LORE_KEYWORD_MAX}文字、本文は1〜${LORE_CONTENT_MAX}文字で入力してください。`;
     }
     if (error.code === "limit_reached") {
-      return "資料は100件までです。不要な資料を消してから足してください。";
+      return `資料は${LORE_ENTRY_LIMIT}件までです。不要な資料を消してから足してください。`;
     }
     if (error.code === "not_found") {
       return "資料が見つかりませんでした。最新の内容を読み直してください。";
@@ -55,12 +56,14 @@ const LoreForm = ({
   error,
   onCancel,
   onSaved,
+  onReload,
 }: {
   form: NonNullable<FormState>;
   busy: boolean;
   error: string | null;
   onCancel: () => void;
   onSaved: (input: { keyword: string; content: string }) => void;
+  onReload: () => void;
 }) => {
   const keywordId = useId();
   const contentId = useId();
@@ -85,7 +88,7 @@ const LoreForm = ({
         <input
           id={keywordId}
           value={keyword}
-          maxLength={KEYWORD_MAX}
+          maxLength={LORE_KEYWORD_MAX}
           disabled={busy}
           onChange={(event) => setKeyword(event.target.value)}
         />
@@ -96,12 +99,21 @@ const LoreForm = ({
           id={contentId}
           rows={4}
           value={content}
-          maxLength={CONTENT_MAX}
+          maxLength={LORE_CONTENT_MAX}
           disabled={busy}
           onChange={(event) => setContent(event.target.value)}
         />
       </div>
-      {(error || (submitAttempted && localError)) && <p role="alert">{error ?? localError}</p>}
+      {(error || (submitAttempted && localError)) && (
+        <div>
+          <p role="alert">{error ?? localError}</p>
+          {error?.includes("読み直してください") && (
+            <button type="button" disabled={busy} onClick={onReload}>
+              読み直す
+            </button>
+          )}
+        </div>
+      )}
       <div className="v2-lore-actions">
         <button type="button" disabled={busy} onClick={onCancel}>
           キャンセル
@@ -218,6 +230,7 @@ const LoreReadyPanel = ({
   onCancelForm,
   onSave,
   onStartAdd,
+  onReload,
 }: {
   entries: LoreEntry[];
   confirmDelete: LoreEntry | null;
@@ -231,6 +244,7 @@ const LoreReadyPanel = ({
   onCancelForm: () => void;
   onSave: (input: { keyword: string; content: string }) => void;
   onStartAdd: () => void;
+  onReload: () => void;
 }) => (
   <>
     <LoreEntryList
@@ -242,7 +256,16 @@ const LoreReadyPanel = ({
       onCancelDelete={onCancelDelete}
       onDelete={onDelete}
     />
-    {error && !form && <p role="alert">{error}</p>}
+    {error && !form && (
+      <div>
+        <p role="alert">{error}</p>
+        {error.includes("読み直してください") && (
+          <button type="button" disabled={busy} onClick={onReload}>
+            読み直す
+          </button>
+        )}
+      </div>
+    )}
     {form ? (
       <LoreForm
         key={form.type === "edit" ? form.entry.id : "add"}
@@ -251,6 +274,7 @@ const LoreReadyPanel = ({
         error={error}
         onCancel={onCancelForm}
         onSaved={onSave}
+        onReload={onReload}
       />
     ) : (
       <button type="button" className="v2-lore-add" disabled={busy} onClick={onStartAdd}>
@@ -338,7 +362,11 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
           <span className="v2-lore-section-title">資料（キーワード）</span>
           {!open && (
             <span className="v2-lore-section-summary">
-              {loadState === "idle" ? "登録語で返答に使う資料" : `${entries.length}件`}
+              {loadState === "idle"
+                ? "登録語で返答に使う資料"
+                : loadState === "error"
+                  ? "読み込めませんでした"
+                  : `${entries.length}件`}
             </span>
           )}
         </span>
@@ -360,7 +388,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
       {open && (
         <div className="v2-lore-section-body">
           <p className="v2-lore-note">
-            登録語が今の発言か直近の会話に出た時だけ、本文を返答へ渡します。
+            登録語と本文を資料として保存します。返答への利用は別の変更でつなぎます。
           </p>
           {loadState === "loading" && <p role="status">資料を読み込んでいます…</p>}
           {loadState === "error" && (
@@ -407,6 +435,7 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
                   setConfirmDelete(null);
                   setForm({ type: "add" });
                 }}
+                onReload={() => setReloadKey((value) => value + 1)}
               />
             </>
           )}

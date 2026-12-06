@@ -61,4 +61,26 @@ describe("lore api client", () => {
     expect(error.status).toBe(409);
     expect(error.code).toBe("duplicate_keyword");
   });
+
+  it("fetch例外をoffline付きのLoreRequestErrorへ変える", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("network down")));
+    vi.stubGlobal("navigator", { onLine: false });
+    const error = await listLoreEntries("char").catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(LoreRequestError);
+    if (!(error instanceof LoreRequestError)) throw error;
+    expect(error.status).toBe(0);
+    expect(error.code).toBeNull();
+    expect(error.offline).toBe(true);
+  });
+
+  it("AbortErrorはLoreRequestErrorへ変えず素通しする", async () => {
+    const abort = new DOMException("aborted", "AbortError");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abort));
+    await expect(listLoreEntries("char")).rejects.toBe(abort);
+  });
+
+  it("成功でも不正な形ならZodErrorのまま失敗する", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ entries: [{ bad: true }] })));
+    await expect(listLoreEntries("char")).rejects.toMatchObject({ name: "ZodError" });
+  });
 });
