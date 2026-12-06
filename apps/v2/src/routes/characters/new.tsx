@@ -10,7 +10,8 @@ export const newCharacterSearchSchema = z.object({
   name: z.string().optional(),
 });
 
-export const initialNameFromSearch = (name: string | undefined): string | undefined => name?.slice(0, 80);
+export const initialNameFromSearch = (name: string | undefined): string | undefined =>
+  name?.slice(0, 80);
 
 const NewCharacterPage = () => {
   const { ownerUserId } = routeApi.useLoaderData();
