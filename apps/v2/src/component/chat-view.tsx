@@ -388,7 +388,7 @@ const ChatTray = ({
   ChatFooterProps,
   "busy" | "imageBusy" | "pending" | "onImage" | "trayContent" | "call"
 >) => {
-  const inCall = call.state !== "idle" && call.state !== "blocked";
+  const inCall = call.state !== "idle";
   const callSupported = useVoiceCallSupported();
   return (
     <section className="v2-talk-tray" aria-label="トークの操作">
@@ -1761,8 +1761,7 @@ const ChatViewInner = ({
         <div className="v2-talk-header-actions">
           <VoiceCallButton
             state={voiceCall.state}
-            remaining={voiceCall.remaining}
-            onStart={() => void voiceCall.start()}
+            onStart={voiceCall.start}
             onStop={voiceCall.stop}
           />
           <button type="button" aria-label="メニュー" onClick={() => setMenuOpen(true)}>
@@ -1925,7 +1924,7 @@ const ChatViewInner = ({
         handedness={handedness}
         call={{
           state: voiceCall.state,
-          onStart: () => void voiceCall.start(),
+          onStart: voiceCall.start,
           onStop: voiceCall.stop,
         }}
       />

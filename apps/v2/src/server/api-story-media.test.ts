@@ -1,13 +1,12 @@
-// 章コミック・動画 API（RIT-217）。生成課金・失敗返却・所有者確認をフェイクで検証する。
+// 章コミック・動画 API（RIT-217）。生成・失敗・所有者確認をフェイクで検証する。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   chapters: new Map<string, Record<string, unknown>>(),
   stories: new Map<string, Record<string, unknown>>(),
   characters: new Map<string, Record<string, unknown>>(),
-  ledger: [] as Record<string, unknown>[],
-  ledgerByKey: new Map<string, Record<string, unknown>>(),
-  balance: 0,
+  // 課金を外した（#355）ことの確認用に、発行した SQL を全部残す。
+  sqls: [] as string[],
   bucket: new Map<string, Uint8Array>(),
 }));
 
@@ -59,8 +58,6 @@ const firstRow = (sql: string, args: unknown[]): unknown => {
   if (sql.includes("video_key AS videoKey")) return firstVideoKey(args);
   if (sql.includes("comic_keys AS keys")) return firstKeys(sql, args);
   if (sql.includes("JOIN v2_story")) return firstOwnedChapter(args);
-  if (sql.includes("FROM v2_currency_ledger")) return state.ledgerByKey.get(`${args[0]}`) ?? null;
-  if (sql.includes("FROM v2_currency_balance")) return { balance: state.balance };
   if (sql.includes("FROM character")) return state.characters.get(`${args[0]}`) ?? null;
   return null;
 };
@@ -82,24 +79,11 @@ const writeChapterUpdate = (sql: string, args: unknown[]): boolean => {
   return true;
 };
 
-const writeCurrency = (sql: string, args: unknown[]): void => {
-  if (sql.includes("INSERT INTO v2_currency_ledger")) {
-    const row = {
-      id: args[0],
-      user_id: args[1],
-      kind: args[2],
-      amount: args[3],
-      balance_after: args[4],
-      idempotency_key: args[8],
-    };
-    state.ledger.push(row);
-    state.ledgerByKey.set(`${args[8]}`, row);
-  } else if (sql.includes("INSERT INTO v2_currency_balance")) state.balance = Number(args[1]);
+const runWrite = (sql: string, args: unknown[]): void => {
+  writeChapterUpdate(sql, args);
 };
 
-const runWrite = (sql: string, args: unknown[]): void => {
-  if (!writeChapterUpdate(sql, args)) writeCurrency(sql, args);
-};
+const currencySqls = (): string[] => state.sqls.filter((sql) => sql.includes("v2_currency"));
 
 type Bound = {
   first: () => Promise<unknown>;
@@ -117,12 +101,15 @@ vi.mock("./platform", () => ({
   getPlatform: vi.fn(async () => ({
     env: {
       DB: {
-        prepare: (sql: string) => ({
-          bind: (...args: unknown[]) => bind(sql, args),
-          first: async () => firstRow(sql, []),
-          all: async () => ({ results: [] }),
-          run: async () => runWrite(sql, []),
-        }),
+        prepare: (sql: string) => {
+          state.sqls.push(sql);
+          return {
+            bind: (...args: unknown[]) => bind(sql, args),
+            first: async () => firstRow(sql, []),
+            all: async () => ({ results: [] }),
+            run: async () => runWrite(sql, []),
+          };
+        },
         batch: async (stmts: Bound[]) => Promise.all(stmts.map((s) => s.run())),
       },
       BUCKET: {
@@ -197,9 +184,7 @@ describe("generateChapterComic", () => {
     state.chapters.clear();
     state.stories.clear();
     state.characters.clear();
-    state.ledger.length = 0;
-    state.ledgerByKey.clear();
-    state.balance = 0;
+    state.sqls.length = 0;
     state.bucket.clear();
   });
 
@@ -217,10 +202,10 @@ describe("generateChapterComic", () => {
     expect(result.panels.every((k) => typeof k === "string")).toBe(true);
     const stored = JSON.parse(`${state.chapters.get("c1")?.comic_keys}`) as string[];
     expect(stored).toHaveLength(4);
-    expect(state.ledger.filter((r) => r.kind === "spend")).toHaveLength(4);
+    expect(currencySqls()).toEqual([]);
   });
 
-  it("コマ失敗はそのコマだけ null になり返却される", async () => {
+  it("コマ失敗はそのコマだけ null になる", async () => {
     seed();
     const { env } = await getPlatform();
     const result = await generateChapterComic({
@@ -232,7 +217,7 @@ describe("generateChapterComic", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.panels.filter((k) => k === null)).toHaveLength(1);
-    expect(state.ledger.some((r) => r.kind === "refund")).toBe(true);
+    expect(currencySqls()).toEqual([]);
   });
 
   it("他人の章は 404", async () => {
@@ -248,9 +233,7 @@ describe("chapter video", () => {
   beforeEach(() => {
     state.chapters.clear();
     state.stories.clear();
-    state.ledger.length = 0;
-    state.ledgerByKey.clear();
-    state.balance = 0;
+    state.sqls.length = 0;
     state.bucket.clear();
   });
 
@@ -323,7 +306,7 @@ describe("chapter video", () => {
     expect(polled).toMatchObject({ ok: true, status: "ok", videoUrl: "/api/chapter-video/c1" });
     expect(`${state.chapters.get("c1")?.video_key}`).toMatch(/^videos\//);
     expect(await readChapterVideoKey(env.DB, "c1")).toMatch(/^videos\//);
-    expect(state.ledger.some((r) => r.kind === "spend")).toBe(true);
+    expect(currencySqls()).toEqual([]);
   });
 
   it("readChapterComicPanelKey は所有者のコマキーを返す", async () => {

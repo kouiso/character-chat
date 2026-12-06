@@ -1,7 +1,5 @@
-// 章挿絵の生成（RIT-215）。会話画像と同じ Novita txt2img＋課金台帳経路を使うが、
+// 章挿絵の生成（RIT-215）。会話画像と同じ Novita txt2img 経路を使うが、
 // 紐付け先は v2_message ではなく v2_chapter.image_key。
-import { CurrencyError } from "./currency";
-import { chargeGeneration, refundGenerationBestEffort } from "./generation-billing";
 import { LOCAL_USER_ID } from "./identity";
 import {
   fetchImageBytes,
@@ -40,11 +38,10 @@ export type ChapterIllustrationResult =
   | { ok: true; imageUrl: string; imageKey: string }
   | { ok: false; status: number; message: string };
 
-// charge 後の生成実行部。init→poll→R2→D1 更新のどこで落ちても fail() が同額を返す。
+// 生成実行部。init→poll→R2→D1 更新のどこで落ちても fail() が理由つきで返す。
 const runIllustration = async (deps: {
   env: ImageEnv;
   chapterId: string;
-  generationId: string;
   params: Parameters<ReturnType<typeof createNovitaClient>["initTxt2Img"]>[0];
   fetchImpl?: typeof fetch;
 }): Promise<ChapterIllustrationResult> => {
@@ -54,14 +51,11 @@ const runIllustration = async (deps: {
     apiBase: env.MOCK_API_BASE,
     fetchImpl: deps.fetchImpl,
   });
-  const fail = async (reason: string): Promise<ChapterIllustrationResult> => {
-    await refundGenerationBestEffort(env.DB, {
-      userId: "local",
-      generationId: deps.generationId,
-      kind: "image",
-    });
-    return { ok: false, status: 502, message: `挿絵を生成できませんでした（${reason}）。` };
-  };
+  const fail = (reason: string): ChapterIllustrationResult => ({
+    ok: false,
+    status: 502,
+    message: `挿絵を生成できませんでした（${reason}）。`,
+  });
 
   let taskId: string;
   try {
@@ -121,20 +115,9 @@ export const generateChapterIllustration = async (input: {
     };
   }
 
-  const generationId = crypto.randomUUID();
-  // 課金台帳は会話画像と同じ charge/refund 経路。失敗したら同額を返す。
-  try {
-    await chargeGeneration(env.DB, { userId: "local", generationId, kind: "image" }, env);
-  } catch (error) {
-    if (error instanceof CurrencyError) {
-      return { ok: false, status: error.status, message: error.message };
-    }
-    throw error;
-  }
   return runIllustration({
     env,
     chapterId: chapter.id,
-    generationId,
     params: { prompt, negativePrompt, ...params },
     fetchImpl: input.fetchImpl,
   });

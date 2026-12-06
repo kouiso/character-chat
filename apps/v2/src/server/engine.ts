@@ -33,7 +33,6 @@ import { listOwnerIds, LOCAL_USER_ID } from "./identity";
 import { retrieveMemories } from "./memory-rag";
 import { memoryVectorReady } from "./memory-vector";
 import { createProviderLookup, retryProviderLookup } from "./openrouter-lookup";
-import { readPlan } from "./plan";
 import { getPlatform } from "./platform";
 import {
   readChatMode,
@@ -45,6 +44,8 @@ import {
 } from "./user-settings";
 
 export { LOCAL_USER_ID } from "./identity";
+
+const MEMORY_TOP_K = 50;
 
 export class CharacterNotFoundError extends Error {
   constructor(id: string) {
@@ -276,7 +277,7 @@ export const startTurn = async (
     contextBudget: contextBudgetFromEnv(env),
     // 固定の記憶は vector が無い環境でも指示文へ入れるため、常に渡す（RIT-92）。
     // 中の retrieveMemories が検索箱の部分だけ memoryVectorReady で分ける。
-    retrieveMemories: async (targetConversationId, query) =>
+    retrieveMemories: (targetConversationId, query) =>
       retrieveMemories(
         db,
         env,
@@ -285,8 +286,8 @@ export const startTurn = async (
           characterId: input.characterId,
           conversationId: targetConversationId,
           beforeTurn: input.expectedTurn,
-          // 記憶検索の深さは保有プランの機能差（RIT-193）。検索時点の段階を見る。
-          topK: (await readPlan(env.DB, LOCAL_USER_ID)).features.memoryTopK,
+          // 記憶検索は検索箱へ頼める上限（RIT-84 NFR-2 の 50 件）まで使う。
+          topK: MEMORY_TOP_K,
         },
         query,
       ),
