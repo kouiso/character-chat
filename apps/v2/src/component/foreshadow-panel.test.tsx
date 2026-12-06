@@ -33,9 +33,7 @@ const installFetch = () => {
       if (method === "DELETE") unlocked = false;
       if (url.endsWith("/foreshadows")) return jsonResponse([foreshadow]);
       return jsonResponse(
-        unlocked
-          ? [{ foreshadowId: "f1", unlockedTurn: 3, unlockedBy: "manual" }]
-          : [],
+        unlocked ? [{ foreshadowId: "f1", unlockedTurn: 3, unlockedBy: "manual" }] : [],
       );
     }),
   );
@@ -50,9 +48,7 @@ describe("ForeshadowPanel", () => {
 
   it("解放前は真相を隠し、手で解放・取り消しできる", async () => {
     const calls = installFetch();
-    render(
-      <ForeshadowPanel storyId="s1" getConversationId={() => "c1"} reloadSignal="1" />,
-    );
+    render(<ForeshadowPanel storyId="s1" getConversationId={() => "c1"} reloadSignal="1" />);
 
     expect(await screen.findByText("匂わせ")).toBeInTheDocument();
     expect(screen.queryByText("真相")).not.toBeInTheDocument();

@@ -45,7 +45,6 @@ import {
   type ChatMode,
 } from "./user-settings";
 
-
 export { LOCAL_USER_ID } from "./identity";
 
 export class CharacterNotFoundError extends Error {

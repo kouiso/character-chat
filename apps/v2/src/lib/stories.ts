@@ -182,13 +182,17 @@ export const saveForeshadow = (
       headers: { "content-type": "application/json" },
       body: JSON.stringify(input),
     },
-  ).then((res) => readJson<{ ok: boolean }>(res)).then(() => undefined);
+  )
+    .then((res) => readJson<{ ok: boolean }>(res))
+    .then(() => undefined);
 
 export const deleteForeshadow = (storyId: string, foreshadowId: string): Promise<void> =>
   fetch(
     `/api/stories/${encodeURIComponent(storyId)}/foreshadows/${encodeURIComponent(foreshadowId)}`,
     { method: "DELETE" },
-  ).then((res) => readJson<{ ok: boolean }>(res)).then(() => undefined);
+  )
+    .then((res) => readJson<{ ok: boolean }>(res))
+    .then(() => undefined);
 
 const unlockUrl = (storyId: string, foreshadowId: string, conversationId?: string) => {
   const base = `/api/stories/${encodeURIComponent(storyId)}/foreshadows/${encodeURIComponent(foreshadowId)}/unlock`;
@@ -213,7 +217,9 @@ export const unlockForeshadow = (
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ conversationId }),
-  }).then((res) => readJson<{ ok: boolean }>(res)).then(() => undefined);
+  })
+    .then((res) => readJson<{ ok: boolean }>(res))
+    .then(() => undefined);
 
 export const relockForeshadow = (
   storyId: string,
