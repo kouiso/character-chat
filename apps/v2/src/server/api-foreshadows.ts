@@ -210,7 +210,7 @@ const readUnlockInput = async (request: Request) => {
     const query = new URL(request.url).searchParams.get("conversationId");
     if (query) return { conversationId: query };
   }
-  return unlockBodySchema.safeParse(await request.json().catch(() => null));
+  return request.json().catch(() => null);
 };
 
 export const handleForeshadowUnlockPost = async (
