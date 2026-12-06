@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { initialNameFromSearch, newCharacterSearchSchema } from "./new";
+import { initialNameFromSearch, newCharacterSearchSchema } from "../routes/characters/new";
 
 describe("/characters/new validateSearch", () => {
   it("80字の名前はそのまま検索パラメータへ残す", () => {
