@@ -731,7 +731,9 @@ const WaitingAndTabs = () => (
         <strong>この返事をどうしますか？</strong>
         <div className="confirm-actions">
           <button type="button">コピー</button>
-          <button type="button" className="fill">別の返事</button>
+          <button type="button" className="fill">
+            別の返事
+          </button>
         </div>
       </div>
     </Section>
