@@ -83,6 +83,27 @@ describe("CharacterForm", () => {
     },
   );
 
+  it("検索語を新規作成の名前へ入れ、既存の下書きを優先する", () => {
+    const key = characterDraftKey("owner", "new");
+    const first = render(
+      <CharacterForm initialName="ななし" revision={0} draftKey={key} onSubmit={vi.fn()} />,
+    );
+    expect(screen.getByLabelText("名前")).toHaveValue("ななし");
+    first.unmount();
+
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        schemaVersion: 1,
+        expectedRevision: 0,
+        content: { ...content, name: "下書きの名前" },
+        tagsText: "",
+      }),
+    );
+    render(<CharacterForm initialName="ななし" revision={0} draftKey={key} onSubmit={vi.fn()} />);
+    expect(screen.getByLabelText("名前")).toHaveValue("下書きの名前");
+  });
+
   it("保存失敗で入力を保持し、成功した時だけ下書きを消す", async () => {
     const save = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     const key = characterDraftKey("owner", "character");

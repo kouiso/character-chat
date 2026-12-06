@@ -855,7 +855,11 @@ const MeetListEmpty = ({
     </div>
     <div className="v2-meet-state-actions">
       {searching ? (
-        <Link to="/characters/new" className="v2-meet-quiet-button primary">
+        <Link
+          to="/characters/new"
+          search={{ name: query }}
+          className="v2-meet-quiet-button primary"
+        >
           「{query}」のままつくる
         </Link>
       ) : want === "kept" ? (

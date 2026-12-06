@@ -59,6 +59,7 @@ const FIELDS: Field[] = [
 
 export const CharacterForm = ({
   initial,
+  initialName,
   revision,
   draftKey,
   characterId,
@@ -66,6 +67,8 @@ export const CharacterForm = ({
   disabled = false,
 }: {
   initial?: CharacterFormValue;
+  // 空の状態から来た検索語。既存の下書きがある時は下書きを優先する。
+  initialName?: string;
   characterId?: string;
   revision: number;
   draftKey: string;
@@ -82,7 +85,7 @@ export const CharacterForm = ({
     return {
       schemaVersion: 1,
       expectedRevision: revision,
-      content: initial ?? EMPTY,
+      content: initial ?? { ...EMPTY, name: initialName ?? "" },
       tagsText: (initial?.tags ?? []).join("、"),
     };
   });

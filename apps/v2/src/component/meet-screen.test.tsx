@@ -206,7 +206,9 @@ describe("出会う（一覧）", () => {
     expect(screen.queryByRole("link", { name: "茜のプロフィール" })).not.toBeInTheDocument();
     fireEvent.change(input, { target: { value: "ななし" } });
     expect(await screen.findByText("「ななし」に合う子は、まだいません")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "「ななし」のままつくる" })).toBeInTheDocument();
+    const createLink = screen.getByRole("link", { name: "「ななし」のままつくる" });
+    expect(createLink).toBeInTheDocument();
+    expect(createLink.getAttribute("href")).toContain("name=");
   });
 
   it("札で絞れて、外せば全部に戻る", async () => {
@@ -335,6 +337,8 @@ describe("出会う（公開キャラ）", () => {
       await screen.findByText("「ななし」に合う公開キャラは、まだいません"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "絞り込みを外す" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "「ななし」のままつくる" })).toBeInTheDocument();
+    const createLink = screen.getByRole("link", { name: "「ななし」のままつくる" });
+    expect(createLink).toBeInTheDocument();
+    expect(createLink.getAttribute("href")).toContain("name=");
   });
 });

@@ -87,7 +87,11 @@ const CatalogEmpty = ({
           <button type="button" className="v2-meet-quiet-button" onClick={onClear}>
             絞り込みを外す
           </button>
-          <Link to="/characters/new" className="v2-meet-quiet-button primary">
+          <Link
+            to="/characters/new"
+            search={query ? { name: query } : {}}
+            className="v2-meet-quiet-button primary"
+          >
             {query ? `「${query}」のままつくる` : "自分でつくる"}
           </Link>
         </>
