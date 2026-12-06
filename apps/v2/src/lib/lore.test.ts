@@ -73,10 +73,28 @@ describe("lore api client", () => {
     expect(error.offline).toBe(true);
   });
 
+  it("onlineのfetch例外はofflineではないLoreRequestErrorへ変える", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("network down")));
+    vi.stubGlobal("navigator", { onLine: true });
+    const error = await listLoreEntries("char").catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(LoreRequestError);
+    if (!(error instanceof LoreRequestError)) throw error;
+    expect(error.offline).toBe(false);
+  });
+
   it("AbortErrorはLoreRequestErrorへ変えず素通しする", async () => {
     const abort = new DOMException("aborted", "AbortError");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abort));
     await expect(listLoreEntries("char")).rejects.toBe(abort);
+  });
+
+  it("名前だけAbortErrorのErrorはabortと見なさない", async () => {
+    const named = Object.assign(new Error("aborted"), { name: "AbortError" });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(named));
+    vi.stubGlobal("navigator", { onLine: true });
+    const error = await listLoreEntries("char").catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(LoreRequestError);
+    expect(error).not.toBe(named);
   });
 
   it("成功でも不正な形ならZodErrorのまま失敗する", async () => {
