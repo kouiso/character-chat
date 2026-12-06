@@ -356,6 +356,12 @@ describe("出会う（一覧）", () => {
     expect(await screen.findByText("言葉は100字以内になるよう直してください")).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 220));
     expect(calls).toHaveLength(before);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
+      target: { value: "あ".repeat(100) },
+    });
+    await waitFor(() => expect(calls.length).toBeGreaterThan(before));
+    expect(screen.queryByText("言葉は100字以内になるよう直してください")).not.toBeInTheDocument();
   });
 
   it("公開の子の札は選択順に関係なくAPIと同じ完全一致で絞る", async () => {
