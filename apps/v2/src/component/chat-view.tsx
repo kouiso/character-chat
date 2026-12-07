@@ -443,6 +443,73 @@ const TalkCounter = ({ count }: { count: number }) => {
   );
 };
 
+const COMPOSER_MAX_HEIGHT_PX = 180;
+
+const ChatComposerInput = ({
+  value,
+  onChange,
+  placeholder,
+  disabled,
+  canSubmit,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  disabled: boolean;
+  canSubmit: boolean;
+}) => {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    // 高さを一度戻してから scrollHeight を読まないと、文字を消した時に縮まない。
+    element.style.height = "0px";
+    const nextHeight = Math.min(element.scrollHeight, COMPOSER_MAX_HEIGHT_PX);
+    element.style.height = `${nextHeight}px`;
+    element.style.overflowY = element.scrollHeight > COMPOSER_MAX_HEIGHT_PX ? "auto" : "hidden";
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (
+          event.key !== "Enter" ||
+          event.shiftKey ||
+          event.nativeEvent.isComposing ||
+          event.nativeEvent.keyCode === 229 ||
+          !canSubmit
+        )
+          return;
+        event.preventDefault();
+        event.currentTarget.form?.requestSubmit();
+      }}
+      placeholder={placeholder}
+      aria-label="メッセージ"
+      disabled={disabled}
+    />
+  );
+};
+
+const composerCanSubmit = ({
+  phase,
+  busy,
+  pending,
+  input,
+  overLimit,
+}: {
+  phase: TurnPhase;
+  busy: boolean;
+  pending: PendingTurn | null;
+  input: string;
+  overLimit: boolean;
+}): boolean =>
+  !isWaitingPhase(phase) && !busy && pending === null && input.trim().length > 0 && !overLimit;
+
 // 「＋」の開閉ボタン。開いている間は「閉じる」の✕へ姿を変える。
 const TrayToggle = ({ open, onToggle }: { open: boolean; onToggle: () => void }) => (
   <button
@@ -489,6 +556,7 @@ const ChatFooter = ({
 }: ChatFooterProps) => {
   const [trayOpen, setTrayOpen] = useState(false);
   const overLimit = input.length > MAX_MESSAGE_LENGTH;
+  const canSend = composerCanSubmit({ phase, busy, pending, input, overLimit });
   return (
     <div className="v2-talk-footer">
       {rewoundFrom !== null && (
@@ -538,23 +606,19 @@ const ChatFooter = ({
         }}
       >
         <TrayToggle open={trayOpen} onToggle={() => setTrayOpen(!trayOpen)} />
-        <input
+        <ChatComposerInput
           value={input}
-          onChange={(event) => onInput(event.target.value)}
+          onChange={(value) => onInput(value)}
           // 板 TalkWaiting: 返事を待っている間は追記を促す文へ変わる。
           placeholder={isWaitingPhase(phase) ? "つづけて書けます" : "なに話す？"}
-          aria-label="メッセージ"
           disabled={imageBusy}
+          canSubmit={canSend}
         />
         {isWaitingPhase(phase) ? (
           // 部品 D: 待っている間は送信ボタンと入れ替わる（FR-6）。
           <TurnStopButton disabled={stopping} onClick={onStop} />
         ) : (
-          <button
-            type="submit"
-            aria-label="送信"
-            disabled={[busy, pending !== null, input.trim().length === 0, overLimit].some(Boolean)}
-          >
+          <button type="submit" aria-label="送信" disabled={!canSend}>
             <TalkIcon name="send" />
           </button>
         )}
