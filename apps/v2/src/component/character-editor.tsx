@@ -122,10 +122,12 @@ const saveCharacter = (
 
 export const CharacterEditor = ({
   characterId,
+  initialName,
   ownerUserId,
   onSaved,
 }: {
   characterId?: string;
+  initialName?: string;
   ownerUserId: string;
   onSaved: (id: string) => Promise<void>;
 }) => {
@@ -190,6 +192,7 @@ export const CharacterEditor = ({
       <CharacterForm
         key={`${characterId ?? "new"}:${revisionKey}`}
         initial={detail?.content}
+        initialName={initialName}
         revision={detail?.revision ?? 0}
         draftKey={draftKey}
         characterId={characterId}
