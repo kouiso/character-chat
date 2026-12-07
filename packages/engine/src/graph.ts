@@ -794,7 +794,12 @@ const regenVoiceLines = (
       // キャラ専用の呼び方がある時は、指示文の「ユーザーの呼び方」節と同じ呼び方を指す。
       // 口調欄の二人称だけを挙げると、同じ依頼の中で指示が食い違う。
       voice.userCallName
-        ? `相手の呼び方は「${voice.userCallName}」を使う。「${voiceCheck.forbiddenAddress}」は使わん。`
+        ? `相手の呼び方は「${voice.userCallName}」を使う。「${voiceCheck.forbiddenAddress}」は${
+            // 禁止語が呼び方の一部（太郎君の「君」）なら、名前の中の出現まで禁じる文にしない。
+            voice.userCallName.includes(voiceCheck.forbiddenAddress)
+              ? "「" + voice.userCallName + "」の中以外では"
+              : ""
+          }使わん。`
         : `相手の呼び方は「${voice.secondPerson.join("、")}」だけを使う。「${voiceCheck.forbiddenAddress}」は使わん。`,
     );
   if (voiceCheck.thirdPersonSelf)

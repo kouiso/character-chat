@@ -1621,6 +1621,31 @@ describe("createTurnGraph", () => {
       expect(lines).not.toContain("「あなた」だけを使う");
     });
 
+    test("G-11c: 禁止語が呼び方の一部（太郎君の「君」）なら、呼び方の中以外での禁止にする", () => {
+      const voice = {
+        firstPerson: ["わたし"],
+        secondPerson: ["あなた"],
+        endings: [],
+        tics: [],
+        userCallName: "太郎君",
+      };
+      const judge: JudgeResult = {
+        ok: false,
+        reasons: ["voice"],
+        warnings: [],
+        checks: {
+          ngram: { ok: true, ratio: 0, matchedPhrases: [], exactRepeat: false },
+          nearDuplicate: { ok: true, matches: [] },
+          voice: { ok: false, forbiddenAddress: "君" },
+          format: { ok: true },
+          empty: { ok: true },
+        },
+      };
+      expect(regenReasonLines(judge, voice, "テスト子").join("\n")).toContain(
+        "相手の呼び方は「太郎君」を使う。「君」は「太郎君」の中以外では使わん。",
+      );
+    });
+
     test("G-12: 記録（console）に塊の本文が出ない", async () => {
       const store = createMemoryTurnStore();
       const secretBody = "画面に出さん落ちた塊の本文そのもの";
