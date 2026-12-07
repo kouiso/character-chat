@@ -234,6 +234,24 @@ describe("顔の絵の取り込み口", () => {
     expect(store.objects.has(`avatars/${secondRef}`)).toBe(true);
   });
 
+  it("一度の掃除では削除数を抑え、残りは次へ回す", async () => {
+    const orphanRefs = Array.from(
+      { length: 27 },
+      (_, index) => `local/00000000-0000-4000-8000-${String(index).padStart(12, "0")}.png`,
+    );
+    for (const ref of orphanRefs) {
+      store.objects.set(`avatars/${ref}`, {
+        bytes: png,
+        type: "image/png",
+        uploaded: new Date(Date.now() - 25 * 60 * 60 * 1000),
+      });
+    }
+
+    const response = await upload("new", new Blob([png], { type: "image/png" }));
+    expect(response.status).toBe(200);
+    expect(orphanRefs.filter((ref) => store.objects.has(`avatars/${ref}`))).toHaveLength(2);
+  });
+
   it("版が参照している顔は、現行の顔へ差し替わっても消さない", async () => {
     const first = await upload(mine, new Blob([png], { type: "image/png" }));
     const { avatarRef: versionedRef } = (await first.json()) as { avatarRef: string };
