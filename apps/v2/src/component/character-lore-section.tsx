@@ -324,6 +324,9 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
       .then((loaded) => {
         if (controller.signal.aborted) return;
         setEntries(loaded);
+        // なぜ: 読み直しで確認時とは別の版へ並びが変わるため、古い内容へ
+        //      出した確認のまま最新版を消させない。
+        setConfirmDelete(null);
         setLoadState("ready");
       })
       .catch((cause) => {

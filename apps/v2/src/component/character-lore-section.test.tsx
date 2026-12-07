@@ -270,6 +270,24 @@ describe("CharacterLoreSection", () => {
     expect(mocks.list).toHaveBeenCalledTimes(2);
   });
 
+  it("削除確認を残して開き直すと確認を破棄し、最新版への確認へやり直させる", async () => {
+    mocks.list
+      .mockResolvedValueOnce([entry()])
+      .mockResolvedValueOnce([entry({ content: "別タブの最新本文。", updatedAt: 2 })]);
+    mocks.remove.mockResolvedValue(undefined);
+    render(<CharacterLoreSection characterId="char-1" />);
+    await openSection();
+    fireEvent.click(await screen.findByRole("button", { name: "王都を削除" }));
+    expect(screen.getByText("消しますか？")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^資料（キーワード）/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^資料（キーワード）/ }));
+    expect(await screen.findByText("別タブの最新本文。")).toBeInTheDocument();
+    expect(screen.queryByText("消しますか？")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "王都を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("char-1", "lore-1", 2));
+  });
+
   it("削除の版が古ければ消さず、読み直しで最新へ戻せる", async () => {
     mocks.list
       .mockResolvedValueOnce([entry()])
