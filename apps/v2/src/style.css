@@ -768,15 +768,20 @@ body {
   padding: 8px 10px;
 }
 
-.v2-chat-form input {
+.v2-chat-form textarea {
   order: 1;
   flex: 1;
   min-width: 0;
+  min-height: 44px;
+  max-height: 180px;
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid #2a2a34;
   background: var(--panel);
   color: var(--text);
+  font: inherit;
+  line-height: 1.4;
+  resize: none;
 }
 
 /* 1行目は 入力+送信、2行目は おすすめ+画像（LINE 型）。

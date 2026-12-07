@@ -9,8 +9,30 @@ export const catalogItemSchema = z.object({
   summary: z.string().nullable(),
   authorUserId: z.string(),
   publishedAt: z.number(),
+  tags: z.array(z.string()),
+  playCount: z.number(),
 });
 export type CatalogItem = z.infer<typeof catalogItemSchema>;
+
+export type CatalogListQuery = {
+  q?: string;
+  tag?: string;
+  sort?: "new" | "popular";
+};
+
+export const listCatalogItems = async (
+  query: CatalogListQuery = {},
+  signal?: AbortSignal,
+): Promise<CatalogItem[]> => {
+  const params = new URLSearchParams();
+  if (query.q) params.set("q", query.q);
+  if (query.tag) params.set("tag", query.tag);
+  if (query.sort) params.set("sort", query.sort);
+  const suffix = params.size > 0 ? `?${params}` : "";
+  const res = await fetch(`/api/catalog${suffix}`, { signal: signal ?? null });
+  if (!res.ok) throw new Error(`公開キャラの取得に失敗しました（${res.status}）`);
+  return z.object({ items: z.array(catalogItemSchema) }).parse(await res.json()).items;
+};
 
 const publishUrl = (characterId: string) =>
   `/api/characters/${encodeURIComponent(characterId)}/publish`;

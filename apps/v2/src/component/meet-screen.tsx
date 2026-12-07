@@ -1,10 +1,24 @@
 // 出会う（板 Meet・MeetList・MeetEmpty）。デッキ（1人ずつ・左右に送る）と
-// 一覧（札・見たい子・名前さがしの 2 列）。会える子は local・移行元名義・公式。
+// 一覧（札・見たい子・名前さがしの 2 列）。会える子は local・移行元名義・公式で、
+// 公開キャラは別の公開カタログ一覧から読む。
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { CatalogListView } from "./catalog-list";
+import {
+  ArrowRightIcon,
+  CardIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  KeepIcon,
+  ListIcon,
+  SearchIcon,
+  XIcon,
+} from "./meet-icon";
+import { OptionSheet } from "./option-sheet";
 import { useChatOnline } from "../lib/chat-online";
 import { setCharacterKept } from "../lib/meet";
 
@@ -39,94 +53,6 @@ const HINT_KEY = "v2-meet-swipe-hint";
 const FLY_MS = 240;
 const TOAST_MS = 6000;
 const FLICK_PX = 80;
-
-const Icon = ({
-  size = 18,
-  width = 1.75,
-  children,
-}: {
-  size?: number;
-  width?: number;
-  children: React.ReactNode;
-}) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={width}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    {children}
-  </svg>
-);
-
-const CardIcon = () => (
-  <Icon size={20}>
-    <rect x="7" y="4" width="10" height="16" rx="2.5" />
-    <path d="M3.5 8v8" />
-    <path d="M20.5 8v8" />
-  </Icon>
-);
-
-const ListIcon = () => (
-  <Icon size={20}>
-    <path d="M9 7h11" />
-    <path d="M9 12h11" />
-    <path d="M9 17h11" />
-    <path d="M4.5 7h.5" />
-    <path d="M4.5 12h.5" />
-    <path d="M4.5 17h.5" />
-  </Icon>
-);
-
-const XIcon = () => (
-  <Icon>
-    <path d="M6 6l12 12" />
-    <path d="M18 6L6 18" />
-  </Icon>
-);
-
-const KeepIcon = () => (
-  <Icon>
-    <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />
-  </Icon>
-);
-
-const ArrowRightIcon = () => (
-  <Icon size={20} width={2}>
-    <path d="M5 12h14" />
-    <path d="M13 6l6 6-6 6" />
-  </Icon>
-);
-
-const ChevronDownIcon = () => (
-  <Icon>
-    <path d="M5 9l7 7 7-7" />
-  </Icon>
-);
-
-const ChevronRightIcon = () => (
-  <Icon>
-    <path d="M9 5l7 7-7 7" />
-  </Icon>
-);
-
-const SearchIcon = () => (
-  <Icon size={20}>
-    <circle cx="11" cy="11" r="6.5" />
-    <path d="M16 16l4.5 4.5" />
-  </Icon>
-);
-
-const CheckIcon = () => (
-  <Icon size={20} width={2}>
-    <path d="M5 12.5l4.5 4.5L19 7.5" />
-  </Icon>
-);
 
 // 頭文字の札は 4 色を行ごとに回す（KIT §1.1）。同じ子はいつも同じ色。
 const plateTone = (id: string) => {
@@ -854,7 +780,11 @@ const MeetListEmpty = ({
     </div>
     <div className="v2-meet-state-actions">
       {searching ? (
-        <Link to="/characters/new" className="v2-meet-quiet-button primary">
+        <Link
+          to="/characters/new"
+          search={{ name: query }}
+          className="v2-meet-quiet-button primary"
+        >
           「{query}」のままつくる
         </Link>
       ) : want === "kept" ? (
@@ -885,68 +815,20 @@ const MeetWantSheet = ({
   keptCount: number;
   onPick: (want: WantFilter) => void;
   onClose: () => void;
-}) => {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  // シートを開いた時は今選ばれている項へフォーカスを移し、閉じた時は開いた所へ戻す。
-  // 読み上げ利用で「どこにいるか」が分からんままにならんため。
-  useEffect(() => {
-    const restore = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const selected = dialogRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    (selected ?? dialogRef.current)?.focus();
-    return () => restore?.focus();
-  }, []);
-
-  return (
-    <div className="v2-make-scrim" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="見たい子"
-        className="v2-make-sheet"
-        ref={dialogRef}
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") onClose();
-        }}
-      >
-        <div className="v2-make-sheet-grabber" aria-hidden="true" />
-        <div className="v2-make-sheet-head">
-          <h2>見たい子</h2>
-          <button
-            type="button"
-            aria-label="見たい子を閉じる"
-            className="v2-make-icon-button"
-            onClick={onClose}
-          >
-            <XIcon />
-          </button>
-        </div>
-        <div className="v2-meet-want-list">
-          {(Object.keys(WANT_LABELS) as WantFilter[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={want === key}
-              className="v2-meet-want-option"
-              onClick={() => onPick(key)}
-            >
-              <span>{WANT_LABELS[key]}</span>
-              {key === "kept" && keptCount > 0 && (
-                <span className="v2-meet-want-count">{keptCount} 人</span>
-              )}
-              {want === key && (
-                <span className="v2-meet-want-check">
-                  <CheckIcon />
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-};
+}) => (
+  <OptionSheet
+    title="見たい子"
+    closeLabel="見たい子を閉じる"
+    options={(Object.keys(WANT_LABELS) as WantFilter[]).map((key) => ({
+      value: key,
+      label: WANT_LABELS[key],
+      count: key === "kept" ? keptCount : undefined,
+    }))}
+    value={want}
+    onPick={onPick}
+    onClose={onClose}
+  />
+);
 
 const MeetListTools = ({
   searching,
@@ -1087,7 +969,7 @@ const MeetListView = ({
         </div>
       ) : (
         <MeetListEmpty
-          searching={searching}
+          searching={searching && query.trim() !== ""}
           query={query.trim()}
           want={want}
           onClear={() => {
@@ -1120,6 +1002,7 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
     () => new Set(items.filter((item) => item.keptAt !== null).map((item) => item.id)),
   );
   const [want, setWant] = useState<WantFilter>("all");
+  const [listKind, setListKind] = useState<"catalog" | "meet">("catalog");
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
 
   // 知らせは 6 秒で消す（板は消え方を書いていないので、次の操作まで残り過ぎない程度）
@@ -1143,19 +1026,42 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
           onKept={onKept}
           onShowKept={() => {
             setWant("kept");
+            setListKind("meet");
             setMode("list");
           }}
           toast={toast}
           setToast={setToast}
         />
       ) : (
-        <MeetListView
-          items={items}
-          keptIds={keptIds}
-          want={want}
-          onWant={setWant}
-          onShowDeck={() => setMode("deck")}
-        />
+        <>
+          <div role="group" aria-label="一覧の対象" className="v2-catalog-kind">
+            <button
+              type="button"
+              aria-pressed={listKind === "catalog"}
+              onClick={() => setListKind("catalog")}
+            >
+              公開キャラ
+            </button>
+            <button
+              type="button"
+              aria-pressed={listKind === "meet"}
+              onClick={() => setListKind("meet")}
+            >
+              会える子
+            </button>
+          </div>
+          {listKind === "catalog" ? (
+            <CatalogListView />
+          ) : (
+            <MeetListView
+              items={items}
+              keptIds={keptIds}
+              want={want}
+              onWant={setWant}
+              onShowDeck={() => setMode("deck")}
+            />
+          )}
+        </>
       )}
     </div>
   );

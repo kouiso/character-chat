@@ -4,6 +4,8 @@ import {
   createD1SummaryStore,
   createD1TurnStore,
   createDb,
+  listLoreEntries,
+  matchLoreEntries,
   ensureConversationVersion,
   ensureCurrentVersion,
   loadVersionedCharacter,
@@ -137,6 +139,7 @@ const createStore = (
 export type StartTurnInput = {
   characterId: string;
   conversationId: string | null;
+  storyId?: string;
   text: string;
   expectedTurn?: number;
   // 実行先の遅延解決用（RIT-100）。呼び出し側の ExecutionContext.waitUntil を渡すと、
@@ -194,7 +197,7 @@ const applyCharacterVersion = (
 // 会話が固定した版のキャラを返す。旧会話も最初のターン前に現在版を固定する。
 const resolveConversationCharacter = async (
   db: V2Db,
-  input: { characterId: string; conversationId: string | null },
+  input: { characterId: string; conversationId: string | null; storyId?: string },
 ): Promise<{ character: CharacterSheet; versionId: string | null }> => {
   const sheet = await loadValidCharacter(input.characterId);
   // キャラの名義は v1 移行の旧ユーザーのまま残る（会話名義は常に local）。
@@ -209,6 +212,7 @@ const resolveConversationCharacter = async (
         characterId: input.characterId,
         promptVersion: PROMPT_VERSION,
         versionId: ensured.versionId,
+        storyId: input.storyId,
       })
     : ensured.versionId;
   const version = await loadVersionedCharacter(db, {
@@ -261,6 +265,7 @@ export const startTurn = async (
   const { character, versionId } = await resolveConversationCharacter(db, {
     characterId: input.characterId,
     conversationId,
+    storyId: input.storyId,
   });
   // graph はターンごとに組む。前ターンの状態は intake が D1 から読み直すので checkpointer に
   // 残す必要が無く、character ごとの store を持つ graph をプロセスに溜め込まん方が単純。
@@ -291,6 +296,21 @@ export const startTurn = async (
         },
         query,
       ),
+    retrieveLoreEntries: async (query) => {
+      try {
+        const entries = await listLoreEntries(db, {
+          userId: LOCAL_USER_ID,
+          characterId: input.characterId,
+        });
+        return matchLoreEntries({ entries, text: query }).map((entry) => ({
+          id: entry.id,
+          content: `【${entry.keyword}】${entry.content}`,
+        }));
+      } catch {
+        // 資料は返答の足しであって命綱ではないので、読めない時は資料なしで返答を続ける。
+        return [];
+      }
+    },
     retrieveDocuments: memoryVectorReady(env)
       ? (query) =>
           retrieveDocumentChunks(

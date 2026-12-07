@@ -282,6 +282,16 @@ describe("キャラ作成下書き", () => {
     expect(localStorage.getItem(CHARACTER_DRAFT_KEY)).toBeNull();
   });
 
+  it("破棄し終えたあとは確認中の表示に残らない", () => {
+    render(<CreateFlow {...props()} />);
+    fireEvent.click(screen.getByText("シナリオからつくる"));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "図書館" } });
+    fireEvent.click(screen.getByRole("button", { name: "下書きを破棄" }));
+    fireEvent.click(screen.getByRole("button", { name: "本当に破棄する" }));
+    expect(screen.getByRole("button", { name: "下書きを破棄" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "本当に破棄する" })).not.toBeInTheDocument();
+  });
+
   it("破棄の確かめは画面を移ると取り消される", async () => {
     render(<CreateFlow {...props()} />);
     fireEvent.click(screen.getByText("シナリオからつくる"));

@@ -1,7 +1,7 @@
 // 出会う（板 Meet・MeetList・MeetEmpty）: 会える子を 1 人ずつ送って選ぶか、
 // 一覧（札・見たい子・名前さがし）からプロフィールへ。
-// 旧公開カタログ一覧（いいね・コメント・フォーク）は板に無い画面なので
-// ここでは出さず、API だけ残す（仕様書でも公開一覧は「あとで足す」）。
+// 公開カタログは一覧の「公開キャラ」で別に読み、板の札・言葉さがしへ
+// API の tag・q・sort を載せる。いいね・コメント・フォークはこの画面では扱わない。
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 
 import { MeetErrorState, MeetLoadingState, MeetScreen } from "../component/meet-screen";

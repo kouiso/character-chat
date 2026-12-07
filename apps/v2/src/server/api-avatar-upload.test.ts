@@ -8,13 +8,19 @@ import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/loca
 import { handleAvatarRequest } from "../routes/api/characters/$id_/avatar";
 
 const store = vi.hoisted(() => ({
-  objects: new Map<string, { bytes: Uint8Array; type: string | undefined }>(),
+  objects: new Map<string, { bytes: Uint8Array; type: string | undefined; uploaded: Date }>(),
 }));
 const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
-vi.mock("./platform", () => ({ getPlatform: async () => platform }));
+const waitUntilJobs = vi.hoisted(() => ({ jobs: [] as Promise<unknown>[] }));
+vi.mock("./platform", () => ({
+  getPlatform: async () => platform,
+  runAfterResponse: (job: Promise<unknown>) => void waitUntilJobs.jobs.push(job),
+}));
 
 const { handleAvatarPost, AVATAR_MAX_BYTES, listAvatarCandidateIds } =
   await import("./avatar-upload");
+const { cleanupUnreferencedAvatarObjects } = await import("./avatar-cleanup");
+const { handleCharactersRequest } = await import("./api-characters");
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2]);
 // 画像鍵の形（R2_KEY_PATTERN）に合うよう、メッセージ id は 16 進だけで作る。
@@ -33,13 +39,19 @@ const msgGone = `aa05-${suffix}`;
 
 let local: LocalD1;
 
-const upload = (id: string, file: Blob | string | null, name = "a.png") => {
+const flushWaitUntil = async () => {
+  while (waitUntilJobs.jobs.length > 0) await Promise.all(waitUntilJobs.jobs.splice(0));
+};
+
+const upload = async (id: string, file: Blob | string | null, name = "a.png") => {
   const form = new FormData();
   if (file !== null) form.set("file", file instanceof Blob ? file : new Blob([file]), name);
-  return handleAvatarPost(
+  const response = await handleAvatarPost(
     id,
     new Request("https://example.test/x", { method: "POST", body: form }),
   );
+  await flushWaitUntil();
+  return response;
 };
 const choose = (id: string, messageId: unknown) =>
   handleAvatarPost(
@@ -65,6 +77,7 @@ describe("顔の絵の取り込み口", () => {
           store.objects.set(key, {
             bytes: value,
             type: meta && !(meta instanceof Headers) ? meta.contentType : undefined,
+            uploaded: new Date(),
           });
         },
         get: async (key: string) => {
@@ -82,6 +95,28 @@ describe("顔の絵の取り込み口", () => {
           return hit
             ? { size: hit.bytes.byteLength, httpMetadata: { contentType: hit.type } }
             : null;
+        },
+        delete: async (key: string) => {
+          store.objects.delete(key);
+        },
+        list: async ({
+          prefix = "",
+          cursor,
+          limit = 1000,
+        }: {
+          prefix?: string;
+          cursor?: string;
+          limit?: number;
+        }) => {
+          const keys = [...store.objects.keys()].filter((key) => key.startsWith(prefix)).sort();
+          const start = cursor ? Number(cursor) : 0;
+          const slice = keys.slice(start, start + limit);
+          const end = start + slice.length;
+          return {
+            objects: slice.map((key) => ({ key, uploaded: store.objects.get(key)?.uploaded })),
+            truncated: end < keys.length,
+            cursor: String(end),
+          };
         },
       },
     };
@@ -134,7 +169,11 @@ describe("顔の絵の取り込み口", () => {
     await msg(msgVideo, convMine, `videos/${msgVideo}.mp4`);
     await msg(msgGone, convMine, `images/${msgGone}.png`, 0);
     for (const id of [msgMine, msgOtherChar, msgStranger, msgGone]) {
-      store.objects.set(`images/${id}.png`, { bytes: png, type: "image/png" });
+      store.objects.set(`images/${id}.png`, {
+        bytes: png,
+        type: "image/png",
+        uploaded: new Date(),
+      });
     }
   }, 300_000);
 
@@ -186,6 +225,157 @@ describe("顔の絵の取り込み口", () => {
     const unsaved = await serveUnsaved("new", avatarRef);
     expect(unsaved.status).toBe(200);
     expect(new Uint8Array(await unsaved.arrayBuffer())).toEqual(png);
+  });
+
+  it("取り込み直後の未保存の顔は、並行して開いた下書きを守るため残す", async () => {
+    const first = await upload("new", new Blob([png], { type: "image/png" }));
+    const { avatarRef: firstRef } = (await first.json()) as { avatarRef: string };
+
+    const second = await upload("new", new Blob([png], { type: "image/png" }));
+    expect(second.status).toBe(200);
+    expect(store.objects.has(`avatars/${firstRef}`)).toBe(true);
+  });
+
+  it("保存されなかった前の取り込みは、次の取り込み後に R2 から消える", async () => {
+    const first = await upload("new", new Blob([png], { type: "image/png" }));
+    const { avatarRef: firstRef } = (await first.json()) as { avatarRef: string };
+    const firstObject = store.objects.get(`avatars/${firstRef}`);
+    expect(firstObject).toBeDefined();
+    if (firstObject) {
+      store.objects.set(`avatars/${firstRef}`, {
+        ...firstObject,
+        uploaded: new Date(Date.now() - 25 * 60 * 60 * 1000),
+      });
+    }
+
+    const second = await upload("new", new Blob([png], { type: "image/png" }));
+    const { avatarRef: secondRef } = (await second.json()) as { avatarRef: string };
+
+    expect(store.objects.has(`avatars/${firstRef}`)).toBe(false);
+    expect(store.objects.has(`avatars/${secondRef}`)).toBe(true);
+  });
+
+  it("版にも残らない差し替え前の顔は、保存後の掃除で消える", async () => {
+    const first = await upload(mine, new Blob([png], { type: "image/png" }));
+    const { avatarRef: oldRef } = (await first.json()) as { avatarRef: string };
+    await local.d1.prepare("UPDATE character SET avatar = ? WHERE id = ?").bind(oldRef, mine).run();
+    const oldObject = store.objects.get(`avatars/${oldRef}`);
+    expect(oldObject).toBeDefined();
+    if (oldObject) {
+      store.objects.set(`avatars/${oldRef}`, {
+        ...oldObject,
+        uploaded: new Date(Date.now() - 25 * 60 * 60 * 1000),
+      });
+    }
+
+    const second = await upload(mine, new Blob([png], { type: "image/png" }));
+    const { avatarRef: newRef } = (await second.json()) as { avatarRef: string };
+    expect(store.objects.has(`avatars/${oldRef}`)).toBe(true);
+
+    await local.d1.prepare("UPDATE character SET avatar = ? WHERE id = ?").bind(newRef, mine).run();
+    await cleanupUnreferencedAvatarObjects(
+      platform.env as Parameters<typeof cleanupUnreferencedAvatarObjects>[0],
+    );
+
+    expect(store.objects.has(`avatars/${oldRef}`)).toBe(false);
+    expect(store.objects.has(`avatars/${newRef}`)).toBe(true);
+  });
+
+  it("一度の掃除では削除数を抑え、残りは次へ回す", async () => {
+    const orphanRefs = Array.from(
+      { length: 27 },
+      (_, index) => `local/00000000-0000-4000-8000-${String(index).padStart(12, "0")}.png`,
+    );
+    for (const ref of orphanRefs) {
+      store.objects.set(`avatars/${ref}`, {
+        bytes: png,
+        type: "image/png",
+        uploaded: new Date(Date.now() - 25 * 60 * 60 * 1000),
+      });
+    }
+
+    const response = await upload("new", new Blob([png], { type: "image/png" }));
+    expect(response.status).toBe(200);
+    expect(orphanRefs.filter((ref) => store.objects.has(`avatars/${ref}`))).toHaveLength(2);
+  });
+
+  it("版が参照している顔は、現行の顔へ差し替わっても消さない", async () => {
+    const first = await upload(mine, new Blob([png], { type: "image/png" }));
+    const { avatarRef: versionedRef } = (await first.json()) as { avatarRef: string };
+    const versionId = `av-version-${suffix}`;
+    await local.d1
+      .prepare(
+        "INSERT INTO character_version (id, character_id, owner_user_id, version, schema_version, content_json, content_hash, created_at) VALUES (?, ?, 'local', 900, 1, ?, ?, 1)",
+      )
+      .bind(versionId, mine, JSON.stringify({ avatarRef: versionedRef }), `hash-${suffix}`)
+      .run();
+    try {
+      const second = await upload(mine, new Blob([png], { type: "image/png" }));
+      expect(second.status).toBe(200);
+      expect(store.objects.has(`avatars/${versionedRef}`)).toBe(true);
+    } finally {
+      await local.d1.prepare("DELETE FROM character_version WHERE id = ?").bind(versionId).run();
+    }
+  });
+
+  const characterSave = (content: Record<string, unknown>) =>
+    handleCharactersRequest(
+      new Request("https://example.test/api/characters", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(content),
+      }),
+    );
+  const saveContent = (avatarRef: string | null) => ({
+    name: "掃除検査キャラ",
+    personality: "落ち着いた人柄",
+    speechStyle: "短く話す",
+    greeting: "こんにちは。",
+    avatarRef,
+  });
+
+  it("掃除済みの顔を指す新規保存は409で断り、壊れた参照を残さない", async () => {
+    const uploaded = await upload("new", new Blob([png], { type: "image/png" }));
+    const { avatarRef } = (await uploaded.json()) as { avatarRef: string };
+    store.objects.delete(`avatars/${avatarRef}`);
+
+    const response = await characterSave(saveContent(avatarRef));
+    expect(response.status).toBe(409);
+    expect(await message(response)).toContain("画像を選び直してください");
+    const row = await local.d1
+      .prepare("SELECT id FROM character WHERE avatar = ?")
+      .bind(avatarRef)
+      .first();
+    expect(row).toBeNull();
+  });
+
+  it("残っている顔は新規保存でき、保存後の掃除でも消えない", async () => {
+    const uploaded = await upload("new", new Blob([png], { type: "image/png" }));
+    const { avatarRef } = (await uploaded.json()) as { avatarRef: string };
+    const response = await characterSave(saveContent(avatarRef));
+    expect(response.status).toBe(201);
+    const saved = (await response.json()) as { id: string };
+    await flushWaitUntil();
+
+    expect(store.objects.has(`avatars/${avatarRef}`)).toBe(true);
+    const row = await local.d1
+      .prepare("SELECT avatar FROM character WHERE id = ?")
+      .bind(saved.id)
+      .first<{ avatar: string }>();
+    expect(row?.avatar).toBe(avatarRef);
+    await local.d1
+      .prepare("UPDATE character SET current_version_id = NULL WHERE id = ?")
+      .bind(saved.id)
+      .run();
+    await local.d1
+      .prepare("DELETE FROM character_revision WHERE character_id = ?")
+      .bind(saved.id)
+      .run();
+    await local.d1
+      .prepare("DELETE FROM character_version WHERE character_id = ?")
+      .bind(saved.id)
+      .run();
+    await local.d1.prepare("DELETE FROM character WHERE id = ?").bind(saved.id).run();
   });
 
   it("画像でない名乗りのファイルは理由つきで断る", async () => {
@@ -277,7 +467,11 @@ describe("顔の絵の取り込み口", () => {
     const served = await serveSaved(mine, avatarRef);
     expect(served.status).toBe(200);
     expect(new Uint8Array(await served.arrayBuffer())).toEqual(png);
-    store.objects.set(`images/${msgMine}.png`, { bytes: png, type: "image/png" });
+    store.objects.set(`images/${msgMine}.png`, {
+      bytes: png,
+      type: "image/png",
+      uploaded: new Date(),
+    });
   });
 
   it("別のキャラの会話・他人の会話・消した画像・存在しない id は同じ理由で断る", async () => {

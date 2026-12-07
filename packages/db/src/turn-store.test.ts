@@ -35,6 +35,7 @@ import {
   v2MemorySourceTable,
   v2MemoryTable,
   v2MessageTable,
+  v2StoryTable,
 } from "./v2-schema";
 
 import type { JudgeResult } from "@v2/judge";
@@ -662,6 +663,123 @@ describe("createD1TurnStore", () => {
     // phase だけが新しく、場面・持ち物など残りは turn 2 の台帳のまま。
     expect(loaded.ledger).toEqual({ ...ledgerAt(2), phase: "intimate" });
     expect(loaded.turn).toBe(3);
+  });
+
+  it("会話の初回作成で storyId を保存し、結ばない会話は null のままにする", async () => {
+    const storyId = `story-${Date.now()}`;
+    await local.db.insert(v2StoryTable).values({
+      id: storyId,
+      userId: "vitest",
+      characterId,
+      title: "試験",
+      worldview: "",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const linked = newConversationId();
+    await ensureConversationVersion(local.db, {
+      conversationId: linked,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${linked}`,
+      storyId,
+    });
+    const unlinked = newConversationId();
+    await ensureConversationVersion(local.db, {
+      conversationId: unlinked,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${unlinked}`,
+    });
+    const rows = await local.db
+      .select({ id: v2ConversationTable.id, storyId: v2ConversationTable.storyId })
+      .from(v2ConversationTable)
+      .where(inArray(v2ConversationTable.id, [linked, unlinked]));
+    expect(Object.fromEntries(rows.map((row) => [row.id, row.storyId]))).toEqual({
+      [linked]: storyId,
+      [unlinked]: null,
+    });
+  });
+
+  it("会話作成時にストーリーが無ければ落とさず story_id を null にする", async () => {
+    const conversationId = newConversationId();
+    await ensureConversationVersion(local.db, {
+      conversationId,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${conversationId}`,
+      storyId: `missing-${crypto.randomUUID()}`,
+    });
+    const [row] = await local.db
+      .select({ id: v2ConversationTable.id, storyId: v2ConversationTable.storyId })
+      .from(v2ConversationTable)
+      .where(eq(v2ConversationTable.id, conversationId));
+    expect(row).toEqual({ id: conversationId, storyId: null });
+  });
+
+  it.each([
+    ["他人のストーリー", { userId: "other-user", storyCharacterId: null }],
+    ["別キャラのストーリー", { userId: "vitest", storyCharacterId: "other-character" }],
+  ])("会話作成で%sなら story_id は null にする", async (_label, input) => {
+    const storyId = `story-boundary-${crypto.randomUUID()}`;
+    await local.db.insert(v2StoryTable).values({
+      id: storyId,
+      userId: input.userId,
+      characterId: input.storyCharacterId ?? characterId,
+      title: "境界試験",
+      worldview: "",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const conversationId = newConversationId();
+
+    await ensureConversationVersion(local.db, {
+      conversationId,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${conversationId}`,
+      storyId,
+    });
+
+    const [row] = await local.db
+      .select({ id: v2ConversationTable.id, storyId: v2ConversationTable.storyId })
+      .from(v2ConversationTable)
+      .where(eq(v2ConversationTable.id, conversationId));
+    expect(row).toEqual({ id: conversationId, storyId: null });
+  });
+
+  it("結んだストーリーを消しても会話行が残り story_id は null へ戻る", async () => {
+    const storyId = `story-delete-${crypto.randomUUID()}`;
+    await local.db.insert(v2StoryTable).values({
+      id: storyId,
+      userId: "vitest",
+      characterId,
+      title: "削除試験",
+      worldview: "",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const conversationId = newConversationId();
+    await ensureConversationVersion(local.db, {
+      conversationId,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${conversationId}`,
+      storyId,
+    });
+
+    await local.db.delete(v2StoryTable).where(eq(v2StoryTable.id, storyId));
+
+    const [row] = await local.db
+      .select({ id: v2ConversationTable.id, storyId: v2ConversationTable.storyId })
+      .from(v2ConversationTable)
+      .where(eq(v2ConversationTable.id, conversationId));
+    expect(row).toEqual({ id: conversationId, storyId: null });
   });
 
   it("台帳行が無い会話の phase 更新は null", async () => {

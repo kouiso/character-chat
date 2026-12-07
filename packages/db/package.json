@@ -16,6 +16,10 @@
     "./chunk-schedule": {
       "types": "./src/chunk-schedule.ts",
       "default": "./src/chunk-schedule.ts"
+    },
+    "./lore-limits": {
+      "types": "./src/lore-limits.ts",
+      "default": "./src/lore-limits.ts"
     }
   },
   "scripts": {
