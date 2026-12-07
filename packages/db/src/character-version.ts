@@ -94,9 +94,10 @@ export const characterContentHash = async (content: CharacterContent): Promise<s
 
 // 「あなたの設定」は会話履歴の直前に別枠で入るので、食い違う時にキャラ側を勝たせる一文を節の中に持たせる。
 // 「」は judge の extractVoice が語尾として拾うので『』を使う。judge は同じ書式でこの名前を読む。
-const userCallNameText = (rawName: string) => {
+// 項目を足す前の版は zod を通さずに読まれる経路があり、キー自体が無いことがある。
+const userCallNameText = (rawName: string | undefined) => {
   // 利用者が「」を含めて入力しても語尾として拾われんよう、括弧は節に入れる前に取る。
-  const name = rawName.replace(/[「」『』]/g, "").trim();
+  const name = (rawName ?? "").replace(/[「」『』]/g, "").trim();
   return name === "" ? "" : `ユーザーを『${name}』と呼ぶ。あなたの設定と食い違う時はこちらを使う。`;
 };
 

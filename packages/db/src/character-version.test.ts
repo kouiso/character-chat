@@ -125,6 +125,14 @@ describe("キャラごとの呼び方（userCallName）", () => {
     expect(prompt).not.toContain("「");
   });
 
+  it("呼び方のキーが無い旧い版の内容でも、節を出さずに指示文を組める", () => {
+    const legacy = { ...characterContentSchema.parse(valid) } as Record<string, unknown>;
+    delete legacy.userCallName;
+    const prompt = composeSystemPrompt(legacy as Parameters<typeof composeSystemPrompt>[0]);
+    expect(prompt).not.toContain("ユーザーの呼び方");
+    expect(prompt).not.toContain("undefined");
+  });
+
   it("空なら節ごと出ない", () => {
     expect(composeSystemPrompt(characterContentSchema.parse(valid))).not.toContain(
       "ユーザーの呼び方",
