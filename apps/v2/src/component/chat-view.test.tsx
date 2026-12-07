@@ -1,4 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readChatSession, writeChatSession } from "../lib/chat-session";
@@ -118,9 +121,51 @@ describe("ChatView", () => {
     await act(async () => Promise.resolve());
     expect(posts).toHaveLength(0);
 
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
+    await act(async () => Promise.resolve());
+    expect(posts).toHaveLength(0);
+
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toContain("一行目");
+  });
+
+  it("上限を超えた入力では Enter を押しても送信しない", async () => {
+    const posts: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "POST") posts.push(String(init.body));
+        return Response.json({ turn: 1, history: [] });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    const box = screen.getByRole("textbox", { name: "メッセージ" });
+    fireEvent.change(box, { target: { value: "あ".repeat(4001) } });
+
+    fireEvent.keyDown(box, { key: "Enter" });
+    await act(async () => Promise.resolve());
+    expect(posts).toHaveLength(0);
+  });
+
+  it("入力欄は内容の高さへ伸び縮みし、180px を超えると内側で巻ける", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ turn: 1, history: [] })),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    const box = screen.getByRole("textbox", { name: "メッセージ" });
+    Object.defineProperty(box, "scrollHeight", { configurable: true, value: 180 });
+    fireEvent.change(box, { target: { value: "ちょうど上限" } });
+    expect(box).toHaveStyle({ height: "180px", overflowY: "hidden" });
+
+    Object.defineProperty(box, "scrollHeight", { configurable: true, value: 181 });
+    fireEvent.change(box, { target: { value: "長い入力" } });
+    expect(box).toHaveStyle({ height: "180px", overflowY: "auto" });
+
+    Object.defineProperty(box, "scrollHeight", { configurable: true, value: 72 });
+    fireEvent.change(box, { target: { value: "短くした" } });
+    expect(box).toHaveStyle({ height: "72px", overflowY: "hidden" });
   });
 
   it("空の会話では「初回のひとこと」が冒頭に出て、送った後も残る", async () => {
@@ -1551,6 +1596,18 @@ describe("ChatView", () => {
     expect(screen.getByText(/いま 4,001 文字です。/)).toBeInTheDocument();
     expect(screen.getByText("4,001 / 4,000")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "送信" })).toBeDisabled();
+  });
+
+  it("携帯幅で持つ手が左でも、入力欄は先頭行で操作行だけ左右入れ替えになる", () => {
+    const css = readFileSync(resolve(__dirname, "talk-screen.css"), "utf8");
+    const mediaStart = css.indexOf("@media (max-width: 520px)");
+    const mediaEnd = css.indexOf("/* 字数カウンタ", mediaStart);
+    const mobileCss = css.slice(mediaStart, mediaEnd);
+    expect(mobileCss).toMatch(/\.v2-chat-form\[data-hand="left"\] textarea \{\s+order: 1;/);
+    expect(mobileCss).toMatch(
+      /\.v2-chat-form\[data-hand="left"\] button\[type="submit"\],\s+\.v2-talk-footer \.v2-chat-form\[data-hand="left"\] \.v2-turn-stop \{\s+order: 2;/,
+    );
+    expect(mobileCss).toMatch(/\.v2-chat-form\[data-hand="left"\] \.v2-talk-plus \{\s+order: 3;/);
   });
 
   it("持つ手が左の時は、＋と入力・送信の並びを左右入れ替える（板 TalkLeft）", () => {

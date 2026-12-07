@@ -231,6 +231,18 @@
     flex: none;
     width: 48px;
   }
+
+  /* 携帯幅では持つ手が左でも入力欄を先頭行へ固定し、操作行だけ左右を入れ替える。 */
+  .v2-talk-footer .v2-chat-form[data-hand="left"] textarea {
+    order: 1;
+  }
+  .v2-talk-footer .v2-chat-form[data-hand="left"] button[type="submit"],
+  .v2-talk-footer .v2-chat-form[data-hand="left"] .v2-turn-stop {
+    order: 2;
+  }
+  .v2-talk-footer .v2-chat-form[data-hand="left"] .v2-talk-plus {
+    order: 3;
+  }
 }
 
 /* 字数カウンタ（WORDING「文字数の上限」）: 8 割超で右端に数え、超過で失敗の文＋「!」。 */
@@ -629,5 +641,12 @@
 @media (max-height: 640px) {
   .v2-talk-portrait {
     flex-basis: 200px;
+  }
+}
+
+/* 低い横向きでは装飾の肖像を畳み、複数行入力と送信操作を画面内へ残す。 */
+@media (max-height: 480px) and (orientation: landscape) {
+  .v2-talk-portrait {
+    display: none;
   }
 }
