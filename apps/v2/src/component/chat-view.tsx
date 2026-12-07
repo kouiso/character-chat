@@ -497,17 +497,24 @@ const ChatComposerInput = ({
 const composerCanSubmit = ({
   phase,
   busy,
+  imageBusy,
   pending,
   input,
   overLimit,
 }: {
   phase: TurnPhase;
   busy: boolean;
+  imageBusy: boolean;
   pending: PendingTurn | null;
   input: string;
   overLimit: boolean;
 }): boolean =>
-  !isWaitingPhase(phase) && !busy && pending === null && input.trim().length > 0 && !overLimit;
+  !isWaitingPhase(phase) &&
+  !busy &&
+  !imageBusy &&
+  pending === null &&
+  input.trim().length > 0 &&
+  !overLimit;
 
 // 「＋」の開閉ボタン。開いている間は「閉じる」の✕へ姿を変える。
 const TrayToggle = ({ open, onToggle }: { open: boolean; onToggle: () => void }) => (
@@ -555,7 +562,7 @@ const ChatFooter = ({
 }: ChatFooterProps) => {
   const [trayOpen, setTrayOpen] = useState(false);
   const overLimit = input.length > MAX_MESSAGE_LENGTH;
-  const canSend = composerCanSubmit({ phase, busy, pending, input, overLimit });
+  const canSend = composerCanSubmit({ phase, busy, imageBusy, pending, input, overLimit });
   return (
     <div className="v2-talk-footer">
       {rewoundFrom !== null && (
