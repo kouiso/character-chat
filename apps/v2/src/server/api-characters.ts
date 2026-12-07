@@ -12,7 +12,7 @@ import {
   updateCharacterWithVersion,
 } from "@v2/db";
 import { z } from "zod";
-import { cleanupUnreferencedAvatarObjects } from "./avatar-cleanup";
+import { cleanupUnreferencedAvatarObjects, isUploadedAvatarRef } from "./avatar-cleanup";
 import { LOCAL_USER_ID, resolveEditorUserId } from "./identity";
 import { getPlatform, runAfterResponse } from "./platform";
 
@@ -86,9 +86,34 @@ const handleError = (error: unknown): Response => {
   return message(503, "保存先を利用できません。再試行してください。");
 };
 
+// 掃除済みの顔を壊れた参照のまま保存しない。未保存の下書きは DB から見えないので、
+// 掃除の猶予を過ぎた参照は保存時に実体を確かめる。
+const missingUploadedAvatar = async (
+  env: { BUCKET: R2Bucket },
+  avatarRef: string | null,
+): Promise<boolean> => {
+  if (!avatarRef || !isUploadedAvatarRef(avatarRef)) return false;
+  return (await env.BUCKET.head(`avatars/${avatarRef}`)) === null;
+};
+
+const missingAvatarResponse = () =>
+  message(409, "選んだ顔の画像が見つかりません。画像を選び直してください。");
+
 const cleanupAfterWrite = (result: unknown): void => {
   if (!result) return;
   runAfterResponse(getPlatform().then(({ env }) => cleanupUnreferencedAvatarObjects(env)));
+};
+
+type CharacterContentInput = z.infer<typeof characterContentSchema>;
+
+const createCharacter = async (content: CharacterContentInput): Promise<Response> => {
+  const database = await db();
+  const { env } = await getPlatform();
+  if (await missingUploadedAvatar(env, content.avatarRef)) return missingAvatarResponse();
+  await ensureLocalUser(database);
+  const result = await createCharacterWithVersion(database, LOCAL_USER_ID, content);
+  cleanupAfterWrite(result);
+  return privateJson(result, 201);
 };
 
 const db = async () => {
@@ -105,14 +130,35 @@ export const handleCharactersRequest = async (request: Request): Promise<Respons
   const content = await readBody(request, characterContentSchema);
   if (content instanceof Response) return content;
   try {
-    const database = await db();
-    await ensureLocalUser(database);
-    const result = await createCharacterWithVersion(database, LOCAL_USER_ID, content);
-    cleanupAfterWrite(result);
-    return privateJson(result, 201);
+    return await createCharacter(content);
   } catch (error) {
     return handleError(error);
   }
+};
+
+const updateCharacter = async (
+  id: string,
+  request: Request,
+  database: ReturnType<typeof createDb>,
+): Promise<Response> => {
+  const requestError = mutationRequestError(request);
+  if (requestError) return requestError;
+  const payload = await readBody(request, updateSchema);
+  if (payload instanceof Response) return payload;
+  const content = characterContentSchema.safeParse(payload.content);
+  if (!content.success) return message(422, "入力内容を確認してください。");
+  const { env } = await getPlatform();
+  if (await missingUploadedAvatar(env, content.data.avatarRef)) return missingAvatarResponse();
+  const result = await updateCharacterWithVersion(database, {
+    id,
+    userId: await resolveEditorUserId(await d1(), database, id),
+    expectedRevision: payload.expectedRevision,
+    content: content.data,
+  });
+  cleanupAfterWrite(result);
+  return result
+    ? privateJson({ id, ...result })
+    : message(404, "キャラクターまたは指定された版が見つかりません。");
 };
 
 export const handleCharacterRequest = async (id: string, request: Request): Promise<Response> => {
@@ -131,24 +177,7 @@ export const handleCharacterRequest = async (id: string, request: Request): Prom
         ? privateJson(result)
         : message(404, "キャラクターまたは指定された版が見つかりません。");
     }
-    if (request.method === "PUT") {
-      const requestError = mutationRequestError(request);
-      if (requestError) return requestError;
-      const payload = await readBody(request, updateSchema);
-      if (payload instanceof Response) return payload;
-      const content = characterContentSchema.safeParse(payload.content);
-      if (!content.success) return message(422, "入力内容を確認してください。");
-      const result = await updateCharacterWithVersion(database, {
-        id: parsedId.data,
-        userId: await resolveEditorUserId(await d1(), database, parsedId.data),
-        expectedRevision: payload.expectedRevision,
-        content: content.data,
-      });
-      cleanupAfterWrite(result);
-      return result
-        ? privateJson({ id: parsedId.data, ...result })
-        : message(404, "キャラクターまたは指定された版が見つかりません。");
-    }
+    if (request.method === "PUT") return await updateCharacter(parsedId.data, request, database);
     return message(405, "この操作には対応していません。");
   } catch (error) {
     return handleError(error);
@@ -213,9 +242,19 @@ export const handleCharacterRestoreRequest = async (
   if (payload instanceof Response) return payload;
   try {
     const database = await db();
+    const userId = await resolveEditorUserId(await d1(), database, parsedId.data);
+    const version = await readCharacterVersion(database, {
+      characterId: parsedId.data,
+      versionId: payload.versionId,
+      userId,
+    });
+    const { env } = await getPlatform();
+    if (version && (await missingUploadedAvatar(env, version.content.avatarRef))) {
+      return missingAvatarResponse();
+    }
     const result = await restoreCharacterVersion(database, {
       id: parsedId.data,
-      userId: await resolveEditorUserId(await d1(), database, parsedId.data),
+      userId,
       ...payload,
     });
     cleanupAfterWrite(result);
