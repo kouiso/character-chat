@@ -331,6 +331,16 @@ describe("キャラごとの呼び方の節", () => {
     expect(voiceCheck("<dialogue>わたしはそう思う</dialogue>", voice).forbiddenPronoun).toBe(
       "わたし",
     );
-    expect(voiceCheck("<dialogue>わた、行こう</dialogue>", voice).forbiddenPronoun).toBeUndefined();
+  });
+
+  it("呼び方そのものが一人称の語なら許し、同じ台詞でも呼び方が別の名前なら禁止になる", () => {
+    const sameWord = extractVoice(["一人称: 僕", callNameSection("わたし")].join("\n\n"));
+    expect(
+      voiceCheck("<dialogue>わたし、行こう</dialogue>", sameWord).forbiddenPronoun,
+    ).toBeUndefined();
+    const otherName = extractVoice(["一人称: 僕", callNameSection("太郎")].join("\n\n"));
+    expect(voiceCheck("<dialogue>わたし、行こう</dialogue>", otherName).forbiddenPronoun).toBe(
+      "わたし",
+    );
   });
 });

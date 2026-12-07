@@ -133,6 +133,15 @@ describe("キャラごとの呼び方（userCallName）", () => {
     expect(prompt).not.toContain("undefined");
   });
 
+  it("『』と、文字の間に混じった括弧も保存の時点で取り除く", () => {
+    expect(characterContentSchema.parse({ ...valid, userCallName: "『先輩』" }).userCallName).toBe(
+      "先輩",
+    );
+    expect(
+      characterContentSchema.parse({ ...valid, userCallName: "太『郎』君" }).userCallName,
+    ).toBe("太郎君");
+  });
+
   it("括弧だけの入力は保存の時点で空になり、節も出ず、正規形にも入らない", () => {
     const content = characterContentSchema.parse({ ...valid, userCallName: "「」" });
     expect(content.userCallName).toBe("");
