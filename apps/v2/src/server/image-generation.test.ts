@@ -466,6 +466,50 @@ describe("generateConversationImage", () => {
     expect(lineage?.source_generation_id).toBe(sourceGen?.id);
   });
 
+  it("i2i: 上げた参照画像を base64 で渡し、派生元なしで記録する", async () => {
+    const captured: { body?: { request: Record<string, unknown> } } = {};
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/img2img")) {
+        captured.body = JSON.parse(String(init?.body));
+        return Response.json({ task_id: "ref-task" });
+      }
+      if (url.includes("/task-result")) {
+        return Response.json({
+          task: { task_id: "ref-task", status: "TASK_STATUS_SUCCEED" },
+          images: [{ image_url: "https://example.com/ref.png", seed: 7 }],
+        });
+      }
+      if (url === "https://example.com/ref.png") {
+        return new Response(PNG_HEAD, { headers: { "content-type": "image/png" } });
+      }
+      return new Response("unexpected", { status: 500 });
+    }) as unknown as typeof fetch;
+    const uploaded = btoa(String.fromCharCode(...PNG_HEAD));
+
+    const result = await generateConversationImage({
+      env: env(bucketOf()),
+      characterId: charId,
+      conversationId: "rit182-conv",
+      instruction: "夕方の窓辺",
+      referenceImageBase64: uploaded,
+      fetchImpl,
+    });
+
+    expect(result.ok).toBe(true);
+    const request = captured.body?.request;
+    expect(request?.image_base64).toBe(uploaded);
+    expect(String(request?.prompt)).toMatch(/^夕方の窓辺,/);
+    expect(request?.strength).toBe(0.45);
+    if (result.ok !== true) throw new Error("generation failed");
+    const lineage = await local.d1
+      .prepare("SELECT source_generation_id, strength FROM v2_image_generation WHERE id = ?")
+      .bind(result.generationId)
+      .first<{ source_generation_id: string | null; strength: number | null }>();
+    expect(lineage?.source_generation_id).toBeNull();
+    expect(lineage?.strength).toBe(0.45);
+  });
+
   it("i2i: strength 未指定は v1 既定 0.45 へ倒す", async () => {
     const bucket = bucketOf();
     await generateConversationImage({

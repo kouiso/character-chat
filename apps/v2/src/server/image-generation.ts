@@ -365,6 +365,23 @@ const objectToBase64 = async (bucket: R2Bucket, key: string): Promise<string | n
   return btoa(binary);
 };
 
+// 同一会話の画像メッセージを参照元にする時の解決。R2 から元絵を引く。
+const readStoredSource = async (
+  env: ImageEnv,
+  conversationId: string,
+  sourceMessageId: string,
+): Promise<{ base64: string; sourceGenerationId: string | null }> => {
+  const source = await readImageSource(env.DB, conversationId, sourceMessageId);
+  if (!source) {
+    throw new ImageGenerationError("参照元の画像が見つかりません。", 404);
+  }
+  const base64 = await objectToBase64(env.BUCKET, source.imageKey);
+  if (!base64) {
+    throw new ImageGenerationError("参照元の画像データを読めませんでした。", 502);
+  }
+  return { base64, sourceGenerationId: source.sourceGenerationId };
+};
+
 // i2i 入力の確定。参照元メッセージを同一会話内に限って解決し R2 から元絵を引く。
 // 依頼文はプロンプト先頭へ（構図の保持は strength が担う）、strength は実値を記録へ残す。
 const prepareI2i = async (
@@ -374,20 +391,18 @@ const prepareI2i = async (
   params: ResolvedImageParams,
   sourceMessageId: string | undefined,
   instruction: string | undefined,
+  uploadedBase64?: string,
 ): Promise<{
   base64: string;
   sourceGenerationId: string | null;
   prompt: string;
   strength: number;
 }> => {
-  const source = await readImageSource(env.DB, conversationId, sourceMessageId ?? "");
-  if (!source) {
-    throw new ImageGenerationError("参照元の画像が見つかりません。", 404);
-  }
-  const base64 = await objectToBase64(env.BUCKET, source.imageKey);
-  if (!base64) {
-    throw new ImageGenerationError("参照元の画像データを読めませんでした。", 502);
-  }
+  // 上げた画像は会話の外から来るので、参照元の生成記録は持たない。
+  const source = uploadedBase64
+    ? { base64: uploadedBase64, sourceGenerationId: null }
+    : await readStoredSource(env, conversationId, sourceMessageId ?? "");
+  const { base64 } = source;
   const finalPrompt = instruction?.trim() ? `${instruction.trim()}, ${prompt}` : prompt;
   return {
     base64,
@@ -646,6 +661,30 @@ const runGeneration = async (deps: {
   }
 };
 
+// 参照元（会話内の画像か上げた画像）が指定された時だけ i2i 入力を作る。
+const prepareI2iIfRequested = async (
+  env: ImageEnv,
+  input: {
+    conversationId: string;
+    sourceMessageId?: string;
+    instruction?: string;
+    referenceImageBase64?: string;
+  },
+  prompt: string,
+  params: ResolvedImageParams,
+): Promise<Awaited<ReturnType<typeof prepareI2i>> | null> => {
+  if (!input.sourceMessageId && !input.referenceImageBase64) return null;
+  return prepareI2i(
+    env,
+    input.conversationId,
+    prompt,
+    params,
+    input.sourceMessageId,
+    input.instruction,
+    input.referenceImageBase64,
+  );
+};
+
 export const generateConversationImage = async (input: {
   env: ImageEnv;
   characterId: string;
@@ -654,6 +693,8 @@ export const generateConversationImage = async (input: {
   // i2i: 参照元メッセージ（同一会話の画像付き行のみ受ける）と表情変更等の依頼文。
   sourceMessageId?: string;
   instruction?: string;
+  // 利用者が上げた参照画像（検査済みの base64）。sourceMessageId とは同時に使わない。
+  referenceImageBase64?: string;
   fetchImpl?: typeof fetch;
 }): Promise<ConversationImageResult> => {
   const { env } = input;
@@ -689,16 +730,7 @@ export const generateConversationImage = async (input: {
   }
 
   // i2i: 指定時だけ参照元を解決。確定したプロンプトと実効 strength は記録へ残す。
-  const i2i = input.sourceMessageId
-    ? await prepareI2i(
-        env,
-        input.conversationId,
-        prompt,
-        params,
-        input.sourceMessageId,
-        input.instruction,
-      )
-    : null;
+  const i2i = await prepareI2iIfRequested(env, input, prompt, params);
   const resolved: ResolvedImageParams = i2i ? { ...params, strength: i2i.strength } : params;
 
   const base: GenerationBase = {

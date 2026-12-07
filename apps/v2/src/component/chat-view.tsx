@@ -69,6 +69,7 @@ import { TalkSheet } from "./talk-sheet";
 import { TalkSceneBar } from "./talk-scene-bar";
 import { TalkMood } from "./talk-mood";
 import { ProactiveToggle } from "./proactive-toggle";
+import { ReferenceImagePicker, type ReferenceImageValue } from "./reference-image-picker";
 import "./talk-screen.css";
 
 import type { ChatSseEvent } from "../lib/sse-events";
@@ -573,22 +574,23 @@ const runImageRequest = async (deps: {
   // i2i 用: 参照元メッセージ id と表情変更等の依頼文（RIT-184）。
   sourceMessageId?: string;
   instruction?: string;
+  referenceImage?: ReferenceImageValue | null;
   setError: Dispatch<SetStateAction<string | null>>;
   setImageBusy: Dispatch<SetStateAction<boolean>>;
   setBubbles: Dispatch<SetStateAction<ChatBubble[]>>;
   // 小出しの残りを先に出し切る。履歴で置き換えたあとに残りが重ねて出るのを防ぐ。
   flushRevealRest: () => boolean;
-}): Promise<void> => {
+}): Promise<boolean> => {
   const targetConversationId = deps.conversationId.current;
   if (!targetConversationId) {
     deps.setError("画像を作る前に、まずメッセージを送って会話を始めてください。");
-    return;
+    return false;
   }
-  if (deps.busy || deps.imageBusy || deps.pending) return;
+  if (deps.busy || deps.imageBusy || deps.pending) return false;
   const parsed = parseImageParams(deps.imageParamFields);
   if (!parsed.ok) {
     deps.setError("画像設定の数値を確認してください。");
-    return;
+    return false;
   }
   deps.flushRevealRest();
   const abort = new AbortController();
@@ -602,6 +604,14 @@ const runImageRequest = async (deps: {
         ...parsed.params,
         ...(deps.sourceMessageId ? { sourceMessageId: deps.sourceMessageId } : {}),
         ...(deps.instruction ? { instruction: deps.instruction } : {}),
+        ...(deps.referenceImage
+          ? {
+              referenceImage: {
+                mediaType: deps.referenceImage.mediaType,
+                data: deps.referenceImage.data,
+              },
+            }
+          : {}),
       },
       abort.signal,
     );
@@ -609,8 +619,10 @@ const runImageRequest = async (deps: {
     const history = await loadChatHistory(deps.characterId, targetConversationId, abort.signal);
     deps.nextTurn.current = history.nextTurn;
     deps.setBubbles(history.bubbles);
+    return true;
   } catch (cause) {
     deps.setError(failureMessage(cause));
+    return false;
   } finally {
     deps.setImageBusy(false);
   }
@@ -839,6 +851,8 @@ const ChatViewInner = ({
   const [imageParamFields, setImageParamFields] = useState<ImageParamFields>(EMPTY_IMAGE_PARAMS);
   // i2i 表情変更（RIT-184）: 編集中の参照元メッセージ id と依頼文。
   const [i2iTarget, setI2iTarget] = useState<string | null>(null);
+  const [referenceImage, setReferenceImage] = useState<ReferenceImageValue | null>(null);
+  const [referenceInstruction, setReferenceInstruction] = useState("");
   const [i2iInstruction, setI2iInstruction] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingTurn | null>(null);
@@ -1612,10 +1626,18 @@ const ChatViewInner = ({
       imageBusy,
       pending,
       imageParamFields,
+      ...(referenceImage
+        ? { referenceImage, instruction: referenceInstruction.trim() || undefined }
+        : {}),
       setError,
       setImageBusy,
       setBubbles,
       flushRevealRest: flushRevealRestForImage,
+    }).then((ok) => {
+      // 失敗した時は参照画像と依頼文を残し、そのまま押し直せるようにする。
+      if (!ok || !referenceImage) return;
+      setReferenceImage(null);
+      setReferenceInstruction("");
     });
 
   // 残りを出し切ったら phase も idle に戻す。戻さんと arriving のまま停止ボタンが残る。
@@ -1891,6 +1913,13 @@ const ChatViewInner = ({
                   {paramField("strength", "i2i強度", "0.45", "number", "0.05")}
                   {paramField("negativePrompt", "ネガティブプロンプト", "既定", "text")}
                 </div>
+                <ReferenceImagePicker
+                  value={referenceImage}
+                  instruction={referenceInstruction}
+                  disabled={i2iDisabled}
+                  onChange={setReferenceImage}
+                  onInstruction={setReferenceInstruction}
+                />
               </details>
             </div>
           </>

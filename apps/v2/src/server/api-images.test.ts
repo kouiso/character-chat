@@ -107,4 +107,52 @@ describe("handleImageRequest", () => {
     expect(response.status).toBe(400);
     expect(generate).not.toHaveBeenCalled();
   });
+
+  // 先頭バイトだけ本物の PNG・JPEG・WebP を作る。中身の検査は先頭の署名だけで足りる。
+  const encode = (bytes: number[]): string => btoa(String.fromCharCode(...bytes));
+  const PNG = encode([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
+  const JPEG = encode([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
+  const WEBP = encode([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
+
+  it.each([
+    ["image/png", PNG],
+    ["image/jpeg", JPEG],
+    ["image/webp", WEBP],
+  ])("上げた参照画像（%s）が検査済みの base64 で生成呼び出しへ渡る", async (mediaType, data) => {
+    const response = await post({
+      conversationId: "conv-1",
+      instruction: "夕方の窓辺",
+      referenceImage: { mediaType, data },
+    });
+    expect(response.status).toBe(200);
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        referenceImageBase64: data,
+        sourceMessageId: undefined,
+        instruction: "夕方の窓辺",
+      }),
+    );
+  });
+
+  it.each([
+    ["種類を偽った中身", { mediaType: "image/png", data: JPEG }],
+    ["base64 でない文字", { mediaType: "image/png", data: "not base64!" }],
+    ["対応外の種類", { mediaType: "image/gif", data: PNG }],
+    ["空", { mediaType: "image/png", data: "" }],
+    ["上限超え", { mediaType: "image/png", data: "A".repeat(5_600_000) }],
+  ])("参照画像が不正なら 400 で生成へ進まない: %s", async (_label, referenceImage) => {
+    const response = await post({ conversationId: "conv-1", referenceImage });
+    expect(response.status).toBe(400);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("参照画像と会話内の参照元は同時に指定できない", async () => {
+    const response = await post({
+      conversationId: "conv-1",
+      sourceMessageId: "msg-9",
+      referenceImage: { mediaType: "image/png", data: PNG },
+    });
+    expect(response.status).toBe(400);
+    expect(generate).not.toHaveBeenCalled();
+  });
 });
