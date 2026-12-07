@@ -442,6 +442,49 @@ const TalkCounter = ({ count }: { count: number }) => {
   );
 };
 
+const COMPOSER_MAX_HEIGHT_PX = 180;
+
+const ChatComposerInput = ({
+  value,
+  onChange,
+  placeholder,
+  disabled,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  disabled: boolean;
+}) => {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    // 高さを一度戻してから scrollHeight を読まないと、文字を消した時に縮まない。
+    element.style.height = "0px";
+    const nextHeight = Math.min(element.scrollHeight, COMPOSER_MAX_HEIGHT_PX);
+    element.style.height = `${nextHeight}px`;
+    element.style.overflowY = element.scrollHeight > COMPOSER_MAX_HEIGHT_PX ? "auto" : "hidden";
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.currentTarget.form?.requestSubmit();
+      }}
+      placeholder={placeholder}
+      aria-label="メッセージ"
+      disabled={disabled}
+    />
+  );
+};
+
 // 「＋」の開閉ボタン。開いている間は「閉じる」の✕へ姿を変える。
 const TrayToggle = ({ open, onToggle }: { open: boolean; onToggle: () => void }) => (
   <button
@@ -537,12 +580,11 @@ const ChatFooter = ({
         }}
       >
         <TrayToggle open={trayOpen} onToggle={() => setTrayOpen(!trayOpen)} />
-        <input
+        <ChatComposerInput
           value={input}
-          onChange={(event) => onInput(event.target.value)}
+          onChange={(value) => onInput(value)}
           // 板 TalkWaiting: 返事を待っている間は追記を促す文へ変わる。
           placeholder={isWaitingPhase(phase) ? "つづけて書けます" : "なに話す？"}
-          aria-label="メッセージ"
           disabled={imageBusy}
         />
         {isWaitingPhase(phase) ? (
