@@ -110,8 +110,14 @@ export const updateLoreEntry = (
     jsonInit("PUT", input),
   ).then((body) => body.entry);
 
-export const deleteLoreEntry = async (characterId: string, loreId: string): Promise<void> => {
-  await requestLore(endpoint(characterId, `/${encodeURIComponent(loreId)}`), deleteSchema, {
-    method: "DELETE",
-  });
+export const deleteLoreEntry = async (
+  characterId: string,
+  loreId: string,
+  expectedUpdatedAt: number,
+): Promise<void> => {
+  await requestLore(
+    endpoint(characterId, `/${encodeURIComponent(loreId)}`),
+    deleteSchema,
+    jsonInit("DELETE", { expectedUpdatedAt }),
+  );
 };

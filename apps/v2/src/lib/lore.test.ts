@@ -38,8 +38,9 @@ describe("lore api client", () => {
     await expect(
       updateLoreEntry("char 1", "lore 1", { keyword: "王都", content: "城壁の都" }),
     ).resolves.toEqual(entry);
-    await expect(deleteLoreEntry("char 1", "lore 1")).resolves.toBeUndefined();
+    await expect(deleteLoreEntry("char 1", "lore 1", 9)).resolves.toBeUndefined();
 
+    expect(fetchMock.mock.calls[3][1]?.body).toBe(JSON.stringify({ expectedUpdatedAt: 9 }));
     expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
       ["/api/characters/char%201/lore", "GET"],
       ["/api/characters/char%201/lore", "POST"],

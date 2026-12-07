@@ -336,10 +336,10 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
   }, [characterId, open, reloadKey]);
 
   useEffect(() => {
-    // なぜ: 読み込み中に畳むと effect cleanup で fetch が止まる。
-    //      同じ loadKey のままでは開き直しで再試行せず loading のまま残るため、
-    //      入力フォームがまだ出ていない読み込み中だけ次回へ回す。
-    if (!open && loadState === "loading") lastLoadKey.current = "";
+    // なぜ: 畳んでいる間に別画面で更新されうるので、開き直しでは最新を読む。
+    //      読み込み中に畳んだ時も effect cleanup で fetch が止まるため次回へ回す。
+    //      読み込み失敗では勝手に再送せず、利用者の再試行を残す。
+    if (!open && (loadState === "loading" || loadState === "ready")) lastLoadKey.current = "";
   }, [loadState, open]);
 
   const save = async () => {
@@ -414,12 +414,15 @@ export const CharacterLoreSection = ({ characterId }: { characterId: string }) =
     setError(null);
     setCanReload(false);
     try {
-      await deleteLoreEntry(characterId, entry.id);
+      await deleteLoreEntry(characterId, entry.id, entry.updatedAt);
       setEntries((current) => current.filter((item) => item.id !== entry.id));
       setConfirmDelete(null);
     } catch (cause) {
       setError(requestErrorText(cause, "delete"));
-      setCanReload(cause instanceof LoreRequestError && cause.code === "not_found");
+      setCanReload(
+        cause instanceof LoreRequestError &&
+          (cause.code === "not_found" || cause.code === "conflict"),
+      );
     } finally {
       setBusy(false);
     }

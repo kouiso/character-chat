@@ -201,6 +201,32 @@ describe("lore store (local D1)", () => {
     await deleteLoreEntry(local.db, { scope, id: added.id });
   });
 
+
+  it("削除時の版が古ければ conflict で消さない", async () => {
+    const added = await addLoreEntry(local.db, {
+      scope,
+      keyword: "古い版の港",
+      content: "古い本文",
+      now: 10,
+    });
+    const updated = await updateLoreEntry(local.db, {
+      scope,
+      id: added.id,
+      keyword: "古い版の港",
+      content: "新しい本文",
+      now: 20,
+      expectedUpdatedAt: 10,
+    });
+    expect(updated?.updatedAt).toBe(20);
+    await expect(
+      deleteLoreEntry(local.db, { scope, id: added.id, expectedUpdatedAt: 10 }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    expect(await listLoreEntries(local.db, scope)).toHaveLength(1);
+    expect(await deleteLoreEntry(local.db, { scope, id: added.id, expectedUpdatedAt: 20 })).toBe(
+      true,
+    );
+  });
+
   it("expectedUpdatedAt 付きでも削除済みと別 scope は conflict でなく null", async () => {
     expect(
       await updateLoreEntry(local.db, {

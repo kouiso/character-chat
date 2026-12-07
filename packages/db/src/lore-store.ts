@@ -166,13 +166,37 @@ export const updateLoreEntry = async (
 
 export const deleteLoreEntry = async (
   db: V2Db,
-  { scope, id }: { scope: LoreScope; id: string },
+  {
+    scope,
+    id,
+    expectedUpdatedAt,
+  }: {
+    scope: LoreScope;
+    id: string;
+    expectedUpdatedAt?: number;
+  },
 ): Promise<boolean> => {
   const rows = await db
     .delete(v2LoreEntryTable)
-    .where(and(scopeWhere(scope), eq(v2LoreEntryTable.id, id)))
+    .where(
+      and(
+        scopeWhere(scope),
+        eq(v2LoreEntryTable.id, id),
+        ...(expectedUpdatedAt === undefined
+          ? []
+          : [eq(v2LoreEntryTable.updatedAt, expectedUpdatedAt)]),
+      ),
+    )
     .returning({ id: v2LoreEntryTable.id });
-  return rows.length > 0;
+  if (rows.length > 0) return true;
+  if (expectedUpdatedAt !== undefined) {
+    const [current] = await db
+      .select({ id: v2LoreEntryTable.id })
+      .from(v2LoreEntryTable)
+      .where(and(scopeWhere(scope), eq(v2LoreEntryTable.id, id)));
+    if (current) throw new LoreError("conflict");
+  }
+  return false;
 };
 
 // 会話の文に登録語が出ていれば、その資料だけ返す。語の一致は登録済みの語との完全一致

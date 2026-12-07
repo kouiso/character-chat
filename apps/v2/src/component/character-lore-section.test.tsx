@@ -251,9 +251,42 @@ describe("CharacterLoreSection", () => {
     fireEvent.click(await screen.findByRole("button", { name: "王都を削除" }));
     expect(mocks.remove).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "削除する" }));
-    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("char-1", "lore-1"));
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("char-1", "lore-1", 1));
     await waitFor(() => expect(screen.queryByText("王都")).toBeNull());
     expect(screen.getByText("まだ資料はありません。")).toBeInTheDocument();
+  });
+
+
+  it("開き直すと別タブの更新を読み直す", async () => {
+    mocks.list
+      .mockResolvedValueOnce([entry()])
+      .mockResolvedValueOnce([entry({ content: "別タブの最新本文。", updatedAt: 2 })]);
+    render(<CharacterLoreSection characterId="char-1" />);
+    await openSection();
+    expect(await screen.findByText("城壁に囲まれた都。")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^資料（キーワード）/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^資料（キーワード）/ }));
+    expect(await screen.findByText("別タブの最新本文。")).toBeInTheDocument();
+    expect(screen.queryByText("城壁に囲まれた都。")).toBeNull();
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("削除の版が古ければ消さず、読み直しで最新へ戻せる", async () => {
+    mocks.list
+      .mockResolvedValueOnce([entry()])
+      .mockResolvedValueOnce([entry({ content: "別タブの最新本文。", updatedAt: 2 })]);
+    mocks.remove.mockRejectedValue(new LoreRequestError(409, "conflict"));
+    render(<CharacterLoreSection characterId="char-1" />);
+    await openSection();
+    fireEvent.click(await screen.findByRole("button", { name: "王都を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "別の場所で内容が変わっています。最新の内容を読み直してください。",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "読み直す" }));
+    expect(await screen.findByText("別タブの最新本文。")).toBeInTheDocument();
+    expect(screen.queryByText("消しますか？")).toBeNull();
+    expect(mocks.list).toHaveBeenCalledTimes(2);
   });
 
   it("読み込み後に畳むと件数を出す", async () => {

@@ -100,7 +100,11 @@ describe("資料 API", () => {
     const updatedBody = entryBodySchema.parse(await updated.json());
     expect(updatedBody.entry.content).toBe("城壁の都");
 
-    const deleted = await handleLoreDelete(characterId, createdBody.entry.id);
+    const deleted = await handleLoreDelete(
+      characterId,
+      createdBody.entry.id,
+      request({ expectedUpdatedAt: updatedBody.entry.updatedAt }),
+    );
     expect(deleted.status).toBe(200);
     expect((await handleLoreList(characterId)).status).toBe(200);
     const afterDelete = listBodySchema.parse(await (await handleLoreList(characterId)).json());
@@ -134,6 +138,48 @@ describe("資料 API", () => {
     );
     expect(stale.status).toBe(409);
     expect(errorBodySchema.parse(await stale.json()).code).toBe("conflict");
+  });
+
+
+  it("削除時の版が古ければ conflict を返し、最新版なら消せる", async () => {
+    const created = await handleLoreCreate(
+      characterId,
+      request({ keyword: "港", content: "古い本文" }),
+    );
+    const createdBody = entryBodySchema.parse(await created.json());
+    const updated = await handleLoreUpdate(
+      characterId,
+      createdBody.entry.id,
+      request({
+        keyword: "港",
+        content: "新しい本文",
+        expectedUpdatedAt: createdBody.entry.updatedAt,
+      }),
+    );
+    const updatedBody = entryBodySchema.parse(await updated.json());
+    const stale = await handleLoreDelete(
+      characterId,
+      createdBody.entry.id,
+      request({ expectedUpdatedAt: createdBody.entry.updatedAt }),
+    );
+    expect(stale.status).toBe(409);
+    expect(errorBodySchema.parse(await stale.json()).code).toBe("conflict");
+    const deleted = await handleLoreDelete(
+      characterId,
+      createdBody.entry.id,
+      request({ expectedUpdatedAt: updatedBody.entry.updatedAt }),
+    );
+    expect(deleted.status).toBe(200);
+  });
+
+  it("削除の版指定がなければ invalid を返す", async () => {
+    const response = await handleLoreDelete(
+      characterId,
+      `missing-${crypto.randomUUID()}`,
+      request({}),
+    );
+    expect(response.status).toBe(422);
+    expect(errorBodySchema.parse(await response.json()).code).toBe("invalid");
   });
 
   it("入力不正は invalid、重複は duplicate_keyword で返る", async () => {
@@ -201,7 +247,9 @@ describe("資料 API", () => {
       [otherCharacter.id, { keyword: "上書き", content: "x" }],
     ] as const) {
       expect((await handleLoreUpdate(characterId, id, request(body))).status).toBe(404);
-      expect((await handleLoreDelete(characterId, id)).status).toBe(404);
+      expect(
+        (await handleLoreDelete(characterId, id, request({ expectedUpdatedAt: 1 }))).status,
+      ).toBe(404);
     }
   });
 });
