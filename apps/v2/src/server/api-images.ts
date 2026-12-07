@@ -35,7 +35,6 @@ const BodySchema = z.object({
   // i2i（RIT-184）: 参照元は同一会話の画像メッセージ id。依頼文は表情変更等の自由文。
   sourceMessageId: z.string().min(1).max(120).optional(),
   instruction: z.string().max(500).optional(),
-  // 利用者が上げた参照画像。会話内の画像を指す sourceMessageId とは別の入口で、同時には使えない。
   referenceImage: ReferenceImageSchema.optional(),
 });
 
@@ -62,7 +61,6 @@ const imageErrorResponse = (error: unknown, env: unknown, route: string): Respon
   return json(500, { message: "画像を生成できませんでした。" });
 };
 
-// 参照画像の指定を検査し、生成へ渡す base64 を決める。会話内の参照元とは同時に使えない。
 const resolveReference = (
   body: z.infer<typeof BodySchema>,
 ): { referenceImageBase64: string | undefined } | { error: string } => {

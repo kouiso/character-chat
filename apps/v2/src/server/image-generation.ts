@@ -365,7 +365,6 @@ const objectToBase64 = async (bucket: R2Bucket, key: string): Promise<string | n
   return btoa(binary);
 };
 
-// 同一会話の画像メッセージを参照元にする時の解決。R2 から元絵を引く。
 const readStoredSource = async (
   env: ImageEnv,
   conversationId: string,
@@ -398,7 +397,6 @@ const prepareI2i = async (
   prompt: string;
   strength: number;
 }> => {
-  // 上げた画像は会話の外から来るので、参照元の生成記録は持たない。
   const source = uploadedBase64
     ? { base64: uploadedBase64, sourceGenerationId: null }
     : await readStoredSource(env, conversationId, sourceMessageId ?? "");
@@ -661,7 +659,6 @@ const runGeneration = async (deps: {
   }
 };
 
-// 参照元（会話内の画像か上げた画像）が指定された時だけ i2i 入力を作る。
 const prepareI2iIfRequested = async (
   env: ImageEnv,
   input: {
@@ -693,7 +690,6 @@ export const generateConversationImage = async (input: {
   // i2i: 参照元メッセージ（同一会話の画像付き行のみ受ける）と表情変更等の依頼文。
   sourceMessageId?: string;
   instruction?: string;
-  // 利用者が上げた参照画像（検査済みの base64）。sourceMessageId とは同時に使わない。
   referenceImageBase64?: string;
   fetchImpl?: typeof fetch;
 }): Promise<ConversationImageResult> => {

@@ -108,7 +108,6 @@ describe("handleImageRequest", () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  // 先頭バイトだけ本物の PNG・JPEG・WebP を作る。中身の検査は先頭の署名だけで足りる。
   const encode = (bytes: number[]): string => btoa(String.fromCharCode(...bytes));
   const PNG = encode([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
   const JPEG = encode([0xff, 0xd8, 0xff, 0xe0, 1, 2]);

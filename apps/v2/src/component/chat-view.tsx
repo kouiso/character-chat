@@ -1634,7 +1634,6 @@ const ChatViewInner = ({
       setBubbles,
       flushRevealRest: flushRevealRestForImage,
     }).then((ok) => {
-      // 失敗した時は参照画像と依頼文を残し、そのまま押し直せるようにする。
       if (!ok || !referenceImage) return;
       setReferenceImage(null);
       setReferenceInstruction("");

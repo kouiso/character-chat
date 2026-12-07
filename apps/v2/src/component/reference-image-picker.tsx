@@ -6,7 +6,6 @@ const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 export type ReferenceImageValue = {
   name: string;
   mediaType: (typeof ACCEPTED_TYPES)[number];
-  // data: URL の頭を除いた base64。API へそのまま送る。
   data: string;
   previewUrl: string;
 };
@@ -18,7 +17,6 @@ export type ReadReferenceResult =
 const isAcceptedType = (type: string): type is ReferenceImageValue["mediaType"] =>
   (ACCEPTED_TYPES as readonly string[]).includes(type);
 
-// サーバが 400 で返す前に、選んだ時点で理由を言えるよう同じ条件を先に見る。
 export const readReferenceImage = (file: File): Promise<ReadReferenceResult> => {
   if (!isAcceptedType(file.type)) {
     return Promise.resolve({ ok: false, message: "PNG・JPEG・WebP の画像を選んでください。" });
@@ -46,8 +44,6 @@ export const readReferenceImage = (file: File): Promise<ReadReferenceResult> => 
   });
 };
 
-// 自分で上げた画像を参照にして画像を作る入口。作る操作は既存の「画像をもらう」へ任せ、
-// ここは参照画像と依頼文を持つだけにする（失敗しても両方残る）。
 export const ReferenceImagePicker = ({
   value,
   instruction,
@@ -87,7 +83,6 @@ export const ReferenceImagePicker = ({
         disabled={disabled}
         onChange={(event) => {
           void pick(event.target.files?.[0]);
-          // 同じファイルを選び直しても change が出るよう、選択を空へ戻す。
           event.target.value = "";
         }}
       />

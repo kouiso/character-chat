@@ -332,7 +332,6 @@ export type ChatImageParams = {
   strength?: number;
   sourceMessageId?: string;
   instruction?: string;
-  // 自分で上げた参照画像。sourceMessageId とは同時に指定しない。
   referenceImage?: { mediaType: string; data: string };
 };
 
