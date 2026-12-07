@@ -117,6 +117,14 @@ describe("キャラごとの呼び方（userCallName）", () => {
     expect(prompt).toContain("こちらを使う");
   });
 
+  it("入力に「」『』が含まれても、節の中では取り除く（judge が語尾として拾わんため）", () => {
+    const prompt = composeSystemPrompt(
+      characterContentSchema.parse({ ...valid, userCallName: "「先輩」" }),
+    );
+    expect(prompt).toContain("ユーザーを『先輩』と呼ぶ");
+    expect(prompt).not.toContain("「");
+  });
+
   it("空なら節ごと出ない", () => {
     expect(composeSystemPrompt(characterContentSchema.parse(valid))).not.toContain(
       "ユーザーの呼び方",
