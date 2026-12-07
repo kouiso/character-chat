@@ -8,9 +8,11 @@ const baseline = {
   adversarial: { checks: "4/4", sabotageCaught: "4/4" },
 };
 const recall = (retrieval: number, cheat = 1, none = 0) => ({
-  retrieval: { checks: { 50: true, 200: retrieval > 0.5 }, ratio: retrieval },
-  cheat: { checks: { 50: true, 200: true }, ratio: cheat },
-  none: { checks: { 50: false, 200: false }, ratio: none },
+  arms: {
+    retrieval: { checks: { 50: true, 200: retrieval > 0.5 }, ratio: retrieval },
+    cheat: { checks: { 50: true, 200: true }, ratio: cheat },
+    none: { checks: { 50: false, 200: false }, ratio: none },
+  },
 });
 const adversarial = (checks = "4/4", sabotageCaught = "4/4") => ({
   totals: { checks, sabotageCaught },
