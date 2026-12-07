@@ -1968,6 +1968,51 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
       expect(bodies).toHaveLength(1);
     });
 
+    it("読込中に選んだ別の画像は、前の画像の生成が成功しても消えない", async () => {
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const bodies = await startChat(() =>
+        Response.json({ messageId: "img1", imageUrl: "/api/media/img1" }),
+      );
+      await attach("a.png");
+      const gated = globalThis.fetch;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+          if (String(url).endsWith("/images") && init?.method === "POST") await gate;
+          return gated(url, init);
+        }),
+      );
+      const RealReader = FileReader;
+      const pending: { finish: () => void }[] = [];
+      vi.stubGlobal(
+        "FileReader",
+        class {
+          onerror: (() => void) | null = null;
+          onload: (() => void) | null = null;
+          result = "";
+          readAsDataURL(file: File) {
+            this.result = `data:${file.type};base64,${btoa("b")}`;
+            pending.push({ finish: () => this.onload?.() });
+          }
+        },
+      );
+      const second = new File([PNG_BYTES], "b.png", { type: "image/png" });
+      fireEvent.change(screen.getByLabelText("参照画像から作る"), { target: { files: [second] } });
+      fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+      await waitFor(() => expect(bodies).toHaveLength(0));
+      expect(pending).toHaveLength(1);
+      pending[0]?.finish();
+      await screen.findByRole("img", { name: "参照画像: b.png" });
+      release();
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.getByRole("img", { name: "参照画像: b.png" })).toBeInTheDocument();
+      vi.stubGlobal("FileReader", RealReader);
+    });
+
     it("対応外の種類は選んだ時点で理由が出て、参照画像にならない", async () => {
       await startChat(() => Response.json({}));
       const file = new File(["x"], "a.gif", { type: "image/gif" });
