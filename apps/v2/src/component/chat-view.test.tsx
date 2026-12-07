@@ -1994,7 +1994,6 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
           return response;
         }),
       );
-      const RealReader = FileReader;
       const pending: { finish: () => void }[] = [];
       vi.stubGlobal(
         "FileReader",
@@ -2023,7 +2022,6 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
       expect(bodies).toHaveLength(1);
       expect(screen.getByRole("img", { name: "参照画像: b.png" })).toBeInTheDocument();
       expect(screen.getByLabelText("参照画像への依頼")).toHaveValue("夕方の窓辺");
-      vi.stubGlobal("FileReader", RealReader);
     });
 
     it("対応外の種類は選んだ時点で理由が出て、参照画像にならない", async () => {
