@@ -148,6 +148,39 @@ describe("ChatView", () => {
     expect(posts).toHaveLength(0);
   });
 
+  it("画像作成中は入力欄が無効で、Enter を押しても送信しない", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    const chatPosts: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.endsWith("/images")) {
+          return new Promise<Response>(() => {});
+        }
+        if (init?.method === "POST" && path.endsWith("/api/chat/a")) {
+          chatPosts.push(String(init.body));
+        }
+        return Response.json({ turn: 2, history: [] });
+      }),
+    );
+    render(
+      <ChatView characterId="a" characterName="案内役" initialConversationId="conversation-a" />,
+    );
+    const box = screen.getByRole("textbox", { name: "メッセージ" });
+    fireEvent.change(box, { target: { value: "画像の間に書く" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    const imageButton = screen.getByRole("button", { name: /画像をもらう/ });
+    await waitFor(() => expect(imageButton).toBeEnabled());
+    fireEvent.click(imageButton);
+    await waitFor(() => expect(box).toBeDisabled());
+
+    fireEvent.keyDown(box, { key: "Enter" });
+    await act(async () => Promise.resolve());
+    expect(chatPosts).toHaveLength(0);
+  });
+
   it("入力欄は内容の高さへ伸び縮みし、180px を超えると内側で巻ける", () => {
     vi.stubGlobal(
       "fetch",
@@ -250,6 +283,43 @@ describe("ChatView", () => {
     fireEvent.click(choice);
     await waitFor(() => expect(turnPosts).toHaveLength(2));
     expect(turnPosts[1]?.text).toBe("静かな部屋へ移って話を深める");
+  });
+
+  it("返答スタイルが連続の時は分かれ道を取りに行かず、通常の候補だけを出す（#435）", async () => {
+    writeChatSession("a", { version: 1, conversationId: null, pending: null });
+    let branchCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (path.endsWith("/branch-options")) {
+          branchCalls += 1;
+          return Response.json({ options: ["静かな部屋へ移って話を深める"] });
+        }
+        if (path.endsWith("/suggest")) return Response.json({ suggestions: ["そうだね"] });
+        if (init?.method === "POST") {
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-a","turn":1,"generationId":null}\n\n',
+          );
+        }
+        return Response.json({
+          turn: 2,
+          history: [
+            { id: "m1", turn: 1, role: "user", content: "よろしく" },
+            { id: "m2", turn: 1, role: "assistant", content: "よろしくね" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" replyStyle="burst" />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "よろしく" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await screen.findByText("よろしくね");
+    await screen.findByRole("button", { name: "そうだね" });
+    expect(branchCalls).toBe(0);
   });
 
   it("候補の入切がオンでも分かれ道を閉じるまでは通常の候補を出さず、閉じたあとに出す", async () => {
@@ -1417,22 +1487,25 @@ describe("ChatView", () => {
 
   it("部屋の試行が始まった印（attempt）で「返事を書いています」へ進み、止めるが出る", async () => {
     const encoder = new TextEncoder();
+    const chatPosts: string[] = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
-        init?.method === "POST"
-          ? // attempt を届けたら流れはそのまま（生成が続いている途中）。
-            new Response(
-              new ReadableStream({
-                start(controller) {
-                  controller.enqueue(
-                    encoder.encode('id: 1\nevent: attempt\ndata: {"attempt":1}\n\n'),
-                  );
-                },
-              }),
-            )
-          : Response.json({ turn: 1, history: [] }),
-      ),
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "POST" && String(url).endsWith("/api/chat/a")) {
+          chatPosts.push(String(init.body));
+          // attempt を届けたら流れはそのまま（生成が続いている途中）。
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(
+                  encoder.encode('id: 1\nevent: attempt\ndata: {"attempt":1}\n\n'),
+                );
+              },
+            }),
+          );
+        }
+        return Response.json({ turn: 1, history: [] });
+      }),
     );
     render(<ChatView characterId="a" characterName="案内役" />);
     fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
@@ -1446,6 +1519,14 @@ describe("ChatView", () => {
     // 待ちの間は送信ボタンではなく「返事を止める」が出る。
     expect(screen.getByRole("button", { name: "返事を止める" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "送信" })).not.toBeInTheDocument();
+
+    // 返事待ちでは Enter で次を送らない。書きかけの文は入力へ残る。
+    const box = screen.getByRole("textbox", { name: "メッセージ" });
+    fireEvent.change(box, { target: { value: "返事の後に送る" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await act(async () => Promise.resolve());
+    expect(chatPosts).toHaveLength(1);
+    expect(box).toHaveValue("返事の後に送る");
   });
 
   it("塊が届いた後の失敗は「途中で止まった」へ出る（cut_off）", async () => {
