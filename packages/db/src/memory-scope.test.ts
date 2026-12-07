@@ -381,7 +381,7 @@ describe("memoryReadScope", () => {
   });
 
   it("固定 + 候補の読みは手元の D1 で 50 ms 以内（NFR-1）", async () => {
-    // miniflare は最初の呼び出しで準備に時間が掛かるので、温めてから中央値を見る
+    // miniflare は最初の呼び出しで準備に時間が掛かるので、温めてから5回の中央値を見る
     const measure = async () => {
       const started = performance.now();
       await loadPinnedMemories(local.db, primary);
@@ -389,7 +389,13 @@ describe("memoryReadScope", () => {
       return performance.now() - started;
     };
     await measure();
-    const samples = [await measure(), await measure(), await measure()].sort((a, b) => a - b);
-    expect(samples[1]).toBeLessThan(50);
+    const samples = [
+      await measure(),
+      await measure(),
+      await measure(),
+      await measure(),
+      await measure(),
+    ].sort((a, b) => a - b);
+    expect(samples[2]).toBeLessThan(50);
   });
 });
