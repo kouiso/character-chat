@@ -10,6 +10,10 @@ const captured = vi.hoisted(() => ({
   budget: undefined as Partial<ContextBudget> | undefined,
   model: undefined as { responses?: string[] } | undefined,
   retrieveLoreEntries: undefined as ((query: string) => Promise<unknown[]>) | undefined,
+  retrieveMemories: undefined as
+    | ((conversationId: string, query: string) => Promise<unknown>)
+    | undefined,
+  memoryScopes: [] as { topK?: number }[],
 }));
 const loreState = vi.hoisted(() => ({
   scopes: [] as { userId: string; characterId: string }[],
@@ -25,6 +29,12 @@ const loreState = vi.hoisted(() => ({
 const versionState = vi.hoisted(() => ({ available: true, calls: [] as string[] }));
 
 vi.mock("./platform", () => ({ getPlatform: async () => platform }));
+vi.mock("./memory-rag", () => ({
+  retrieveMemories: async (_db: unknown, _env: unknown, scope: { topK?: number }) => {
+    captured.memoryScopes.push(scope);
+    return [];
+  },
+}));
 vi.mock("./character-data.server", () => ({
   readCharacter: async () => ({
     ok: { id: "c", name: "案内役", systemPrompt: "丁寧に話す。", greeting: "こんにちは。" },
@@ -80,11 +90,13 @@ vi.mock("@v2/engine", async (importOriginal) => ({
     contextBudget?: Partial<ContextBudget>;
     model?: { responses?: string[] };
     retrieveLoreEntries?: (query: string) => Promise<unknown[]>;
+    retrieveMemories?: (conversationId: string, query: string) => Promise<unknown>;
   }) => {
     versionState.calls.push("create-graph");
     captured.budget = deps.contextBudget;
     captured.model = deps.model;
     captured.retrieveLoreEntries = deps.retrieveLoreEntries;
+    captured.retrieveMemories = deps.retrieveMemories;
     return {};
   },
   runTurn: async function* () {},
@@ -98,6 +110,8 @@ beforeEach(() => {
   captured.budget = undefined;
   captured.model = undefined;
   captured.retrieveLoreEntries = undefined;
+  captured.retrieveMemories = undefined;
+  captured.memoryScopes = [];
   loreState.scopes = [];
   loreState.entries = [];
   loreState.error = undefined;
@@ -150,6 +164,13 @@ describe("startTurn の履歴予算", () => {
     expect(loreState.scopes).toEqual([{ userId: "local", characterId: "c" }]);
     expect(entries).toEqual([{ id: "lore-1", content: "【王都】城壁の都" }]);
     expect(await captured.retrieveLoreEntries?.("宿を探す")).toEqual([]);
+  });
+
+  it("記憶の検索は検索箱の上限の 50 件を topK に渡す (#355)", async () => {
+    platform.env = { APP_ENV: "test", V2_FAKE_MODEL: "1" };
+    await start();
+    await captured.retrieveMemories?.("conv", "今");
+    expect(captured.memoryScopes).toEqual([expect.objectContaining({ topK: 50 })]);
   });
 
   it("資料の読み取りに失敗しても空の資料で返答生成へ進める (#380)", async () => {

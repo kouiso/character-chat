@@ -61,6 +61,15 @@ const bucketOf = (objects?: Map<string, Uint8Array>) => {
   >;
 };
 
+// 課金は外したので通貨の表は無い。生成が通貨の表へ SQL を出せば、この実 D1 では表なしで落ちる。
+// その意図を、表が無いことの確認として成功経路に固定する。
+const expectNoCurrencyTables = async (d1: D1Database): Promise<void> => {
+  const { results } = await d1
+    .prepare("SELECT name FROM sqlite_master WHERE name LIKE 'v2_currency%'")
+    .all();
+  expect(results).toEqual([]);
+};
+
 describe("generateConversationImage", () => {
   let local: LocalD1;
   let charId: string;
@@ -173,6 +182,7 @@ describe("generateConversationImage", () => {
       fetchImpl: novitaFetch("TASK_STATUS_SUCCEED"),
     });
     expect(result.ok).toBe(true);
+    await expectNoCurrencyTables(local.d1);
     const messages = (await imageMessages()).results;
     expect(messages).toHaveLength(1);
     expect(messages[0].image_key).toMatch(/^images\/[\da-f-]+\.png$/);

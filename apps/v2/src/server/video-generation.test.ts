@@ -94,6 +94,15 @@ const bucketOf = () => {
   } as { stored: Map<string, Uint8Array> } & Pick<R2Bucket, "put" | "get">;
 };
 
+// 課金は外したので通貨の表は無い。生成が通貨の表へ SQL を出せば、この実 D1 では表なしで落ちる。
+// その意図を、表が無いことの確認として成功経路に固定する。
+const expectNoCurrencyTables = async (d1: D1Database): Promise<void> => {
+  const { results } = await d1
+    .prepare("SELECT name FROM sqlite_master WHERE name LIKE 'v2_currency%'")
+    .all();
+  expect(results).toEqual([]);
+};
+
 describe("画像→動画変換", () => {
   let local: LocalD1;
   let charId: string;
@@ -208,6 +217,7 @@ describe("画像→動画変換", () => {
       fetchImpl: runwareFetch("succeed"),
     });
     expect(started.status).toBe("processing");
+    await expectNoCurrencyTables(local.d1);
     const queued = (await videoRows()).results;
     expect(queued).toHaveLength(1);
     expect(queued[0].status).toBe("processing");
