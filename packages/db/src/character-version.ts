@@ -74,8 +74,15 @@ export const legacyCharacterContent = (row: {
 
 // contentJson の正規形。キー順を固定して同内容は同じハッシュになるようにする
 //（同内容の再送で版を増やさん契約の判定に使う）。
+// userCallName は空なら含めない。項目を足す前に保存した版と同じ内容が同じハッシュになり、
+// 無編集の保存で版が増えんようにする。
 export const canonicalContentJson = (content: CharacterContent): string =>
-  JSON.stringify(content, Object.keys(content).sort() as (keyof CharacterContent)[]);
+  JSON.stringify(
+    content,
+    Object.keys(content)
+      .filter((key) => key !== "userCallName" || content.userCallName !== "")
+      .sort() as (keyof CharacterContent)[],
+  );
 
 export const characterContentHash = async (content: CharacterContent): Promise<string> => {
   const digest = await crypto.subtle.digest(
@@ -85,11 +92,10 @@ export const characterContentHash = async (content: CharacterContent): Promise<s
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-// 「あなたの設定」は会話履歴の直前に別枠で入るので、食い違う時にキャラ側を勝たせる一文をここへ含める。
+// 「あなたの設定」は会話履歴の直前に別枠で入るので、食い違う時にキャラ側を勝たせる一文を節の中に持たせる。
+// 「」は judge の extractVoice が語尾として拾うので『』を使う。judge は同じ書式でこの名前を読む。
 const userCallNameText = (name: string) =>
-  name === ""
-    ? ""
-    : `このキャラはユーザーを「${name}」と呼ぶ。「あなたの設定」に別の呼び方があっても、この呼び方を使う。`;
+  name === "" ? "" : `ユーザーを『${name}』と呼ぶ。あなたの設定と食い違う時はこちらを使う。`;
 
 const section = (label: string, text: string) => (text === "" ? "" : "【" + label + "】\n" + text);
 

@@ -280,3 +280,29 @@ describe("voiceCheck: 自分の名前を三人称の主語にした語り", () =
     }
   });
 });
+
+// db の composeSystemPrompt が出す「ユーザーの呼び方」節（書式は character-version.ts と揃える）。
+const callNameSection = (name: string) =>
+  `【ユーザーの呼び方】\nユーザーを『${name}』と呼ぶ。あなたの設定と食い違う時はこちらを使う。`;
+
+describe("キャラごとの呼び方の節", () => {
+  it("呼び方を読み、二人称の指定が無いシートでは二人称の判定を始めない", () => {
+    const voice = extractVoice(["一人称: わたし", callNameSection("先輩")].join("\n\n"));
+    expect(voice.userCallName).toBe("先輩");
+    expect(voice.secondPerson).toEqual([]);
+    expect(voiceCheck("<dialogue>君は誰？</dialogue>", voice).forbiddenAddress).toBeUndefined();
+  });
+
+  it("節の文を語尾として拾わない", () => {
+    const voice = extractVoice(callNameSection("先輩"));
+    expect(voice.endings).toEqual([]);
+  });
+
+  it("二人称が「あなた」のシートでも、呼び方に含まれる「君」は許し、含まれない「お前」は禁止のまま", () => {
+    const voice = extractVoice(["二人称: あなた", callNameSection("太郎君")].join("\n\n"));
+    expect(
+      voiceCheck("<dialogue>太郎君、行こう</dialogue>", voice).forbiddenAddress,
+    ).toBeUndefined();
+    expect(voiceCheck("<dialogue>お前、行こう</dialogue>", voice).forbiddenAddress).toBe("お前");
+  });
+});

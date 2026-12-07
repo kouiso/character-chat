@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  canonicalContentJson,
   characterContentSchema,
   composeSystemPrompt,
   storedCharacterContentSchema,
@@ -112,8 +113,8 @@ describe("キャラごとの呼び方（userCallName）", () => {
       characterContentSchema.parse({ ...valid, userCallName: "お嬢様" }),
     );
     expect(prompt).toContain("【ユーザーの呼び方】");
-    expect(prompt).toContain("「お嬢様」と呼ぶ");
-    expect(prompt).toContain("この呼び方を使う");
+    expect(prompt).toContain("ユーザーを『お嬢様』と呼ぶ");
+    expect(prompt).toContain("こちらを使う");
   });
 
   it("空なら節ごと出ない", () => {
@@ -126,5 +127,14 @@ describe("キャラごとの呼び方（userCallName）", () => {
     const stored = storedCharacterContentSchema.parse({ ...valid, tags: [], avatarRef: null });
     expect(stored.userCallName).toBe("");
     expect(characterContentSchema.safeParse(stored).success).toBe(true);
+  });
+
+  it("呼び方が空なら、項目を足す前の版と同じ正規形（＝同じハッシュ）になる", () => {
+    const withEmpty = characterContentSchema.parse(valid);
+    const before = { ...withEmpty } as Record<string, unknown>;
+    delete before.userCallName;
+    const legacyJson = JSON.stringify(before, Object.keys(before).sort());
+    expect(canonicalContentJson(withEmpty)).toBe(legacyJson);
+    expect(canonicalContentJson({ ...withEmpty, userCallName: "先輩" })).toContain("userCallName");
   });
 });

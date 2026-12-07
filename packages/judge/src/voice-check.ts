@@ -4,6 +4,8 @@ export type Voice = {
   endings: string[];
   // シートの口癖（verbal_tics / 口癖）。judge では使わず、prompt が出力契約に載せる。
   tics: string[];
+  // キャラごとの呼び方（composeSystemPrompt の「ユーザーの呼び方」節）。二人称の禁止判定で許す。
+  userCallName?: string;
 };
 
 const LIST_SEPARATOR = /[,/、，]/;
@@ -66,7 +68,8 @@ export const extractVoice = (rawSheet: string): Voice => {
       ? endingsFromLabel
       : [...sheet.matchAll(/「([^」]+)」/g)].map((match) => match[1]);
   const tics = extractListField(sheet, ["verbal_tics", "口癖"]);
-  return { firstPerson, secondPerson, endings, tics };
+  const userCallName = /【ユーザーの呼び方】\nユーザーを『([^』]+)』と呼ぶ/.exec(sheet)?.[1];
+  return { firstPerson, secondPerson, endings, tics, ...(userCallName ? { userCallName } : {}) };
 };
 
 export type VoiceResult = {
@@ -149,7 +152,10 @@ const findForbiddenPronoun = (
 const findForbiddenAddress = (dialogue: string, voice: Voice): string | undefined => {
   if (voice.secondPerson.length === 0) return undefined;
   return SECOND_PERSON_PRONOUNS.find(
-    (pronoun) => !voice.secondPerson.includes(pronoun) && dialogue.includes(pronoun),
+    (pronoun) =>
+      !voice.secondPerson.includes(pronoun) &&
+      !voice.userCallName?.includes(pronoun) &&
+      dialogue.includes(pronoun),
   );
 };
 
