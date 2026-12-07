@@ -726,6 +726,16 @@ describe("createTurnGraph", () => {
       expect(delivered[0]?.text).toContain("やっと会えて嬉しい");
     });
 
+    test("120字ちょうどの心の声は配られる（上限は「以下」）", async () => {
+      const exact = `<response><action>窓を少し開けて夜風を入れる</action><inner>${"あ".repeat(120)}</inner></response>`;
+      const { events } = await runInner(exact, exact, "conv-inner-exact");
+      const delivered = events
+        .filter(isChunkEvent)
+        .filter((event) => event.text.includes("<inner>"));
+      expect(delivered).toHaveLength(1);
+      expect(events.some((event) => event.type === "dropped")).toBe(false);
+    });
+
     test("120字を超える心の声は配られず、dropped になる", async () => {
       const long = `<response><action>窓を少し開けて夜風を入れる</action><inner>${"あ".repeat(121)}</inner></response>`;
       const { events } = await runInner(
