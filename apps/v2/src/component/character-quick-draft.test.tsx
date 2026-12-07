@@ -206,4 +206,51 @@ describe("CharacterQuickDraft", () => {
     expect(localStorage.getItem(characterDraftKey("u"))).toBe("生成中の手入力");
     expect(onGenerated).not.toHaveBeenCalled();
   });
+
+  it("移る処理が失敗した後の再試行では、自分の下書きを別タブのものと誤警告しない", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => Response.json({ draft: generated })),
+    );
+    const onGenerated = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("navigate"))
+      .mockResolvedValueOnce(undefined);
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={onGenerated} />);
+    type("猫");
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("移れませんでした");
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    await waitFor(() => expect(onGenerated).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/置き換えます/)).toBeNull();
+  });
+
+  it("端末の読み出しが禁止されていても壊れず、下書きなしとして生成できる", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => Response.json({ draft: generated })),
+    );
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    const onGenerated = vi.fn();
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={onGenerated} />);
+    type("猫");
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    await waitFor(() => expect(onGenerated).toHaveBeenCalledTimes(1));
+  });
+
+  it("つくりかけを案内済みの画面では、1回押すだけで置き換える", async () => {
+    localStorage.setItem(characterDraftKey("u"), "つくりかけ");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => Response.json({ draft: generated })),
+    );
+    const onGenerated = vi.fn();
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft onGenerated={onGenerated} />);
+    type("猫");
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    await waitFor(() => expect(onGenerated).toHaveBeenCalledTimes(1));
+    expect(localStorage.getItem(characterDraftKey("u"))).toContain("ミナト");
+  });
 });

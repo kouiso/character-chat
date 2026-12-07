@@ -73,6 +73,8 @@ export const CharacterQuickDraft = ({
       setBusy(false);
       return;
     }
+    // 自分が書いた下書きを、次の押下で別タブのものと誤判定しないよう、比較の基準へ入れる。
+    warnedDraft.current = readStoredDraft(draftKey);
     try {
       await onGenerated();
     } catch {
