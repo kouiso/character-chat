@@ -277,6 +277,20 @@ const StoryEditorPage = () => {
       <Link to="/stories/$id/read" params={{ id }}>
         読む
       </Link>
+      {story && (
+        <button
+          type="button"
+          onClick={() =>
+            void navigate({
+              to: "/chat/$id",
+              params: { id: story.characterId },
+              search: { newChat: crypto.randomUUID(), storyId: id },
+            })
+          }
+        >
+          このストーリーで話す
+        </button>
+      )}
       <label>
         タイトル
         <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
