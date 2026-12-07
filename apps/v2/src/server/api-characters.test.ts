@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   listCharacterVersions: vi.fn(),
   resolveEditorUserId: vi.fn(async () => "local"),
   getPlatform: vi.fn(async () => ({ env: { DB: {} } })),
+  cleanupUnreferencedAvatarObjects: vi.fn(async () => undefined),
 }));
 
 vi.mock("@v2/db", async (importOriginal) => ({
@@ -50,6 +51,10 @@ vi.mock("@v2/db", async (importOriginal) => ({
 vi.mock("./identity", async (importOriginal) => ({
   ...(await importOriginal<typeof Identity>()),
   resolveEditorUserId: mocks.resolveEditorUserId,
+}));
+
+vi.mock("./avatar-cleanup", () => ({
+  cleanupUnreferencedAvatarObjects: mocks.cleanupUnreferencedAvatarObjects,
 }));
 
 vi.mock("./platform", () => ({ getPlatform: mocks.getPlatform }));
@@ -91,6 +96,7 @@ describe("character REST handlers", () => {
     expect(mocks.ensureLocalUser.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.createCharacterWithVersion.mock.invocationCallOrder[0],
     );
+    expect(mocks.cleanupUnreferencedAvatarObjects).toHaveBeenCalledOnce();
   });
 
   it("rejects cross-site and non-JSON mutations", async () => {
@@ -326,6 +332,7 @@ describe("character REST handlers", () => {
       }),
     );
     expect(mocks.resolveEditorUserId).toHaveBeenCalledWith({}, db, "character-9");
+    expect(mocks.cleanupUnreferencedAvatarObjects).toHaveBeenCalledTimes(2);
   });
 });
 

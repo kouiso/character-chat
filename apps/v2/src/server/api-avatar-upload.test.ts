@@ -15,6 +15,7 @@ vi.mock("./platform", () => ({ getPlatform: async () => platform }));
 
 const { handleAvatarPost, AVATAR_MAX_BYTES, listAvatarCandidateIds } =
   await import("./avatar-upload");
+const { cleanupUnreferencedAvatarObjects } = await import("./avatar-cleanup");
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2]);
 // 画像鍵の形（R2_KEY_PATTERN）に合うよう、メッセージ id は 16 進だけで作る。
@@ -215,6 +216,15 @@ describe("顔の絵の取り込み口", () => {
     expect(new Uint8Array(await unsaved.arrayBuffer())).toEqual(png);
   });
 
+  it("取り込み直後の未保存の顔は、並行して開いた下書きを守るため残す", async () => {
+    const first = await upload("new", new Blob([png], { type: "image/png" }));
+    const { avatarRef: firstRef } = (await first.json()) as { avatarRef: string };
+
+    const second = await upload("new", new Blob([png], { type: "image/png" }));
+    expect(second.status).toBe(200);
+    expect(store.objects.has(`avatars/${firstRef}`)).toBe(true);
+  });
+
   it("保存されなかった前の取り込みは、次の取り込み後に R2 から消える", async () => {
     const first = await upload("new", new Blob([png], { type: "image/png" }));
     const { avatarRef: firstRef } = (await first.json()) as { avatarRef: string };
@@ -232,6 +242,32 @@ describe("顔の絵の取り込み口", () => {
 
     expect(store.objects.has(`avatars/${firstRef}`)).toBe(false);
     expect(store.objects.has(`avatars/${secondRef}`)).toBe(true);
+  });
+
+  it("版にも残らない差し替え前の顔は、保存後の掃除で消える", async () => {
+    const first = await upload(mine, new Blob([png], { type: "image/png" }));
+    const { avatarRef: oldRef } = (await first.json()) as { avatarRef: string };
+    await local.d1.prepare("UPDATE character SET avatar = ? WHERE id = ?").bind(oldRef, mine).run();
+    const oldObject = store.objects.get(`avatars/${oldRef}`);
+    expect(oldObject).toBeDefined();
+    if (oldObject) {
+      store.objects.set(`avatars/${oldRef}`, {
+        ...oldObject,
+        uploaded: new Date(Date.now() - 25 * 60 * 60 * 1000),
+      });
+    }
+
+    const second = await upload(mine, new Blob([png], { type: "image/png" }));
+    const { avatarRef: newRef } = (await second.json()) as { avatarRef: string };
+    expect(store.objects.has(`avatars/${oldRef}`)).toBe(true);
+
+    await local.d1.prepare("UPDATE character SET avatar = ? WHERE id = ?").bind(newRef, mine).run();
+    await cleanupUnreferencedAvatarObjects(
+      platform.env as Parameters<typeof cleanupUnreferencedAvatarObjects>[0],
+    );
+
+    expect(store.objects.has(`avatars/${oldRef}`)).toBe(false);
+    expect(store.objects.has(`avatars/${newRef}`)).toBe(true);
   });
 
   it("一度の掃除では削除数を抑え、残りは次へ回す", async () => {
