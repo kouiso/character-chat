@@ -563,6 +563,29 @@ const ChatFooter = ({
   );
 };
 
+const reloadHistoryAfterImage = async (
+  deps: {
+    characterId: string;
+    nextTurn: RefObject<number>;
+    setError: Dispatch<SetStateAction<string | null>>;
+    setImageBusy: Dispatch<SetStateAction<boolean>>;
+    setBubbles: Dispatch<SetStateAction<ChatBubble[]>>;
+  },
+  conversationId: string,
+  signal: AbortSignal,
+): Promise<void> => {
+  try {
+    // 画像がターンを1つ消費するので、番号は履歴を読み直してサーバの値に揃える。
+    const history = await loadChatHistory(deps.characterId, conversationId, signal);
+    deps.nextTurn.current = history.nextTurn;
+    deps.setBubbles(history.bubbles);
+  } catch (cause) {
+    deps.setError(failureMessage(cause));
+  } finally {
+    deps.setImageBusy(false);
+  }
+};
+
 const runImageRequest = async (deps: {
   characterId: string;
   conversationId: RefObject<string | null>;
@@ -615,17 +638,13 @@ const runImageRequest = async (deps: {
       },
       abort.signal,
     );
-    // 画像がターンを1つ消費するので、番号は履歴を読み直してサーバの値に揃える。
-    const history = await loadChatHistory(deps.characterId, targetConversationId, abort.signal);
-    deps.nextTurn.current = history.nextTurn;
-    deps.setBubbles(history.bubbles);
-    return true;
   } catch (cause) {
     deps.setError(failureMessage(cause));
-    return false;
-  } finally {
     deps.setImageBusy(false);
+    return false;
   }
+  await reloadHistoryAfterImage(deps, targetConversationId, abort.signal);
+  return true;
 };
 
 const resolveInitialConversation = (

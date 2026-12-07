@@ -1946,6 +1946,28 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
       await waitFor(() => expect(bodies).toHaveLength(2));
     });
 
+    it("作れたのに履歴の読み直しだけ失敗しても、参照画像は外れて二重に作らない", async () => {
+      const bodies = await startChat(() =>
+        Response.json({ messageId: "img1", imageUrl: "/api/media/img1" }),
+      );
+      await attach();
+      const stubbed = globalThis.fetch;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+          if (String(url).includes("/history") || (init?.method ?? "GET") === "GET") {
+            throw new TypeError("Failed to fetch");
+          }
+          return stubbed(url, init);
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+      await waitFor(() =>
+        expect(screen.queryByRole("img", { name: /参照画像/ })).not.toBeInTheDocument(),
+      );
+      expect(bodies).toHaveLength(1);
+    });
+
     it("対応外の種類は選んだ時点で理由が出て、参照画像にならない", async () => {
       await startChat(() => Response.json({}));
       const file = new File(["x"], "a.gif", { type: "image/gif" });
