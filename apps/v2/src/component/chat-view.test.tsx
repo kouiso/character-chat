@@ -2007,7 +2007,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
       await act(async () => {
         pending[0]?.finish();
         release();
-        await gate;
+        await new Promise((resolve) => setTimeout(resolve, 50));
       });
       await screen.findByRole("img", { name: "参照画像: b.png" });
       await waitFor(() => expect(bodies).toHaveLength(1));
