@@ -60,10 +60,14 @@ export const ReferenceImagePicker = ({
   const [message, setMessage] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const fileId = useId();
+  const latestPick = useRef(0);
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
+    latestPick.current += 1;
+    const mine = latestPick.current;
     const result = await readReferenceImage(file);
+    if (mine !== latestPick.current) return;
     if (!result.ok) {
       setMessage(result.message);
       return;
@@ -96,9 +100,17 @@ export const ReferenceImagePicker = ({
             placeholder="例: 夕方の窓辺で"
             aria-label="参照画像への依頼"
             maxLength={500}
+            disabled={disabled}
           />
           <p>この画像をもとに、「画像をもらう」で作ります。</p>
-          <button type="button" disabled={disabled} onClick={() => onChange(null)}>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              latestPick.current += 1;
+              onChange(null);
+            }}
+          >
             参照画像を外す
           </button>
         </>

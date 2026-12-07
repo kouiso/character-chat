@@ -9,7 +9,7 @@ import {
 
 const encode = (bytes: number[]): string => btoa(String.fromCharCode(...bytes));
 
-const PNG = [0x89, 0x50, 0x4e, 0x47];
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const JPEG = [0xff, 0xd8, 0xff];
 
 describe("verifyReferenceImage", () => {
@@ -23,6 +23,13 @@ describe("verifyReferenceImage", () => {
     const webp = encode([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
     expect(verifyReferenceImage({ mediaType: "image/webp", data: riffOnly })).toBeNull();
     expect(verifyReferenceImage({ mediaType: "image/webp", data: webp })).toBe(webp);
+  });
+
+  it("PNG は8バイトの署名がそろわないと弾く（先頭4バイトだけ・途中で切れたもの）", () => {
+    const fourOnly = encode([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5]);
+    const truncated = encode([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a]);
+    expect(verifyReferenceImage({ mediaType: "image/png", data: fourOnly })).toBeNull();
+    expect(verifyReferenceImage({ mediaType: "image/png", data: truncated })).toBeNull();
   });
 
   it("種類を偽ったファイルは弾く", () => {
