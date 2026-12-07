@@ -143,16 +143,16 @@ const isActive = (status: JobStatus | "missing"): boolean =>
   status === "queued" || status === "running";
 
 const hashInput = async (input: SubmitTurn): Promise<string> => {
+  const storyId = input.requestedStoryId ?? input.storyId;
   const bytes = new TextEncoder().encode(
     JSON.stringify(
       input.kind === "regenerate"
         ? [input.characterId, input.conversationId, "regenerate", input.turn]
-        : [
-            input.characterId,
-            input.conversationId,
-            input.text,
-            input.requestedStoryId ?? input.storyId ?? null,
-          ],
+        : storyId === undefined
+          ? // storyId の導入前は3要素だった。末尾へ null を足すと、更新前の受付が
+            // retry だけで conflict になる。
+            [input.characterId, input.conversationId, input.text]
+          : [input.characterId, input.conversationId, input.text, storyId],
     ),
   );
   const digest = await crypto.subtle.digest("SHA-256", bytes);

@@ -291,6 +291,46 @@ describe("ChatRoom", () => {
     expect(second.status).toBe("conflict");
   });
 
+  it("storyId の無い更新前の受付は、同じ文の retry を conflict にしない", async () => {
+    const room = newRoom();
+    const conversationId = newConversation();
+    const requestId = `req-legacy-storyless-${crypto.randomUUID()}`;
+    const text = "同じ文";
+    // 更新前の部屋は storyId の無い送信を3要素で digest していた。
+    // 既存の受付を消さず retry できるかは、この古い並びとの一致で決まる。
+    const bytes = new TextEncoder().encode(JSON.stringify([characterId, conversationId, text]));
+    const digestBytes = await crypto.subtle.digest("SHA-256", bytes);
+    const legacyDigest = Array.from(new Uint8Array(digestBytes), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    state.sqlite
+      .prepare(
+        "INSERT INTO jobs (id,character_id,conversation_id,text,digest,turn,attempts,status,kind,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+      )
+      .run(
+        requestId,
+        characterId,
+        conversationId,
+        text,
+        legacyDigest,
+        1,
+        1,
+        "failed",
+        "send",
+        Date.now(),
+      );
+
+    const receipt = await room.submit({
+      requestId,
+      conversationId,
+      text,
+      characterId,
+      retry: true,
+    });
+
+    expect(receipt.status).toBe("accepted");
+  });
+
   it("確定した返信の記憶をQueue失敗後も配送し、再配送で二重保存しない", async () => {
     const delivered: { body: unknown }[] = [];
     let offline = true;
