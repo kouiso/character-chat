@@ -873,9 +873,10 @@ const ChatViewInner = ({
   const [referenceImage, setReferenceImage] = useState<ReferenceImageValue | null>(null);
   const [referenceInstruction, setReferenceInstruction] = useState("");
   const referenceNow = useRef<ReferenceImageValue | null>(null);
-  useEffect(() => {
-    referenceNow.current = referenceImage;
-  });
+  const chooseReference = (next: ReferenceImageValue | null) => {
+    referenceNow.current = next;
+    setReferenceImage(next);
+  };
   const [i2iInstruction, setI2iInstruction] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingTurn | null>(null);
@@ -1658,7 +1659,7 @@ const ChatViewInner = ({
       flushRevealRest: flushRevealRestForImage,
     }).then((ok) => {
       if (!ok || !referenceImage || referenceNow.current !== referenceImage) return;
-      setReferenceImage(null);
+      chooseReference(null);
       setReferenceInstruction("");
     });
 
@@ -1939,7 +1940,7 @@ const ChatViewInner = ({
                   value={referenceImage}
                   instruction={referenceInstruction}
                   disabled={i2iDisabled}
-                  onChange={setReferenceImage}
+                  onChange={chooseReference}
                   onInstruction={setReferenceInstruction}
                 />
               </details>

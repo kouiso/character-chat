@@ -2004,9 +2004,12 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
       fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
       await waitFor(() => expect(bodies).toHaveLength(0));
       expect(pending).toHaveLength(1);
-      pending[0]?.finish();
+      await act(async () => {
+        pending[0]?.finish();
+        release();
+        await gate;
+      });
       await screen.findByRole("img", { name: "参照画像: b.png" });
-      release();
       await waitFor(() => expect(bodies).toHaveLength(1));
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(screen.getByRole("img", { name: "参照画像: b.png" })).toBeInTheDocument();
