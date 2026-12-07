@@ -119,7 +119,7 @@ describe("SettingsScreen（板 Settings）", () => {
       within(reply)
         .getAllByRole("radio")
         .map((r) => r.textContent),
-    ).toEqual(["ふつう", "選択肢"]);
+    ).toEqual(["ふつう", "選択肢", "連続"]);
     expect(selectedIn("返答スタイル")?.textContent).toBe("ふつう");
 
     const hand = screen.getByRole("radiogroup", { name: "持つ手" });
@@ -171,6 +171,15 @@ describe("SettingsScreen（板 Settings）", () => {
     fireEvent.click(screen.getByRole("radio", { name: "選択肢" }));
     expect(selectedIn("返答スタイル")?.textContent).toBe("選択肢");
     await waitFor(() => expect(calls).toEqual([{ replyStyle: "choices" }]));
+  });
+
+  it("返答スタイルを「連続」にすると replyStyle=burst だけ PUT する（#435）", async () => {
+    const calls = stubSettingsPut(async () => ({ ok: true }));
+    await renderScreen();
+
+    fireEvent.click(screen.getByRole("radio", { name: "連続" }));
+    expect(selectedIn("返答スタイル")?.textContent).toBe("連続");
+    await waitFor(() => expect(calls).toEqual([{ replyStyle: "burst" }]));
   });
 
   it("返答スタイルの保存成功でも props の object を書き換えない（#408）", async () => {
@@ -321,6 +330,7 @@ describe("SettingsScreen（板 Settings）", () => {
     // #359 の「分かれ道と候補チップは別」を利用者に伝える唯一の文なので、消えたら落とす。
     expect(region.getByText(/返事のあとに物語の分かれ道を並べる予定です/)).toBeInTheDocument();
     expect(region.getByText(/会話画面にはまだ出ません/)).toBeInTheDocument();
+    expect(region.getByText(/連続も返事の出方にはまだ効きません/)).toBeInTheDocument();
     expect(
       region.getByText(/次に言う文の候補は、会話ごとの切り替えのままです/),
     ).toBeInTheDocument();

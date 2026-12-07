@@ -285,6 +285,43 @@ describe("ChatView", () => {
     expect(turnPosts[1]?.text).toBe("静かな部屋へ移って話を深める");
   });
 
+  it("返答スタイルが連続の時は分かれ道を取りに行かず、通常の候補だけを出す（#435）", async () => {
+    writeChatSession("a", { version: 1, conversationId: null, pending: null });
+    let branchCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (path.endsWith("/branch-options")) {
+          branchCalls += 1;
+          return Response.json({ options: ["静かな部屋へ移って話を深める"] });
+        }
+        if (path.endsWith("/suggest")) return Response.json({ suggestions: ["そうだね"] });
+        if (init?.method === "POST") {
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-a","turn":1,"generationId":null}\n\n',
+          );
+        }
+        return Response.json({
+          turn: 2,
+          history: [
+            { id: "m1", turn: 1, role: "user", content: "よろしく" },
+            { id: "m2", turn: 1, role: "assistant", content: "よろしくね" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" replyStyle="burst" />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "よろしく" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await screen.findByText("よろしくね");
+    await screen.findByRole("button", { name: "そうだね" });
+    expect(branchCalls).toBe(0);
+  });
+
   it("候補の入切がオンでも分かれ道を閉じるまでは通常の候補を出さず、閉じたあとに出す", async () => {
     writeChatSession("a", { version: 1, conversationId: null, pending: null });
     localStorage.setItem("v2-suggest:a", "1");

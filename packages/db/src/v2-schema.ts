@@ -743,7 +743,7 @@ export const v2UserSettingsTable = sqliteTable("v2_user_settings", {
   style: text("style").notNull().default("balanced"),
   // #347: 語りの視点。first/second/third。first は従来どおり（キャラ本人の一人称）。
   narrationPov: text("narration_pov").notNull().default("first"),
-  // #408: 返答スタイル。normal/choices。choices=返事のあとに物語の分かれ道を並べる（表示は #409）。次に言う文の候補チップ（suggestOn）とは別。
+  // #408: 返答スタイル。normal/choices/burst。choices=返事のあとに物語の分かれ道を並べる（表示は #409）、burst=短い吹き出しを複数返す連続（生成への効かせ方は #436）。次に言う文の候補チップ（suggestOn）とは別。
   replyStyle: text("reply_style").notNull().default("normal"),
   // RIT-211: 応答音声の自動再生。ON でもブラウザの自動再生制限は別途かかる。
   voiceAutoplay: integer("voice_autoplay").notNull().default(0),
