@@ -7,7 +7,7 @@ import { createDb } from "@v2/db";
 import { cleanupUnreferencedAvatarObjects, isUploadedAvatarRef } from "./avatar-cleanup";
 import { LOCAL_USER_ID, listOwnerIds } from "./identity";
 import { normalizeType, R2_KEY_PATTERN, sniffMediaType } from "./media";
-import { getPlatform } from "./platform";
+import { getPlatform, runAfterResponse } from "./platform";
 
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 // 中身で型を判別できる物だけ受ける（avif は先頭バイトで見分けられず、名乗りだけを信じることになる）。
@@ -74,7 +74,7 @@ const storeAvatar = async (env: Env, bytes: Uint8Array, type: string): Promise<R
   } catch {
     return fail(502, "storage");
   }
-  await cleanupUnreferencedAvatarObjects(env, [name]);
+  runAfterResponse(cleanupUnreferencedAvatarObjects(env, [name]));
   return Response.json({ avatarRef: name });
 };
 

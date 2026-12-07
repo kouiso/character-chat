@@ -12,10 +12,9 @@ import {
   updateCharacterWithVersion,
 } from "@v2/db";
 import { z } from "zod";
-
 import { cleanupUnreferencedAvatarObjects } from "./avatar-cleanup";
 import { LOCAL_USER_ID, resolveEditorUserId } from "./identity";
-import { getPlatform } from "./platform";
+import { getPlatform, runAfterResponse } from "./platform";
 
 const idSchema = z.string().min(1).max(120);
 const revisionSchema = z.number().int().nonnegative();
@@ -87,8 +86,9 @@ const handleError = (error: unknown): Response => {
   return message(503, "保存先を利用できません。再試行してください。");
 };
 
-const cleanupAfterWrite = async (result: unknown): Promise<void> => {
-  if (result) await cleanupUnreferencedAvatarObjects((await getPlatform()).env);
+const cleanupAfterWrite = (result: unknown): void => {
+  if (!result) return;
+  runAfterResponse(getPlatform().then(({ env }) => cleanupUnreferencedAvatarObjects(env)));
 };
 
 const db = async () => {
@@ -108,7 +108,7 @@ export const handleCharactersRequest = async (request: Request): Promise<Respons
     const database = await db();
     await ensureLocalUser(database);
     const result = await createCharacterWithVersion(database, LOCAL_USER_ID, content);
-    await cleanupAfterWrite(result);
+    cleanupAfterWrite(result);
     return privateJson(result, 201);
   } catch (error) {
     return handleError(error);
@@ -144,7 +144,7 @@ export const handleCharacterRequest = async (id: string, request: Request): Prom
         expectedRevision: payload.expectedRevision,
         content: content.data,
       });
-      await cleanupAfterWrite(result);
+      cleanupAfterWrite(result);
       return result
         ? privateJson({ id: parsedId.data, ...result })
         : message(404, "キャラクターまたは指定された版が見つかりません。");
@@ -218,7 +218,7 @@ export const handleCharacterRestoreRequest = async (
       userId: await resolveEditorUserId(await d1(), database, parsedId.data),
       ...payload,
     });
-    await cleanupAfterWrite(result);
+    cleanupAfterWrite(result);
     return privateJson({ id: parsedId.data, ...result });
   } catch (error) {
     return handleError(error);

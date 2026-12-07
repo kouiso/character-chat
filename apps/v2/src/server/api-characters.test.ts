@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   resolveEditorUserId: vi.fn(async () => "local"),
   getPlatform: vi.fn(async () => ({ env: { DB: {} } })),
   cleanupUnreferencedAvatarObjects: vi.fn(async () => undefined),
+  runAfterResponse: vi.fn(),
 }));
 
 vi.mock("@v2/db", async (importOriginal) => ({
@@ -57,7 +58,10 @@ vi.mock("./avatar-cleanup", () => ({
   cleanupUnreferencedAvatarObjects: mocks.cleanupUnreferencedAvatarObjects,
 }));
 
-vi.mock("./platform", () => ({ getPlatform: mocks.getPlatform }));
+vi.mock("./platform", () => ({
+  getPlatform: mocks.getPlatform,
+  runAfterResponse: mocks.runAfterResponse,
+}));
 
 const jsonRequest = (method: string, body: unknown) =>
   new Request("https://example.test/api/characters", {

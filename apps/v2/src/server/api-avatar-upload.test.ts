@@ -11,7 +11,11 @@ const store = vi.hoisted(() => ({
   objects: new Map<string, { bytes: Uint8Array; type: string | undefined; uploaded: Date }>(),
 }));
 const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
-vi.mock("./platform", () => ({ getPlatform: async () => platform }));
+const waitUntilJobs = vi.hoisted(() => ({ jobs: [] as Promise<unknown>[] }));
+vi.mock("./platform", () => ({
+  getPlatform: async () => platform,
+  runAfterResponse: (job: Promise<unknown>) => void waitUntilJobs.jobs.push(job),
+}));
 
 const { handleAvatarPost, AVATAR_MAX_BYTES, listAvatarCandidateIds } =
   await import("./avatar-upload");
@@ -34,13 +38,19 @@ const msgGone = `aa05-${suffix}`;
 
 let local: LocalD1;
 
-const upload = (id: string, file: Blob | string | null, name = "a.png") => {
+const flushWaitUntil = async () => {
+  while (waitUntilJobs.jobs.length > 0) await Promise.all(waitUntilJobs.jobs.splice(0));
+};
+
+const upload = async (id: string, file: Blob | string | null, name = "a.png") => {
   const form = new FormData();
   if (file !== null) form.set("file", file instanceof Blob ? file : new Blob([file]), name);
-  return handleAvatarPost(
+  const response = await handleAvatarPost(
     id,
     new Request("https://example.test/x", { method: "POST", body: form }),
   );
+  await flushWaitUntil();
+  return response;
 };
 const choose = (id: string, messageId: unknown) =>
   handleAvatarPost(
