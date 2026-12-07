@@ -289,6 +289,25 @@ describe("CharacterLoreSection", () => {
     expect(mocks.list).toHaveBeenCalledTimes(2);
   });
 
+  it("重複エラーの後に送信した入力不正は文字数の案内を優先する", async () => {
+    mocks.create.mockRejectedValueOnce(new LoreRequestError(409, "duplicate_keyword"));
+    render(<CharacterLoreSection characterId="char-1" />);
+    await openSection();
+    fireEvent.click(screen.getByRole("button", { name: "資料を追加する" }));
+    fireEvent.change(screen.getByLabelText("登録語"), { target: { value: "魔剣" } });
+    fireEvent.change(screen.getByLabelText("本文"), { target: { value: "封印された剣。" } });
+    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("同じ登録語の資料があります");
+    fireEvent.change(screen.getByLabelText("登録語"), {
+      target: { value: "あ".repeat(LORE_KEYWORD_MAX + 1) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "追加する" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `登録語は${LORE_KEYWORD_MAX}文字以内で入力してください。`,
+    );
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+
   it("読み込み後に畳むと件数を出す", async () => {
     mocks.list.mockResolvedValue([entry()]);
     render(<CharacterLoreSection characterId="char-1" />);

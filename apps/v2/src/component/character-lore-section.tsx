@@ -116,7 +116,7 @@ const LoreForm = ({
       </div>
       {(error || (submitAttempted && localError)) && (
         <div>
-          <p role="alert">{error ?? localError}</p>
+          <p role="alert">{submitAttempted && localError ? localError : error}</p>
           {canReload && (
             <button type="button" disabled={busy} onClick={onReload}>
               読み直す
