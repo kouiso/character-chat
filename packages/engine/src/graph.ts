@@ -791,7 +791,11 @@ const regenVoiceLines = (
     );
   if (voiceCheck.forbiddenAddress)
     lines.push(
-      `相手の呼び方は「${voice.secondPerson.join("、")}」だけを使う。「${voiceCheck.forbiddenAddress}」は使わん。`,
+      // キャラ専用の呼び方がある時は、指示文の「ユーザーの呼び方」節と同じ呼び方を指す。
+      // 口調欄の二人称だけを挙げると、同じ依頼の中で指示が食い違う。
+      voice.userCallName
+        ? `相手の呼び方は「${voice.userCallName}」を使う。「${voiceCheck.forbiddenAddress}」は使わん。`
+        : `相手の呼び方は「${voice.secondPerson.join("、")}」だけを使う。「${voiceCheck.forbiddenAddress}」は使わん。`,
     );
   if (voiceCheck.thirdPersonSelf)
     lines.push(`地の文で自分の名前「${selfName}」を主語にせん。自分の目から書く。`);

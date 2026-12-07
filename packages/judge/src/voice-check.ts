@@ -142,17 +142,28 @@ const findForbiddenPronoun = (
   voice: Voice,
 ): string | undefined => {
   if (voice.firstPerson.length === 0) return undefined;
-  // 呼び方に一人称の語を含む名前（「うちださん」）は、呼び方としての出現だけを検査から外す。
-  // 空文字でなく空白に置き換えるのは、前後の文字がつながって別の語（う+呼び方+ち）にならんため。
-  const withoutCallName = (text: string) =>
-    voice.userCallName ? text.split(voice.userCallName).join(" ") : text;
-  const checkedNarration = withoutCallName(narration);
-  const checkedDialogue = withoutCallName(dialogue);
   return FIRST_PERSON_PRONOUNS.find((pronoun) => {
     if (voice.firstPerson.includes(pronoun)) return false;
-    if (checkedNarration.includes(pronoun)) return true;
-    return pronoun !== "自分" && checkedDialogue.includes(pronoun);
+    if (occursOutsideCallName(narration, pronoun, voice.userCallName)) return true;
+    return pronoun !== "自分" && occursOutsideCallName(dialogue, pronoun, voice.userCallName);
   });
+};
+
+// token の出現のうち、呼び方の出現範囲に全体が収まらないものが1つでもあるか。
+// 呼び方に含まれる語（「うちださん」の「うち」、「太郎君」の「君」）だけを許し、呼び方と別に
+// 出た語や、呼び方より長い語（呼び方「わた」に対する「わたし」）は検査に残すため、文字列の
+// 置換でなく範囲で判定する。
+const occursOutsideCallName = (text: string, token: string, callName?: string): boolean => {
+  if (!callName) return text.includes(token);
+  const ranges: Array<[number, number]> = [];
+  for (let at = text.indexOf(callName); at !== -1; at = text.indexOf(callName, at + 1)) {
+    ranges.push([at, at + callName.length]);
+  }
+  for (let at = text.indexOf(token); at !== -1; at = text.indexOf(token, at + 1)) {
+    const end = at + token.length;
+    if (!ranges.some(([from, to]) => from <= at && end <= to)) return true;
+  }
+  return false;
 };
 
 const findForbiddenAddress = (dialogue: string, voice: Voice): string | undefined => {
@@ -160,8 +171,7 @@ const findForbiddenAddress = (dialogue: string, voice: Voice): string | undefine
   return SECOND_PERSON_PRONOUNS.find(
     (pronoun) =>
       !voice.secondPerson.includes(pronoun) &&
-      !voice.userCallName?.includes(pronoun) &&
-      dialogue.includes(pronoun),
+      occursOutsideCallName(dialogue, pronoun, voice.userCallName),
   );
 };
 

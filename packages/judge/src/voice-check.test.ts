@@ -318,4 +318,19 @@ describe("キャラごとの呼び方の節", () => {
     const split = extractVoice(["一人称: わたし", callNameSection("ださ")].join("\n\n"));
     expect(voiceCheck("<dialogue>うださち</dialogue>", split).forbiddenPronoun).toBeUndefined();
   });
+
+  it("呼び方の中の「君」だけを許し、呼び方と別に単独で出た「君」は禁止のまま", () => {
+    const voice = extractVoice(["二人称: あなた", callNameSection("太郎君")].join("\n\n"));
+    expect(voiceCheck("<dialogue>太郎君、君はどう思う？</dialogue>", voice).forbiddenAddress).toBe(
+      "君",
+    );
+  });
+
+  it("呼び方より長い一人称（呼び方「わた」に対する「わたし」）は隠れず、禁止のまま", () => {
+    const voice = extractVoice(["一人称: 僕", callNameSection("わた")].join("\n\n"));
+    expect(voiceCheck("<dialogue>わたしはそう思う</dialogue>", voice).forbiddenPronoun).toBe(
+      "わたし",
+    );
+    expect(voiceCheck("<dialogue>わた、行こう</dialogue>", voice).forbiddenPronoun).toBeUndefined();
+  });
 });
