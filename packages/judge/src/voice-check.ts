@@ -142,10 +142,15 @@ const findForbiddenPronoun = (
   voice: Voice,
 ): string | undefined => {
   if (voice.firstPerson.length === 0) return undefined;
+  // 呼び方に一人称の語を含む名前（「うちださん」）は、呼び方としての出現だけを検査から外す。
+  const withoutCallName = (text: string) =>
+    voice.userCallName ? text.split(voice.userCallName).join("") : text;
+  const checkedNarration = withoutCallName(narration);
+  const checkedDialogue = withoutCallName(dialogue);
   return FIRST_PERSON_PRONOUNS.find((pronoun) => {
     if (voice.firstPerson.includes(pronoun)) return false;
-    if (narration.includes(pronoun)) return true;
-    return pronoun !== "自分" && dialogue.includes(pronoun);
+    if (checkedNarration.includes(pronoun)) return true;
+    return pronoun !== "自分" && checkedDialogue.includes(pronoun);
   });
 };
 

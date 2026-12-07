@@ -305,4 +305,14 @@ describe("キャラごとの呼び方の節", () => {
     ).toBeUndefined();
     expect(voiceCheck("<dialogue>お前、行こう</dialogue>", voice).forbiddenAddress).toBe("お前");
   });
+
+  it("呼び方に一人称の語（うち）を含んでも呼び方としての出現は通し、名前と別の「うち」は禁止のまま", () => {
+    const voice = extractVoice(["一人称: わたし", callNameSection("うちださん")].join("\n\n"));
+    expect(
+      voiceCheck("<dialogue>うちださん、こんにちは</dialogue>", voice).forbiddenPronoun,
+    ).toBeUndefined();
+    expect(voiceCheck("<dialogue>うちださん、うちは待つ</dialogue>", voice).forbiddenPronoun).toBe(
+      "うち",
+    );
+  });
 });
