@@ -143,8 +143,9 @@ const findForbiddenPronoun = (
 ): string | undefined => {
   if (voice.firstPerson.length === 0) return undefined;
   // 呼び方に一人称の語を含む名前（「うちださん」）は、呼び方としての出現だけを検査から外す。
+  // 空文字でなく空白に置き換えるのは、前後の文字がつながって別の語（う+呼び方+ち）にならんため。
   const withoutCallName = (text: string) =>
-    voice.userCallName ? text.split(voice.userCallName).join("") : text;
+    voice.userCallName ? text.split(voice.userCallName).join(" ") : text;
   const checkedNarration = withoutCallName(narration);
   const checkedDialogue = withoutCallName(dialogue);
   return FIRST_PERSON_PRONOUNS.find((pronoun) => {

@@ -314,5 +314,8 @@ describe("キャラごとの呼び方の節", () => {
     expect(voiceCheck("<dialogue>うちださん、うちは待つ</dialogue>", voice).forbiddenPronoun).toBe(
       "うち",
     );
+    // 呼び方を取り除いた前後の文字がつながっても、別の語として誤検出しない。
+    const split = extractVoice(["一人称: わたし", callNameSection("ださ")].join("\n\n"));
+    expect(voiceCheck("<dialogue>うださち</dialogue>", split).forbiddenPronoun).toBeUndefined();
   });
 });
