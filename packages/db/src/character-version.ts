@@ -19,7 +19,14 @@ export const characterContentSchema = z.object({
   greeting: z.string().trim().min(1).max(2000),
   privateNotes: z.string().trim().max(4000).default(""),
   // このキャラがユーザーを呼ぶ名前。空は指定なし（設定画面の「あなたの設定」に任せる）。
-  userCallName: z.string().trim().max(30).default(""),
+  // 「」『』は指示文の書式（judge が語尾として拾う）と衝突するので、保存の時点で取り除く。
+  // 保存値と指示文の呼び方が食い違わず、括弧だけの入力は空になる。
+  userCallName: z
+    .string()
+    .trim()
+    .max(30)
+    .transform((value) => value.replace(/[「」『』]/g, "").trim())
+    .default(""),
   // このキャラがユーザーの発言から何を記憶するかの指示。空は指示なし。
   memoryInstruction: z.string().trim().max(2000).default(""),
   // 記憶として残す種類。空配列は何も覚えん指示になる。

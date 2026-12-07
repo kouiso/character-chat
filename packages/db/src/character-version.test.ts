@@ -133,6 +133,13 @@ describe("キャラごとの呼び方（userCallName）", () => {
     expect(prompt).not.toContain("undefined");
   });
 
+  it("括弧だけの入力は保存の時点で空になり、節も出ず、正規形にも入らない", () => {
+    const content = characterContentSchema.parse({ ...valid, userCallName: "「」" });
+    expect(content.userCallName).toBe("");
+    expect(composeSystemPrompt(content)).not.toContain("ユーザーの呼び方");
+    expect(canonicalContentJson(content)).not.toContain("userCallName");
+  });
+
   it("空なら節ごと出ない", () => {
     expect(composeSystemPrompt(characterContentSchema.parse(valid))).not.toContain(
       "ユーザーの呼び方",
