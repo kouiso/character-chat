@@ -201,7 +201,6 @@ describe("lore store (local D1)", () => {
     await deleteLoreEntry(local.db, { scope, id: added.id });
   });
 
-
   it("削除時の版が古ければ conflict で消さない", async () => {
     const added = await addLoreEntry(local.db, {
       scope,

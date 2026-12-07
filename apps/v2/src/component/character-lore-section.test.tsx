@@ -256,7 +256,6 @@ describe("CharacterLoreSection", () => {
     expect(screen.getByText("まだ資料はありません。")).toBeInTheDocument();
   });
 
-
   it("開き直すと別タブの更新を読み直す", async () => {
     mocks.list
       .mockResolvedValueOnce([entry()])

@@ -140,7 +140,6 @@ describe("資料 API", () => {
     expect(errorBodySchema.parse(await stale.json()).code).toBe("conflict");
   });
 
-
   it("削除時の版が古ければ conflict を返し、最新版なら消せる", async () => {
     const created = await handleLoreCreate(
       characterId,
