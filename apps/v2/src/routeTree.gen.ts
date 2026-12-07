@@ -15,6 +15,7 @@ import { Route as BoardRouteImport } from './routes/board'
 import { Route as CatalogRouteImport } from './routes/catalog'
 import { Route as ClipsRouteImport } from './routes/clips'
 import { Route as CreateRouteImport } from './routes/create'
+import { Route as DesignKitRouteImport } from './routes/design-kit'
 import { Route as MyRouteImport } from './routes/my'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as RevenueRouteImport } from './routes/revenue'
@@ -144,6 +145,11 @@ const ClipsRoute = ClipsRouteImport.update({
 const CreateRoute = CreateRouteImport.update({
   id: '/create',
   path: '/create',
+  getParentRoute: () => rootRouteImport,
+})
+const DesignKitRoute = DesignKitRouteImport.update({
+  id: '/design-kit',
+  path: '/design-kit',
   getParentRoute: () => rootRouteImport,
 })
 const MyRoute = MyRouteImport.update({
@@ -665,6 +671,7 @@ export interface FileRoutesByFullPath {
   '/catalog': typeof CatalogRoute
   '/clips': typeof ClipsRoute
   '/create': typeof CreateRoute
+  '/design-kit': typeof DesignKitRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/revenue': typeof RevenueRoute
@@ -773,6 +780,7 @@ export interface FileRoutesByTo {
   '/catalog': typeof CatalogRoute
   '/clips': typeof ClipsRoute
   '/create': typeof CreateRoute
+  '/design-kit': typeof DesignKitRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/revenue': typeof RevenueRoute
@@ -882,6 +890,7 @@ export interface FileRoutesById {
   '/catalog': typeof CatalogRoute
   '/clips': typeof ClipsRoute
   '/create': typeof CreateRoute
+  '/design-kit': typeof DesignKitRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/revenue': typeof RevenueRoute
@@ -992,6 +1001,7 @@ export interface FileRouteTypes {
     | '/catalog'
     | '/clips'
     | '/create'
+    | '/design-kit'
     | '/my'
     | '/notifications'
     | '/revenue'
@@ -1100,6 +1110,7 @@ export interface FileRouteTypes {
     | '/catalog'
     | '/clips'
     | '/create'
+    | '/design-kit'
     | '/my'
     | '/notifications'
     | '/revenue'
@@ -1208,6 +1219,7 @@ export interface FileRouteTypes {
     | '/catalog'
     | '/clips'
     | '/create'
+    | '/design-kit'
     | '/my'
     | '/notifications'
     | '/revenue'
@@ -1317,6 +1329,7 @@ export interface RootRouteChildren {
   CatalogRoute: typeof CatalogRoute
   ClipsRoute: typeof ClipsRoute
   CreateRoute: typeof CreateRoute
+  DesignKitRoute: typeof DesignKitRoute
   MyRoute: typeof MyRoute
   NotificationsRoute: typeof NotificationsRoute
   RevenueRoute: typeof RevenueRoute
@@ -1420,6 +1433,13 @@ declare module '@tanstack/react-router' {
       path: '/create'
       fullPath: '/create'
       preLoaderRoute: typeof CreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/design-kit': {
+      id: '/design-kit'
+      path: '/design-kit'
+      fullPath: '/design-kit'
+      preLoaderRoute: typeof DesignKitRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/my': {
@@ -2368,6 +2388,7 @@ const rootRouteChildren: RootRouteChildren = {
   CatalogRoute: CatalogRoute,
   ClipsRoute: ClipsRoute,
   CreateRoute: CreateRoute,
+  DesignKitRoute: DesignKitRoute,
   MyRoute: MyRoute,
   NotificationsRoute: NotificationsRoute,
   RevenueRoute: RevenueRoute,
