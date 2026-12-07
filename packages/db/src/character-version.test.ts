@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { characterContentSchema, composeSystemPrompt } from "./character-version";
+import {
+  characterContentSchema,
+  composeSystemPrompt,
+  storedCharacterContentSchema,
+} from "./character-version";
 
 const valid = {
   name: "案内役",
@@ -37,7 +41,7 @@ describe("characterContentSchema の記憶の方針", () => {
 // 入力項目の棚卸し（#344、docs/investigation/2026-11-30-character-fields-inventory.md）の
 // 一覧が実装とずれたら気づけるよう、項目名とモデルに渡る項目を固定する。項目を足す時は棚卸しも更新する。
 describe("キャラの入力項目の一覧", () => {
-  it("保存する項目は棚卸しの16個", () => {
+  it("保存する項目は棚卸しの17個", () => {
     expect(Object.keys(characterContentSchema.shape).sort()).toEqual(
       [
         "name",
@@ -50,6 +54,7 @@ describe("キャラの入力項目の一覧", () => {
         "prologue",
         "greeting",
         "privateNotes",
+        "userCallName",
         "memoryInstruction",
         "memoryKinds",
         "tags",
@@ -86,5 +91,40 @@ describe("キャラの入力項目の一覧", () => {
     }
     expect(prompt).not.toContain("紹介文の印");
     expect(prompt).not.toContain("タグの印");
+  });
+});
+
+describe("キャラごとの呼び方（userCallName）", () => {
+  it("30 字まで通り、31 字は失敗し、前後の空白は取る", () => {
+    expect(
+      characterContentSchema.safeParse({ ...valid, userCallName: "あ".repeat(30) }).success,
+    ).toBe(true);
+    expect(
+      characterContentSchema.safeParse({ ...valid, userCallName: "あ".repeat(31) }).success,
+    ).toBe(false);
+    expect(characterContentSchema.parse({ ...valid, userCallName: "  先輩 " }).userCallName).toBe(
+      "先輩",
+    );
+  });
+
+  it("入れると指示文に出て、キャラ側を優先する旨も付く", () => {
+    const prompt = composeSystemPrompt(
+      characterContentSchema.parse({ ...valid, userCallName: "お嬢様" }),
+    );
+    expect(prompt).toContain("【ユーザーの呼び方】");
+    expect(prompt).toContain("「お嬢様」と呼ぶ");
+    expect(prompt).toContain("この呼び方を使う");
+  });
+
+  it("空なら節ごと出ない", () => {
+    expect(composeSystemPrompt(characterContentSchema.parse(valid))).not.toContain(
+      "ユーザーの呼び方",
+    );
+  });
+
+  it("呼び方なしで保存済みの版を読むと空になり、そのまま保存し直せる", () => {
+    const stored = storedCharacterContentSchema.parse({ ...valid, tags: [], avatarRef: null });
+    expect(stored.userCallName).toBe("");
+    expect(characterContentSchema.safeParse(stored).success).toBe(true);
   });
 });

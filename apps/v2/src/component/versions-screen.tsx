@@ -262,6 +262,7 @@ const VersionDetailView = ({
         <Field label="背景">{content.background}</Field>
         <Field label="世界設定">{content.worldSetting}</Field>
         <Field label="秘めた面">{content.privateNotes}</Field>
+        <Field label="あなたの呼び方">{content.userCallName}</Field>
         <Field label="何を覚えるか">{content.memoryInstruction}</Field>
         <Field label="覚える種類">{memoryKindsLabel(content.memoryKinds)}</Field>
         <div className="v2-versions-field">

@@ -18,6 +18,8 @@ export const characterContentSchema = z.object({
   prologue: z.string().trim().max(4000).default(""),
   greeting: z.string().trim().min(1).max(2000),
   privateNotes: z.string().trim().max(4000).default(""),
+  // このキャラがユーザーを呼ぶ名前。空は指定なし（設定画面の「あなたの設定」に任せる）。
+  userCallName: z.string().trim().max(30).default(""),
   // このキャラがユーザーの発言から何を記憶するかの指示。空は指示なし。
   memoryInstruction: z.string().trim().max(2000).default(""),
   // 記憶として残す種類。空配列は何も覚えん指示になる。
@@ -61,6 +63,7 @@ export const legacyCharacterContent = (row: {
   prologue: "",
   greeting: row.greeting,
   privateNotes: "",
+  userCallName: "",
   memoryInstruction: "",
   memoryKinds: ["fact", "preference"],
   tags: row.tags,
@@ -82,6 +85,12 @@ export const characterContentHash = async (content: CharacterContent): Promise<s
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
+// 「あなたの設定」は会話履歴の直前に別枠で入るので、食い違う時にキャラ側を勝たせる一文をここへ含める。
+const userCallNameText = (name: string) =>
+  name === ""
+    ? ""
+    : `このキャラはユーザーを「${name}」と呼ぶ。「あなたの設定」に別の呼び方があっても、この呼び方を使う。`;
+
 const section = (label: string, text: string) => (text === "" ? "" : "【" + label + "】\n" + text);
 
 // engine が使う CharacterSheet.systemPrompt への写像。版の保存フィールドは分離したまま、
@@ -97,6 +106,7 @@ export const composeSystemPrompt = (content: CharacterContent): string =>
         section("世界設定", content.worldSetting),
         section("プロローグ", content.prologue),
         section("演出メモ", content.privateNotes),
+        section("ユーザーの呼び方", userCallNameText(content.userCallName)),
       ]
         .filter((text) => text !== "")
         .join("\n\n");
