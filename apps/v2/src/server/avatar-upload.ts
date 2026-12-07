@@ -4,6 +4,7 @@
 // 会話の画像は参照ではなくコピーで置く: 元の画像を後で消しても顔が消えんようにするため。
 import { createDb } from "@v2/db";
 
+import { cleanupUnreferencedAvatarObjects, isUploadedAvatarRef } from "./avatar-cleanup";
 import { LOCAL_USER_ID, listOwnerIds } from "./identity";
 import { normalizeType, R2_KEY_PATTERN, sniffMediaType } from "./media";
 import { getPlatform } from "./platform";
@@ -49,10 +50,7 @@ type Env = Awaited<ReturnType<typeof getPlatform>>["env"];
 export const NEW_CHARACTER_ID = "new";
 
 // 保存前の参照の配信は、ここで発行した形だけに閉じる。任意の R2 鍵を指定する口にはしない。
-const UPLOADED_AVATAR_REF = new RegExp(
-  `^${LOCAL_USER_ID}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(?:${Object.values(EXTENSIONS).join("|")})$`,
-);
-export const isUploadedAvatarRef = (ref: string): boolean => UPLOADED_AVATAR_REF.test(ref);
+export { isUploadedAvatarRef };
 
 // 既存のキャラは持ち主の集合に入る物だけ触れる。新規作成中（行が無い）は予約 id の時だけ
 // 取り込みを許す（保存前の顔を選べるように）。それ以外の行無し id へ許すと、誰にも
@@ -76,6 +74,7 @@ const storeAvatar = async (env: Env, bytes: Uint8Array, type: string): Promise<R
   } catch {
     return fail(502, "storage");
   }
+  await cleanupUnreferencedAvatarObjects(env, [name]);
   return Response.json({ avatarRef: name });
 };
 
