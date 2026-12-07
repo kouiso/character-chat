@@ -1977,12 +1977,21 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
         Response.json({ messageId: "img1", imageUrl: "/api/media/img1" }),
       );
       await attach("a.png");
+      fireEvent.change(screen.getByLabelText("参照画像への依頼"), {
+        target: { value: "夕方の窓辺" },
+      });
       const gated = globalThis.fetch;
+      let postDone = false;
+      let historyReloaded = false;
       vi.stubGlobal(
         "fetch",
         vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-          if (String(url).endsWith("/images") && init?.method === "POST") await gate;
-          return gated(url, init);
+          const isPost = String(url).endsWith("/images") && init?.method === "POST";
+          if (isPost) await gate;
+          const response = await gated(url, init);
+          if (isPost) postDone = true;
+          else if (postDone) historyReloaded = true;
+          return response;
         }),
       );
       const RealReader = FileReader;
@@ -2007,12 +2016,13 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
       await act(async () => {
         pending[0]?.finish();
         release();
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        // 生成の成功と履歴の再読み込みが終わるまで、描画を挟まずに待つ。
+        while (!historyReloaded) await new Promise((resolve) => setTimeout(resolve, 5));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
-      await screen.findByRole("img", { name: "参照画像: b.png" });
-      await waitFor(() => expect(bodies).toHaveLength(1));
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(bodies).toHaveLength(1);
       expect(screen.getByRole("img", { name: "参照画像: b.png" })).toBeInTheDocument();
+      expect(screen.getByLabelText("参照画像への依頼")).toHaveValue("夕方の窓辺");
       vi.stubGlobal("FileReader", RealReader);
     });
 
