@@ -886,6 +886,32 @@ describe("createTurnGraph", () => {
     expect(burst.events.filter((event) => event.type === "done")).toHaveLength(1);
   });
 
+  test("連続の返事は保存では1ターン、次ターンの履歴では1メッセージになる（#436）", async () => {
+    const reply =
+      "<response><action>窓辺で小さく手を振った</action><dialogue>おはよう、待ってたよ</dialogue><dialogue>今日は早いんだね</dialogue><dialogue>ちょっと嬉しいの</dialogue></response>";
+    const store = createMemoryTurnStore();
+    const graph = createTurnGraph({
+      model: new FakeListChatModel({ responses: [reply, VALID_XML_SECOND] }),
+      store,
+      extendBelowRatio: 0,
+      burst: true,
+    });
+    const conversationId = "conv-burst-history";
+    await drain(
+      runTurn(graph, { conversationId, userText: "おはよう", character }, conversationId),
+    );
+    await drain(runTurn(graph, { conversationId, userText: "元気？", character }, conversationId));
+    const turns = store.turns.get(conversationId) ?? [];
+    expect(turns).toHaveLength(2);
+    expect(turns[0]?.events.filter(isChunkEvent)).toHaveLength(4);
+    const history = generationAt(store, 1, conversationId).request;
+    const assistantMessages = history.filter((message) => message.role === "assistant");
+    expect(assistantMessages).toHaveLength(1);
+    for (const bubble of ["おはよう、待ってたよ", "今日は早いんだね", "ちょっと嬉しいの"]) {
+      expect(assistantMessages[0]?.content).toContain(bubble);
+    }
+  });
+
   test("二人称・三人称では提示した視点別例示の写しを反復として書き直す（#347）", async () => {
     for (const pov of ["second", "third"] as const) {
       const copied = splitChunks(exemplarForPhase("conversation", pov))[0];
