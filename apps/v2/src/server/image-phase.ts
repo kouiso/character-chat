@@ -103,7 +103,7 @@ const topLevelWeight = (body: string): { body: string; weight: string } | null =
     else if (char === "(") depth -= 1;
     else if (char === ":" && depth === 0) {
       const weight = body.slice(i + 1).trim();
-      if (!/^\d+(?:\.\d+)?$/.test(weight)) return null;
+      if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(weight)) return null;
       return { body: body.slice(0, i), weight };
     }
   }
@@ -177,24 +177,14 @@ export const dedupePromptTags = (prompt: string): string => {
     .join(", ");
 };
 
-const collectTagKeys = (prompt: string, keys: Set<string>): void => {
-  for (const member of splitTopLevelTags(prompt)) {
-    const trimmed = member.trim();
-    if (!trimmed) continue;
-    const group = parsePromptGroup(trimmed);
-    if (group) collectTagKeys(group.body, keys);
-    else keys.add(tagKey(trimmed));
-  }
-};
-
-// 禁止タグは切り捨てに負けないよう先頭へ置く。ただし negative に同じ概念があれば、
-// 重みなしの括弧の内側にある指定も見て、重み付きの設定を重複タグで潰さない。
+// 禁止タグは切り捨てに負けないよう先頭へ置く。重み付きの指定だけは利用者の強さを
+// 保つため重複を足さず、重みなしの同じ指定は先頭へ移して切り捨てを防ぐ。
 export const mergeNegativePromptTags = (removed: string, negativePrompt: string): string => {
-  const existingKeys = new Set<string>();
-  collectTagKeys(negativePrompt, existingKeys);
+  const weightedKeys = new Set<string>();
+  collectWeightedPromptKeys(negativePrompt, weightedKeys);
   const priority = splitTopLevelTags(removed)
     .map((tag) => tag.trim())
-    .filter((tag) => tag && !existingKeys.has(tagKey(tag)));
+    .filter((tag) => tag && !weightedKeys.has(tagKey(tag)));
   return dedupePromptTags([...priority, negativePrompt].filter(Boolean).join(", "));
 };
 

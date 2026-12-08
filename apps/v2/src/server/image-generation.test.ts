@@ -639,6 +639,26 @@ describe("generateConversationImage", () => {
       expect(negativePrompt).not.toMatch(/(?:^|, )nude(?:,|$)/);
     });
 
+    it("小数点だけ・末尾小数点の重みの入れ子でも体液付着タグだけ negative へ移す", async () => {
+      await setPhase("afterglow");
+      const { prompt, negativePrompt } = await upstreamFor(
+        "((cum, window light):.6), ((hair_with_cum, soft focus):1.)",
+      );
+      expect(prompt).toContain("((window light):.6)");
+      expect(prompt).toContain("((soft focus):1.)");
+      expect(prompt).not.toMatch(/(?:^|, |\()cum(?:,|\)|$)/);
+      expect(prompt).not.toContain("hair_with_cum");
+      expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
+      expect(negativePrompt).toContain("hair_with_cum");
+    });
+
+    it("既定 negative にある重みなしの禁止タグは先頭へ移して切り捨てを防ぐ", async () => {
+      await setPhase("afterglow");
+      const { negativePrompt } = await upstreamFor("facial, window light");
+      expect(negativePrompt.startsWith("facial,")).toBe(true);
+      expect(negativePrompt.split("facial")).toHaveLength(2);
+    });
+
     it("hair_with_cum と covered_in_cum も、通常の表記と重み付きの表記の両方で除く", async () => {
       await setPhase("climax");
       const { prompt, negativePrompt } = await upstreamFor(
