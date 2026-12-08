@@ -1,0 +1,203 @@
+/* キャラ編集「資料（キーワード）」の節。値は design-token.css の変数だけを使う。
+   記憶の節と同じ畳み方にし、キャラ設定の中で資料だけが浮かん見えんようにする。 */
+
+.v2-lore-section {
+  margin: 20px 0;
+}
+
+.v2-lore-section .v2-lore-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.v2-lore-section .v2-lore-section-toggle[aria-expanded="true"] {
+  min-height: 64px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.v2-lore-section .v2-lore-section-heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-lore-section .v2-lore-section-title {
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+  white-space: nowrap;
+}
+
+.v2-lore-section .v2-lore-section-toggle[aria-expanded="true"] .v2-lore-section-title {
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-lore-section .v2-lore-section-summary,
+.v2-lore-section .v2-lore-note,
+.v2-lore-section .v2-lore-empty {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-lore-section .v2-lore-section-chevron {
+  color: var(--color-text-sub);
+  display: flex;
+}
+
+.v2-lore-section .v2-lore-section-toggle[aria-expanded="true"] .v2-lore-section-chevron {
+  transform: rotate(180deg);
+}
+
+.v2-lore-section .v2-lore-section-body[hidden] {
+  display: none;
+}
+
+.v2-lore-section .v2-lore-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.v2-lore-section .v2-lore-note,
+.v2-lore-section .v2-lore-empty,
+.v2-lore-section p {
+  margin: 0;
+}
+
+.v2-lore-section .v2-lore-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2-lore-section .v2-lore-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+}
+
+.v2-lore-section .v2-lore-item-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.v2-lore-section .v2-lore-item-text strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  overflow-wrap: anywhere;
+}
+
+.v2-lore-section .v2-lore-item-text p {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.v2-lore-section .v2-lore-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.v2-lore-section button {
+  min-height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-note-size);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.v2-lore-section button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.v2-lore-section .v2-lore-add {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.v2-lore-section .v2-lore-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+}
+
+.v2-lore-section .v2-lore-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-lore-section .v2-lore-field label {
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+}
+
+.v2-lore-section .v2-lore-field input,
+.v2-lore-section .v2-lore-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-well-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  resize: vertical;
+}
+
+.v2-lore-section .v2-lore-confirm-text {
+  align-self: center;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  white-space: nowrap;
+}

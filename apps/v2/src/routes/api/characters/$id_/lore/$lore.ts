@@ -6,7 +6,7 @@ export const Route = createFileRoute("/api/characters/$id_/lore/$lore")({
   server: {
     handlers: {
       PUT: ({ request, params }) => handleLoreUpdate(params.id, params.lore, request),
-      DELETE: ({ params }) => handleLoreDelete(params.id, params.lore),
+      DELETE: ({ request, params }) => handleLoreDelete(params.id, params.lore, request),
     },
   },
 });

@@ -106,6 +106,7 @@ const isMySubScreen = (path: string) =>
 
 // Talk（会話・グループ会話）とリーダーは絵と入力欄が画面いっぱいなので、ボードどおり帯を出さない
 const isImmersive = (path: string) =>
+  startsWithSegment(path, "/design-kit") ||
   startsWithSegment(path, "/chat") ||
   /^\/groups\/[^/]+/.test(path) ||
   /^\/stories\/[^/]+\/read/.test(path) ||

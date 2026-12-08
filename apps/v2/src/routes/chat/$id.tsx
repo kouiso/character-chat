@@ -16,7 +16,7 @@ const routeApi = getRouteApi("/chat/$id");
 
 const ChatPage = () => {
   const { character, handedness, replyStyle } = routeApi.useLoaderData();
-  const { conversationId, newChat } = routeApi.useSearch();
+  const { conversationId, newChat, storyId } = routeApi.useSearch();
   return (
     <div className="v2-chat-page">
       <ChatView
@@ -32,6 +32,7 @@ const ChatPage = () => {
         characterGreeting={character.greeting}
         initialConversationId={conversationId}
         newConversationKey={newChat}
+        storyId={storyId}
         handedness={handedness}
         replyStyle={replyStyle}
       />
@@ -43,6 +44,7 @@ export const Route = createFileRoute("/chat/$id")({
   validateSearch: z.object({
     conversationId: z.string().min(1).max(120).optional(),
     newChat: z.string().uuid().optional(),
+    storyId: z.string().min(1).max(120).optional(),
   }),
   loader: async ({ params, abortController }) => {
     const character = await getCharacter({ data: params.id, signal: abortController.signal });

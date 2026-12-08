@@ -21,3 +21,9 @@ V2_URL=http://127.0.0.1:3111 V2_USER=... V2_PASS=... V2_LONGEST_CHARACTER_ID=<�
 ```
 
 375 / 390 / 320px でページ幅と 3 部品が画面内に収まること、1280px では横一列のままであることを検査する。Chromium の場所は `CHROMIUM_PATH`、スクリーンショットは `SHOT_PATH`（375px）。
+
+#371 のストーリーから会話を始める導線は、同じローカル v2 へ次のように実行する。CI 対象外の手動検査で、URL に storyId と newChat が載ることを確かめる。
+
+```bash
+V2_URL=http://127.0.0.1:3111 V2_USER=... V2_PASS=... node apps/v2/test/story-chat-link.browser.mjs
+```

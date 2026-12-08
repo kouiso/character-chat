@@ -21,6 +21,8 @@ import {
   v2GenerationMemoryTable,
   v2LedgerTable,
   v2LegacyImportTable,
+  v2ForeshadowTable,
+  v2ForeshadowUnlockTable,
   v2LoreEntryTable,
   v2MemoryTable,
   v2MemoryJobTable,
@@ -60,6 +62,8 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
     v2LegacyImportTable,
     v2CharacterKeepTable,
     v2LoreEntryTable,
+    v2ForeshadowTable,
+    v2ForeshadowUnlockTable,
   ];
 
   it("SQL 側にすべての v2_ テーブルが存在する", async () => {
@@ -80,11 +84,9 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         "v2_chunk",
         "v2_clip",
         "v2_conversation",
-        "v2_creator_revenue",
-        "v2_currency_balance",
-        "v2_currency_ledger",
-        "v2_feature_pass",
         "v2_follow",
+        "v2_foreshadow",
+        "v2_foreshadow_unlock",
         "v2_generation",
         "v2_generation_memory",
         "v2_group",
@@ -94,7 +96,6 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         "v2_image_generation",
         "v2_ledger",
         "v2_legacy_import",
-        "v2_login_bonus",
         "v2_lore_entry",
         "v2_memory",
         "v2_memory_job",
@@ -105,11 +106,9 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         "v2_message_mark",
         "v2_push_subscription",
         "v2_story",
-        "v2_subscription",
         "v2_summary",
         "v2_user_settings",
         "v2_video_generation",
-        "v2_voice_call_usage",
       ].sort(),
     );
   });
@@ -117,6 +116,17 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
   const cases = [...drizzleTables, characterTable, groupMessageTable].map(
     (table) => [getTableName(table), table] as const,
   );
+
+  it("解放の記録の外部キーは、会話と伏線のどちらを消しても連動して消える", async () => {
+    const { results } = await local.d1
+      .prepare("PRAGMA foreign_key_list(v2_foreshadow_unlock)")
+      .all<{ table: string; from: string; on_delete: string }>();
+    const found = results.map((fk) => [fk.from, fk.table, fk.on_delete]).sort();
+    expect(found).toEqual([
+      ["conversation_id", "v2_conversation", "CASCADE"],
+      ["foreshadow_id", "v2_foreshadow", "CASCADE"],
+    ]);
+  });
 
   it("character slug uses the historical unique index", () => {
     expect(getTableColumns(characterTable).slug.isUnique).toBe(false);

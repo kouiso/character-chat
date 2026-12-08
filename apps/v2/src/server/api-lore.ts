@@ -19,6 +19,11 @@ const json = (status: number, body: Record<string, unknown>): Response =>
 const bodySchema = z.object({
   keyword: z.string(),
   content: z.string(),
+  expectedUpdatedAt: z.number().optional(),
+});
+
+const deleteBodySchema = z.object({
+  expectedUpdatedAt: z.number(),
 });
 
 const errorResponse = (error: unknown): Response => {
@@ -79,6 +84,7 @@ export const handleLoreUpdate = async (
       id: loreId,
       keyword: parsed.data.keyword,
       content: parsed.data.content,
+      expectedUpdatedAt: parsed.data.expectedUpdatedAt,
     });
     if (!entry) return json(404, { code: "not_found" });
     return json(200, { entry });
@@ -87,14 +93,25 @@ export const handleLoreUpdate = async (
   }
 };
 
-export const handleLoreDelete = async (characterId: string, loreId: string): Promise<Response> => {
+export const handleLoreDelete = async (
+  characterId: string,
+  loreId: string,
+  request: Request,
+): Promise<Response> => {
+  const parsed = deleteBodySchema.safeParse(await request.json().catch(() => ({})));
+  if (!parsed.success) return json(422, { code: "invalid" });
   const { env } = await getPlatform();
   const inaccessible = await accessibleOr404(env.DB, characterId);
   if (inaccessible) return inaccessible;
-  const deleted = await deleteLoreEntry(createDb(env.DB), {
-    scope: scope(characterId),
-    id: loreId,
-  });
-  if (!deleted) return json(404, { code: "not_found" });
-  return json(200, { deleted: true });
+  try {
+    const deleted = await deleteLoreEntry(createDb(env.DB), {
+      scope: scope(characterId),
+      id: loreId,
+      expectedUpdatedAt: parsed.data.expectedUpdatedAt,
+    });
+    if (!deleted) return json(404, { code: "not_found" });
+    return json(200, { deleted: true });
+  } catch (error) {
+    return errorResponse(error);
+  }
 };

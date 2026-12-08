@@ -478,8 +478,8 @@ describe("settings API", () => {
     );
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({
-      message: "replyStyle は normal・choices のどれかで指定してください。",
-      issues: [{ field: "replyStyle", allowed: ["normal", "choices"] }],
+      message: "replyStyle は normal・choices・burst のどれかで指定してください。",
+      issues: [{ field: "replyStyle", allowed: ["normal", "choices", "burst"] }],
     });
     expect(await readReplyStyle(local.d1, "local")).toBe("choices");
     expect(await readChatMode(local.d1, "local")).toBe("light");
@@ -544,6 +544,22 @@ describe("settings API", () => {
     expect(read.replyStyle).toBe("choices");
   });
 
+  it("PUT は replyStyle=burst だけでも更新でき、他の設定の列を上書きせん（#435）", async () => {
+    await setChatMode(local.d1, "local", "light", T0);
+    const put = await handleSettingsWriteRequest(
+      new Request("https://x/api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ replyStyle: "burst" }),
+      }),
+    );
+    expect(put.status).toBe(200);
+    expect(await readReplyStyle(local.d1, "local")).toBe("burst");
+    expect(await readChatMode(local.d1, "local")).toBe("light");
+    const read: { replyStyle: string } = await (await handleSettingsReadRequest()).json();
+    expect(read.replyStyle).toBe("burst");
+  });
+
   it("PUT は不正な replyStyle を 400 で弾き、保存値を変えない（#408）", async () => {
     await setReplyStyle(local.d1, "local", "choices", T0);
     const bad = await handleSettingsWriteRequest(
@@ -555,8 +571,8 @@ describe("settings API", () => {
     );
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({
-      message: "replyStyle は normal・choices のどれかで指定してください。",
-      issues: [{ field: "replyStyle", allowed: ["normal", "choices"] }],
+      message: "replyStyle は normal・choices・burst のどれかで指定してください。",
+      issues: [{ field: "replyStyle", allowed: ["normal", "choices", "burst"] }],
     });
     expect(await readReplyStyle(local.d1, "local")).toBe("choices");
   });
@@ -607,9 +623,9 @@ describe("settings API", () => {
     expect(res.status).toBe(400);
     const body: { message: string; issues: { field: string; allowed?: string[] }[] } =
       await res.json();
-    expect(body.issues).toEqual([{ field: "replyStyle", allowed: ["normal", "choices"] }]);
+    expect(body.issues).toEqual([{ field: "replyStyle", allowed: ["normal", "choices", "burst"] }]);
     expect(body.message).toContain("replyStyle");
-    expect(body.message).toContain("normal・choices");
+    expect(body.message).toContain("normal・choices・burst");
     // 正しく送った safeMode を直す先として挙げない。
     expect(body.message).not.toContain("safeMode");
   });

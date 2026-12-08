@@ -53,6 +53,20 @@ describe("再開する会話の端末保存", () => {
     expect(readChatSession("a", "c3").pending).toBeNull();
   });
 
+  it("storyId 付きの保留を保存し読み直しても落とさない", () => {
+    const pending = {
+      characterId: "a",
+      conversationId: "c-story",
+      storyId: "story-1",
+      requestId: "request-story",
+      text: "物語つきの質問",
+      baseTurn: 1,
+    };
+    writeChatSession("a", { version: 1, conversationId: "c-story", pending });
+    expect(readChatSession("a", "c-story").pending).toEqual(pending);
+    expect(readChatSession("a").pending).toEqual(pending);
+  });
+
   it("旧形式の保留を読み、会話を切り替えても失わず、完了後は蘇らせない", () => {
     const legacy = {
       characterId: "a",
@@ -148,6 +162,17 @@ describe("通信の失敗だけを再接続の案内にする", () => {
     text: "やあ",
     baseTurn: 1,
   };
+
+  it("結んだストーリーの識別子を会話作成のPOSTへ載せる", async () => {
+    let body = "";
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      body = `${init?.body}`;
+      return new Response("data: {}\n\n");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await connectChatTurn({ ...pending, storyId: "story-1" }, new AbortController().signal);
+    expect(JSON.parse(body)).toMatchObject({ storyId: "story-1" });
+  });
 
   it("fetch が TypeError で落ちたら、再接続を促す ChatConnectionError にする", async () => {
     vi.stubGlobal(

@@ -1,8 +1,6 @@
 // 章からのコミック・プロットビデオ変換（RIT-217）。既存の会話4コマ・動画変換と同じ
-// Novita/Runware・課金台帳経路を使い、生成物は v2_chapter の列へ紐付ける。
+// Novita/Runware 経路を使い、生成物は v2_chapter の列へ紐付ける。
 import { loadOwnedChapter } from "./api-story-illustration";
-import { CurrencyError } from "./currency";
-import { chargeGeneration, refundGenerationBestEffort } from "./generation-billing";
 import { LOCAL_USER_ID } from "./identity";
 import {
   COMIC_PANEL_COUNT,
@@ -31,29 +29,13 @@ type MediaEnv = ImageEnv & VideoEnv;
 
 // ---------- 4コマ ----------
 
-const chargePanel = async (env: MediaEnv, generationId: string): Promise<string | null> => {
-  try {
-    await chargeGeneration(env.DB, { userId: "local", generationId, kind: "image" }, env);
-    return null;
-  } catch (error) {
-    return error instanceof CurrencyError ? error.message : "課金に失敗しました。";
-  }
-};
-
 // 1コマ分の生成。失敗は null を返し、呼び出し側でコマ単位の成否を集計する。
 const generatePanel = async (deps: {
   env: MediaEnv;
-  generationId: string;
   params: NovitaTxt2ImgInput;
   fetchImpl?: typeof fetch;
 }): Promise<string | null> => {
   const { env } = deps;
-  const refund = () =>
-    refundGenerationBestEffort(env.DB, {
-      userId: "local",
-      generationId: deps.generationId,
-      kind: "image",
-    });
   try {
     const client = createNovitaClient({
       apiKey: env.NOVITA_API_KEY,
@@ -62,16 +44,12 @@ const generatePanel = async (deps: {
     });
     const taskId = await client.initTxt2Img(deps.params);
     const result = await pollForImage(client, taskId);
-    if ("failedReason" in result) {
-      await refund();
-      return null;
-    }
+    if ("failedReason" in result) return null;
     const bytes = await fetchImageBytes(deps.fetchImpl ?? fetch, result.imageUrl);
     const imageKey = `images/${crypto.randomUUID()}.png`;
     await env.BUCKET.put(imageKey, bytes, { httpMetadata: { contentType: "image/png" } });
     return imageKey;
   } catch {
-    await refund();
     return null;
   }
 };
@@ -116,17 +94,13 @@ export const generateChapterComic = async (input: {
   }
 
   const panels = await Promise.all(
-    jobs.map(async (job) => {
-      const generationId = crypto.randomUUID();
-      const chargeError = await chargePanel(env, generationId);
-      if (chargeError) return null;
-      return generatePanel({
+    jobs.map((job) =>
+      generatePanel({
         env,
-        generationId,
         params: { prompt: job.prompt, negativePrompt: job.negativePrompt, ...job.params },
         fetchImpl: input.fetchImpl,
-      });
-    }),
+      }),
+    ),
   );
   await env.DB.prepare("UPDATE v2_chapter SET comic_keys = ?, updated_at = ? WHERE id = ?")
     .bind(JSON.stringify(panels), Date.now(), chapter.id)
@@ -194,14 +168,12 @@ const loadChapterMedia = async (
 
 const failVideo = async (
   env: MediaEnv,
-  generationId: string,
   chapterId: string,
   reason: string,
 ): Promise<{ ok: false; status: number; message: string }> => {
   await env.DB.prepare("UPDATE v2_chapter SET video_task_id = NULL, updated_at = ? WHERE id = ?")
     .bind(Date.now(), chapterId)
     .run();
-  await refundGenerationBestEffort(env.DB, { userId: "local", generationId, kind: "video" });
   return { ok: false, status: 502, message: `動画を生成できませんでした（${reason}）。` };
 };
 
@@ -209,12 +181,11 @@ export type ChapterVideoResult =
   | { ok: true; status: "processing" | "ok"; videoUrl?: string }
   | { ok: false; status: number; message: string };
 
-// 上流への起動部分。失敗は failVideo が task id 消去＋返金をまとめて処理する。
+// 上流への起動部分。失敗は failVideo が task id 消去をまとめて処理する。
 const launchVideo = async (
   env: MediaEnv,
   deps: {
     chapterId: string;
-    generationId: string;
     imageKey: string;
     prompt: string;
     fetchImpl?: typeof fetch;
@@ -234,7 +205,7 @@ const launchVideo = async (
       deliveryMethod: "async",
       safety: { checkContent: false },
     });
-    if (error) return await failVideo(env, deps.generationId, deps.chapterId, error);
+    if (error) return await failVideo(env, deps.chapterId, error);
     await env.DB.prepare("UPDATE v2_chapter SET video_task_id = ?, updated_at = ? WHERE id = ?")
       .bind(taskUUID, Date.now(), deps.chapterId)
       .run();
@@ -242,7 +213,6 @@ const launchVideo = async (
   } catch (error) {
     return await failVideo(
       env,
-      deps.generationId,
       deps.chapterId,
       error instanceof Error ? error.message : String(error),
     );
@@ -263,23 +233,12 @@ export const startChapterVideo = async (input: {
   if (!media?.imageKey) {
     return { ok: false, status: 422, message: "先に章の挿絵を生成してください。" };
   }
-  const generationId = crypto.randomUUID();
-  try {
-    await chargeGeneration(env.DB, { userId: "local", generationId, kind: "video" }, env);
-  } catch (error) {
-    if (error instanceof CurrencyError) {
-      return { ok: false, status: error.status, message: error.message };
-    }
-    throw error;
-  }
-
   const promptBase = [chapter.narration, chapter.body.slice(0, 200)]
     .filter(Boolean)
     .join(" ")
     .slice(0, 300);
   return launchVideo(env, {
     chapterId: chapter.id,
-    generationId,
     imageKey: media.imageKey,
     prompt: promptBase ? `${promptBase}, ${MOTION_HINT}` : MOTION_HINT,
     fetchImpl: input.fetchImpl,

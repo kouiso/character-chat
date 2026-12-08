@@ -81,6 +81,7 @@ export const PROTECTED_TABLES = [
   "v2_character_document",
   "v2_character_document_chunk",
   "v2_lore_entry",
+  "v2_foreshadow",
   "rag_chunk",
 ] as const;
 
@@ -161,6 +162,7 @@ export const CLEARABLE_TABLES: readonly TableSpec[] = [
   // ── 会話の履歴（v2） ──
   { table: "v2_chunk", kind: "history", where: (c) => `message_id IN (${c.m2})` },
   { table: "v2_message_mark", kind: "history", where: (c) => `conversation_id IN (${c.c2})` },
+  { table: "v2_foreshadow_unlock", kind: "history", where: (c) => `conversation_id IN (${c.c2})` },
   { table: "v2_image_generation", kind: "history", where: (c) => `conversation_id IN (${c.c2})` },
   { table: "v2_video_generation", kind: "history", where: (c) => `conversation_id IN (${c.c2})` },
   { table: "v2_ledger", kind: "history", where: (c) => `conversation_id IN (${c.c2})` },
