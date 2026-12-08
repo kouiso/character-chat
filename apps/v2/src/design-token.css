@@ -161,6 +161,18 @@
   --text-note-line: 20px;
   --text-tab-size: 12px;
   --text-tab-line: 16px;
+  --text-display-size: 32px;
+  --text-display-line: 40px;
+  --text-input-line: 24px;
+
+  /* 余白の刻み（KIT 3）。同じかたまりの中・かたまりの間・主ボタンの上下をここから取る */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
 
   /* 寸法。Sizes: 360x740 は上24・下16、430x932 は上59・下34 */
   --space-gutter: 20px;
@@ -172,4 +184,28 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --tab-bar-total: calc(var(--tab-bar-height) + var(--safe-bottom));
+
+  /* 部品の高さと絵の寸法（KIT 3・6） */
+  --height-fill-button: 56px;
+  --height-touch: 44px;
+  --height-icon-button: 48px;
+  --height-input: 48px;
+  --height-row: 64px;
+  --height-setting-row: 52px;
+  --height-tray-row: 44px;
+  --height-header: 56px;
+  --height-image-talk: 264px;
+  --height-image-home: 420px;
+  --height-image-meet: 516px;
+
+  /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
+  --icon-size: 24px;
+  --icon-stroke: 1.75;
+  --icon-stroke-strong: 2;
+
+  /* 動き（KIT 11）。減らす設定では opacity のみ 150ms */
+  --motion-toast: 160ms;
+  --motion-sheet-open: 240ms;
+  --motion-reduced: 150ms;
+  --motion-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }

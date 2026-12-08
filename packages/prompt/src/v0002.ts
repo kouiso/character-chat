@@ -118,6 +118,14 @@ const buildPovLine = (name: string, pov?: NarrationPov): string | undefined => {
   return undefined;
 };
 
+// #436: 返答スタイル「連続」。通数の上限は費用に直結するので定数で持つ（見積もりは docs/investigation）。
+export const BURST_MAX_BUBBLES = 5;
+
+const buildChunkLine = (burst?: boolean): string =>
+  burst
+    ? `<dialogue> は 1〜2 文の短い吹き出しに分け、1 応答に 2〜${BURST_MAX_BUBBLES} 個を続けて置く。<action> は短くてよく、60 字未満の塊を挟んでよい。`
+    : "<action> は 1 塊 60 字以上で、1 応答に 2 塊以上置く。";
+
 const buildOutputContract = (
   name: string,
   targetChars: number,
@@ -126,6 +134,7 @@ const buildOutputContract = (
   soloReaction?: boolean,
   style?: "prose" | "dialogue",
   pov?: NarrationPov,
+  burst?: boolean,
 ): string =>
   [
     "【出力形式】",
@@ -140,10 +149,10 @@ const buildOutputContract = (
     // Phase 1 duel の A3 再仕様腕（extend 発火率が erotic+climax で 33% と閾値 50% 未満だったため、
     // 仮説を extend 強制から字数下限の強制へ移した）。dropMinChars で下限だけ外す。
     dropMinChars
-      ? `<action> と <dialogue> を合わせて ${targetChars * 2} 字まで。<action> は 1 塊 60 字以上で、1 応答に 2 塊以上置く。同じ表現・同じ言い回しを繰り返さん。場面を止めず、次の展開へ進める。`
+      ? `<action> と <dialogue> を合わせて ${targetChars * 2} 字まで。${buildChunkLine(burst)}同じ表現・同じ言い回しを繰り返さん。場面を止めず、次の展開へ進める。`
       : soloReaction
-        ? `<action> と <dialogue> を合わせて ${targetChars} 字以上、${targetChars * 2} 字まで。同じ表現・同じ言い回しを繰り返さん。場面が進まん時は ${name} の応答（拒否・回避・屈服）だけで返し、相手の次の行動を待て。`
-        : `<action> と <dialogue> を合わせて ${targetChars} 字以上、${targetChars * 2} 字まで。<action> は 1 塊 60 字以上で、1 応答に 2 塊以上置く。同じ表現・同じ言い回しを繰り返さん。場面を止めず、次の展開へ進める。`,
+        ? `<action> と <dialogue> を合わせて ${targetChars} 字以上、${targetChars * 2} 字まで。${burst ? buildChunkLine(true) : ""}同じ表現・同じ言い回しを繰り返さん。場面が進まん時は ${name} の応答（拒否・回避・屈服）だけで返し、相手の次の行動を待て。`
+        : `<action> と <dialogue> を合わせて ${targetChars} 字以上、${targetChars * 2} 字まで。${buildChunkLine(burst)}同じ表現・同じ言い回しを繰り返さん。場面を止めず、次の展開へ進める。`,
     ...buildStyleLine(style),
     ...buildVoiceLine(voice),
     "登場人物は 18 歳未満を出さん。",
@@ -170,6 +179,8 @@ export const composeSystemPrompt = (input: {
   style?: "prose" | "dialogue";
   // #347: 語りの視点。first は未指定扱い（従来の契約）。
   pov?: NarrationPov;
+  // #436: 返答スタイル「連続」。総字数の帯は変えず、塊の分け方だけ短い吹き出しへ寄せる。
+  burst?: boolean;
 }): string => {
   const ledger: SceneLedger = { ...input.ledger, phase: input.phase };
   const sections = [
@@ -183,6 +194,7 @@ export const composeSystemPrompt = (input: {
       input.soloReaction,
       input.style,
       input.pov,
+      input.burst,
     ),
     ...formatUsedPhrasesBlock(input.usedPhrases ?? []),
     formatExemplar(input.exemplar),

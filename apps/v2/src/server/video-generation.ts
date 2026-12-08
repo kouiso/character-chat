@@ -1,13 +1,11 @@
 // 画像→動画変換（RIT-190）。ギャラリーの画像を first-frame に Runware videoInference（Wan）へ
 // 渡し、出来た mp4 を R2 へ保存して v2_message + v2_video_generation に記録する。
 // 動画は数分掛かるので POST は依頼の登録だけを済ませ、GET で getResponse を逐次ポーリングして
-// 完了・失敗へ終端化する。失敗行は理由を残す（将来の返金 RIT-188・課金台帳 RIT-135 の突合基）。
+// 完了・失敗へ終端化する。失敗行は理由を残す。
 import { createDb, loadCharacter, readDisplayHistory, v2VideoGenerationTable } from "@v2/db";
 import { PROMPT_VERSION } from "@v2/prompt";
 
-import { CurrencyError } from "./currency";
 import { listOwnerIds } from "./identity";
-import { chargeGeneration, refundGenerationBestEffort } from "./generation-billing";
 import { ImageGenerationError } from "./image-generation";
 
 // Wan 3.0: 720p $0.10/s。5秒で約 $0.50（上流実績 cost も行へ残す）。
@@ -24,7 +22,6 @@ export type VideoEnv = {
   BUCKET: R2Bucket;
   RUNWARE_API_KEY?: string;
   RUNWARE_API_BASE?: string;
-  V2_UNLIMITED?: string;
 };
 
 const withTimeout = (timeoutMs: number): AbortController => {
@@ -139,18 +136,6 @@ type GenerationRow = {
   failureReason: string | null;
 };
 
-// 生成課金（RIT-188）。上流へ投げる前に spend。残高不足は 409 で登録自体をしない。
-const chargeOrThrow = async (env: VideoEnv, generationId: string): Promise<void> => {
-  try {
-    await chargeGeneration(env.DB, { userId: "local", generationId, kind: "video" }, env);
-  } catch (error) {
-    if (error instanceof CurrencyError) {
-      throw new ImageGenerationError(error.message, error.status);
-    }
-    throw error;
-  }
-};
-
 const markFailed = async (db: D1Database, id: string, reason: string): Promise<void> => {
   await db
     .prepare(
@@ -159,8 +144,6 @@ const markFailed = async (db: D1Database, id: string, reason: string): Promise<v
     )
     .bind(reason, Date.now(), id)
     .run();
-  // 開始時に charge 済みの行だけここへ来る。失敗は同額を台帳へ返す（RIT-188）。
-  await refundGenerationBestEffort(db, { userId: "local", generationId: id, kind: "video" });
 };
 
 const baseRow = (input: {
@@ -225,17 +208,8 @@ export const startVideoGeneration = async (input: {
       createdAt: Date.now(),
       finishedAt: Date.now(),
     });
-    // charge 済みの失敗なので同額を返却（RIT-188）。
-    await refundGenerationBestEffort(env.DB, {
-      userId: "local",
-      generationId,
-      kind: "video",
-    });
     throw new ImageGenerationError("動画を生成できませんでした。", 502);
   };
-
-  // 生成課金（RIT-188）。上流へ投げる前に spend。残高不足は 409 で登録自体をしない。
-  await chargeOrThrow(env, generationId);
 
   const fetchImpl = input.fetchImpl ?? fetch;
   let mediaUUID: string;

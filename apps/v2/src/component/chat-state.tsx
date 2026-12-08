@@ -1,4 +1,7 @@
+import { Link } from "@tanstack/react-router";
+
 import { RouteState } from "./route-state";
+import { ArrowRightIcon } from "./screen-state";
 
 export type ChatStateKind = "loading" | "error" | "offline" | "unavailable";
 
@@ -28,5 +31,15 @@ export type ChatStateProps = {
 
 export const ChatState = ({ state, onRetry }: ChatStateProps) => {
   const copy = STATE_COPY[state];
-  return <RouteState state={state} {...copy} onRetry={onRetry} />;
+  return (
+    <section className="v2-screen v2-route-screen" aria-label={copy.title} data-chat-state={state}>
+      <div className="v2-route-screen-header">
+        <Link to="/" className="v2-quiet-link v2-quiet-link--arrow">
+          <span>一覧に戻る</span>
+          <ArrowRightIcon />
+        </Link>
+      </div>
+      <RouteState state={state} {...copy} onRetry={onRetry} />
+    </section>
+  );
 };

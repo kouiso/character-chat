@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 
 import { characterContentSchema, type CharacterContent } from "@v2/db/character-version";
 
-import { readCharacterDraft, type CharacterDraft } from "../lib/character-draft";
+import {
+  EMPTY_CHARACTER_CONTENT,
+  readCharacterDraft,
+  type CharacterDraft,
+} from "../lib/character-draft";
 
 import { CharacterAvatarPicker } from "./character-avatar-picker";
 import { CharacterMemorySection } from "./character-memory-section";
@@ -12,26 +16,6 @@ export type CharacterFormValue = CharacterContent;
 const submitLabel = (busy: boolean, avatarSending: boolean): string => {
   if (avatarSending) return "顔を送っています";
   return busy ? "保存中…" : "保存して新しい会話を始める";
-};
-
-const EMPTY: CharacterFormValue = {
-  name: "",
-  bio: "",
-  personality: "",
-  speechStyle: "",
-  appearance: "",
-  background: "",
-  worldSetting: "",
-  prologue: "",
-  greeting: "",
-  privateNotes: "",
-  userCallName: "",
-  memoryInstruction: "",
-  memoryKinds: ["fact", "preference"],
-  tags: [],
-  voiceRef: null,
-  avatarRef: null,
-  visibility: "private",
 };
 
 // voiceRef は入力欄を持たないが、draft.content の展開で保存済みの値が新しい版へ引き継がれる。
@@ -61,6 +45,7 @@ const FIELDS: Field[] = [
 
 export const CharacterForm = ({
   initial,
+  initialName,
   revision,
   draftKey,
   characterId,
@@ -68,6 +53,8 @@ export const CharacterForm = ({
   disabled = false,
 }: {
   initial?: CharacterFormValue;
+  // 空の状態から来た検索語。既存の下書きがある時は下書きを優先する。
+  initialName?: string;
   characterId?: string;
   revision: number;
   draftKey: string;
@@ -84,7 +71,7 @@ export const CharacterForm = ({
     return {
       schemaVersion: 1,
       expectedRevision: revision,
-      content: initial ?? EMPTY,
+      content: initial ?? { ...EMPTY_CHARACTER_CONTENT, name: initialName ?? "" },
       tagsText: (initial?.tags ?? []).join("、"),
     };
   });

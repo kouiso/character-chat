@@ -13,6 +13,9 @@
 | `playwright-best-practices` | https://github.com/currents-dev/playwright-best-practices-skill （`playwright-best-practices`） | 0b75b5835a87de1fdd202ba965f3bc5a27738fdf | MIT（下記 6） |
 | `vitest` | https://github.com/antfu/skills （`skills/vitest`） | 0ecc25a6dcc805074133f7315fb6965450c70990 | MIT（下記 7） |
 | `workers-best-practices`・`wrangler`・`durable-objects` | https://github.com/cloudflare/skills （`skills/<名前>`） | ff191de7d903788eceaf516a514ae7d3b56b924a | Apache-2.0（下記 8。上流に NOTICE ファイルは無い） |
+| `llm-evaluation`・`llm-application-architecture` | https://github.com/swadhinbiswas/SKILLS （`skills/ai/<名前>`。本文が指す `skills/ai/` の他の skill は入れていない） | 4498d6dff1a196ea7a6a516df9f9daeb92476518 | MIT（下記 9） |
+| `llm-as-a-judge` | https://github.com/maragudk/evals-skills （`skills/llm-as-a-judge`） | cb4ff15894ccb9e727974700624143293a905e15 | CC0-1.0（著作権表示を求めないので全文は写さない） |
+| `react-best-practices` | https://github.com/vercel-labs/agent-skills （`skills/react-best-practices`） | 5a37a6329fbad3666c3207392a6a7c0110e92efb | MIT（`SKILL.md` の `license: MIT`。上流のリポジトリ直下に LICENSE ファイルは無く、全文は写せない） |
 
 `sickn33/agentic-awesome-skills` は、独自の文書（コード以外の文章）に CC BY 4.0 を適用すると同リポジトリの `LICENSE-CONTENT` で述べています。`ai-engineer` の `SKILL.md` に CC BY 4.0 の表記そのものは含まれていません。出典のリポジトリ名と版は `SKILL.md` の `metadata.github-repo` と `metadata.github-pinned` に残してあり、帰属表示はこの文書でも行います。
 
@@ -375,3 +378,27 @@ SOFTWARE.
    See the License for the specific language governing permissions and
    limitations under the License.
 ```
+
+## 9. swadhinbiswas/SKILLS
+
+MIT License
+
+Copyright (c) 2026 Agent Skills contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

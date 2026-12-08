@@ -1,8 +1,7 @@
 // クリップ生成（RIT-30 ギャップ: Saylo のショート動画）。創作センターが選んだ
 // ギャラリー画像を first-frame に Runware videoInference へ渡し、出来た mp4 を
 // R2 へ保存して v2_clip に記録する。会話に紐付かん単発生成なので
-// v2_video_generation（会話依存）ではなく専用テーブル。課金はしない
-// （個人利用・無制限運用。V2_UNLIMITED で既存経路も課金を抜けとる）。
+// v2_video_generation（会話依存）ではなく専用テーブル。
 import { createDb, loadCharacter } from "@v2/db";
 
 import { ImageGenerationError } from "./image-generation";

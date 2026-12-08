@@ -43,3 +43,43 @@ export const readCharacterDraft = (key: string): CharacterDraft | null => {
     return null;
   }
 };
+
+// 新しい子の入力欄の初期値。おまかせの下書きもここへ重ねて、確認画面と同じ形で復元させる。
+export const EMPTY_CHARACTER_CONTENT: CharacterDraft["content"] = {
+  name: "",
+  bio: "",
+  personality: "",
+  speechStyle: "",
+  appearance: "",
+  background: "",
+  worldSetting: "",
+  prologue: "",
+  greeting: "",
+  privateNotes: "",
+  userCallName: "",
+  memoryInstruction: "",
+  memoryKinds: ["fact", "preference"],
+  tags: [],
+  voiceRef: null,
+  avatarRef: null,
+  visibility: "private",
+};
+
+export type GeneratedCharacterFields = Pick<
+  CharacterDraft["content"],
+  "name" | "bio" | "personality" | "speechStyle" | "greeting"
+>;
+
+// 確認画面（CharacterForm）は端末の下書きを最優先で復元するので、生成結果は下書きとして書く。
+export const writeGeneratedCharacterDraft = (
+  key: string,
+  generated: GeneratedCharacterFields,
+): void => {
+  const draft: CharacterDraft = {
+    schemaVersion: 1,
+    expectedRevision: 0,
+    content: { ...EMPTY_CHARACTER_CONTENT, ...generated },
+    tagsText: "",
+  };
+  localStorage.setItem(key, JSON.stringify(draft));
+};

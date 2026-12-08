@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { characterContentSchema } from "@v2/db/character-version";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { characterDraftKey } from "../lib/character-draft";
+import { characterDraftKey, writeGeneratedCharacterDraft } from "../lib/character-draft";
 
 import { CharacterForm } from "./character-form";
 
@@ -21,6 +21,21 @@ afterEach(() => {
 });
 
 describe("CharacterForm", () => {
+  it("おまかせの下書きを新しい子の入力欄へ復元する", () => {
+    const key = characterDraftKey("owner");
+    writeGeneratedCharacterDraft(key, {
+      name: "ミナト",
+      bio: "紹介",
+      personality: "人格",
+      speechStyle: "口調",
+      greeting: "ひとこと",
+    });
+    render(<CharacterForm revision={0} draftKey={key} onSubmit={vi.fn()} />);
+    expect(screen.getByLabelText("名前")).toHaveValue("ミナト");
+    expect(screen.getByLabelText("初回のひとこと")).toHaveValue("ひとこと");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("未完成の下書きと元のrevisionを復元し、別所有者には混ぜない", async () => {
     const key = characterDraftKey("owner", "character");
     const first = render(
@@ -82,6 +97,27 @@ describe("CharacterForm", () => {
       expect(face.getAttribute("src")).toContain(`ref=${encodeURIComponent(avatarRef)}`);
     },
   );
+
+  it("検索語を新規作成の名前へ入れ、既存の下書きを優先する", () => {
+    const key = characterDraftKey("owner", "new");
+    const first = render(
+      <CharacterForm initialName="ななし" revision={0} draftKey={key} onSubmit={vi.fn()} />,
+    );
+    expect(screen.getByLabelText("名前")).toHaveValue("ななし");
+    first.unmount();
+
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        schemaVersion: 1,
+        expectedRevision: 0,
+        content: { ...content, name: "下書きの名前" },
+        tagsText: "",
+      }),
+    );
+    render(<CharacterForm initialName="ななし" revision={0} draftKey={key} onSubmit={vi.fn()} />);
+    expect(screen.getByLabelText("名前")).toHaveValue("下書きの名前");
+  });
 
   it("保存失敗で入力を保持し、成功した時だけ下書きを消す", async () => {
     const save = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);

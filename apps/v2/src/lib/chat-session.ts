@@ -7,6 +7,7 @@ import type { ChatSseEvent } from "./sse-events";
 const pendingSchema = z.object({
   requestId: z.string(),
   conversationId: z.string(),
+  storyId: z.string().optional(),
   characterId: z.string(),
   text: z.string(),
   baseTurn: z.number().int().positive(),
@@ -543,6 +544,7 @@ export const connectChatTurn = async (
       signal,
       body: JSON.stringify({
         conversationId: pending.conversationId,
+        storyId: pending.storyId,
         requestId: pending.requestId,
         text: pending.text,
         retry,

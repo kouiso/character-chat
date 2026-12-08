@@ -22,7 +22,8 @@ const extractJson = (text: string): unknown => {
 };
 
 const ratio = (value: unknown, arm: string): number => {
-  const ratioValue = (value as Record<string, { ratio?: number }>)[arm]?.ratio;
+  // memory-recall の実行結果は arms の内側へ入る。週次網が読む形を試験台の schema に合わせる。
+  const ratioValue = (value as { arms?: Record<string, { ratio?: number }> }).arms?.[arm]?.ratio;
   if (typeof ratioValue !== "number" || !Number.isFinite(ratioValue))
     throw new Error(`実行結果に ${arm} アームの正答率がありません。`);
   return ratioValue;
