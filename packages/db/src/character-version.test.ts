@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { characterContentSchema, composeSystemPrompt } from "./character-version";
+import {
+  canonicalContentJson,
+  characterContentSchema,
+  composeSystemPrompt,
+  storedCharacterContentSchema,
+} from "./character-version";
 
 const valid = {
   name: "案内役",
@@ -37,7 +42,7 @@ describe("characterContentSchema の記憶の方針", () => {
 // 入力項目の棚卸し（#344、docs/investigation/2026-11-30-character-fields-inventory.md）の
 // 一覧が実装とずれたら気づけるよう、項目名とモデルに渡る項目を固定する。項目を足す時は棚卸しも更新する。
 describe("キャラの入力項目の一覧", () => {
-  it("保存する項目は棚卸しの16個", () => {
+  it("保存する項目は棚卸しの17個", () => {
     expect(Object.keys(characterContentSchema.shape).sort()).toEqual(
       [
         "name",
@@ -50,6 +55,7 @@ describe("キャラの入力項目の一覧", () => {
         "prologue",
         "greeting",
         "privateNotes",
+        "userCallName",
         "memoryInstruction",
         "memoryKinds",
         "tags",
@@ -86,5 +92,81 @@ describe("キャラの入力項目の一覧", () => {
     }
     expect(prompt).not.toContain("紹介文の印");
     expect(prompt).not.toContain("タグの印");
+  });
+});
+
+describe("キャラごとの呼び方（userCallName）", () => {
+  it("30 字まで通り、31 字は失敗し、前後の空白は取る", () => {
+    expect(
+      characterContentSchema.safeParse({ ...valid, userCallName: "あ".repeat(30) }).success,
+    ).toBe(true);
+    expect(
+      characterContentSchema.safeParse({ ...valid, userCallName: "あ".repeat(31) }).success,
+    ).toBe(false);
+    expect(characterContentSchema.parse({ ...valid, userCallName: "  先輩 " }).userCallName).toBe(
+      "先輩",
+    );
+  });
+
+  it("入れると指示文に出て、キャラ側を優先する旨も付く", () => {
+    const prompt = composeSystemPrompt(
+      characterContentSchema.parse({ ...valid, userCallName: "お嬢様" }),
+    );
+    expect(prompt).toContain("【ユーザーの呼び方】");
+    expect(prompt).toContain("ユーザーを『お嬢様』と呼ぶ");
+    expect(prompt).toContain("こちらを使う");
+  });
+
+  it("入力に「」『』が含まれても、節の中では取り除く（judge が語尾として拾わんため）", () => {
+    const prompt = composeSystemPrompt(
+      characterContentSchema.parse({ ...valid, userCallName: "「先輩」" }),
+    );
+    expect(prompt).toContain("ユーザーを『先輩』と呼ぶ");
+    expect(prompt).not.toContain("「");
+  });
+
+  it("呼び方のキーが無い旧い版の内容でも、節を出さずに指示文を組める", () => {
+    const legacy = { ...characterContentSchema.parse(valid) } as Record<string, unknown>;
+    delete legacy.userCallName;
+    const prompt = composeSystemPrompt(legacy as Parameters<typeof composeSystemPrompt>[0]);
+    expect(prompt).not.toContain("ユーザーの呼び方");
+    expect(prompt).not.toContain("undefined");
+  });
+
+  it("『』と、文字の間に混じった括弧も保存の時点で取り除く", () => {
+    expect(characterContentSchema.parse({ ...valid, userCallName: "『先輩』" }).userCallName).toBe(
+      "先輩",
+    );
+    expect(
+      characterContentSchema.parse({ ...valid, userCallName: "太『郎』君" }).userCallName,
+    ).toBe("太郎君");
+  });
+
+  it("括弧だけの入力は保存の時点で空になり、節も出ず、正規形にも入らない", () => {
+    const content = characterContentSchema.parse({ ...valid, userCallName: "「」" });
+    expect(content.userCallName).toBe("");
+    expect(composeSystemPrompt(content)).not.toContain("ユーザーの呼び方");
+    expect(canonicalContentJson(content)).not.toContain("userCallName");
+  });
+
+  it("空なら節ごと出ない", () => {
+    expect(composeSystemPrompt(characterContentSchema.parse(valid))).not.toContain(
+      "ユーザーの呼び方",
+    );
+  });
+
+  it("呼び方なしで保存済みの版を読むと空になり、そのまま保存し直せる", () => {
+    const stored = storedCharacterContentSchema.parse({ ...valid, tags: [], avatarRef: null });
+    expect(stored.userCallName).toBe("");
+    expect(characterContentSchema.safeParse(stored).success).toBe(true);
+  });
+
+  it("呼び方が空なら、項目を足す前の版と同じ正規形（＝同じハッシュ）になる", () => {
+    const withEmpty = characterContentSchema.parse(valid);
+    const before = { ...withEmpty } as Record<string, unknown>;
+    delete before.userCallName;
+    const legacyJson = JSON.stringify(before, Object.keys(before).sort());
+    expect(canonicalContentJson(withEmpty)).toBe(legacyJson);
+    expect(canonicalContentJson({ ...withEmpty, userCallName: "先輩" })).toContain("userCallName");
   });
 });

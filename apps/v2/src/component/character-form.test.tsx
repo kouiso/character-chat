@@ -158,6 +158,18 @@ describe("CharacterForm", () => {
     );
   });
 
+  it("呼び方を入れて保存すると userCallName として送る", async () => {
+    const save = vi.fn().mockResolvedValue(true);
+    render(<CharacterForm initial={content} revision={1} draftKey="call-name" onSubmit={save} />);
+    const input = screen.getByLabelText("あなたの呼び方（このキャラがあなたを呼ぶ名前）");
+    expect(input).toHaveValue("");
+    fireEvent.change(input, { target: { value: "先輩" } });
+    fireEvent.click(screen.getByRole("button", { name: submitName }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ userCallName: "先輩" }), 1),
+    );
+  });
+
   it("顔の取り込み中は保存を止め、完了後は選んだ顔で保存できる", async () => {
     let finishUpload: ((response: Response) => void) | undefined;
     vi.stubGlobal(
@@ -307,6 +319,7 @@ describe("CharacterForm の入力欄の一覧", () => {
       "世界設定",
       "プロローグ",
       "隠し設定（モデルには送信・共有画面には非表示）",
+      "あなたの呼び方（このキャラがあなたを呼ぶ名前）",
       "タグ",
       "公開設定",
     ]);

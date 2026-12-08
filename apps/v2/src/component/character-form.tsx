@@ -40,6 +40,7 @@ const FIELDS: Field[] = [
     max: 4000,
     multiline: true,
   },
+  { key: "userCallName", label: "あなたの呼び方（このキャラがあなたを呼ぶ名前）", max: 30 },
 ];
 
 export const CharacterForm = ({

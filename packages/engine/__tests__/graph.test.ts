@@ -1711,6 +1711,56 @@ describe("createTurnGraph", () => {
       expect(allLines).toContain("新しい出来事か動作を一つだけ書け");
     });
 
+    test("G-11b: キャラ専用の呼び方がある時、二人称違反の書き直しはその呼び方を指す", () => {
+      const voice = {
+        firstPerson: ["わたし"],
+        secondPerson: ["あなた"],
+        endings: [],
+        tics: [],
+        userCallName: "先輩",
+      };
+      const judge: JudgeResult = {
+        ok: false,
+        reasons: ["voice"],
+        warnings: [],
+        checks: {
+          ngram: { ok: true, ratio: 0, matchedPhrases: [], exactRepeat: false },
+          nearDuplicate: { ok: true, matches: [] },
+          voice: { ok: false, forbiddenAddress: "お前" },
+          format: { ok: true },
+          empty: { ok: true },
+        },
+      };
+      const lines = regenReasonLines(judge, voice, "テスト子").join("\n");
+      expect(lines).toContain("相手の呼び方は「先輩」を使う。「お前」は使わん。");
+      expect(lines).not.toContain("「あなた」だけを使う");
+    });
+
+    test("G-11c: 禁止語が呼び方の一部（太郎君の「君」）なら、呼び方の中以外での禁止にする", () => {
+      const voice = {
+        firstPerson: ["わたし"],
+        secondPerson: ["あなた"],
+        endings: [],
+        tics: [],
+        userCallName: "太郎君",
+      };
+      const judge: JudgeResult = {
+        ok: false,
+        reasons: ["voice"],
+        warnings: [],
+        checks: {
+          ngram: { ok: true, ratio: 0, matchedPhrases: [], exactRepeat: false },
+          nearDuplicate: { ok: true, matches: [] },
+          voice: { ok: false, forbiddenAddress: "君" },
+          format: { ok: true },
+          empty: { ok: true },
+        },
+      };
+      expect(regenReasonLines(judge, voice, "テスト子").join("\n")).toContain(
+        "相手の呼び方は「太郎君」を使う。「君」は「太郎君」の中以外では使わん。",
+      );
+    });
+
     test("G-12: 記録（console）に塊の本文が出ない", async () => {
       const store = createMemoryTurnStore();
       const secretBody = "画面に出さん落ちた塊の本文そのもの";

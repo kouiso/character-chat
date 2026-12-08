@@ -280,3 +280,82 @@ describe("voiceCheck: 自分の名前を三人称の主語にした語り", () =
     }
   });
 });
+
+// db の composeSystemPrompt が出す「ユーザーの呼び方」節（書式は character-version.ts と揃える）。
+const callNameSection = (name: string) =>
+  `【ユーザーの呼び方】\nユーザーを『${name}』と呼ぶ。あなたの設定と食い違う時はこちらを使う。`;
+
+describe("キャラごとの呼び方の節", () => {
+  it("呼び方を読み、二人称の指定が無いシートでは二人称の判定を始めない", () => {
+    const voice = extractVoice(["一人称: わたし", callNameSection("先輩")].join("\n\n"));
+    expect(voice.userCallName).toBe("先輩");
+    expect(voice.secondPerson).toEqual([]);
+    expect(voiceCheck("<dialogue>君は誰？</dialogue>", voice).forbiddenAddress).toBeUndefined();
+  });
+
+  it("節の文を語尾として拾わない", () => {
+    const voice = extractVoice(callNameSection("先輩"));
+    expect(voice.endings).toEqual([]);
+  });
+
+  it("二人称が「あなた」のシートでも、呼び方に含まれる「君」は許し、含まれない「お前」は禁止のまま", () => {
+    const voice = extractVoice(["二人称: あなた", callNameSection("太郎君")].join("\n\n"));
+    expect(
+      voiceCheck("<dialogue>太郎君、行こう</dialogue>", voice).forbiddenAddress,
+    ).toBeUndefined();
+    expect(voiceCheck("<dialogue>お前、行こう</dialogue>", voice).forbiddenAddress).toBe("お前");
+  });
+
+  it("呼び方に一人称の語（うち）を含んでも呼び方としての出現は通し、名前と別の「うち」は禁止のまま", () => {
+    const voice = extractVoice(["一人称: わたし", callNameSection("うちださん")].join("\n\n"));
+    expect(
+      voiceCheck("<dialogue>うちださん、こんにちは</dialogue>", voice).forbiddenPronoun,
+    ).toBeUndefined();
+    expect(voiceCheck("<dialogue>うちださん、うちは待つ</dialogue>", voice).forbiddenPronoun).toBe(
+      "うち",
+    );
+    // 呼び方を取り除いた前後の文字がつながっても、別の語として誤検出しない。
+    const split = extractVoice(["一人称: わたし", callNameSection("ださ")].join("\n\n"));
+    expect(voiceCheck("<dialogue>うださち</dialogue>", split).forbiddenPronoun).toBeUndefined();
+  });
+
+  it("呼び方の中の「君」だけを許し、呼び方と別に単独で出た「君」は禁止のまま", () => {
+    const voice = extractVoice(["二人称: あなた", callNameSection("太郎君")].join("\n\n"));
+    expect(voiceCheck("<dialogue>太郎君、君はどう思う？</dialogue>", voice).forbiddenAddress).toBe(
+      "君",
+    );
+  });
+
+  it("別人の名前の敬称の「君」は二人称違反にしない", () => {
+    const voice = extractVoice(["二人称: あなた", callNameSection("太郎君")].join("\n\n"));
+    expect(
+      voiceCheck("<dialogue>太郎君、次郎君にも聞いて、John君にも聞こう</dialogue>", voice)
+        .forbiddenAddress,
+    ).toBeUndefined();
+  });
+
+  it("呼び方より長い一人称（呼び方「わた」に対する「わたし」）は隠れず、禁止のまま", () => {
+    const voice = extractVoice(["一人称: 僕", callNameSection("わた")].join("\n\n"));
+    expect(voiceCheck("<dialogue>わたしはそう思う</dialogue>", voice).forbiddenPronoun).toBe(
+      "わたし",
+    );
+  });
+
+  it("呼び方と助詞「しか」をまたぐ文字列は一人称「わたし」にしない", () => {
+    const voice = extractVoice(["一人称: 僕", callNameSection("わた")].join("\n\n"));
+    expect(
+      voiceCheck("<dialogue>わたしか持っていない鍵だよ</dialogue>", voice).forbiddenPronoun,
+    ).toBeUndefined();
+  });
+
+  it("呼び方そのものが一人称の語なら許し、同じ台詞でも呼び方が別の名前なら禁止になる", () => {
+    const sameWord = extractVoice(["一人称: 僕", callNameSection("わたし")].join("\n\n"));
+    expect(
+      voiceCheck("<dialogue>わたし、行こう</dialogue>", sameWord).forbiddenPronoun,
+    ).toBeUndefined();
+    const otherName = extractVoice(["一人称: 僕", callNameSection("太郎")].join("\n\n"));
+    expect(voiceCheck("<dialogue>わたし、行こう</dialogue>", otherName).forbiddenPronoun).toBe(
+      "わたし",
+    );
+  });
+});

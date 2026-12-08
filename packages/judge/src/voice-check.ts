@@ -4,6 +4,8 @@ export type Voice = {
   endings: string[];
   // シートの口癖（verbal_tics / 口癖）。judge では使わず、prompt が出力契約に載せる。
   tics: string[];
+  // キャラごとの呼び方（composeSystemPrompt の「ユーザーの呼び方」節）。二人称の禁止判定で許す。
+  userCallName?: string;
 };
 
 const LIST_SEPARATOR = /[,/、，]/;
@@ -66,7 +68,8 @@ export const extractVoice = (rawSheet: string): Voice => {
       ? endingsFromLabel
       : [...sheet.matchAll(/「([^」]+)」/g)].map((match) => match[1]);
   const tics = extractListField(sheet, ["verbal_tics", "口癖"]);
-  return { firstPerson, secondPerson, endings, tics };
+  const userCallName = /【ユーザーの呼び方】\nユーザーを『([^』]+)』と呼ぶ/.exec(sheet)?.[1];
+  return { firstPerson, secondPerson, endings, tics, ...(userCallName ? { userCallName } : {}) };
 };
 
 export type VoiceResult = {
@@ -141,15 +144,117 @@ const findForbiddenPronoun = (
   if (voice.firstPerson.length === 0) return undefined;
   return FIRST_PERSON_PRONOUNS.find((pronoun) => {
     if (voice.firstPerson.includes(pronoun)) return false;
-    if (narration.includes(pronoun)) return true;
-    return pronoun !== "自分" && dialogue.includes(pronoun);
+    if (occursOutsideCallName(narration, pronoun, voice.userCallName)) return true;
+    return pronoun !== "自分" && occursOutsideCallName(dialogue, pronoun, voice.userCallName);
   });
+};
+
+const JAPANESE_WORD_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ーA-Za-z0-9_]/u;
+// 接続できる助詞・接尾辞だけを代名詞の右側へ許す。日本語は空白で区切らないので、
+// この判定がないと「次郎君」の敬称を二人称「君」と読み違える。
+const PRONOUN_SUFFIXES = [
+  "ばかり",
+  "らしい",
+  "から",
+  "まで",
+  "より",
+  "だけ",
+  "しか",
+  "たち",
+  "ども",
+  "自身",
+  "です",
+  "等",
+  "方",
+  "じゃ",
+  "は",
+  "が",
+  "を",
+  "に",
+  "へ",
+  "で",
+  "も",
+  "の",
+  "や",
+  "と",
+  "ね",
+  "よ",
+  "な",
+  "ぞ",
+  "ぜ",
+  "だ",
+  "か",
+  "ら",
+];
+
+const hasPronounLeftBoundary = (text: string, at: number): boolean => {
+  const previous = text[at - 1];
+  if (!previous) return true;
+  if (!JAPANESE_WORD_CHAR.test(previous)) return true;
+  // 助詞・終助詞の直後は空白が無くても次の語になる（「熱が僕」「ねえ君」）。
+  return [
+    "は",
+    "が",
+    "を",
+    "に",
+    "へ",
+    "で",
+    "も",
+    "の",
+    "や",
+    "と",
+    "ね",
+    "よ",
+    "な",
+    "さ",
+    "ぞ",
+    "ぜ",
+    "わ",
+  ].includes(previous);
+};
+
+const hasPronounRightBoundary = (text: string, end: number): boolean => {
+  const next = text[end];
+  if (!next || !JAPANESE_WORD_CHAR.test(next)) return true;
+  const rest = text.slice(end);
+  for (const suffix of PRONOUN_SUFFIXES) {
+    if (!rest.startsWith(suffix)) continue;
+    // 「か」だけは疑問・強調の終助詞と、「わた＋しか」の跨ぎを見分ける。
+    // 次が日本語の語なら終助詞として読めず、跨ぎ側と見る（「わたしか持って」）。
+    if (suffix === "か") {
+      const after = text[end + suffix.length];
+      return !after || !JAPANESE_WORD_CHAR.test(after);
+    }
+    return true;
+  }
+  return false;
+};
+
+// token の出現のうち、呼び方の出現範囲に全体が収まらず、かつ代名詞として読めるものが1つでもあるか。
+// 呼び方に含まれる語（「うちださん」の「うち」、「太郎君」の「君」）だけを許し、呼び方と別に
+// 出た語や、呼び方より長い語（呼び方「わた」に対する「わたし」）は検査に残すため、文字列の
+// 置換でなく範囲で判定する。
+const occursOutsideCallName = (text: string, token: string, callName?: string): boolean => {
+  const ranges: Array<[number, number]> = [];
+  if (callName) {
+    for (let at = text.indexOf(callName); at !== -1; at = text.indexOf(callName, at + 1)) {
+      ranges.push([at, at + callName.length]);
+    }
+  }
+  for (let at = text.indexOf(token); at !== -1; at = text.indexOf(token, at + 1)) {
+    const end = at + token.length;
+    if (ranges.some(([from, to]) => from <= at && end <= to)) continue;
+    if (hasPronounLeftBoundary(text, at) && hasPronounRightBoundary(text, end)) return true;
+  }
+  return false;
 };
 
 const findForbiddenAddress = (dialogue: string, voice: Voice): string | undefined => {
   if (voice.secondPerson.length === 0) return undefined;
   return SECOND_PERSON_PRONOUNS.find(
-    (pronoun) => !voice.secondPerson.includes(pronoun) && dialogue.includes(pronoun),
+    (pronoun) =>
+      !voice.secondPerson.includes(pronoun) &&
+      occursOutsideCallName(dialogue, pronoun, voice.userCallName),
   );
 };
 
