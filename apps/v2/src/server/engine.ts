@@ -40,6 +40,7 @@ import {
   readChatMode,
   readChatStyle,
   readNarrationPov,
+  readReplyStyle,
   readSafeMode,
   readUserPersonaForPrompt,
   type ChatMode,
@@ -242,12 +243,14 @@ const readTurnSettings = async (database: D1Database | undefined) =>
         chatMode: await readChatMode(database, LOCAL_USER_ID),
         chatStyle: await readChatStyle(database, LOCAL_USER_ID),
         narrationPov: await readNarrationPov(database, LOCAL_USER_ID),
+        replyStyle: await readReplyStyle(database, LOCAL_USER_ID),
       }
     : {
         safeMode: false,
         chatMode: "standard" as const,
         chatStyle: "balanced" as const,
         narrationPov: "first" as const,
+        replyStyle: "normal" as const,
       };
 
 // キー未設定・character 不在はストリームを開く前に throw して、呼び出し側が
@@ -257,7 +260,9 @@ export const startTurn = async (
 ): Promise<{ conversationId: string; events: AsyncGenerator<TurnEvent> }> => {
   // セーフモードはターン開始時の設定で決める（切替は次ターンから効く・RIT-199）。
   const { env: modelEnv } = await getPlatform();
-  const { safeMode, chatMode, chatStyle, narrationPov } = await readTurnSettings(modelEnv.DB);
+  const { safeMode, chatMode, chatStyle, narrationPov, replyStyle } = await readTurnSettings(
+    modelEnv.DB,
+  );
   const userPersona = await readUserPersonaForPrompt(modelEnv.DB, LOCAL_USER_ID);
   const models = await getModels(safeMode, chatMode, input.expectedTurn);
   const db = await getDb();
@@ -278,6 +283,7 @@ export const startTurn = async (
     charScale: CHAT_MODE_CHAR_SCALE[chatMode],
     style: chatStyle === "balanced" ? undefined : chatStyle,
     pov: narrationPov === "first" ? undefined : narrationPov,
+    burst: replyStyle === "burst" ? true : undefined,
     userPersona,
     contextBudget: contextBudgetFromEnv(env),
     // 固定の記憶は vector が無い環境でも指示文へ入れるため、常に渡す（RIT-92）。

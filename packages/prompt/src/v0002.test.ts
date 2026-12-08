@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { exemplarForPhase, targetCharsForPhase } from "./exemplars";
-import { composeSystemPrompt, emptyLedger, MAX_SYSTEM_CHARS, PROMPT_VERSION } from "./v0002";
+import {
+  BURST_MAX_BUBBLES,
+  composeSystemPrompt,
+  emptyLedger,
+  MAX_SYSTEM_CHARS,
+  PROMPT_VERSION,
+} from "./v0002";
 
 import type { SceneLedger } from "./v0002";
 
@@ -139,6 +145,27 @@ describe("composeSystemPrompt v0002", () => {
     }
     // 内心は視点に関わらず一人称のまま。
     expect(third).toContain("<inner> は 1 応答に 1 回だけ");
+  });
+
+  it("連続は塊の分け方の行だけ差し替わり、総字数の帯と未指定の契約は変わらん（#436）", () => {
+    const base = {
+      sheet: "一人称: わたし",
+      name: "桜庭 さくら",
+      ledger: emptyLedger(),
+      phase: "conversation" as const,
+      targetChars: 200,
+      exemplar: EXEMPLAR,
+    };
+    const plain = composeSystemPrompt(base);
+    const burst = composeSystemPrompt({ ...base, burst: true });
+    expect(composeSystemPrompt({ ...base, burst: false })).toBe(plain);
+    expect(plain).toContain("<action> は 1 塊 60 字以上");
+    expect(burst).not.toContain("1 塊 60 字以上");
+    expect(burst).toContain(`2〜${BURST_MAX_BUBBLES} 個を続けて置く`);
+    expect(burst).toContain("合わせて 200 字以上、400 字まで");
+    const dropped = composeSystemPrompt({ ...base, burst: true, dropMinChars: true });
+    expect(dropped).not.toContain("1 塊 60 字以上");
+    expect(dropped).toContain("合わせて 400 字まで");
   });
 
   it("上限（MAX_SYSTEM_CHARS）を超える場合は throw する", () => {

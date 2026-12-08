@@ -324,6 +324,8 @@ export type TurnGraphDeps = {
   style?: "prose" | "dialogue";
   // #347: 語りの視点（first は未指定）。<action> の書き方だけ変える。
   pov?: NarrationPov;
+  // #436: 返答スタイル「連続」（短い吹き出しを複数返す）。総字数の帯・続き生成の閾値は変えん。
+  burst?: boolean;
   // RIT-30 ギャップ: キャラから見たユーザーの人物像。設定時だけコンテキスト 1 塊として
   // 履歴の直前へ差す（キャラの systemPrompt には混ぜん。保存プロンプト版も据え置き）。
   userPersona?: string;
@@ -885,6 +887,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           dropMinChars: deps.dropMinChars,
           style: deps.style,
           pov: deps.pov,
+          burst: deps.burst,
           soloReaction: deps.soloReaction,
         });
         const { messages, omittedMessages, oldestIncludedTurn } = buildConversationContext(
