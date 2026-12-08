@@ -731,6 +731,37 @@ describe("createTurnGraph", () => {
     }
   });
 
+  test("連続の時だけ生成への指示が短い吹き出しになり、複数の塊は1ターンで終わる（#436）", async () => {
+    const reply =
+      "<response><action>窓辺で小さく手を振った</action><dialogue>おはよう、待ってたよ</dialogue><dialogue>今日は早いんだね</dialogue><dialogue>ちょっと嬉しいの</dialogue></response>";
+    const run = async (burst: boolean | undefined) => {
+      const store = createMemoryTurnStore();
+      const graph = createTurnGraph({
+        model: new FakeListChatModel({ responses: [reply] }),
+        store,
+        extendBelowRatio: 0,
+        burst,
+      });
+      const events: TurnEvent[] = [];
+      for await (const event of runTurn(
+        graph,
+        { conversationId: `conv-burst-${burst}`, userText: "おはよう", character },
+        `conv-burst-${burst}`,
+      )) {
+        events.push(event);
+      }
+      return { store, events };
+    };
+    const burst = await run(true);
+    const plain = await run(undefined);
+    expect(generationAt(burst.store, 0, "conv-burst-true").systemPrompt).toContain("短い吹き出し");
+    expect(generationAt(plain.store, 0, "conv-burst-undefined").systemPrompt).not.toContain(
+      "短い吹き出し",
+    );
+    expect(burst.events.filter(isChunkEvent)).toHaveLength(4);
+    expect(burst.events.filter((event) => event.type === "done")).toHaveLength(1);
+  });
+
   test("二人称・三人称では提示した視点別例示の写しを反復として書き直す（#347）", async () => {
     for (const pov of ["second", "third"] as const) {
       const copied = splitChunks(exemplarForPhase("conversation", pov))[0];

@@ -8,6 +8,7 @@ import type * as V2Engine from "@v2/engine";
 const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 const captured = vi.hoisted(() => ({
   budget: undefined as Partial<ContextBudget> | undefined,
+  burst: undefined as boolean | undefined,
   model: undefined as { responses?: string[] } | undefined,
   retrieveLoreEntries: undefined as ((query: string) => Promise<unknown[]>) | undefined,
   retrieveMemories: undefined as
@@ -88,12 +89,14 @@ vi.mock("@v2/engine", async (importOriginal) => ({
   ...(await importOriginal<typeof V2Engine>()),
   createTurnGraph: (deps: {
     contextBudget?: Partial<ContextBudget>;
+    burst?: boolean;
     model?: { responses?: string[] };
     retrieveLoreEntries?: (query: string) => Promise<unknown[]>;
     retrieveMemories?: (conversationId: string, query: string) => Promise<unknown>;
   }) => {
     versionState.calls.push("create-graph");
     captured.budget = deps.contextBudget;
+    captured.burst = deps.burst;
     captured.model = deps.model;
     captured.retrieveLoreEntries = deps.retrieveLoreEntries;
     captured.retrieveMemories = deps.retrieveMemories;
@@ -108,6 +111,7 @@ const start = () => startTurn({ characterId: "c", conversationId: "conv", text: 
 
 beforeEach(() => {
   captured.budget = undefined;
+  captured.burst = undefined;
   captured.model = undefined;
   captured.retrieveLoreEntries = undefined;
   captured.retrieveMemories = undefined;
@@ -117,6 +121,27 @@ beforeEach(() => {
   loreState.error = undefined;
   versionState.available = true;
   versionState.calls = [];
+});
+
+// 設定の行だけを返す最小の D1。reply_style 以外の列は行なし（既定値）で読ませる。
+const dbWithReplyStyle = (replyStyle: string) => ({
+  prepare: (sql: string) => ({
+    bind: () => ({
+      first: async () => (sql.includes("SELECT reply_style") ? { reply_style: replyStyle } : null),
+    }),
+  }),
+});
+
+describe("startTurn の返答スタイル（#436）", () => {
+  it.each([
+    ["burst", true],
+    ["normal", undefined],
+    ["choices", undefined],
+  ])("設定が %s の時、グラフへ渡す burst は %s", async (replyStyle, expected) => {
+    platform.env = { APP_ENV: "test", V2_FAKE_MODEL: "1", DB: dbWithReplyStyle(replyStyle) };
+    await start();
+    expect(captured.burst).toBe(expected);
+  });
 });
 
 describe("startTurn の履歴予算", () => {
