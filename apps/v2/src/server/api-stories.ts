@@ -157,6 +157,13 @@ export const handleStoryPut = async (storyId: string, request: Request): Promise
 export const handleStoryDelete = async (storyId: string): Promise<Response> => {
   const { env } = await getPlatform();
   if (!(await ownsStory(env.DB, storyId))) return json(404, { error: "story_not_found" });
+  // D1 の foreign key だけに頼ると未適用環境で解放記録が残るため、消える範囲を明示する。
+  await env.DB.prepare(
+    "DELETE FROM v2_conversation_foreshadow WHERE foreshadow_id IN (SELECT id FROM v2_foreshadow WHERE story_id = ?)",
+  )
+    .bind(storyId)
+    .run();
+  await env.DB.prepare("DELETE FROM v2_foreshadow WHERE story_id = ?").bind(storyId).run();
   await env.DB.prepare("DELETE FROM v2_chapter WHERE story_id = ?").bind(storyId).run();
   await env.DB.prepare("DELETE FROM v2_story WHERE id = ?").bind(storyId).run();
   return json(200, { ok: true });

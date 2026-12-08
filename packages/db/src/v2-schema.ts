@@ -774,6 +774,52 @@ export const v2StoryTable = sqliteTable(
   (table) => [index("idx_v2_story_user").on(table.userId)],
 );
 
+// #372: 伏線の定義と会話ごとの解放記録。reveal は解放までモデルへ出さんため、
+// 定義と記録を分けて持つ。
+export const v2ForeshadowTable = sqliteTable(
+  "v2_foreshadow",
+  {
+    id: text("id").primaryKey(),
+    storyId: text("story_id")
+      .notNull()
+      .references(() => v2StoryTable.id, { onDelete: "cascade" }),
+    hint: text("hint").notNull().default(""),
+    condition: text("condition").notNull(),
+    reveal: text("reveal").notNull(),
+    ord: integer("ord").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("idx_v2_foreshadow_story").on(table.storyId, table.ord),
+    check("v2_foreshadow_condition_len", sql`length(${table.condition}) <= 200`),
+    check("v2_foreshadow_reveal_len", sql`length(${table.reveal}) <= 500`),
+  ],
+);
+
+export const v2ConversationForeshadowTable = sqliteTable(
+  "v2_conversation_foreshadow",
+  {
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => v2ConversationTable.id, { onDelete: "cascade" }),
+    foreshadowId: text("foreshadow_id")
+      .notNull()
+      .references(() => v2ForeshadowTable.id, { onDelete: "cascade" }),
+    unlockedTurn: integer("unlocked_turn").notNull(),
+    unlockedBy: text("unlocked_by", { enum: ["model", "manual"] }).notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conversationId, table.foreshadowId] }),
+    index("idx_v2_conversation_foreshadow_foreshadow").on(table.foreshadowId),
+    check(
+      "v2_conversation_foreshadow_by_check",
+      sql`${table.unlockedBy} in ('model','manual')`,
+    ),
+  ],
+);
+
 export const v2ChapterTable = sqliteTable(
   "v2_chapter",
   {

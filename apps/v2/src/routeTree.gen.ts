@@ -92,6 +92,7 @@ import { Route as ApiChatIdWithdrawRouteImport } from './routes/api/chat/$id_/wi
 import { Route as ApiClipsIdPlayRouteImport } from './routes/api/clips/$id_/play'
 import { Route as ApiGroupsIdMessagesRouteImport } from './routes/api/groups/$id_/messages'
 import { Route as ApiStoriesIdChaptersRouteImport } from './routes/api/stories/$id_/chapters'
+import { Route as ApiStoriesIdForeshadowsRouteImport } from './routes/api/stories/$id_/foreshadows'
 import { Route as ApiCatalogIdCommentsCidRouteImport } from './routes/api/catalog/$id_/comments/$cid'
 import { Route as ApiCharactersIdDocumentsDocRouteImport } from './routes/api/characters/$id_/documents/$doc'
 import { Route as ApiCharactersIdLoreLoreRouteImport } from './routes/api/characters/$id_/lore/$lore'
@@ -101,6 +102,7 @@ import { Route as ApiCharactersIdVersionsVersionRouteImport } from './routes/api
 import { Route as ApiProactiveCharactersIdSettingsRouteImport } from './routes/api/proactive/characters/$id_/settings'
 import { Route as ApiStoriesIdChaptersCidRouteImport } from './routes/api/stories/$id_/chapters/$cid'
 import { Route as ApiStoriesIdChaptersReorderRouteImport } from './routes/api/stories/$id_/chapters/reorder'
+import { Route as ApiStoriesIdForeshadowsFidRouteImport } from './routes/api/stories/$id_/foreshadows/$fid'
 import { Route as ApiCharactersIdVersionsVersionAvatarRouteImport } from './routes/api/characters/$id_/versions/$version_/avatar'
 import { Route as ApiStoriesIdChaptersCidComicRouteImport } from './routes/api/stories/$id_/chapters/$cid_/comic'
 import { Route as ApiStoriesIdChaptersCidIllustrationRouteImport } from './routes/api/stories/$id_/chapters/$cid_/illustration'
@@ -522,6 +524,11 @@ const ApiStoriesIdChaptersRoute = ApiStoriesIdChaptersRouteImport.update({
   path: '/$id/chapters',
   getParentRoute: () => ApiStoriesRoute,
 })
+const ApiStoriesIdForeshadowsRoute = ApiStoriesIdForeshadowsRouteImport.update({
+  id: '/$id_/foreshadows',
+  path: '/$id/foreshadows',
+  getParentRoute: () => ApiStoriesRoute,
+})
 const ApiCatalogIdCommentsCidRoute = ApiCatalogIdCommentsCidRouteImport.update({
   id: '/$cid',
   path: '/$cid',
@@ -572,6 +579,12 @@ const ApiStoriesIdChaptersReorderRoute =
     id: '/reorder',
     path: '/reorder',
     getParentRoute: () => ApiStoriesIdChaptersRoute,
+  })
+const ApiStoriesIdForeshadowsFidRoute =
+  ApiStoriesIdForeshadowsFidRouteImport.update({
+    id: '/$fid',
+    path: '/$fid',
+    getParentRoute: () => ApiStoriesIdForeshadowsRoute,
   })
 const ApiCharactersIdVersionsVersionAvatarRoute =
   ApiCharactersIdVersionsVersionAvatarRouteImport.update({
@@ -682,6 +695,7 @@ export interface FileRoutesByFullPath {
   '/api/clips/$id/play': typeof ApiClipsIdPlayRoute
   '/api/groups/$id/messages': typeof ApiGroupsIdMessagesRoute
   '/api/stories/$id/chapters': typeof ApiStoriesIdChaptersRouteWithChildren
+  '/api/stories/$id/foreshadows': typeof ApiStoriesIdForeshadowsRouteWithChildren
   '/api/catalog/$id/comments/$cid': typeof ApiCatalogIdCommentsCidRoute
   '/api/characters/$id/documents/$doc': typeof ApiCharactersIdDocumentsDocRoute
   '/api/characters/$id/lore/$lore': typeof ApiCharactersIdLoreLoreRoute
@@ -691,6 +705,7 @@ export interface FileRoutesByFullPath {
   '/api/proactive/characters/$id/settings': typeof ApiProactiveCharactersIdSettingsRoute
   '/api/stories/$id/chapters/$cid': typeof ApiStoriesIdChaptersCidRoute
   '/api/stories/$id/chapters/reorder': typeof ApiStoriesIdChaptersReorderRoute
+  '/api/stories/$id/foreshadows/$fid': typeof ApiStoriesIdForeshadowsFidRoute
   '/api/characters/$id/versions/$version/avatar': typeof ApiCharactersIdVersionsVersionAvatarRoute
   '/api/stories/$id/chapters/$cid/comic': typeof ApiStoriesIdChaptersCidComicRoute
   '/api/stories/$id/chapters/$cid/illustration': typeof ApiStoriesIdChaptersCidIllustrationRoute
@@ -780,6 +795,7 @@ export interface FileRoutesByTo {
   '/api/clips/$id/play': typeof ApiClipsIdPlayRoute
   '/api/groups/$id/messages': typeof ApiGroupsIdMessagesRoute
   '/api/stories/$id/chapters': typeof ApiStoriesIdChaptersRouteWithChildren
+  '/api/stories/$id/foreshadows': typeof ApiStoriesIdForeshadowsRouteWithChildren
   '/api/catalog/$id/comments/$cid': typeof ApiCatalogIdCommentsCidRoute
   '/api/characters/$id/documents/$doc': typeof ApiCharactersIdDocumentsDocRoute
   '/api/characters/$id/lore/$lore': typeof ApiCharactersIdLoreLoreRoute
@@ -789,6 +805,7 @@ export interface FileRoutesByTo {
   '/api/proactive/characters/$id/settings': typeof ApiProactiveCharactersIdSettingsRoute
   '/api/stories/$id/chapters/$cid': typeof ApiStoriesIdChaptersCidRoute
   '/api/stories/$id/chapters/reorder': typeof ApiStoriesIdChaptersReorderRoute
+  '/api/stories/$id/foreshadows/$fid': typeof ApiStoriesIdForeshadowsFidRoute
   '/api/characters/$id/versions/$version/avatar': typeof ApiCharactersIdVersionsVersionAvatarRoute
   '/api/stories/$id/chapters/$cid/comic': typeof ApiStoriesIdChaptersCidComicRoute
   '/api/stories/$id/chapters/$cid/illustration': typeof ApiStoriesIdChaptersCidIllustrationRoute
@@ -879,6 +896,7 @@ export interface FileRoutesById {
   '/api/clips/$id_/play': typeof ApiClipsIdPlayRoute
   '/api/groups/$id_/messages': typeof ApiGroupsIdMessagesRoute
   '/api/stories/$id_/chapters': typeof ApiStoriesIdChaptersRouteWithChildren
+  '/api/stories/$id_/foreshadows': typeof ApiStoriesIdForeshadowsRouteWithChildren
   '/api/catalog/$id_/comments/$cid': typeof ApiCatalogIdCommentsCidRoute
   '/api/characters/$id_/documents/$doc': typeof ApiCharactersIdDocumentsDocRoute
   '/api/characters/$id_/lore/$lore': typeof ApiCharactersIdLoreLoreRoute
@@ -888,6 +906,7 @@ export interface FileRoutesById {
   '/api/proactive/characters/$id_/settings': typeof ApiProactiveCharactersIdSettingsRoute
   '/api/stories/$id_/chapters/$cid': typeof ApiStoriesIdChaptersCidRoute
   '/api/stories/$id_/chapters/reorder': typeof ApiStoriesIdChaptersReorderRoute
+  '/api/stories/$id_/foreshadows/$fid': typeof ApiStoriesIdForeshadowsFidRoute
   '/api/characters/$id_/versions/$version_/avatar': typeof ApiCharactersIdVersionsVersionAvatarRoute
   '/api/stories/$id_/chapters/$cid_/comic': typeof ApiStoriesIdChaptersCidComicRoute
   '/api/stories/$id_/chapters/$cid_/illustration': typeof ApiStoriesIdChaptersCidIllustrationRoute
@@ -979,6 +998,7 @@ export interface FileRouteTypes {
     | '/api/clips/$id/play'
     | '/api/groups/$id/messages'
     | '/api/stories/$id/chapters'
+    | '/api/stories/$id/foreshadows'
     | '/api/catalog/$id/comments/$cid'
     | '/api/characters/$id/documents/$doc'
     | '/api/characters/$id/lore/$lore'
@@ -988,6 +1008,7 @@ export interface FileRouteTypes {
     | '/api/proactive/characters/$id/settings'
     | '/api/stories/$id/chapters/$cid'
     | '/api/stories/$id/chapters/reorder'
+    | '/api/stories/$id/foreshadows/$fid'
     | '/api/characters/$id/versions/$version/avatar'
     | '/api/stories/$id/chapters/$cid/comic'
     | '/api/stories/$id/chapters/$cid/illustration'
@@ -1077,6 +1098,7 @@ export interface FileRouteTypes {
     | '/api/clips/$id/play'
     | '/api/groups/$id/messages'
     | '/api/stories/$id/chapters'
+    | '/api/stories/$id/foreshadows'
     | '/api/catalog/$id/comments/$cid'
     | '/api/characters/$id/documents/$doc'
     | '/api/characters/$id/lore/$lore'
@@ -1086,6 +1108,7 @@ export interface FileRouteTypes {
     | '/api/proactive/characters/$id/settings'
     | '/api/stories/$id/chapters/$cid'
     | '/api/stories/$id/chapters/reorder'
+    | '/api/stories/$id/foreshadows/$fid'
     | '/api/characters/$id/versions/$version/avatar'
     | '/api/stories/$id/chapters/$cid/comic'
     | '/api/stories/$id/chapters/$cid/illustration'
@@ -1175,6 +1198,7 @@ export interface FileRouteTypes {
     | '/api/clips/$id_/play'
     | '/api/groups/$id_/messages'
     | '/api/stories/$id_/chapters'
+    | '/api/stories/$id_/foreshadows'
     | '/api/catalog/$id_/comments/$cid'
     | '/api/characters/$id_/documents/$doc'
     | '/api/characters/$id_/lore/$lore'
@@ -1184,6 +1208,7 @@ export interface FileRouteTypes {
     | '/api/proactive/characters/$id_/settings'
     | '/api/stories/$id_/chapters/$cid'
     | '/api/stories/$id_/chapters/reorder'
+    | '/api/stories/$id_/foreshadows/$fid'
     | '/api/characters/$id_/versions/$version_/avatar'
     | '/api/stories/$id_/chapters/$cid_/comic'
     | '/api/stories/$id_/chapters/$cid_/illustration'
@@ -1836,6 +1861,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStoriesIdChaptersRouteImport
       parentRoute: typeof ApiStoriesRoute
     }
+    '/api/stories/$id_/foreshadows': {
+      id: '/api/stories/$id_/foreshadows'
+      path: '/$id/foreshadows'
+      fullPath: '/api/stories/$id/foreshadows'
+      preLoaderRoute: typeof ApiStoriesIdForeshadowsRouteImport
+      parentRoute: typeof ApiStoriesRoute
+    }
     '/api/catalog/$id_/comments/$cid': {
       id: '/api/catalog/$id_/comments/$cid'
       path: '/$cid'
@@ -1898,6 +1930,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/stories/$id/chapters/reorder'
       preLoaderRoute: typeof ApiStoriesIdChaptersReorderRouteImport
       parentRoute: typeof ApiStoriesIdChaptersRoute
+    }
+    '/api/stories/$id_/foreshadows/$fid': {
+      id: '/api/stories/$id_/foreshadows/$fid'
+      path: '/$fid'
+      fullPath: '/api/stories/$id/foreshadows/$fid'
+      preLoaderRoute: typeof ApiStoriesIdForeshadowsFidRouteImport
+      parentRoute: typeof ApiStoriesIdForeshadowsRoute
     }
     '/api/characters/$id_/versions/$version_/avatar': {
       id: '/api/characters/$id_/versions/$version_/avatar'
@@ -2111,14 +2150,30 @@ const ApiStoriesIdChaptersRouteChildren: ApiStoriesIdChaptersRouteChildren = {
 const ApiStoriesIdChaptersRouteWithChildren =
   ApiStoriesIdChaptersRoute._addFileChildren(ApiStoriesIdChaptersRouteChildren)
 
+interface ApiStoriesIdForeshadowsRouteChildren {
+  ApiStoriesIdForeshadowsFidRoute: typeof ApiStoriesIdForeshadowsFidRoute
+}
+
+const ApiStoriesIdForeshadowsRouteChildren: ApiStoriesIdForeshadowsRouteChildren =
+  {
+    ApiStoriesIdForeshadowsFidRoute: ApiStoriesIdForeshadowsFidRoute,
+  }
+
+const ApiStoriesIdForeshadowsRouteWithChildren =
+  ApiStoriesIdForeshadowsRoute._addFileChildren(
+    ApiStoriesIdForeshadowsRouteChildren,
+  )
+
 interface ApiStoriesRouteChildren {
   ApiStoriesIdRoute: typeof ApiStoriesIdRoute
   ApiStoriesIdChaptersRoute: typeof ApiStoriesIdChaptersRouteWithChildren
+  ApiStoriesIdForeshadowsRoute: typeof ApiStoriesIdForeshadowsRouteWithChildren
 }
 
 const ApiStoriesRouteChildren: ApiStoriesRouteChildren = {
   ApiStoriesIdRoute: ApiStoriesIdRoute,
   ApiStoriesIdChaptersRoute: ApiStoriesIdChaptersRouteWithChildren,
+  ApiStoriesIdForeshadowsRoute: ApiStoriesIdForeshadowsRouteWithChildren,
 }
 
 const ApiStoriesRouteWithChildren = ApiStoriesRoute._addFileChildren(

@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   stories: new Map<string, Record<string, unknown>>(),
   chapters: new Map<string, Record<string, unknown>>(),
+  foreshadows: new Map<string, Record<string, unknown>>(),
+  unlocks: new Map<string, Record<string, unknown>>(),
   characters: new Map<string, { user_id: string; is_official?: number }>(),
   legacyOwners: new Set<string>(),
 }));
@@ -93,7 +95,17 @@ const runUpdate = (sql: string, args: unknown[]): void => {
 };
 
 const runDelete = (sql: string, args: unknown[]): void => {
-  if (sql.includes("v2_story")) state.stories.delete(`${args[0]}`);
+  if (sql.includes("v2_conversation_foreshadow")) {
+    const foreshadowIds = new Set(
+      [...state.foreshadows.values()]
+        .filter((f) => f.story_id === args[0] || f.id === args[0])
+        .map((f) => f.id),
+    );
+    for (const [k, v] of state.unlocks)
+      if (foreshadowIds.has(v.foreshadow_id)) state.unlocks.delete(k);
+  } else if (sql.includes("v2_foreshadow")) {
+    for (const [k, v] of state.foreshadows) if (v.story_id === args[0]) state.foreshadows.delete(k);
+  } else if (sql.includes("v2_story")) state.stories.delete(`${args[0]}`);
   else if (sql.includes("WHERE story_id")) {
     for (const [k, v] of state.chapters) if (v.story_id === args[0]) state.chapters.delete(k);
   } else state.chapters.delete(`${args[0]}`);
@@ -156,6 +168,8 @@ const chapterId = async (sid: string, title = ""): Promise<string> => {
 beforeEach(() => {
   state.stories.clear();
   state.chapters.clear();
+  state.foreshadows.clear();
+  state.unlocks.clear();
   state.characters.set("c1", { user_id: "local" });
   state.characters.set("other", { user_id: "someone" });
   state.legacyOwners.clear();
@@ -203,11 +217,15 @@ describe("api-stories", () => {
     expect((await handleChapterReorder(id, post({ ids: [a, "nope"] }))).status).toBe(400);
   });
 
-  it("ストーリー削除で章も消える", async () => {
+  it("ストーリー削除で章・伏線・解放記録も消える", async () => {
     const id = await storyId();
     await chapterId(id);
+    state.foreshadows.set("f1", { id: "f1", story_id: id });
+    state.unlocks.set("u1", { conversation_id: "conv", foreshadow_id: "f1" });
     await handleStoryDelete(id);
     expect(state.stories.size).toBe(0);
     expect(state.chapters.size).toBe(0);
+    expect(state.foreshadows.size).toBe(0);
+    expect(state.unlocks.size).toBe(0);
   });
 });
