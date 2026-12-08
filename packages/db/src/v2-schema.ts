@@ -813,10 +813,7 @@ export const v2ConversationForeshadowTable = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.conversationId, table.foreshadowId] }),
     index("idx_v2_conversation_foreshadow_foreshadow").on(table.foreshadowId),
-    check(
-      "v2_conversation_foreshadow_by_check",
-      sql`${table.unlockedBy} in ('model','manual')`,
-    ),
+    check("v2_conversation_foreshadow_by_check", sql`${table.unlockedBy} in ('model','manual')`),
   ],
 );
 
