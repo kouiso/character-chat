@@ -19,8 +19,10 @@ const bodySchema = z.object({
   hint: z.string(),
   condition: z.string(),
   reveal: z.string(),
-  expectedUpdatedAt: z.number().optional(),
 });
+
+// 更新はトークン必須にする。省略を許すと、古い画面の保存が別の編集を黙って上書きする。
+const updateBodySchema = bodySchema.extend({ expectedUpdatedAt: z.number() });
 
 const deleteBodySchema = z.object({
   expectedUpdatedAt: z.number(),
@@ -69,7 +71,7 @@ export const handleForeshadowUpdate = async (
   foreshadowId: string,
   request: Request,
 ): Promise<Response> => {
-  const parsed = bodySchema.safeParse(await request.json().catch(() => ({})));
+  const parsed = updateBodySchema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return json(422, { code: "invalid" });
   const { env } = await getPlatform();
   try {

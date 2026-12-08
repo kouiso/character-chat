@@ -117,6 +117,17 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
     (table) => [getTableName(table), table] as const,
   );
 
+  it("解放の記録の外部キーは、会話と伏線のどちらを消しても連動して消える", async () => {
+    const { results } = await local.d1
+      .prepare("PRAGMA foreign_key_list(v2_foreshadow_unlock)")
+      .all<{ table: string; from: string; on_delete: string }>();
+    const found = results.map((fk) => [fk.from, fk.table, fk.on_delete]).sort();
+    expect(found).toEqual([
+      ["conversation_id", "v2_conversation", "CASCADE"],
+      ["foreshadow_id", "v2_foreshadow", "CASCADE"],
+    ]);
+  });
+
   it("character slug uses the historical unique index", () => {
     expect(getTableColumns(characterTable).slug.isUnique).toBe(false);
   });

@@ -104,7 +104,8 @@ describe("伏線 API", () => {
       request({ ...value, hint: "新しい手紙", expectedUpdatedAt: foreshadow.updatedAt }),
     );
     expect(updated.status).toBe(200);
-    expect(foreshadowBodySchema.parse(await updated.json()).foreshadow.hint).toBe("新しい手紙");
+    const updatedBody = foreshadowBodySchema.parse(await updated.json()).foreshadow;
+    expect(updatedBody.hint).toBe("新しい手紙");
 
     const stale = await handleForeshadowUpdate(
       storyId,
@@ -116,9 +117,10 @@ describe("伏線 API", () => {
 
     const noToken = await handleForeshadowDelete(storyId, foreshadow.id, request({}));
     expect(noToken.status).toBe(422);
-    const current = foreshadowBodySchema.parse(
-      await (await handleForeshadowUpdate(storyId, foreshadow.id, request(value))).json(),
-    ).foreshadow;
+    // トークンの無い更新は、古い画面の保存が別の編集を上書きしないよう受け付けない。
+    const updateNoToken = await handleForeshadowUpdate(storyId, foreshadow.id, request(value));
+    expect(updateNoToken.status).toBe(422);
+    const current = updatedBody;
     const deleted = await handleForeshadowDelete(
       storyId,
       foreshadow.id,
@@ -155,7 +157,15 @@ describe("伏線 API", () => {
       .bind(otherStoryId)
       .run();
     expect(theirs.success).toBe(true);
-    expect((await handleForeshadowUpdate(storyId, "fs-theirs", request(value))).status).toBe(404);
+    expect(
+      (
+        await handleForeshadowUpdate(
+          storyId,
+          "fs-theirs",
+          request({ ...value, expectedUpdatedAt: 1 }),
+        )
+      ).status,
+    ).toBe(404);
     expect(
       (await handleForeshadowDelete(storyId, "fs-theirs", request({ expectedUpdatedAt: 1 })))
         .status,

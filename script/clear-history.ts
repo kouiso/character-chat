@@ -81,6 +81,7 @@ export const PROTECTED_TABLES = [
   "v2_character_document",
   "v2_character_document_chunk",
   "v2_lore_entry",
+  "v2_foreshadow",
   "rag_chunk",
 ] as const;
 
