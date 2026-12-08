@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 
 import { BranchOptions } from "./branch-options";
+import type { ReplyStyle } from "../server/user-settings";
 import { SuggestionChips } from "./suggestion-chips";
 
 // 「選択肢」の分かれ道と通常の発話候補の共存だけを引き受ける。
@@ -12,7 +13,7 @@ type ChatChoiceChipsProps = {
   version: string;
   choicesReady: boolean;
   suggestOn: boolean;
-  replyStyle: "normal" | "choices";
+  replyStyle: ReplyStyle;
   onPick: (text: string) => void;
 };
 

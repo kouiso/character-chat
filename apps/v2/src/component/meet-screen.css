@@ -859,6 +859,7 @@
 }
 
 .v2-meet-state-title {
+  overflow-wrap: anywhere;
   font-size: var(--text-title-size);
   line-height: var(--text-title-line);
   font-weight: 700;
@@ -876,12 +877,15 @@
 .v2-meet-state-actions {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
 }
 
 .v2-meet-quiet-button {
-  height: 48px;
-  padding: 0 20px;
+  min-height: 48px;
+  padding: 10px 20px;
   border-radius: var(--radius-pill);
   background: var(--gradient-press);
   box-shadow: var(--shadow-press);
@@ -901,4 +905,31 @@
   background: var(--gradient-peach);
   box-shadow: var(--shadow-peach);
   color: var(--color-on-peach);
+}
+
+/* 一覧対象の切替が先頭の 72px を受け持つので、中の一覧は二重に空けない */
+.v2-catalog-kind + .v2-meet-list {
+  padding-top: 0;
+}
+
+/* 公開カタログの一覧カードは MeetList と同じ骨格を使う */
+.v2-catalog-kind {
+  display: flex;
+  gap: 8px;
+  padding: 72px var(--space-gutter) 0;
+}
+
+.v2-catalog-kind button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  font-weight: 700;
+}
+
+.v2-catalog-kind button[aria-pressed="true"] {
+  background: var(--color-skeleton-hi);
+  color: var(--color-peach);
 }

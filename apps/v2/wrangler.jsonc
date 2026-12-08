@@ -43,7 +43,6 @@
         "V2_HISTORY_MESSAGES": 40,
         "V2_SUMMARY_CHARACTERS": 2500,
         "V2_DAILY_TURN_LIMIT": "300",
-        "V2_VOICE_CALL_FREE_SECONDS": "180",
         "V2_UNLIMITED": "1",
         // 本番に音声エンジンは無い。localhost を書くと Worker 自身を指して
         // 到達不能 fetch が常時走るので、V2_TTS_*_URL は未設定のままにする。
@@ -125,7 +124,6 @@
         "V2_HISTORY_MESSAGES": 40,
         "V2_SUMMARY_CHARACTERS": 2500,
         "V2_DAILY_TURN_LIMIT": "300",
-        "V2_VOICE_CALL_FREE_SECONDS": "180",
         "V2_UNLIMITED": "1",
         // staging にも音声エンジンは無い（本番と同じく V2_TTS_*_URL は未設定のまま）。
         // AI Gateway ができたら https://gateway.ai.cloudflare.com/v1/<acct>/<gw>/openrouter を置く。空は OpenRouter 直（RIT-100）。
@@ -214,7 +212,6 @@
     "V2_HISTORY_MESSAGES": 40,
     "V2_SUMMARY_CHARACTERS": 2500,
     "V2_DAILY_TURN_LIMIT": "300",
-    "V2_VOICE_CALL_FREE_SECONDS": "180",
     "V2_UNLIMITED": "1",
     "V2_TTS_VOICEVOX_URL": "http://localhost:50021",
     "V2_TTS_AIVIS_URL": "http://localhost:10101",

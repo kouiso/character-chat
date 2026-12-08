@@ -58,7 +58,7 @@ const settingsSchema = z
     style: z.enum(CHAT_STYLES).optional(),
     // #347: 語りの視点（一人称・二人称・三人称）。
     narrationPov: z.enum(NARRATION_POVS).optional(),
-    // #408: 返答スタイル（ふつう・選択肢）。
+    // #408 #435: 返答スタイル（ふつう・選択肢・連続）。
     replyStyle: z.enum(REPLY_STYLES).optional(),
     // RIT-211: 応答音声の自動再生。
     voiceAutoplay: z.boolean().optional(),

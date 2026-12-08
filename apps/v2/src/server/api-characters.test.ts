@@ -32,7 +32,15 @@ const mocks = vi.hoisted(() => ({
   readCharacterVersion: vi.fn(),
   listCharacterVersions: vi.fn(),
   resolveEditorUserId: vi.fn(async () => "local"),
-  getPlatform: vi.fn(async () => ({ env: { DB: {} } })),
+  getPlatform: vi.fn(
+    async (): Promise<{
+      env: { DB: unknown; BUCKET?: { head(key: string): Promise<unknown> } };
+    }> => ({
+      env: { DB: {} },
+    }),
+  ),
+  cleanupUnreferencedAvatarObjects: vi.fn(async () => undefined),
+  runAfterResponse: vi.fn(),
 }));
 
 vi.mock("@v2/db", async (importOriginal) => ({
@@ -52,7 +60,15 @@ vi.mock("./identity", async (importOriginal) => ({
   resolveEditorUserId: mocks.resolveEditorUserId,
 }));
 
-vi.mock("./platform", () => ({ getPlatform: mocks.getPlatform }));
+vi.mock("./avatar-cleanup", () => ({
+  cleanupUnreferencedAvatarObjects: mocks.cleanupUnreferencedAvatarObjects,
+  isUploadedAvatarRef: (ref: string) => /^local\/[0-9a-f-]+\.(?:png|jpg|webp|gif)$/.test(ref),
+}));
+
+vi.mock("./platform", () => ({
+  getPlatform: mocks.getPlatform,
+  runAfterResponse: mocks.runAfterResponse,
+}));
 
 const jsonRequest = (method: string, body: unknown) =>
   new Request("https://example.test/api/characters", {
@@ -64,6 +80,8 @@ const jsonRequest = (method: string, body: unknown) =>
 describe("character REST handlers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.getPlatform.mockResolvedValue({ env: { DB: {} } });
+    mocks.resolveEditorUserId.mockResolvedValue("local");
   });
 
   it("creates with the server owner and returns a private no-store response", async () => {
@@ -91,6 +109,7 @@ describe("character REST handlers", () => {
     expect(mocks.ensureLocalUser.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.createCharacterWithVersion.mock.invocationCallOrder[0],
     );
+    expect(mocks.cleanupUnreferencedAvatarObjects).toHaveBeenCalledOnce();
   });
 
   it("rejects cross-site and non-JSON mutations", async () => {
@@ -142,6 +161,67 @@ describe("character REST handlers", () => {
     expect((await handleCharacterRequest("character-1", update)).status).toBe(403);
     expect((await handleCharacterRestoreRequest("character-1", restore)).status).toBe(415);
     expect(mocks.updateCharacterWithVersion).not.toHaveBeenCalled();
+    expect(mocks.restoreCharacterVersion).not.toHaveBeenCalled();
+  });
+
+  it("rejects saving an uploaded avatar whose object was already cleaned", async () => {
+    const avatarRef = "local/00000000-0000-4000-8000-000000000001.png";
+    const head = vi.fn(async () => null);
+    mocks.getPlatform.mockResolvedValue({ env: { DB: {}, BUCKET: { head } } });
+
+    const created = await handleCharactersRequest(
+      jsonRequest("POST", { ...validContent(), avatarRef }),
+    );
+    expect(created.status).toBe(409);
+    expect(await created.text()).toContain("画像を選び直してください");
+    expect(mocks.createCharacterWithVersion).not.toHaveBeenCalled();
+
+    const updated = await handleCharacterRequest(
+      "character-1",
+      jsonRequest("PUT", {
+        expectedRevision: 1,
+        content: { ...validContent(), avatarRef },
+      }),
+    );
+    expect(updated.status).toBe(409);
+    expect(mocks.updateCharacterWithVersion).not.toHaveBeenCalled();
+    expect(head).toHaveBeenCalledWith(`avatars/${avatarRef}`);
+  });
+
+  it("allows saving an uploaded avatar while its object exists", async () => {
+    const avatarRef = "local/00000000-0000-4000-8000-000000000002.png";
+    const head = vi.fn(async () => ({ key: `avatars/${avatarRef}` }));
+    mocks.getPlatform.mockResolvedValue({ env: { DB: {}, BUCKET: { head } } });
+    mocks.createCharacterWithVersion.mockResolvedValue({
+      id: "character-1",
+      revision: 1,
+      versionId: "version-1",
+    });
+
+    const response = await handleCharactersRequest(
+      jsonRequest("POST", { ...validContent(), avatarRef }),
+    );
+    expect(response.status).toBe(201);
+    expect(mocks.createCharacterWithVersion).toHaveBeenCalledOnce();
+  });
+
+  it("rejects restore when the version avatar object was already cleaned", async () => {
+    const avatarRef = "local/00000000-0000-4000-8000-000000000003.png";
+    mocks.getPlatform.mockResolvedValue({
+      env: { DB: {}, BUCKET: { head: vi.fn(async () => null) } },
+    });
+    mocks.readCharacterVersion.mockResolvedValueOnce({
+      id: "version-1",
+      version: 1,
+      content: { ...validContent(), avatarRef },
+      createdAt: 10,
+    });
+
+    const response = await handleCharacterRestoreRequest(
+      "character-1",
+      jsonRequest("POST", { versionId: "version-1", expectedRevision: 2 }),
+    );
+    expect(response.status).toBe(409);
     expect(mocks.restoreCharacterVersion).not.toHaveBeenCalled();
   });
 
@@ -326,6 +406,7 @@ describe("character REST handlers", () => {
       }),
     );
     expect(mocks.resolveEditorUserId).toHaveBeenCalledWith({}, db, "character-9");
+    expect(mocks.cleanupUnreferencedAvatarObjects).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -126,9 +126,10 @@ export const setNarrationPov = async (
     .run();
 };
 
-// #408: 返答スタイル。normal=従来どおり、choices=返事のあとに物語の分かれ道を並べる（表示は #409）。次に言う文の候補チップ（suggestOn）とは別。
+// #408: 返答スタイル。normal=従来どおり、choices=返事のあとに物語の分かれ道を並べる（表示は #409）、
+// burst=短い吹き出しを複数返す連続（生成への効かせ方は #436、#435 は保存まで）。次に言う文の候補チップ（suggestOn）とは別。
 // 長さ・文体・視点とは別軸で、AI の返事の本文は変えない。
-export const REPLY_STYLES = ["normal", "choices"] as const;
+export const REPLY_STYLES = ["normal", "choices", "burst"] as const;
 export type ReplyStyle = (typeof REPLY_STYLES)[number];
 const isReplyStyle = (v: unknown): v is ReplyStyle =>
   typeof v === "string" && REPLY_STYLES.some((style) => style === v);

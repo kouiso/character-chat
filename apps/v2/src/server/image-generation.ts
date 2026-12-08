@@ -12,9 +12,7 @@ import {
 } from "@v2/db";
 import { PROMPT_VERSION } from "@v2/prompt";
 
-import { CurrencyError } from "./currency";
 import { listOwnerIds } from "./identity";
-import { chargeGeneration, refundGenerationBestEffort } from "./generation-billing";
 import {
   createNovitaClient,
   NOVITA_TXT2IMG_MODEL,
@@ -109,7 +107,6 @@ export type ImageEnv = {
   NOVITA_API_KEY?: string;
   RUNWARE_API_KEY?: string;
   MOCK_API_BASE?: string;
-  V2_UNLIMITED?: string;
 };
 
 type CharacterVisual = {
@@ -424,7 +421,7 @@ type GenerationBase = ResolvedImageParams & {
 type FailureRecorder = (reason: string, taskId?: string) => Promise<ConversationImageResult>;
 
 const recordFailure =
-  (db: ReturnType<typeof createDb>, base: GenerationBase, env: ImageEnv): FailureRecorder =>
+  (db: ReturnType<typeof createDb>, base: GenerationBase): FailureRecorder =>
   async (reason, taskId) => {
     await db.insert(v2ImageGenerationTable).values({
       ...base,
@@ -434,13 +431,6 @@ const recordFailure =
       status: "failed",
       failureReason: reason,
       createdAt: Date.now(),
-    });
-    // charge 済みの失敗なので同額を返却（RIT-188）。返金記録に失敗しても
-    // failed 行は残るので、台帳側は ref_id 突合で後から整合できる。
-    await refundGenerationBestEffort(env.DB, {
-      userId: "local",
-      generationId: base.id,
-      kind: "image",
     });
     return {
       ok: false,
@@ -532,19 +522,6 @@ const persistSuccess = async (input: {
   };
 };
 
-// 生成課金（RIT-188）。上流へ投げる前に spend し、失敗は recordFailure 側で同額を返す。
-// 残高不足は 409 で生成自体を始めない（課金も失敗行も残らない）。
-const chargeOrThrow = async (env: ImageEnv, generationId: string): Promise<void> => {
-  try {
-    await chargeGeneration(env.DB, { userId: "local", generationId, kind: "image" }, env);
-  } catch (error) {
-    if (error instanceof CurrencyError) {
-      throw new ImageGenerationError(error.message, error.status);
-    }
-    throw error;
-  }
-};
-
 // Novita init が落ちた時に Runware へ切り替える init 部。
 // taskClient は後段の poll がどちらの taskId を引くかを決める。
 const initTask = async (deps: {
@@ -588,7 +565,7 @@ const runGeneration = async (deps: {
   fetchImpl?: typeof fetch;
 }): Promise<ConversationImageResult> => {
   const { env, db, base, i2i } = deps;
-  const fail = recordFailure(db, base, env);
+  const fail = recordFailure(db, base);
   const client = createNovitaClient({
     apiKey: env.NOVITA_API_KEY,
     apiBase: env.MOCK_API_BASE,
@@ -599,9 +576,6 @@ const runGeneration = async (deps: {
     apiKey: env.RUNWARE_API_KEY,
     fetchImpl: deps.fetchImpl,
   });
-
-  // 生成課金（RIT-188）。上流へ投げる前に spend し、失敗は fail() 側で同額を返す。
-  await chargeOrThrow(env, base.id);
 
   const initResult = await initTask({
     novita: client,

@@ -2,6 +2,7 @@
 // 列名・制約は drizzle/0070_v2_tables.sql と一致させる。
 import { sql } from "drizzle-orm";
 import {
+  type AnySQLiteColumn,
   blob,
   check,
   index,
@@ -29,6 +30,10 @@ export const v2ConversationTable = sqliteTable(
     promptVersion: text("prompt_version").notNull(),
     // 会話開始時のキャラ版を固定する。旧会話は NULL のまま character 行を使う。
     characterVersionId: text("character_version_id"),
+    // 会話とストーリーを結ぶ入口（#371）。既存会話は NULL のまま動かす。
+    storyId: text("story_id").references((): AnySQLiteColumn => v2StoryTable.id, {
+      onDelete: "set null",
+    }),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -546,7 +551,7 @@ export const v2VideoGenerationTable = sqliteTable(
     status: text("status", { enum: ["queued", "processing", "ok", "failed"] }).notNull(),
     failureReason: text("failure_reason"),
     videoKey: text("video_key"),
-    // 上流が返した実績コスト（RIT-135 の課金台帳・RIT-188 の失敗返却と突き合わせる基）。
+    // 上流が返した実績コスト（上流の利用料と突き合わせる基）。
     costUsd: real("cost_usd"),
     createdAt: integer("created_at").notNull(),
     finishedAt: integer("finished_at"),
@@ -641,92 +646,6 @@ export const v2CharacterDocumentChunkTable = sqliteTable(
   (table) => [index("v2_character_document_chunk_doc_idx").on(table.documentId, table.seq)],
 );
 
-// RIT-191: 通貨の取引台帳と残高。全ての増減は台帳へ1行で記録し、残高は台帳挿入と同一
-// バッチで更新する。idempotency_key は再送・リトライの二重計上を防ぐ（一意）。
-// kind: grant=付与 / purchase=購入 / spend=消費 / refund=返却 / bonus=特典 / tip=贈与受取。
-// amount は常に正の最小単位、増減方向は kind で決まる（負数を持たない）。
-export const v2CurrencyLedgerTable = sqliteTable(
-  "v2_currency_ledger",
-  {
-    id: text("id").primaryKey(),
-    userId: text("user_id").notNull(),
-    kind: text("kind", {
-      enum: ["grant", "purchase", "spend", "refund", "bonus", "tip"],
-    }).notNull(),
-    amount: integer("amount").notNull(),
-    balanceAfter: integer("balance_after").notNull(),
-    reason: text("reason").notNull(),
-    refType: text("ref_type"),
-    refId: text("ref_id"),
-    idempotencyKey: text("idempotency_key").notNull(),
-    createdAt: integer("created_at").notNull(),
-  },
-  (table) => [
-    index("v2_currency_ledger_user_idx").on(table.userId, table.createdAt),
-    uniqueIndex("v2_currency_ledger_idempotency_unique").on(table.idempotencyKey),
-    check(
-      "v2_currency_ledger_kind_check",
-      sql`${table.kind} in ('grant','purchase','spend','refund','bonus','tip')`,
-    ),
-  ],
-);
-
-export const v2CurrencyBalanceTable = sqliteTable(
-  "v2_currency_balance",
-  {
-    userId: text("user_id").primaryKey(),
-    balance: integer("balance").notNull(),
-    updatedAt: integer("updated_at").notNull(),
-  },
-  // 残高が負にならないことは DB が保証する（同時 spend 競合の最後の砦）。
-  (table) => [check("v2_currency_balance_nonnegative", sql`${table.balance} >= 0`)],
-);
-
-// RIT-194: ログイン特典の受取記録。user_id×day の一意で1日1回の冪等を担保し、
-// streak（連続日数）で付与量を増やす。day は UTC の YYYY-MM-DD。
-export const v2LoginBonusTable = sqliteTable(
-  "v2_login_bonus",
-  {
-    id: text("id").primaryKey(),
-    userId: text("user_id").notNull(),
-    day: text("day").notNull(),
-    streak: integer("streak").notNull(),
-    amount: integer("amount").notNull(),
-    ledgerId: text("ledger_id").notNull(),
-    createdAt: integer("created_at").notNull(),
-  },
-  (table) => [uniqueIndex("v2_login_bonus_user_day_unique").on(table.userId, table.day)],
-);
-
-// RIT-194: 1日券など時間限定の機能解放券。有効判定は expires_at > now。
-// spend した台帳行を ledger_id で紐づける（購入→解放の追跡）。
-export const v2FeaturePassTable = sqliteTable(
-  "v2_feature_pass",
-  {
-    id: text("id").primaryKey(),
-    userId: text("user_id").notNull(),
-    kind: text("kind", { enum: ["daily"] }).notNull(),
-    ledgerId: text("ledger_id").notNull(),
-    startedAt: integer("started_at").notNull(),
-    expiresAt: integer("expires_at").notNull(),
-    createdAt: integer("created_at").notNull(),
-  },
-  (table) => [index("v2_feature_pass_user_idx").on(table.userId, table.expiresAt)],
-);
-
-// RIT-193: 月額プランの保有状態。plan は free/standard/premium、有効期間は
-// expires_at > now。cancelled_at は自動更新しない意思表示（期限で落ちる）。
-// 通貨で購入した場合は spend 行を ledger_id で紐づける。
-export const v2SubscriptionTable = sqliteTable("v2_subscription", {
-  userId: text("user_id").primaryKey(),
-  plan: text("plan", { enum: ["free", "standard", "premium"] }).notNull(),
-  startedAt: integer("started_at").notNull(),
-  expiresAt: integer("expires_at"),
-  ledgerId: text("ledger_id"),
-  cancelledAt: integer("cancelled_at"),
-  updatedAt: integer("updated_at").notNull(),
-});
-
 // RIT-199: ユーザー単位のアプリ設定。safe_mode=1 はアダルト応答を返さん
 // モデルチェーンへ切り替えるセーフモード（zeta のセーフ/アンリミテッド相当）。
 export const v2UserSettingsTable = sqliteTable("v2_user_settings", {
@@ -738,7 +657,7 @@ export const v2UserSettingsTable = sqliteTable("v2_user_settings", {
   style: text("style").notNull().default("balanced"),
   // #347: 語りの視点。first/second/third。first は従来どおり（キャラ本人の一人称）。
   narrationPov: text("narration_pov").notNull().default("first"),
-  // #408: 返答スタイル。normal/choices。choices=返事のあとに物語の分かれ道を並べる（表示は #409）。次に言う文の候補チップ（suggestOn）とは別。
+  // #408: 返答スタイル。normal/choices/burst。choices=返事のあとに物語の分かれ道を並べる（表示は #409）、burst=短い吹き出しを複数返す連続（生成への効かせ方は #436）。次に言う文の候補チップ（suggestOn）とは別。
   replyStyle: text("reply_style").notNull().default("normal"),
   // RIT-211: 応答音声の自動再生。ON でもブラウザの自動再生制限は別途かかる。
   voiceAutoplay: integer("voice_autoplay").notNull().default(0),
@@ -839,26 +758,6 @@ export const v2BoardPostTable = sqliteTable(
   (table) => [index("idx_v2_board_post_created").on(table.createdAt)],
 );
 
-// RIT-195: クリエイター収益行。課金イベント（台帳の tip 行など）から50%還元分を
-// 集計して積む。source_ledger_id 一意で冪等（同じイベントは二度積まない）。
-export const v2CreatorRevenueTable = sqliteTable(
-  "v2_creator_revenue",
-  {
-    id: text("id").primaryKey(),
-    userId: text("user_id").notNull(),
-    sourceLedgerId: text("source_ledger_id").notNull(),
-    sourceType: text("source_type").notNull(),
-    refId: text("ref_id"),
-    grossAmount: integer("gross_amount").notNull(),
-    shareAmount: integer("share_amount").notNull(),
-    createdAt: integer("created_at").notNull(),
-  },
-  (table) => [
-    uniqueIndex("v2_creator_revenue_source_unique").on(table.sourceLedgerId),
-    index("idx_v2_creator_revenue_user").on(table.userId),
-  ],
-);
-
 // RIT-214: 章構成ストーリー。story はキャラ＋世界観設定を持つ入れ物、
 // chapter は順序・本文・ナレーションを持つ1章。ord は story 内の連番。
 export const v2StoryTable = sqliteTable(
@@ -927,17 +826,6 @@ export const v2LegacyImportTable = sqliteTable(
       sql`${table.legacyTable} in ('conversation','message','memory_note')`,
     ),
   ],
-);
-
-// RIT-213: 音声通話の日次無料枠（秒）。日次区切りは usage-limit と同じ JST 0 時。
-export const v2VoiceCallUsageTable = sqliteTable(
-  "v2_voice_call_usage",
-  {
-    userId: text("user_id").notNull(),
-    dayStart: integer("day_start").notNull(),
-    seconds: integer("seconds").notNull().default(0),
-  },
-  (table) => [primaryKey({ columns: [table.userId, table.dayStart] })],
 );
 
 // RIT-210: キャラ別ボイス設定。engine は TTS 実装の識別子（VOICEVOX 等）、

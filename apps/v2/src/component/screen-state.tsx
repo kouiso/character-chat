@@ -207,6 +207,13 @@ export const RetryFillButton = ({ onRetry }: { onRetry: () => void }) => (
   </button>
 );
 
+export const RetrySurfaceButton = ({ onRetry }: { onRetry: () => void }) => (
+  <button type="button" className="v2-surface-btn" onClick={onRetry}>
+    <RefreshIcon />
+    <span>もう一度</span>
+  </button>
+);
+
 type SkelProps = {
   width: number;
   height: number;

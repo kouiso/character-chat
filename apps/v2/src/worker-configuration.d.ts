@@ -26,7 +26,6 @@ interface __BaseEnv_Env {
   V2_DAILY_TURN_LIMIT: string;
   V2_TTS_VOICEVOX_URL?: string;
   V2_TTS_AIVIS_URL?: string;
-  V2_VOICE_CALL_FREE_SECONDS?: string;
   V2_OPENROUTER_BASE_URL: string;
   VAPID_PUBLIC_KEY: string;
   VAPID_SUBJECT: string;
@@ -70,7 +69,6 @@ declare namespace Cloudflare {
     V2_DAILY_TURN_LIMIT: string;
     V2_TTS_VOICEVOX_URL?: string;
     V2_TTS_AIVIS_URL?: string;
-    V2_VOICE_CALL_FREE_SECONDS?: string;
     V2_OPENROUTER_BASE_URL: string;
     VAPID_PUBLIC_KEY: string;
     VAPID_SUBJECT: string;
@@ -108,7 +106,6 @@ declare namespace Cloudflare {
     V2_DAILY_TURN_LIMIT: string;
     V2_TTS_VOICEVOX_URL?: string;
     V2_TTS_AIVIS_URL?: string;
-    V2_VOICE_CALL_FREE_SECONDS?: string;
     V2_OPENROUTER_BASE_URL: string;
     VAPID_PUBLIC_KEY: string;
     VAPID_SUBJECT: string;
@@ -148,7 +145,6 @@ declare namespace NodeJS {
       | "V2_DAILY_TURN_LIMIT"
       | "V2_TTS_VOICEVOX_URL"
       | "V2_TTS_AIVIS_URL"
-      | "V2_VOICE_CALL_FREE_SECONDS"
       | "V2_OPENROUTER_BASE_URL"
       | "VAPID_PUBLIC_KEY"
       | "VAPID_SUBJECT"
