@@ -128,37 +128,59 @@ const FLOATING_CUM_TAGS = new Set([
 
 const FLOATING_CUM_TAG_KEYS = new Set([...FLOATING_CUM_TAGS].map(tagKey));
 
-const stripForbiddenInsideGroup = (group: string): string => {
-  const weightedGroup = parseWeightedGroup(group);
-  if (!weightedGroup) return group;
-  const kept = splitTopLevelTags(weightedGroup.body)
+type StrippedTags = { cleaned: string; removed: string[] };
+
+const stripForbiddenTagsDetailed = (
+  prompt: string,
+  isForbidden: (tag: string) => boolean,
+): StrippedTags => {
+  const removed: string[] = [];
+  const stripInsideGroup = (group: string): string => {
+    const weightedGroup = parseWeightedGroup(group);
+    if (!weightedGroup) return group;
+    const kept = splitTopLevelTags(weightedGroup.body)
+      .map((tag) => tag.trim())
+      .map((tag) => (tag.startsWith("(") ? stripInsideGroup(tag) : tag))
+      .filter((tag) => {
+        if (!tag) return false;
+        if (!isForbidden(tag)) return true;
+        removed.push(tag);
+        return false;
+      });
+    return kept.length === 0 ? "" : `(${kept.join(", ")}:${weightedGroup.weight})`;
+  };
+  const cleaned = splitTopLevelTags(prompt)
     .map((tag) => tag.trim())
-    .map((tag) => (tag.startsWith("(") ? stripForbiddenInsideGroup(tag) : tag))
-    .filter((tag) => tag && !FLOATING_CUM_TAG_KEYS.has(tagKey(tag)));
-  return kept.length === 0 ? "" : `(${kept.join(", ")}:${weightedGroup.weight})`;
+    .map((tag) => (tag.startsWith("(") ? stripInsideGroup(tag) : tag))
+    .filter((tag) => {
+      if (!tag) return false;
+      if (!isForbidden(tag)) return true;
+      removed.push(tag);
+      return false;
+    })
+    .join(", ");
+  return { cleaned, removed };
 };
 
+export const stripFloatingCumTagsDetailed = (prompt: string): StrippedTags =>
+  stripForbiddenTagsDetailed(prompt, (tag) => FLOATING_CUM_TAG_KEYS.has(tagKey(tag)));
+
 export const stripFloatingCumTags = (prompt: string): string =>
-  splitTopLevelTags(prompt)
-    .map((tag) => tag.trim())
-    .map((tag) => (tag.startsWith("(") ? stripForbiddenInsideGroup(tag) : tag))
-    .filter((tag) => tag && !FLOATING_CUM_TAG_KEYS.has(tagKey(tag)))
-    .join(", ");
+  stripFloatingCumTagsDetailed(prompt).cleaned;
 
 export const splitInstructionForPhase = (
   phase: ImagePhase,
   instruction: string,
 ): { positive: string; removed: string } => {
-  const sanitized = sanitizeImageTagsForPhase(phase, instruction.trim());
-  const positive = (
-    phase === "climax" || phase === "afterglow" ? stripFloatingCumTags(sanitized) : sanitized
-  ).trim();
-  const keptKeys = new Set(splitTopLevelTags(positive).map((tag) => tagKey(tag.trim())));
-  const removed = splitTopLevelTags(instruction)
-    .map((tag) => tag.trim())
-    .filter((tag) => tag && !keptKeys.has(tagKey(tag)))
-    .join(", ");
-  return { positive, removed };
+  const sanitized = sanitizeImageTagsForPhaseDetailed(phase, instruction.trim());
+  const stripped =
+    phase === "climax" || phase === "afterglow"
+      ? stripFloatingCumTagsDetailed(sanitized.cleaned)
+      : { cleaned: sanitized.cleaned, removed: [] };
+  return {
+    positive: stripped.cleaned.trim(),
+    removed: dedupePromptTags([...sanitized.removed, ...stripped.removed].join(", ")),
+  };
 };
 
 // --- 身元アンカー ---
@@ -322,14 +344,16 @@ const isConversationForbiddenTag = (raw: string): boolean => {
   return false;
 };
 
-export const sanitizeImageTagsForPhase = (phase: ImagePhase, tags: string): string => {
-  if (phase !== "conversation") return tags;
-  return tags
-    .split(",")
-    .map((tag) => tag.trim())
-    .filter((tag) => !isConversationForbiddenTag(tag))
-    .join(", ");
+export const sanitizeImageTagsForPhaseDetailed = (
+  phase: ImagePhase,
+  tags: string,
+): StrippedTags => {
+  if (phase !== "conversation") return { cleaned: tags, removed: [] };
+  return stripForbiddenTagsDetailed(tags, isConversationForbiddenTag);
 };
+
+export const sanitizeImageTagsForPhase = (phase: ImagePhase, tags: string): string =>
+  sanitizeImageTagsForPhaseDetailed(phase, tags).cleaned;
 
 // --- 日本語シーン文からの明示コンテンツ検知（v1 image-explicit-tags 移植） ---
 // 台帳フェーズが pre-climax に留まっていても、本文が射精系を含むなら

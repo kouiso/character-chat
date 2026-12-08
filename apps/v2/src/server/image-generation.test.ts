@@ -582,15 +582,36 @@ describe("generateConversationImage", () => {
       expect(prompt).toContain("window light");
       expect(prompt).not.toMatch(/(?:^|, )cum(?:,|$)/);
       expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
+      expect(negativePrompt.startsWith("cum,")).toBe(true);
       expect(negativePrompt).not.toContain("window light");
+    });
+
+    it("重み付きの複合グループに混ざった体液付着タグも negative へ移す", async () => {
+      await setPhase("afterglow");
+      const { prompt, negativePrompt } = await upstreamFor(
+        "(cum, window light:1.2), (hair_with_cum, covered_in_cum:1.3)",
+      );
+      expect(prompt).toContain("(window light:1.2)");
+      expect(prompt).not.toMatch(/(?:^|, |\()cum(?:,|\)|$)/);
+      expect(prompt).not.toContain("hair_with_cum");
+      expect(prompt).not.toContain("covered_in_cum");
+      expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
+      expect(negativePrompt).toContain("hair_with_cum");
+      expect(negativePrompt).toContain("covered_in_cum");
     });
 
     it("hair_with_cum と covered_in_cum も、通常の表記と重み付きの表記の両方で除く", async () => {
       await setPhase("climax");
-      const { prompt } = await upstreamFor("hair_with_cum, (covered_in_cum:1.2), window light");
+      const { prompt, negativePrompt } = await upstreamFor(
+        "hair_with_cum, (covered_in_cum:1.2), window light",
+      );
       expect(prompt).toContain("window light");
       expect(prompt).not.toContain("hair_with_cum");
       expect(prompt).not.toContain("covered_in_cum");
+      expect(negativePrompt).toContain("hair_with_cum");
+      expect(negativePrompt).toContain("covered_in_cum");
+      expect(negativePrompt.split("hair_with_cum")).toHaveLength(2);
+      expect(negativePrompt.split("covered_in_cum")).toHaveLength(2);
     });
 
     it("conversation の依頼文から会話に似合わない明示タグを除く", async () => {

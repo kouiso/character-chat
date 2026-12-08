@@ -411,7 +411,8 @@ const prepareI2i = async (
     base64,
     sourceGenerationId: source.sourceGenerationId,
     prompt: finalPrompt,
-    negativePrompt: dedupePromptTags([negativePrompt, removed].filter(Boolean).join(", ")),
+    // negative は上流の文字数制限で切られるので、禁止タグを先頭へ置いて欠けないようにする。
+    negativePrompt: dedupePromptTags([removed, negativePrompt].filter(Boolean).join(", ")),
     strength: params.strength ?? I2I_DEFAULT_STRENGTH,
   };
 };
