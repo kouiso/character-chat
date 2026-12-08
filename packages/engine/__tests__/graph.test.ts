@@ -714,16 +714,26 @@ describe("createTurnGraph", () => {
     test("1返事に2つ目の心の声が出ても、配られるのは1つだけ", async () => {
       const second = "<inner>もう一つの本音がここに混ざる</inner>";
       const response = `<response><action>窓を少し開けて夜風を入れる</action><inner>やっと会えて嬉しい</inner>${second}</response>`;
-      const { events } = await runInner(
+      const { store, events, invokeSpy, streamSpy } = await runInner(
         response,
         "<action>棚から古い地図を取り出す</action>",
         "conv-inner-two",
       );
-      const delivered = events
-        .filter(isChunkEvent)
-        .filter((event) => event.text.includes("<inner>"));
+      expect(streamSpy).toHaveBeenCalledTimes(1);
+      expect(invokeSpy).toHaveBeenCalledTimes(1);
+      const chunks = events.filter(isChunkEvent);
+      const delivered = chunks.filter((event) => event.text.includes("<inner>"));
       expect(delivered).toHaveLength(1);
       expect(delivered[0]?.text).toContain("やっと会えて嬉しい");
+      expect(chunks.map((event) => event.text).join("")).not.toContain("もう一つの本音");
+      expect(chunks.at(-1)).toMatchObject({
+        text: "<action>棚から古い地図を取り出す</action>",
+        attempt: 2,
+      });
+      expect(events.filter((event) => event.type === "dropped")).toHaveLength(0);
+      const loaded = await store.load("conv-inner-two");
+      const assistant = loaded.history.find((message) => message.role === "assistant");
+      expect(assistant?.content).not.toContain("もう一つの本音");
     });
 
     test("120字ちょうどの心の声は配られる（上限は「以下」）", async () => {
