@@ -151,7 +151,7 @@ const buildOutputContract = (
     dropMinChars
       ? `<action> と <dialogue> を合わせて ${targetChars * 2} 字まで。${buildChunkLine(burst)}同じ表現・同じ言い回しを繰り返さん。場面を止めず、次の展開へ進める。`
       : soloReaction
-        ? `<action> と <dialogue> を合わせて ${targetChars} 字以上、${targetChars * 2} 字まで。同じ表現・同じ言い回しを繰り返さん。場面が進まん時は ${name} の応答（拒否・回避・屈服）だけで返し、相手の次の行動を待て。`
+        ? `<action> と <dialogue> を合わせて ${targetChars} 字以上、${targetChars * 2} 字まで。${burst ? buildChunkLine(true) : ""}同じ表現・同じ言い回しを繰り返さん。場面が進まん時は ${name} の応答（拒否・回避・屈服）だけで返し、相手の次の行動を待て。`
         : `<action> と <dialogue> を合わせて ${targetChars} 字以上、${targetChars * 2} 字まで。${buildChunkLine(burst)}同じ表現・同じ言い回しを繰り返さん。場面を止めず、次の展開へ進める。`,
     ...buildStyleLine(style),
     ...buildVoiceLine(voice),
