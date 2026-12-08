@@ -166,6 +166,12 @@ describe("composeSystemPrompt v0002", () => {
     const dropped = composeSystemPrompt({ ...base, burst: true, dropMinChars: true });
     expect(dropped).not.toContain("1 塊 60 字以上");
     expect(dropped).toContain("合わせて 400 字まで");
+    // 反応だけ返す契約（soloReaction）でも連続の指示は落ちず、連続でなければ従来と同じ文字列。
+    const solo = composeSystemPrompt({ ...base, soloReaction: true });
+    const soloBurst = composeSystemPrompt({ ...base, soloReaction: true, burst: true });
+    expect(composeSystemPrompt({ ...base, soloReaction: true, burst: false })).toBe(solo);
+    expect(solo).not.toContain("短い吹き出し");
+    expect(soloBurst).toContain(`2〜${BURST_MAX_BUBBLES} 個を続けて置く`);
   });
 
   it("上限（MAX_SYSTEM_CHARS）を超える場合は throw する", () => {
