@@ -535,6 +535,7 @@ describe("generateConversationImage", () => {
 
     const upstreamFor = async (
       instruction: string,
+      negativeOverride?: string,
     ): Promise<{ prompt: string; negativePrompt: string }> => {
       const captured: { prompt?: string; negativePrompt?: string } = {};
       const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -562,6 +563,7 @@ describe("generateConversationImage", () => {
         characterId: charId,
         conversationId: "rit182-conv",
         instruction,
+        params: negativeOverride ? { negativePrompt: negativeOverride } : undefined,
         referenceImageBase64: btoa(String.fromCharCode(...PNG_HEAD)),
         fetchImpl,
       });
@@ -598,6 +600,22 @@ describe("generateConversationImage", () => {
       expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
       expect(negativePrompt).toContain("hair_with_cum");
       expect(negativePrompt).toContain("covered_in_cum");
+    });
+
+    it("重みのない括弧に混ざった体液付着タグも negative へ移す", async () => {
+      await setPhase("afterglow");
+      const { prompt, negativePrompt } = await upstreamFor("(cum, window light)");
+      expect(prompt).toContain("window light");
+      expect(prompt).not.toMatch(/(?:^|, |\()cum(?:,|\)|$)/);
+      expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
+      expect(negativePrompt).not.toContain("window light");
+    });
+
+    it("利用者が重みを付けた negative を、除去タグの重みなし表記で潰さない", async () => {
+      await setPhase("conversation");
+      const { negativePrompt } = await upstreamFor("nude, window light", "(nude:1.6)");
+      expect(negativePrompt).toContain("(nude:1.6)");
+      expect(negativePrompt).not.toMatch(/(?:^|, )nude(?:,|$)/);
     });
 
     it("hair_with_cum と covered_in_cum も、通常の表記と重み付きの表記の両方で除く", async () => {
@@ -1029,6 +1047,25 @@ describe("buildImagePrompt", () => {
     expect(climax.prompt).not.toMatch(/(?:^|, )cum(?:,|$)/);
     expect(climax.negativePrompt).toContain("cum_on_face");
     expect(climax.negativePrompt).toContain("bukkake");
+  });
+
+  it("キャラ設定由来の付着タグも positive から negative へ移す", () => {
+    const withCumTags = {
+      visualPrompt: null,
+      imageMeta: {
+        appearance: "silver hair, hair_with_cum",
+        artStyle: "anime",
+        outfit: "covered_in_cum",
+      },
+      loraModel: null,
+      loraWeight: null,
+      loraTriggerPrompt: null,
+    };
+    const { prompt, negativePrompt } = buildImagePrompt(withCumTags, [], "climax", 1);
+    expect(prompt).not.toContain("hair_with_cum");
+    expect(prompt).not.toContain("covered_in_cum");
+    expect(negativePrompt).toContain("hair_with_cum");
+    expect(negativePrompt).toContain("covered_in_cum");
   });
 
   it("シーン文の明示キーワードを対応タグへ翻し、conversation では露出系タグを剥がす", () => {

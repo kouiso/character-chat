@@ -84,6 +84,13 @@ const parseWeightedGroup = (tag: string): { body: string; weight: string } | nul
   return matched ? { body: matched[1], weight: matched[2] } : null;
 };
 
+const parseTagGroup = (tag: string): { body: string; weight: string } | null => {
+  const weighted = parseWeightedGroup(tag);
+  if (weighted) return weighted;
+  const matched = /^\((.*)\)$/s.exec(tag);
+  return matched ? { body: matched[1], weight: "" } : null;
+};
+
 export const dedupePromptTags = (prompt: string): string => {
   const seen = new Set<string>();
   const dedupeTag = (raw: string): string => {
@@ -103,6 +110,32 @@ export const dedupePromptTags = (prompt: string): string => {
   };
 
   return splitTopLevelTags(prompt).map(dedupeTag).filter(Boolean).join(", ");
+};
+
+const collectGroupMemberKeys = (body: string, keys: Set<string>): void => {
+  for (const member of splitTopLevelTags(body)) {
+    const trimmed = member.trim();
+    if (!trimmed) continue;
+    const group = parseTagGroup(trimmed);
+    if (group) collectGroupMemberKeys(group.body, keys);
+    else keys.add(tagKey(trimmed));
+  }
+};
+
+const collectWeightedTagKeys = (tag: string, keys: Set<string>): void => {
+  const group = parseWeightedGroup(tag.trim());
+  if (group) collectGroupMemberKeys(group.body, keys);
+};
+
+// 禁止タグは切り捨てに負けないよう先頭へ置く。ただし利用者が重みを付けた negative が
+// 同じ概念なら、先頭の重みなしタグでその重みを潰さない。
+export const mergeNegativePromptTags = (removed: string, negativePrompt: string): string => {
+  const weightedKeys = new Set<string>();
+  for (const tag of splitTopLevelTags(negativePrompt)) collectWeightedTagKeys(tag, weightedKeys);
+  const priority = splitTopLevelTags(removed)
+    .map((tag) => tag.trim())
+    .filter((tag) => tag && !weightedKeys.has(tagKey(tag)));
+  return dedupePromptTags([...priority, negativePrompt].filter(Boolean).join(", "));
 };
 
 // 顔・髪・宙に飛ぶ汎用ザーメンタグ。中出し(creampie/cum_in_pussy 等の局所タグ)は含めない。
@@ -136,9 +169,9 @@ const stripForbiddenTagsDetailed = (
 ): StrippedTags => {
   const removed: string[] = [];
   const stripInsideGroup = (group: string): string => {
-    const weightedGroup = parseWeightedGroup(group);
-    if (!weightedGroup) return group;
-    const kept = splitTopLevelTags(weightedGroup.body)
+    const parsedGroup = parseTagGroup(group);
+    if (!parsedGroup) return group;
+    const kept = splitTopLevelTags(parsedGroup.body)
       .map((tag) => tag.trim())
       .map((tag) => (tag.startsWith("(") ? stripInsideGroup(tag) : tag))
       .filter((tag) => {
@@ -147,7 +180,10 @@ const stripForbiddenTagsDetailed = (
         removed.push(tag);
         return false;
       });
-    return kept.length === 0 ? "" : `(${kept.join(", ")}:${weightedGroup.weight})`;
+    if (kept.length === 0) return "";
+    return parsedGroup.weight
+      ? `(${kept.join(", ")}:${parsedGroup.weight})`
+      : `(${kept.join(", ")})`;
   };
   const cleaned = splitTopLevelTags(prompt)
     .map((tag) => tag.trim())

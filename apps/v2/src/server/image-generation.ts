@@ -30,13 +30,14 @@ import {
   hasUsableIdentityAnchor,
   KNOWN_FAILURE_NEGATIVE,
   LORA_PINNED_RECIPE,
+  mergeNegativePromptTags,
   NOVITA_HAIR_COLOR_NEGATIVE_TAGS,
   PHASE_GUARDRAILS,
   phaseExpressionForPhase,
   resolveVisualAnchorWeight,
   sanitizeImageTagsForPhase,
   splitInstructionForPhase,
-  stripFloatingCumTags,
+  stripFloatingCumTagsDetailed,
   subjectTagsForPhase,
   type ImagePhase,
 } from "./image-phase";
@@ -298,12 +299,15 @@ export const buildImagePrompt = (
       .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
       .join(", "),
   );
-  const prompt =
-    phase === "climax" || phase === "afterglow" ? stripFloatingCumTags(assembled) : assembled;
+  const stripped =
+    phase === "climax" || phase === "afterglow"
+      ? stripFloatingCumTagsDetailed(assembled)
+      : { cleaned: assembled, removed: [] };
+  const negativePrompt = buildNegativePrompt(visual, phase, lora, extraNegative);
 
   return {
-    prompt,
-    negativePrompt: buildNegativePrompt(visual, phase, lora, extraNegative),
+    prompt: stripped.cleaned,
+    negativePrompt: mergeNegativePromptTags(stripped.removed.join(", "), negativePrompt),
     loraActive: lora !== null,
   };
 };
@@ -412,7 +416,7 @@ const prepareI2i = async (
     sourceGenerationId: source.sourceGenerationId,
     prompt: finalPrompt,
     // negative は上流の文字数制限で切られるので、禁止タグを先頭へ置いて欠けないようにする。
-    negativePrompt: dedupePromptTags([removed, negativePrompt].filter(Boolean).join(", ")),
+    negativePrompt: mergeNegativePromptTags(removed, negativePrompt),
     strength: params.strength ?? I2I_DEFAULT_STRENGTH,
   };
 };
