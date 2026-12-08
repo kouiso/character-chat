@@ -13,6 +13,7 @@ import {
   FORESHADOW_REVEAL_MAX,
   ForeshadowError,
   listForeshadows,
+  readForeshadowPromptContext,
   updateForeshadow,
   type ForeshadowInput,
   type ForeshadowScope,
@@ -243,6 +244,128 @@ describe("foreshadow store (local D1)", () => {
     expect(await deleteForeshadow(local.db, { scope, id: row.id, expectedUpdatedAt: 200 })).toBe(
       true,
     );
+  });
+
+  it("生成向けには未解放の先頭5件と解放済みの新しい5件だけを返し、revealは解放後に限る", async () => {
+    const conversationId = `fs-prompt-conv-${suffix}`;
+    const otherConversationId = `fs-prompt-other-${suffix}`;
+    const now = Date.now();
+    for (const id of [conversationId, otherConversationId]) {
+      await local.db.insert(v2ConversationTable).values({
+        id,
+        userId: owner,
+        characterId,
+        threadId: id,
+        promptVersion: "test",
+        storyId,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    const rows = [];
+    for (let index = 0; index < 6; index += 1) {
+      rows.push(
+        await addForeshadow(local.db, { scope, input: input(`p${index}`), now: now + index }),
+      );
+    }
+    const first = rows[0];
+    const second = rows[1];
+    const sixth = rows[5];
+    if (!first || !second || !sixth) throw new Error("seed");
+
+    const initial = await readForeshadowPromptContext(local.db, {
+      userId: owner,
+      conversationId,
+      beforeTurn: 1,
+    });
+    expect(initial.candidates.map((row) => row.id)).toEqual(rows.slice(0, 5).map((row) => row.id));
+    expect(initial.candidates.some((row) => row.id === sixth.id)).toBe(false);
+    expect(initial.candidates[0]).not.toHaveProperty("reveal");
+    expect(initial.revealed).toEqual([]);
+
+    await local.db.insert(v2ForeshadowUnlockTable).values([
+      {
+        conversationId,
+        foreshadowId: first.id,
+        unlockedTurn: 3,
+        unlockedBy: "model",
+        createdAt: now,
+      },
+      // 別会話の解放はこの会話の候補から外さない。
+      {
+        conversationId: otherConversationId,
+        foreshadowId: second.id,
+        unlockedTurn: 4,
+        unlockedBy: "model",
+        createdAt: now,
+      },
+    ]);
+    const after = await readForeshadowPromptContext(local.db, {
+      userId: owner,
+      conversationId,
+      beforeTurn: 4,
+    });
+    expect(after.candidates.map((row) => row.id)).toEqual(rows.slice(1, 6).map((row) => row.id));
+    expect(after.revealed).toEqual([{ id: first.id, reveal: first.reveal }]);
+    expect(after.candidates.some((row) => row.id === first.id)).toBe(false);
+    expect(after.candidates.some((row) => row.id === second.id)).toBe(true);
+
+    const beforeUnlockTurn = await readForeshadowPromptContext(local.db, {
+      userId: owner,
+      conversationId,
+      beforeTurn: 3,
+    });
+    expect(beforeUnlockTurn.candidates.some((row) => row.id === first.id)).toBe(true);
+    expect(beforeUnlockTurn.revealed).toEqual([]);
+    const nextTurn = await readForeshadowPromptContext(local.db, {
+      userId: owner,
+      conversationId,
+      beforeTurn: 4,
+    });
+    expect(nextTurn.revealed).toEqual([{ id: first.id, reveal: first.reveal }]);
+
+    expect(
+      await readForeshadowPromptContext(local.db, { userId: other, conversationId, beforeTurn: 4 }),
+    ).toEqual({
+      candidates: [],
+      revealed: [],
+    });
+    expect(
+      await readForeshadowPromptContext(local.db, {
+        userId: owner,
+        conversationId: "unlinked",
+        beforeTurn: 1,
+      }),
+    ).toEqual({ candidates: [], revealed: [] });
+
+    // 解放済みは新しい順に5件まで。古い分は残したまま指示文からだけ外す。
+    for (const [offset, row] of rows.slice(1).entries()) {
+      await local.db.insert(v2ForeshadowUnlockTable).values({
+        conversationId,
+        foreshadowId: row.id,
+        unlockedTurn: 10 + offset,
+        unlockedBy: "model",
+        createdAt: now + offset,
+      });
+    }
+    const manyRevealed = await readForeshadowPromptContext(local.db, {
+      userId: owner,
+      conversationId,
+      beforeTurn: 20,
+    });
+    expect(manyRevealed.revealed.map((row) => row.id)).toEqual(
+      rows
+        .slice(1)
+        .reverse()
+        .map((row) => row.id),
+    );
+    expect(manyRevealed.revealed).toHaveLength(5);
+
+    await local.db.delete(v2ConversationTable).where(eq(v2ConversationTable.id, conversationId));
+    await local.db
+      .delete(v2ConversationTable)
+      .where(eq(v2ConversationTable.id, otherConversationId));
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
   });
 
   it("削除が連動する: 伏線を消すと解放の記録も、ストーリーを消すと伏線も消える", async () => {

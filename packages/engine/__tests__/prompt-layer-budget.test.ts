@@ -44,7 +44,7 @@ describe("packSummaries", () => {
 
 describe("measureContextUsage", () => {
   const parts = {
-    layers: { summary: null, memory: null, documents: null, persona: null },
+    layers: { summary: null, memory: null, documents: null, foreshadow: null, persona: null },
     omittedHistoryMessages: 0,
     oldestIncludedTurn: null,
   };
@@ -69,6 +69,7 @@ describe("measureContextUsage", () => {
       summary: summary.length,
       memory: 0,
       documents: 0,
+      foreshadow: 0,
       persona: persona.length,
       history: "過去返事".length,
       current: "今回".length,
@@ -79,6 +80,22 @@ describe("measureContextUsage", () => {
       usage.system + usage.summary + usage.persona + usage.history + usage.current,
     );
   });
+  test("伏線層は資料の後ろ・人物像の前で字数へ入る", () => {
+    const foreshadow = "【伏線】\n未解放 cand: hint=匂わせ / condition=条件";
+    const persona = `${PERSONA_BLOCK_HEADER}人物像`;
+    const prompt = promptOf([
+      { role: "user", content: foreshadow },
+      { role: "user", content: persona },
+      { role: "user", content: "今" },
+    ]);
+    const usage = measureContextUsage(prompt, {
+      ...parts,
+      layers: { ...parts.layers, foreshadow, persona },
+    });
+    expect(usage.foreshadow).toBe(foreshadow.length);
+    expect(usage.total).toBe(usage.system + usage.foreshadow + usage.persona + usage.current);
+  });
+
   test("組み立てた層と指示文がずれた時は計測を誤魔化さず止める", () => {
     const prompt = promptOf([
       { role: "user", content: "別の塊" },

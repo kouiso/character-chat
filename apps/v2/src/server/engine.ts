@@ -11,6 +11,7 @@ import {
   loadVersionedCharacter,
   readDisplayHistory,
   readD1StoredTurn,
+  readForeshadowPromptContext,
   updateGenerationProvider,
   type CharacterContent,
   type CharacterSheet,
@@ -315,6 +316,18 @@ export const startTurn = async (
       } catch {
         // 資料は返答の足しであって命綱ではないので、読めない時は資料なしで返答を続ける。
         return [];
+      }
+    },
+    retrieveForeshadows: async (targetConversationId, beforeTurn) => {
+      try {
+        return await readForeshadowPromptContext(db, {
+          userId: LOCAL_USER_ID,
+          conversationId: targetConversationId,
+          beforeTurn,
+        });
+      } catch {
+        // 伏線は会話を止める命綱ではないので、読めない時は伏線なしで返答を続ける。
+        return null;
       }
     },
     retrieveDocuments: memoryVectorReady(env)

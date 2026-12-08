@@ -174,6 +174,22 @@ describe("composeSystemPrompt v0002", () => {
     expect(soloBurst).toContain(`2〜${BURST_MAX_BUBBLES} 個を続けて置く`);
   });
 
+  it("伏線の候補を渡すターンだけ unlock の出力契約を足す（#373）", () => {
+    const base = {
+      sheet: "一人称: わたし",
+      name: "桜庭 さくら",
+      ledger: emptyLedger(),
+      phase: "conversation" as const,
+      targetChars: 200,
+      exemplar: EXEMPLAR,
+    };
+    const plain = composeSystemPrompt(base);
+    const withForeshadow = composeSystemPrompt({ ...base, foreshadowUnlock: true });
+    expect(composeSystemPrompt({ ...base, foreshadowUnlock: false })).toBe(plain);
+    expect(plain).not.toContain('<unlock id="…"/>');
+    expect(withForeshadow).toContain('<unlock id="…"/> は伏線の節の未解放だけに使い');
+  });
+
   it("上限（MAX_SYSTEM_CHARS）を超える場合は throw する", () => {
     const hugeSheet = "あ".repeat(3500);
     expect(() =>
@@ -216,6 +232,7 @@ describe("composeSystemPrompt v0002", () => {
           usedPhrases: worstUsedPhrases,
           voice: worstVoice,
           pov,
+          foreshadowUnlock: true,
         });
         expect(system.length).toBeLessThanOrEqual(MAX_SYSTEM_CHARS);
       }

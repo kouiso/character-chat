@@ -27,6 +27,8 @@ const VALID_XML =
 // 2 ターン目用。判定はターンをまたいで前の本文と比べるので、1 ターン目と別の本文にしとく。
 const VALID_XML_SECOND =
   "<response><action>窓を少し開けて夜風を入れる</action><dialogue>ねえ、今日はどこへ行ってたの</dialogue><inner>声が少し震えたのが悔しい</inner></response>";
+const VALID_XML_UNLOCK =
+  '<response><action>ゆっくりと近づいて手を伸ばす</action><dialogue>わたし、ずっと待ってた</dialogue><inner>やっと会えて嬉しい</inner><unlock id="cand-1"/><unlock id="cand-x1"/><unlock id="unknown"/><unlock id="already"/></response>';
 
 // 絶頂のお手本（@v2/prompt exemplars.ts の CLIMAX）の先頭塊。判定器はお手本を比較相手へ
 // 入れるので、そのまま出すと repetition で必ず落ちる。実物から取るのでお手本の更新に追従し、
@@ -100,6 +102,40 @@ const assertContextUsage = (
   expect(usage.omittedHistoryMessages).toBe(1);
   expect(usage.oldestIncludedTurn).toBe(1);
   expect(usage.total).toBe(usage.system + usage.history + usage.current);
+};
+
+// 伏線まわりで値が無い時は期待値の不一致ではなく fixture の組み立て違いなので、
+// optional chain で濁さず例外へ寄せる。
+const requiredAt = <T>(items: T[], index: number): T => {
+  const item = items[index];
+  if (item === undefined) throw new Error(`Missing test item at ${index}`);
+  return item;
+};
+
+const contextUsageAt = (
+  generation: ReturnType<typeof generationAt>,
+): NonNullable<ReturnType<typeof generationAt>["contextUsage"]> => {
+  const usage = generation.contextUsage;
+  if (!usage) throw new Error("Missing memory test context usage");
+  return usage;
+};
+
+const foreshadowBlockText = (request: ReturnType<typeof generationAt>["request"]): string => {
+  const block = request.find((message) => String(message.content).startsWith("【伏線】"));
+  if (!block) throw new Error("Missing memory test foreshadow block");
+  return String(block.content);
+};
+
+const savedChunksAt = (
+  store: MemoryTurnStore,
+  index: number,
+  conversationId: string,
+): Extract<TurnEvent, { type: "chunk" }>[] => {
+  const turns = store.turns.get(conversationId);
+  if (!turns) throw new Error("Missing memory test turns");
+  const turn = turns[index];
+  if (!turn) throw new Error("Missing memory test turn");
+  return turn.events.filter(isChunkEvent);
 };
 
 describe("createTurnGraph", () => {
@@ -379,6 +415,94 @@ describe("createTurnGraph", () => {
         String(message.content).includes("lore-capital"),
       ),
     ).toBe(false);
+  });
+
+  test("伏線を指示文へ渡し、有効な unlock だけを記録して本文からは消す (#373)", async () => {
+    const store = createMemoryTurnStore();
+    const saveTurn = store.saveTurn.bind(store);
+    const savedInputs: Parameters<typeof store.saveTurn>[0][] = [];
+    store.saveTurn = async (input) => {
+      savedInputs.push(input);
+      return saveTurn(input);
+    };
+    const candidates = [
+      { id: "cand-1", hint: "匂わせ0", condition: "条件0" },
+      ...[1, 2, 3, 4, 5].map((index) => ({
+        id: `cand-x${index}`,
+        hint: `匂わせ${index}`,
+        condition: `条件${index}`,
+      })),
+    ];
+    const retrieveForeshadows = vi
+      .fn()
+      .mockResolvedValueOnce({
+        candidates,
+        revealed: [{ id: "already", reveal: "既に明かした内容" }],
+      })
+      .mockResolvedValueOnce({
+        candidates: candidates.slice(1),
+        revealed: [
+          { id: "cand-1", reveal: "隠していた名前" },
+          { id: "already", reveal: "既に明かした内容" },
+        ],
+      });
+    const graph = createTurnGraph({
+      model: new FakeListChatModel({ responses: [VALID_XML_UNLOCK, VALID_XML_SECOND] }),
+      store,
+      extendBelowRatio: 0,
+      retrieveForeshadows,
+    });
+
+    const firstEvents: TurnEvent[] = [];
+    for await (const event of runTurn(
+      graph,
+      { conversationId: "conv-foreshadow", userText: "こんにちは", character },
+      "conv-foreshadow",
+    )) {
+      firstEvents.push(event);
+    }
+
+    const firstRequest = generationAt(store, 0, "conv-foreshadow").request;
+    expect(generationAt(store, 0, "conv-foreshadow").systemPrompt).toContain(
+      '<unlock id="…"/> は伏線の節の未解放だけに使い',
+    );
+    expect(contextUsageAt(generationAt(store, 0, "conv-foreshadow")).foreshadow).toBeGreaterThan(0);
+    expect(retrieveForeshadows).toHaveBeenNthCalledWith(1, "conv-foreshadow", 1);
+    const text = foreshadowBlockText(firstRequest);
+    for (const index of [0, 1, 2, 3, 4]) {
+      expect(text).toContain(`匂わせ${index}`);
+      expect(text).toContain(`条件${index}`);
+    }
+    expect(text).not.toContain("匂わせ5");
+    expect(text).not.toContain("隠していた名前");
+    expect(text).toContain("既に明かした内容");
+    expect(text).toContain("<unlock id=");
+    // 渡した候補だけが残る。未知の識別子と解放済みの識別子は捨てる。
+    expect(requiredAt(savedInputs, 0).foreshadowUnlocks).toEqual(["cand-1", "cand-x1"]);
+    // 配信・保存の本文へ印を出さない。rawOutput には監査用に残る。
+    expect(
+      firstEvents
+        .filter(isChunkEvent)
+        .every((event) => !event.text.includes("<unlock") && !event.text.includes("unlock id")),
+    ).toBe(true);
+    const savedChunks = savedChunksAt(store, 0, "conv-foreshadow");
+    expect(savedChunks.length).toBeGreaterThan(0);
+    expect(savedChunks.every((event) => !event.text.includes("unlock"))).toBe(true);
+    expect(generationAt(store, 0, "conv-foreshadow").rawOutput).toContain("<unlock id=");
+
+    await drain(
+      runTurn(
+        graph,
+        { conversationId: "conv-foreshadow", userText: "次の話をして", character },
+        "conv-foreshadow",
+      ),
+    );
+    const secondRequest = generationAt(store, 1, "conv-foreshadow").request;
+    expect(retrieveForeshadows).toHaveBeenNthCalledWith(2, "conv-foreshadow", 2);
+    const secondBlock = foreshadowBlockText(secondRequest);
+    expect(secondBlock).toContain("隠していた名前");
+    expect(secondBlock).not.toContain("条件0");
+    expect(requiredAt(savedInputs, 1).foreshadowUnlocks).toBeUndefined();
   });
 
   test("buildLoreQuery は今の発言と直近4件だけを見る (#380)", () => {

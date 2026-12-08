@@ -135,6 +135,7 @@ const buildOutputContract = (
   style?: "prose" | "dialogue",
   pov?: NarrationPov,
   burst?: boolean,
+  foreshadowUnlock?: boolean,
 ): string =>
   [
     "【出力形式】",
@@ -155,6 +156,11 @@ const buildOutputContract = (
         : `<action> と <dialogue> を合わせて ${targetChars} 字以上、${targetChars * 2} 字まで。${buildChunkLine(burst)}同じ表現・同じ言い回しを繰り返さん。場面を止めず、次の展開へ進める。`,
     ...buildStyleLine(style),
     ...buildVoiceLine(voice),
+    ...(foreshadowUnlock
+      ? [
+          '<unlock id="…"/> は伏線の節の未解放だけに使い、条件を満たしたと判断した時だけ <response> の中へ置く。',
+        ]
+      : []),
     "登場人物は 18 歳未満を出さん。",
   ].join("\n");
 
@@ -181,6 +187,8 @@ export const composeSystemPrompt = (input: {
   pov?: NarrationPov;
   // #436: 返答スタイル「連続」。総字数の帯は変えず、塊の分け方だけ短い吹き出しへ寄せる。
   burst?: boolean;
+  // #373: 伏線の候補を渡すターンだけ、解放の印を出力契約へ足す。
+  foreshadowUnlock?: boolean;
 }): string => {
   const ledger: SceneLedger = { ...input.ledger, phase: input.phase };
   const sections = [
@@ -195,6 +203,7 @@ export const composeSystemPrompt = (input: {
       input.style,
       input.pov,
       input.burst,
+      input.foreshadowUnlock,
     ),
     ...formatUsedPhrasesBlock(input.usedPhrases ?? []),
     formatExemplar(input.exemplar),

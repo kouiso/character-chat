@@ -5,6 +5,7 @@
 // 循環になる。D1 実装は @v2/db の createD1TurnStore、テストは createMemoryTurnStore を注入する。
 export type {
   ContextUsage,
+  ForeshadowPromptContext,
   GenerationRecord,
   HistoryMessage,
   MemoryRetrievalMarker,

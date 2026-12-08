@@ -8,11 +8,13 @@ import type {
   CharacterSheet,
   ComposedPrompt,
   ContextUsage,
+  ForeshadowPromptContext,
   GenerationRecord,
   HistoryMessage,
   MemoryRetrievalMarker,
   UsedMemory,
 } from "./types";
+
 import type { JudgeResult } from "@v2/judge";
 import type { SceneLedger, ScenePhase } from "@v2/prompt";
 
@@ -47,6 +49,10 @@ export const TurnState = new StateSchema({
   // そのターンの記憶検索の終わり方（RIT-84）。検索を走らせん時は null のまま。
   memoryRetrieval: z.custom<MemoryRetrievalMarker>().nullable().default(null),
   retrievedDocuments: z.array(z.string()).default(() => []),
+  // そのターンに指示文へ入れる伏線。候補の id だけが <unlock> として有効。
+  foreshadowContext: z.custom<ForeshadowPromptContext>().nullable().default(null),
+  // 生成の印から拾い、候補に合った識別子だけを persist へ渡す。
+  foreshadowUnlockIds: z.array(z.string()).default(() => []),
   prompt: z.custom<ComposedPrompt>().nullable().default(null),
   raw: z.string().default(""),
   // このターンで続きを書き足した回数（上限は graph.ts の MAX_EXTENSIONS_PER_TURN）。

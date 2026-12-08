@@ -28,6 +28,8 @@ import {
 import {
   v2ChunkTable,
   v2ConversationTable,
+  v2ForeshadowTable,
+  v2ForeshadowUnlockTable,
   v2GenerationMemoryTable,
   v2GenerationTable,
   v2LedgerTable,
@@ -700,6 +702,87 @@ describe("createD1TurnStore", () => {
     expect(Object.fromEntries(rows.map((row) => [row.id, row.storyId]))).toEqual({
       [linked]: storyId,
       [unlinked]: null,
+    });
+  });
+
+  it("saveTurn は有効な伏線の解放だけを本文と同じ batch で記録し、再送で重複させない", async () => {
+    const storyId = `story-unlock-${crypto.randomUUID()}`;
+    const otherStoryId = `story-unlock-other-${crypto.randomUUID()}`;
+    const foreshadowId = crypto.randomUUID();
+    const otherForeshadowId = crypto.randomUUID();
+    const conversationId = newConversationId();
+    await local.db.insert(v2StoryTable).values([
+      {
+        id: storyId,
+        userId: "vitest",
+        characterId,
+        title: "試験",
+        worldview: "",
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: otherStoryId,
+        userId: "vitest",
+        characterId,
+        title: "別の試験",
+        worldview: "",
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    await local.db.insert(v2ForeshadowTable).values([
+      {
+        id: foreshadowId,
+        storyId,
+        hint: "匂わせ",
+        condition: "条件",
+        reveal: "明かす内容",
+        ord: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: otherForeshadowId,
+        storyId: otherStoryId,
+        hint: "別の匂わせ",
+        condition: "別の条件",
+        reveal: "別の内容",
+        ord: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ]);
+    await ensureConversationVersion(local.db, {
+      conversationId,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${conversationId}`,
+      storyId,
+    });
+    const events = chunkEvents(1);
+    const input = {
+      conversationId,
+      turn: 1,
+      userText: "user 1",
+      events,
+      ledger: ledgerAt(1),
+      foreshadowUnlocks: [foreshadowId, otherForeshadowId, crypto.randomUUID()],
+    };
+    await store.saveTurn(input);
+    // 同じターンの保存をやり直しても、表示行の置き換えで解放だけ増えない。
+    await store.saveTurn(input);
+    const rows = await local.db
+      .select()
+      .from(v2ForeshadowUnlockTable)
+      .where(eq(v2ForeshadowUnlockTable.conversationId, conversationId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      conversationId,
+      foreshadowId,
+      unlockedTurn: 1,
+      unlockedBy: "model",
     });
   });
 
