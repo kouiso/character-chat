@@ -22,7 +22,7 @@ const legacyContent = {
 };
 
 describe("readCharacterDraft", () => {
-  it("呼び方・記憶の項目が無い旧い下書きも捨てず、既定値で復元する", () => {
+  it("呼び方・関係性・記憶の項目が無い旧い下書きも捨てず、既定値で復元する", () => {
     const key = characterDraftKey("owner", "character");
     localStorage.setItem(
       key,
@@ -35,6 +35,7 @@ describe("readCharacterDraft", () => {
     );
     const draft = readCharacterDraft(key);
     expect(draft?.content.userCallName).toBe("");
+    expect(draft?.content.userRelationship).toBe("");
     expect(draft?.content.memoryKinds).toEqual(["fact", "preference"]);
     expect(draft?.expectedRevision).toBe(2);
   });

@@ -170,6 +170,23 @@ describe("CharacterForm", () => {
     );
   });
 
+  it("関係性を入れて保存すると userRelationship として送る", async () => {
+    const save = vi.fn().mockResolvedValue(true);
+    render(
+      <CharacterForm initial={content} revision={1} draftKey="relationship" onSubmit={save} />,
+    );
+    const input = screen.getByLabelText("あなたとの関係性（幼なじみ・上司と部下など）");
+    expect(input).toHaveValue("");
+    fireEvent.change(input, { target: { value: "幼なじみで同じ大学の先輩後輩" } });
+    fireEvent.click(screen.getByRole("button", { name: submitName }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({ userRelationship: "幼なじみで同じ大学の先輩後輩" }),
+        1,
+      ),
+    );
+  });
+
   it("顔の取り込み中は保存を止め、完了後は選んだ顔で保存できる", async () => {
     let finishUpload: ((response: Response) => void) | undefined;
     vi.stubGlobal(
@@ -320,6 +337,7 @@ describe("CharacterForm の入力欄の一覧", () => {
       "プロローグ",
       "隠し設定（モデルには送信・共有画面には非表示）",
       "あなたの呼び方（このキャラがあなたを呼ぶ名前）",
+      "あなたとの関係性（幼なじみ・上司と部下など）",
       "タグ",
       "公開設定",
     ]);

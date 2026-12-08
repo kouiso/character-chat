@@ -42,7 +42,7 @@ describe("characterContentSchema の記憶の方針", () => {
 // 入力項目の棚卸し（#344、docs/investigation/2026-11-30-character-fields-inventory.md）の
 // 一覧が実装とずれたら気づけるよう、項目名とモデルに渡る項目を固定する。項目を足す時は棚卸しも更新する。
 describe("キャラの入力項目の一覧", () => {
-  it("保存する項目は棚卸しの17個", () => {
+  it("保存する項目は棚卸しの18個", () => {
     expect(Object.keys(characterContentSchema.shape).sort()).toEqual(
       [
         "name",
@@ -56,6 +56,7 @@ describe("キャラの入力項目の一覧", () => {
         "greeting",
         "privateNotes",
         "userCallName",
+        "userRelationship",
         "memoryInstruction",
         "memoryKinds",
         "tags",
@@ -66,7 +67,7 @@ describe("キャラの入力項目の一覧", () => {
     );
   });
 
-  it("モデルへ渡る指示は人格・口調・外見・背景・世界設定・プロローグ・演出メモで、紹介とタグは渡らない", () => {
+  it("モデルへ渡る指示は人格・口調・外見・背景・世界設定・プロローグ・演出メモ・関係性で、紹介とタグは渡らない", () => {
     const prompt = composeSystemPrompt(
       characterContentSchema.parse({
         ...valid,
@@ -77,6 +78,7 @@ describe("キャラの入力項目の一覧", () => {
         worldSetting: "世界の印",
         prologue: "序の印",
         privateNotes: "メモの印",
+        userRelationship: "幼なじみの印",
       }),
     );
     for (const mark of [
@@ -87,6 +89,7 @@ describe("キャラの入力項目の一覧", () => {
       "世界の印",
       "序の印",
       "メモの印",
+      "幼なじみの印",
     ]) {
       expect(prompt).toContain(mark);
     }
@@ -165,8 +168,58 @@ describe("キャラごとの呼び方（userCallName）", () => {
     const withEmpty = characterContentSchema.parse(valid);
     const before = { ...withEmpty } as Record<string, unknown>;
     delete before.userCallName;
+    delete before.userRelationship;
     const legacyJson = JSON.stringify(before, Object.keys(before).sort());
     expect(canonicalContentJson(withEmpty)).toBe(legacyJson);
     expect(canonicalContentJson({ ...withEmpty, userCallName: "先輩" })).toContain("userCallName");
+  });
+});
+
+describe("キャラごとの関係性（userRelationship）", () => {
+  it("500 字まで通り、501 字は失敗し、前後の空白は取る", () => {
+    expect(
+      characterContentSchema.safeParse({ ...valid, userRelationship: "あ".repeat(500) }).success,
+    ).toBe(true);
+    expect(
+      characterContentSchema.safeParse({ ...valid, userRelationship: "あ".repeat(501) }).success,
+    ).toBe(false);
+    expect(
+      characterContentSchema.parse({ ...valid, userRelationship: "  幼なじみ " }).userRelationship,
+    ).toBe("幼なじみ");
+  });
+
+  it("入れると指示文に出て、空なら節ごと出ない", () => {
+    const prompt = composeSystemPrompt(
+      characterContentSchema.parse({ ...valid, userRelationship: "幼なじみで同じ大学の先輩後輩" }),
+    );
+    expect(prompt).toContain("【関係性】");
+    expect(prompt).toContain("幼なじみで同じ大学の先輩後輩");
+    expect(composeSystemPrompt(characterContentSchema.parse(valid))).not.toContain("【関係性】");
+  });
+
+  it("関係性のキーが無い旧い版の内容でも、節を出さずに指示文を組める", () => {
+    const legacy = { ...characterContentSchema.parse(valid) } as Record<string, unknown>;
+    delete legacy.userRelationship;
+    const prompt = composeSystemPrompt(legacy as Parameters<typeof composeSystemPrompt>[0]);
+    expect(prompt).not.toContain("【関係性】");
+    expect(prompt).not.toContain("undefined");
+  });
+
+  it("関係性なしの既存の版を読むと空になり、そのまま保存し直せる", () => {
+    const stored = storedCharacterContentSchema.parse({ ...valid, tags: [], avatarRef: null });
+    expect(stored.userRelationship).toBe("");
+    expect(characterContentSchema.safeParse(stored).success).toBe(true);
+  });
+
+  it("関係性が空なら、項目を足す前の版と同じ正規形（＝同じハッシュ）になる", () => {
+    const withEmpty = characterContentSchema.parse(valid);
+    const before = { ...withEmpty } as Record<string, unknown>;
+    delete before.userCallName;
+    delete before.userRelationship;
+    const legacyJson = JSON.stringify(before, Object.keys(before).sort());
+    expect(canonicalContentJson(withEmpty)).toBe(legacyJson);
+    expect(canonicalContentJson({ ...withEmpty, userRelationship: "幼なじみ" })).toContain(
+      "userRelationship",
+    );
   });
 });

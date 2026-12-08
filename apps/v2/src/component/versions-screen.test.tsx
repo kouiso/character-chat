@@ -35,6 +35,7 @@ const content = characterContentSchema.parse({
   background: "店の鍵を預かっている。",
   worldSetting: "いまの東京。",
   privateNotes: "閉店の札を少し待つ。",
+  userRelationship: "幼なじみで同じカフェの常連",
   memoryInstruction: "",
   memoryKinds: ["fact", "preference"],
   tags: ["再会", "甘々"],
@@ -124,6 +125,8 @@ describe("VersionsScreen", () => {
     const detail = await screen.findByRole("region", { name: "11月2日の設定" });
     expect(within(detail).getByText("カフェの店員")).toBeInTheDocument();
     expect(within(detail).getByText("明るくて聞き上手。")).toBeInTheDocument();
+    expect(within(detail).getByText("あなたとの関係性")).toBeInTheDocument();
+    expect(within(detail).getByText("幼なじみで同じカフェの常連")).toBeInTheDocument();
     expect(within(detail).getByText("事実、好み")).toBeInTheDocument();
     // 紹介・始まり方・絵の見た目・何を覚えるかは空欄（板どおり「入っていません」）。
     expect(within(detail).getAllByText("入っていません").length).toBeGreaterThanOrEqual(4);

@@ -27,6 +27,9 @@ export const characterContentSchema = z.object({
     .max(30)
     .transform((value) => value.replace(/[「」『』]/g, "").trim())
     .default(""),
+  // このキャラとユーザーの関係。空は指定なし。関係を人格や背景へ混ぜると、
+  // キャラごとに変えても会話の前提として安定して渡らない。
+  userRelationship: z.string().trim().max(500).default(""),
   // このキャラがユーザーの発言から何を記憶するかの指示。空は指示なし。
   memoryInstruction: z.string().trim().max(2000).default(""),
   // 記憶として残す種類。空配列は何も覚えん指示になる。
@@ -71,6 +74,7 @@ export const legacyCharacterContent = (row: {
   greeting: row.greeting,
   privateNotes: "",
   userCallName: "",
+  userRelationship: "",
   memoryInstruction: "",
   memoryKinds: ["fact", "preference"],
   tags: row.tags,
@@ -81,13 +85,17 @@ export const legacyCharacterContent = (row: {
 
 // contentJson の正規形。キー順を固定して同内容は同じハッシュになるようにする
 //（同内容の再送で版を増やさん契約の判定に使う）。
-// userCallName は空なら含めない。項目を足す前に保存した版と同じ内容が同じハッシュになり、
-// 無編集の保存で版が増えんようにする。
+// userCallName・userRelationship は空なら含めない。項目を足す前に保存した版と同じ内容が
+// 同じハッシュになり、無編集の保存で版が増えんようにする。
 export const canonicalContentJson = (content: CharacterContent): string =>
   JSON.stringify(
     content,
     Object.keys(content)
-      .filter((key) => key !== "userCallName" || content.userCallName !== "")
+      .filter(
+        (key) =>
+          (key !== "userCallName" || content.userCallName !== "") &&
+          (key !== "userRelationship" || content.userRelationship !== ""),
+      )
       .sort() as (keyof CharacterContent)[],
   );
 
@@ -108,6 +116,11 @@ const userCallNameText = (rawName: string | undefined) => {
   return name === "" ? "" : `ユーザーを『${name}』と呼ぶ。あなたの設定と食い違う時はこちらを使う。`;
 };
 
+// 関係性は自由記述なので、利用者が書いた文をそのまま節へ置く。
+// 旧い版はキー自体が無いことがある。
+const userRelationshipText = (rawRelationship: string | undefined) =>
+  (rawRelationship ?? "").trim();
+
 const section = (label: string, text: string) => (text === "" ? "" : "【" + label + "】\n" + text);
 
 // engine が使う CharacterSheet.systemPrompt への写像。版の保存フィールドは分離したまま、
@@ -123,6 +136,7 @@ export const composeSystemPrompt = (content: CharacterContent): string =>
         section("世界設定", content.worldSetting),
         section("プロローグ", content.prologue),
         section("演出メモ", content.privateNotes),
+        section("関係性", userRelationshipText(content.userRelationship)),
         section("ユーザーの呼び方", userCallNameText(content.userCallName)),
       ]
         .filter((text) => text !== "")
