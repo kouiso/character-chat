@@ -8,28 +8,34 @@ const state = vi.hoisted(() => ({
   unlocks: new Map<string, Record<string, unknown>>(),
 }));
 
+const storyForeshadows = (storyId: unknown): Record<string, unknown>[] =>
+  [...state.foreshadows.values()].filter((f) => f.story_id === storyId);
+
+const maxOrdRow = (storyId: unknown): { m: number | null } => {
+  const rows = storyForeshadows(storyId);
+  return { m: rows.length ? Math.max(...rows.map((f) => f.ord as number)) : null };
+};
+
+const joinedOwnerRow = (foreshadowId: unknown, storyId: unknown): { user_id: unknown } | null => {
+  const row = state.foreshadows.get(`${foreshadowId}`);
+  if (!row || row.story_id !== storyId) return null;
+  return { user_id: state.stories.get(`${row.story_id}`)?.user_id };
+};
+
+const detailRow = (foreshadowId: unknown): Record<string, unknown> | null => {
+  const row = state.foreshadows.get(`${foreshadowId}`);
+  return row ? { ...row, storyId: row.story_id, createdAt: 1, updatedAt: 1 } : null;
+};
+
 const firstRow = (sql: string, args: unknown[]): unknown => {
   if (sql.includes("SELECT user_id FROM v2_story")) return state.stories.get(`${args[0]}`) ?? null;
-  if (sql.includes("COUNT(*)")) {
-    const n = [...state.foreshadows.values()].filter((f) => f.story_id === args[0]).length;
-    return { n };
-  }
-  if (sql.includes("MAX(ord)")) {
-    const rows = [...state.foreshadows.values()].filter((f) => f.story_id === args[0]);
-    return { m: rows.length ? Math.max(...rows.map((f) => f.ord as number)) : null };
-  }
-  if (sql.includes("JOIN v2_story")) {
-    const row = state.foreshadows.get(`${args[0]}`);
-    if (!row || row.story_id !== args[1]) return null;
-    return { user_id: state.stories.get(`${row.story_id}`)?.user_id };
-  }
+  if (sql.includes("COUNT(*)")) return { n: storyForeshadows(args[0]).length };
+  if (sql.includes("MAX(ord)")) return maxOrdRow(args[0]);
+  if (sql.includes("JOIN v2_story")) return joinedOwnerRow(args[0], args[1]);
   if (sql.includes("SELECT hint, condition, reveal")) {
     return state.foreshadows.get(`${args[0]}`) ?? null;
   }
-  if (sql.includes("FROM v2_foreshadow WHERE id = ?")) {
-    const row = state.foreshadows.get(`${args[0]}`);
-    return row ? { ...row, storyId: row.story_id, createdAt: 1, updatedAt: 1 } : null;
-  }
+  if (sql.includes("FROM v2_foreshadow WHERE id = ?")) return detailRow(args[0]);
   return null;
 };
 

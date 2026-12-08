@@ -123,6 +123,21 @@ const patchBodySchema = z.object({
   reveal: z.string().min(1).max(500).optional(),
 });
 
+type ForeshadowPatch = {
+  hint?: string;
+  condition?: string;
+  reveal?: string;
+};
+
+const mergedForeshadowValues = (
+  cur: { hint: string; condition: string; reveal: string } | null,
+  patch: ForeshadowPatch,
+): [string, string, string] => [
+  patch.hint ?? cur?.hint ?? "",
+  patch.condition ?? cur?.condition ?? "",
+  patch.reveal ?? cur?.reveal ?? "",
+];
+
 export const handleForeshadowPut = async (
   storyId: string,
   foreshadowId: string,
@@ -139,13 +154,7 @@ export const handleForeshadowPut = async (
   await env.DB.prepare(
     "UPDATE v2_foreshadow SET hint = ?, condition = ?, reveal = ?, updated_at = ? WHERE id = ?",
   )
-    .bind(
-      parsed.data.hint ?? cur?.hint ?? "",
-      parsed.data.condition ?? cur?.condition ?? "",
-      parsed.data.reveal ?? cur?.reveal ?? "",
-      Date.now(),
-      foreshadowId,
-    )
+    .bind(...mergedForeshadowValues(cur, parsed.data), Date.now(), foreshadowId)
     .run();
   return json(200, { ok: true });
 };

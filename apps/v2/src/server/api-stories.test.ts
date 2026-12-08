@@ -94,21 +94,26 @@ const runUpdate = (sql: string, args: unknown[]): void => {
   }
 };
 
+const deleteUnlocks = (storyOrForeshadowId: unknown): void => {
+  const foreshadowIds = new Set(
+    [...state.foreshadows.values()]
+      .filter((f) => f.story_id === storyOrForeshadowId || f.id === storyOrForeshadowId)
+      .map((f) => f.id),
+  );
+  for (const [k, v] of state.unlocks)
+    if (foreshadowIds.has(v.foreshadow_id)) state.unlocks.delete(k);
+};
+
+const deleteRowsByStory = (rows: Map<string, Record<string, unknown>>, storyId: unknown): void => {
+  for (const [k, v] of rows) if (v.story_id === storyId) rows.delete(k);
+};
+
 const runDelete = (sql: string, args: unknown[]): void => {
-  if (sql.includes("v2_conversation_foreshadow")) {
-    const foreshadowIds = new Set(
-      [...state.foreshadows.values()]
-        .filter((f) => f.story_id === args[0] || f.id === args[0])
-        .map((f) => f.id),
-    );
-    for (const [k, v] of state.unlocks)
-      if (foreshadowIds.has(v.foreshadow_id)) state.unlocks.delete(k);
-  } else if (sql.includes("v2_foreshadow")) {
-    for (const [k, v] of state.foreshadows) if (v.story_id === args[0]) state.foreshadows.delete(k);
-  } else if (sql.includes("v2_story")) state.stories.delete(`${args[0]}`);
-  else if (sql.includes("WHERE story_id")) {
-    for (const [k, v] of state.chapters) if (v.story_id === args[0]) state.chapters.delete(k);
-  } else state.chapters.delete(`${args[0]}`);
+  if (sql.includes("v2_conversation_foreshadow")) deleteUnlocks(args[0]);
+  else if (sql.includes("v2_foreshadow")) deleteRowsByStory(state.foreshadows, args[0]);
+  else if (sql.includes("v2_story")) state.stories.delete(`${args[0]}`);
+  else if (sql.includes("WHERE story_id")) deleteRowsByStory(state.chapters, args[0]);
+  else state.chapters.delete(`${args[0]}`);
 };
 
 const runWrite = (sql: string, args: unknown[]): void => {
