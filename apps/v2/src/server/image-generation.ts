@@ -365,6 +365,13 @@ const objectToBase64 = async (bucket: R2Bucket, key: string): Promise<string | n
   return btoa(binary);
 };
 
+const instructionForPhase = (phase: ImagePhase, instruction: string | undefined): string => {
+  const sanitized = sanitizeImageTagsForPhase(phase, instruction?.trim() ?? "");
+  const cleaned =
+    phase === "climax" || phase === "afterglow" ? stripFloatingCumTags(sanitized) : sanitized;
+  return cleaned.trim();
+};
+
 const readStoredSource = async (
   env: ImageEnv,
   conversationId: string,
@@ -390,6 +397,7 @@ const prepareI2i = async (
   params: ResolvedImageParams,
   sourceMessageId: string | undefined,
   instruction: string | undefined,
+  phase: ImagePhase,
   uploadedBase64?: string,
 ): Promise<{
   base64: string;
@@ -401,7 +409,8 @@ const prepareI2i = async (
     ? { base64: uploadedBase64, sourceGenerationId: null }
     : await readStoredSource(env, conversationId, sourceMessageId ?? "");
   const { base64 } = source;
-  const finalPrompt = instruction?.trim() ? `${instruction.trim()}, ${prompt}` : prompt;
+  const safeInstruction = instructionForPhase(phase, instruction);
+  const finalPrompt = safeInstruction ? `${safeInstruction}, ${prompt}` : prompt;
   return {
     base64,
     sourceGenerationId: source.sourceGenerationId,
@@ -669,6 +678,7 @@ const prepareI2iIfRequested = async (
   },
   prompt: string,
   params: ResolvedImageParams,
+  phase: ImagePhase,
 ): Promise<Awaited<ReturnType<typeof prepareI2i>> | null> => {
   if (!input.sourceMessageId && !input.referenceImageBase64) return null;
   return prepareI2i(
@@ -678,6 +688,7 @@ const prepareI2iIfRequested = async (
     params,
     input.sourceMessageId,
     input.instruction,
+    phase,
     input.referenceImageBase64,
   );
 };
@@ -726,7 +737,7 @@ export const generateConversationImage = async (input: {
   }
 
   // i2i: 指定時だけ参照元を解決。確定したプロンプトと実効 strength は記録へ残す。
-  const i2i = await prepareI2iIfRequested(env, input, prompt, params);
+  const i2i = await prepareI2iIfRequested(env, input, prompt, params, phase);
   const resolved: ResolvedImageParams = i2i ? { ...params, strength: i2i.strength } : params;
 
   const base: GenerationBase = {

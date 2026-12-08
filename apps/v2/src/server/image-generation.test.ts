@@ -510,6 +510,83 @@ describe("generateConversationImage", () => {
     expect(lineage?.strength).toBe(0.45);
   });
 
+  describe("参照画像・表情変更の依頼文は段階ごとの禁止タグを通る（IMG-1）", () => {
+    const setPhase = (phase: string) =>
+      local.d1
+        .prepare(
+          "INSERT OR REPLACE INTO v2_ledger (conversation_id, turn, ledger_json, created_at) VALUES (?, ?, ?, ?)",
+        )
+        .bind(
+          "rit182-conv",
+          1,
+          JSON.stringify({
+            phase,
+            location: "寝室",
+            time: "深夜",
+            present: ["さくら"],
+            clothing: {},
+            position: null,
+            lastEvents: [],
+            items: {},
+          }),
+          NOW,
+        )
+        .run();
+
+    const positivePromptFor = async (instruction: string): Promise<string> => {
+      const captured: { prompt?: string } = {};
+      const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/img2img")) {
+          captured.prompt = JSON.parse(String(init?.body)).request.prompt;
+          return Response.json({ task_id: "img1-task" });
+        }
+        if (url.includes("/task-result")) {
+          return Response.json({
+            task: { task_id: "img1-task", status: "TASK_STATUS_SUCCEED" },
+            images: [{ image_url: "https://example.com/img1.png", seed: 1 }],
+          });
+        }
+        if (url === "https://example.com/img1.png") {
+          return new Response(PNG_HEAD, { headers: { "content-type": "image/png" } });
+        }
+        return new Response("unexpected", { status: 500 });
+      }) as unknown as typeof fetch;
+      const result = await generateConversationImage({
+        env: env(bucketOf()),
+        characterId: charId,
+        conversationId: "rit182-conv",
+        instruction,
+        referenceImageBase64: btoa(String.fromCharCode(...PNG_HEAD)),
+        fetchImpl,
+      });
+      expect(result.ok).toBe(true);
+      return captured.prompt ?? "";
+    };
+
+    afterAll(async () => {
+      await local.d1
+        .prepare("DELETE FROM v2_ledger WHERE conversation_id = ?")
+        .bind("rit182-conv")
+        .run();
+    });
+
+    it("afterglow の依頼文から体液付着タグを除き、ほかの語は残す", async () => {
+      await setPhase("afterglow");
+      const prompt = await positivePromptFor("facial, window light");
+      expect(prompt).toContain("window light");
+      expect(prompt).not.toMatch(/(?:^|, )facial(?:,|$)/);
+    });
+
+    it("conversation の依頼文から会話に似合わない明示タグを除く", async () => {
+      await setPhase("conversation");
+      const prompt = await positivePromptFor("nude, window light");
+      expect(prompt).toContain("window light");
+      expect(prompt).not.toMatch(/(?:^|, )nude(?:,|$)/);
+    });
+  });
+
   it("i2i: strength 未指定は v1 既定 0.45 へ倒す", async () => {
     const bucket = bucketOf();
     await generateConversationImage({
