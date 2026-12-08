@@ -533,13 +533,17 @@ describe("generateConversationImage", () => {
         )
         .run();
 
-    const positivePromptFor = async (instruction: string): Promise<string> => {
-      const captured: { prompt?: string } = {};
+    const upstreamFor = async (
+      instruction: string,
+    ): Promise<{ prompt: string; negativePrompt: string }> => {
+      const captured: { prompt?: string; negativePrompt?: string } = {};
       const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         if (url.endsWith("/img2img")) {
-          captured.prompt = JSON.parse(String(init?.body)).request.prompt;
+          const request = JSON.parse(String(init?.body)).request;
+          captured.prompt = request.prompt;
+          captured.negativePrompt = request.negative_prompt;
           return Response.json({ task_id: "img1-task" });
         }
         if (url.includes("/task-result")) {
@@ -562,7 +566,7 @@ describe("generateConversationImage", () => {
         fetchImpl,
       });
       expect(result.ok).toBe(true);
-      return captured.prompt ?? "";
+      return { prompt: captured.prompt ?? "", negativePrompt: captured.negativePrompt ?? "" };
     };
 
     afterAll(async () => {
@@ -574,14 +578,24 @@ describe("generateConversationImage", () => {
 
     it("afterglow の依頼文から体液付着タグを除き、ほかの語は残す", async () => {
       await setPhase("afterglow");
-      const prompt = await positivePromptFor("facial, window light");
+      const { prompt, negativePrompt } = await upstreamFor("cum, window light");
       expect(prompt).toContain("window light");
-      expect(prompt).not.toMatch(/(?:^|, )facial(?:,|$)/);
+      expect(prompt).not.toMatch(/(?:^|, )cum(?:,|$)/);
+      expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
+      expect(negativePrompt).not.toContain("window light");
+    });
+
+    it("hair_with_cum と covered_in_cum も、通常の表記と重み付きの表記の両方で除く", async () => {
+      await setPhase("climax");
+      const { prompt } = await upstreamFor("hair_with_cum, (covered_in_cum:1.2), window light");
+      expect(prompt).toContain("window light");
+      expect(prompt).not.toContain("hair_with_cum");
+      expect(prompt).not.toContain("covered_in_cum");
     });
 
     it("conversation の依頼文から会話に似合わない明示タグを除く", async () => {
       await setPhase("conversation");
-      const prompt = await positivePromptFor("nude, window light");
+      const { prompt } = await upstreamFor("nude, window light");
       expect(prompt).toContain("window light");
       expect(prompt).not.toMatch(/(?:^|, )nude(?:,|$)/);
     });

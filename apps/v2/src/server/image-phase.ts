@@ -122,6 +122,8 @@ const FLOATING_CUM_TAGS = new Set([
   "cum_inside",
   "excessive_cum",
   "cum_drip",
+  "hair_with_cum",
+  "covered_in_cum",
 ]);
 
 const FLOATING_CUM_TAG_KEYS = new Set([...FLOATING_CUM_TAGS].map(tagKey));
@@ -142,6 +144,22 @@ export const stripFloatingCumTags = (prompt: string): string =>
     .map((tag) => (tag.startsWith("(") ? stripForbiddenInsideGroup(tag) : tag))
     .filter((tag) => tag && !FLOATING_CUM_TAG_KEYS.has(tagKey(tag)))
     .join(", ");
+
+export const splitInstructionForPhase = (
+  phase: ImagePhase,
+  instruction: string,
+): { positive: string; removed: string } => {
+  const sanitized = sanitizeImageTagsForPhase(phase, instruction.trim());
+  const positive = (
+    phase === "climax" || phase === "afterglow" ? stripFloatingCumTags(sanitized) : sanitized
+  ).trim();
+  const keptKeys = new Set(splitTopLevelTags(positive).map((tag) => tagKey(tag.trim())));
+  const removed = splitTopLevelTags(instruction)
+    .map((tag) => tag.trim())
+    .filter((tag) => tag && !keptKeys.has(tagKey(tag)))
+    .join(", ");
+  return { positive, removed };
+};
 
 // --- 身元アンカー ---
 const HAIR_COLOR_ANCHOR_TAGS = [

@@ -35,6 +35,7 @@ import {
   phaseExpressionForPhase,
   resolveVisualAnchorWeight,
   sanitizeImageTagsForPhase,
+  splitInstructionForPhase,
   stripFloatingCumTags,
   subjectTagsForPhase,
   type ImagePhase,
@@ -365,13 +366,6 @@ const objectToBase64 = async (bucket: R2Bucket, key: string): Promise<string | n
   return btoa(binary);
 };
 
-const instructionForPhase = (phase: ImagePhase, instruction: string | undefined): string => {
-  const sanitized = sanitizeImageTagsForPhase(phase, instruction?.trim() ?? "");
-  const cleaned =
-    phase === "climax" || phase === "afterglow" ? stripFloatingCumTags(sanitized) : sanitized;
-  return cleaned.trim();
-};
-
 const readStoredSource = async (
   env: ImageEnv,
   conversationId: string,
@@ -398,23 +392,26 @@ const prepareI2i = async (
   sourceMessageId: string | undefined,
   instruction: string | undefined,
   phase: ImagePhase,
+  negativePrompt: string,
   uploadedBase64?: string,
 ): Promise<{
   base64: string;
   sourceGenerationId: string | null;
   prompt: string;
+  negativePrompt: string;
   strength: number;
 }> => {
   const source = uploadedBase64
     ? { base64: uploadedBase64, sourceGenerationId: null }
     : await readStoredSource(env, conversationId, sourceMessageId ?? "");
   const { base64 } = source;
-  const safeInstruction = instructionForPhase(phase, instruction);
-  const finalPrompt = safeInstruction ? `${safeInstruction}, ${prompt}` : prompt;
+  const { positive, removed } = splitInstructionForPhase(phase, instruction ?? "");
+  const finalPrompt = positive ? `${positive}, ${prompt}` : prompt;
   return {
     base64,
     sourceGenerationId: source.sourceGenerationId,
     prompt: finalPrompt,
+    negativePrompt: dedupePromptTags([negativePrompt, removed].filter(Boolean).join(", ")),
     strength: params.strength ?? I2I_DEFAULT_STRENGTH,
   };
 };
@@ -679,6 +676,7 @@ const prepareI2iIfRequested = async (
   prompt: string,
   params: ResolvedImageParams,
   phase: ImagePhase,
+  negativePrompt: string,
 ): Promise<Awaited<ReturnType<typeof prepareI2i>> | null> => {
   if (!input.sourceMessageId && !input.referenceImageBase64) return null;
   return prepareI2i(
@@ -689,6 +687,7 @@ const prepareI2iIfRequested = async (
     input.sourceMessageId,
     input.instruction,
     phase,
+    negativePrompt,
     input.referenceImageBase64,
   );
 };
@@ -737,7 +736,7 @@ export const generateConversationImage = async (input: {
   }
 
   // i2i: 指定時だけ参照元を解決。確定したプロンプトと実効 strength は記録へ残す。
-  const i2i = await prepareI2iIfRequested(env, input, prompt, params, phase);
+  const i2i = await prepareI2iIfRequested(env, input, prompt, params, phase, negativePrompt);
   const resolved: ResolvedImageParams = i2i ? { ...params, strength: i2i.strength } : params;
 
   const base: GenerationBase = {
@@ -745,7 +744,7 @@ export const generateConversationImage = async (input: {
     conversationId: input.conversationId,
     characterId: input.characterId,
     prompt: i2i ? i2i.prompt : prompt,
-    negativePrompt,
+    negativePrompt: i2i ? i2i.negativePrompt : negativePrompt,
     sourceGenerationId: i2i?.sourceGenerationId ?? null,
     ...resolved,
   };
