@@ -1001,10 +1001,6 @@ body {
 .v2-voice-call-toggle[aria-pressed="true"] {
   border-color: #e07070;
 }
-.v2-voice-call-remaining {
-  font-size: 0.75rem;
-  opacity: 0.75;
-}
 
 /* RIT-214: ストーリー */
 .v2-story-create {
@@ -1369,9 +1365,8 @@ body {
   margin-top: 10px;
 }
 
-/* 雑談広場・収益も同じシェルに揃える（コンテナ未指定で素のまま出ていた） */
-.v2-board,
-.v2-revenue {
+/* 雑談広場も同じシェルに揃える（コンテナ未指定で素のまま出ていた） */
+.v2-board {
   max-width: 480px;
   margin: 0 auto;
   padding: 16px;

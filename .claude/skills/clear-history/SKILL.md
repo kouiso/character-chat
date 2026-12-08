@@ -75,6 +75,6 @@ disable-model-invocation: true
 
 消さない（前後で件数を突き合わせる）: `user` `character` `character_version` `character_revision` `character_visual` `character_distinctive_mark` `character_default_outfit_tag` `character_undress_progression` `character_sub_image` `character_scene_default` `wardrobe_outfit` `wardrobe_outfit_tag` `wardrobe_outfit_occasion` `v2_character_publish` `v2_character_voice` `v2_character_keep` `v2_character_document` `v2_character_document_chunk` `v2_lore_entry` `rag_chunk`
 
-触らない（消さないが件数も見ない）: 課金・通貨・利用量（`v2_currency_*` `v2_subscription` `usage_log` `request_counter` 等）、利用者の設定（`v2_user_settings`）、ストーリー・クリップ・公開棚、移行台帳 `v2_legacy_import`、プロンプト評価（`prompt_variant` `quality_measurement`）、R2 の画像。
+触らない（消さないが件数も見ない）: 利用量（`usage_log` `request_counter` 等）、利用者の設定（`v2_user_settings`）、ストーリー・クリップ・公開棚、移行台帳 `v2_legacy_import`、プロンプト評価（`prompt_variant` `quality_measurement`）、R2 の画像。
 
 表の一覧の正本は `script/clear-history.ts` の `CLEARABLE_TABLES` と `PROTECTED_TABLES`。表を足す migration を書いたら、どちらに入るかをここと合わせて決める。

@@ -597,7 +597,7 @@ describe("memory RAG with local D1", () => {
     ).resolves.toMatchObject({ status: "pinned_only" });
   });
 
-  it("プランの memoryTopK が 60 でも検索箱へ頼むのは 50 まで（NFR-2）", async () => {
+  it("topK に 60 を渡しても検索箱へ頼むのは 50 まで（NFR-2）", async () => {
     const fixture = await seed();
     const env = bindings();
     await indexMemoryJob(local.db, env, fixture.jobId);

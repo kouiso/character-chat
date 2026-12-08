@@ -18,18 +18,14 @@ import { Route as CreateRouteImport } from './routes/create'
 import { Route as DesignKitRouteImport } from './routes/design-kit'
 import { Route as MyRouteImport } from './routes/my'
 import { Route as NotificationsRouteImport } from './routes/notifications'
-import { Route as RevenueRouteImport } from './routes/revenue'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ApiBoardRouteImport } from './routes/api/board'
 import { Route as ApiCatalogRouteImport } from './routes/api/catalog'
 import { Route as ApiCharactersRouteImport } from './routes/api/characters'
 import { Route as ApiClipsRouteImport } from './routes/api/clips'
-import { Route as ApiCurrencyRouteImport } from './routes/api/currency'
 import { Route as ApiFollowsRouteImport } from './routes/api/follows'
 import { Route as ApiGroupsRouteImport } from './routes/api/groups'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
-import { Route as ApiPlanRouteImport } from './routes/api/plan'
-import { Route as ApiRevenueRouteImport } from './routes/api/revenue'
 import { Route as ApiSettingsRouteImport } from './routes/api/settings'
 import { Route as ApiStoriesRouteImport } from './routes/api/stories'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
@@ -55,17 +51,11 @@ import { Route as ApiCharactersDraftRouteImport } from './routes/api/characters/
 import { Route as ApiChatIdRouteImport } from './routes/api/chat/$id'
 import { Route as ApiClipMediaIdRouteImport } from './routes/api/clip-media/$id'
 import { Route as ApiClipsIdRouteImport } from './routes/api/clips/$id'
-import { Route as ApiCurrencyAdRewardRouteImport } from './routes/api/currency/ad-reward'
-import { Route as ApiCurrencyDailyPassRouteImport } from './routes/api/currency/daily-pass'
-import { Route as ApiCurrencyLoginBonusRouteImport } from './routes/api/currency/login-bonus'
 import { Route as ApiMediaIdRouteImport } from './routes/api/media/$id'
-import { Route as ApiPlanCancelRouteImport } from './routes/api/plan/cancel'
 import { Route as ApiProactiveEnabledRouteImport } from './routes/api/proactive/enabled'
 import { Route as ApiPushSubscriptionsRouteImport } from './routes/api/push/subscriptions'
 import { Route as ApiPushVapidKeyRouteImport } from './routes/api/push/vapid-key'
-import { Route as ApiRevenueAggregateRouteImport } from './routes/api/revenue_/aggregate'
 import { Route as ApiStoriesIdRouteImport } from './routes/api/stories/$id'
-import { Route as ApiVoiceCallQuotaRouteImport } from './routes/api/voice-call/quota'
 import { Route as CharactersIdVersionsRouteImport } from './routes/characters/$id_/versions'
 import { Route as ChatIdAlbumRouteImport } from './routes/chat/$id_/album'
 import { Route as ChatIdDocumentsRouteImport } from './routes/chat/$id_/documents'
@@ -76,7 +66,6 @@ import { Route as ApiCatalogIdFollowRouteImport } from './routes/api/catalog/$id
 import { Route as ApiCatalogIdForkRouteImport } from './routes/api/catalog/$id_/fork'
 import { Route as ApiCatalogIdLikeRouteImport } from './routes/api/catalog/$id_/like'
 import { Route as ApiCatalogIdReactionsRouteImport } from './routes/api/catalog/$id_/reactions'
-import { Route as ApiCatalogIdTipRouteImport } from './routes/api/catalog/$id_/tip'
 import { Route as ApiCharactersIdAvatarRouteImport } from './routes/api/characters/$id_/avatar'
 import { Route as ApiCharactersIdDocumentsRouteImport } from './routes/api/characters/$id_/documents'
 import { Route as ApiCharactersIdKeepRouteImport } from './routes/api/characters/$id_/keep'
@@ -162,11 +151,6 @@ const NotificationsRoute = NotificationsRouteImport.update({
   path: '/notifications',
   getParentRoute: () => rootRouteImport,
 })
-const RevenueRoute = RevenueRouteImport.update({
-  id: '/revenue',
-  path: '/revenue',
-  getParentRoute: () => rootRouteImport,
-})
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -192,11 +176,6 @@ const ApiClipsRoute = ApiClipsRouteImport.update({
   path: '/api/clips',
   getParentRoute: () => rootRouteImport,
 })
-const ApiCurrencyRoute = ApiCurrencyRouteImport.update({
-  id: '/api/currency',
-  path: '/api/currency',
-  getParentRoute: () => rootRouteImport,
-})
 const ApiFollowsRoute = ApiFollowsRouteImport.update({
   id: '/api/follows',
   path: '/api/follows',
@@ -210,16 +189,6 @@ const ApiGroupsRoute = ApiGroupsRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
-  getParentRoute: () => rootRouteImport,
-})
-const ApiPlanRoute = ApiPlanRouteImport.update({
-  id: '/api/plan',
-  path: '/api/plan',
-  getParentRoute: () => rootRouteImport,
-})
-const ApiRevenueRoute = ApiRevenueRouteImport.update({
-  id: '/api/revenue',
-  path: '/api/revenue',
   getParentRoute: () => rootRouteImport,
 })
 const ApiSettingsRoute = ApiSettingsRouteImport.update({
@@ -347,30 +316,10 @@ const ApiClipsIdRoute = ApiClipsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiClipsRoute,
 })
-const ApiCurrencyAdRewardRoute = ApiCurrencyAdRewardRouteImport.update({
-  id: '/ad-reward',
-  path: '/ad-reward',
-  getParentRoute: () => ApiCurrencyRoute,
-})
-const ApiCurrencyDailyPassRoute = ApiCurrencyDailyPassRouteImport.update({
-  id: '/daily-pass',
-  path: '/daily-pass',
-  getParentRoute: () => ApiCurrencyRoute,
-})
-const ApiCurrencyLoginBonusRoute = ApiCurrencyLoginBonusRouteImport.update({
-  id: '/login-bonus',
-  path: '/login-bonus',
-  getParentRoute: () => ApiCurrencyRoute,
-})
 const ApiMediaIdRoute = ApiMediaIdRouteImport.update({
   id: '/api/media/$id',
   path: '/api/media/$id',
   getParentRoute: () => rootRouteImport,
-})
-const ApiPlanCancelRoute = ApiPlanCancelRouteImport.update({
-  id: '/cancel',
-  path: '/cancel',
-  getParentRoute: () => ApiPlanRoute,
 })
 const ApiProactiveEnabledRoute = ApiProactiveEnabledRouteImport.update({
   id: '/api/proactive/enabled',
@@ -387,20 +336,10 @@ const ApiPushVapidKeyRoute = ApiPushVapidKeyRouteImport.update({
   path: '/api/push/vapid-key',
   getParentRoute: () => rootRouteImport,
 })
-const ApiRevenueAggregateRoute = ApiRevenueAggregateRouteImport.update({
-  id: '/api/revenue_/aggregate',
-  path: '/api/revenue/aggregate',
-  getParentRoute: () => rootRouteImport,
-})
 const ApiStoriesIdRoute = ApiStoriesIdRouteImport.update({
   id: '/$id',
   path: '/$id',
   getParentRoute: () => ApiStoriesRoute,
-})
-const ApiVoiceCallQuotaRoute = ApiVoiceCallQuotaRouteImport.update({
-  id: '/api/voice-call/quota',
-  path: '/api/voice-call/quota',
-  getParentRoute: () => rootRouteImport,
 })
 const CharactersIdVersionsRoute = CharactersIdVersionsRouteImport.update({
   id: '/characters/$id_/versions',
@@ -450,11 +389,6 @@ const ApiCatalogIdLikeRoute = ApiCatalogIdLikeRouteImport.update({
 const ApiCatalogIdReactionsRoute = ApiCatalogIdReactionsRouteImport.update({
   id: '/$id_/reactions',
   path: '/$id/reactions',
-  getParentRoute: () => ApiCatalogRoute,
-})
-const ApiCatalogIdTipRoute = ApiCatalogIdTipRouteImport.update({
-  id: '/$id_/tip',
-  path: '/$id/tip',
   getParentRoute: () => ApiCatalogRoute,
 })
 const ApiCharactersIdAvatarRoute = ApiCharactersIdAvatarRouteImport.update({
@@ -674,18 +608,14 @@ export interface FileRoutesByFullPath {
   '/design-kit': typeof DesignKitRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
-  '/revenue': typeof RevenueRoute
   '/settings': typeof SettingsRoute
   '/api/board': typeof ApiBoardRouteWithChildren
   '/api/catalog': typeof ApiCatalogRouteWithChildren
   '/api/characters': typeof ApiCharactersRouteWithChildren
   '/api/clips': typeof ApiClipsRouteWithChildren
-  '/api/currency': typeof ApiCurrencyRouteWithChildren
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
-  '/api/plan': typeof ApiPlanRouteWithChildren
-  '/api/revenue': typeof ApiRevenueRoute
   '/api/settings': typeof ApiSettingsRoute
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
@@ -711,17 +641,11 @@ export interface FileRoutesByFullPath {
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
-  '/api/currency/ad-reward': typeof ApiCurrencyAdRewardRoute
-  '/api/currency/daily-pass': typeof ApiCurrencyDailyPassRoute
-  '/api/currency/login-bonus': typeof ApiCurrencyLoginBonusRoute
   '/api/media/$id': typeof ApiMediaIdRoute
-  '/api/plan/cancel': typeof ApiPlanCancelRoute
   '/api/proactive/enabled': typeof ApiProactiveEnabledRoute
   '/api/push/subscriptions': typeof ApiPushSubscriptionsRoute
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
-  '/api/revenue/aggregate': typeof ApiRevenueAggregateRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
-  '/api/voice-call/quota': typeof ApiVoiceCallQuotaRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
   '/chat/$id/documents': typeof ChatIdDocumentsRoute
@@ -732,7 +656,6 @@ export interface FileRoutesByFullPath {
   '/api/catalog/$id/fork': typeof ApiCatalogIdForkRoute
   '/api/catalog/$id/like': typeof ApiCatalogIdLikeRoute
   '/api/catalog/$id/reactions': typeof ApiCatalogIdReactionsRoute
-  '/api/catalog/$id/tip': typeof ApiCatalogIdTipRoute
   '/api/characters/$id/avatar': typeof ApiCharactersIdAvatarRoute
   '/api/characters/$id/documents': typeof ApiCharactersIdDocumentsRouteWithChildren
   '/api/characters/$id/keep': typeof ApiCharactersIdKeepRoute
@@ -783,18 +706,14 @@ export interface FileRoutesByTo {
   '/design-kit': typeof DesignKitRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
-  '/revenue': typeof RevenueRoute
   '/settings': typeof SettingsRoute
   '/api/board': typeof ApiBoardRouteWithChildren
   '/api/catalog': typeof ApiCatalogRouteWithChildren
   '/api/characters': typeof ApiCharactersRouteWithChildren
   '/api/clips': typeof ApiClipsRouteWithChildren
-  '/api/currency': typeof ApiCurrencyRouteWithChildren
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
-  '/api/plan': typeof ApiPlanRouteWithChildren
-  '/api/revenue': typeof ApiRevenueRoute
   '/api/settings': typeof ApiSettingsRoute
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
@@ -820,17 +739,11 @@ export interface FileRoutesByTo {
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
-  '/api/currency/ad-reward': typeof ApiCurrencyAdRewardRoute
-  '/api/currency/daily-pass': typeof ApiCurrencyDailyPassRoute
-  '/api/currency/login-bonus': typeof ApiCurrencyLoginBonusRoute
   '/api/media/$id': typeof ApiMediaIdRoute
-  '/api/plan/cancel': typeof ApiPlanCancelRoute
   '/api/proactive/enabled': typeof ApiProactiveEnabledRoute
   '/api/push/subscriptions': typeof ApiPushSubscriptionsRoute
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
-  '/api/revenue/aggregate': typeof ApiRevenueAggregateRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
-  '/api/voice-call/quota': typeof ApiVoiceCallQuotaRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
   '/chat/$id/documents': typeof ChatIdDocumentsRoute
@@ -841,7 +754,6 @@ export interface FileRoutesByTo {
   '/api/catalog/$id/fork': typeof ApiCatalogIdForkRoute
   '/api/catalog/$id/like': typeof ApiCatalogIdLikeRoute
   '/api/catalog/$id/reactions': typeof ApiCatalogIdReactionsRoute
-  '/api/catalog/$id/tip': typeof ApiCatalogIdTipRoute
   '/api/characters/$id/avatar': typeof ApiCharactersIdAvatarRoute
   '/api/characters/$id/documents': typeof ApiCharactersIdDocumentsRouteWithChildren
   '/api/characters/$id/keep': typeof ApiCharactersIdKeepRoute
@@ -893,18 +805,14 @@ export interface FileRoutesById {
   '/design-kit': typeof DesignKitRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
-  '/revenue': typeof RevenueRoute
   '/settings': typeof SettingsRoute
   '/api/board': typeof ApiBoardRouteWithChildren
   '/api/catalog': typeof ApiCatalogRouteWithChildren
   '/api/characters': typeof ApiCharactersRouteWithChildren
   '/api/clips': typeof ApiClipsRouteWithChildren
-  '/api/currency': typeof ApiCurrencyRouteWithChildren
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
-  '/api/plan': typeof ApiPlanRouteWithChildren
-  '/api/revenue': typeof ApiRevenueRoute
   '/api/settings': typeof ApiSettingsRoute
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
@@ -930,17 +838,11 @@ export interface FileRoutesById {
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
-  '/api/currency/ad-reward': typeof ApiCurrencyAdRewardRoute
-  '/api/currency/daily-pass': typeof ApiCurrencyDailyPassRoute
-  '/api/currency/login-bonus': typeof ApiCurrencyLoginBonusRoute
   '/api/media/$id': typeof ApiMediaIdRoute
-  '/api/plan/cancel': typeof ApiPlanCancelRoute
   '/api/proactive/enabled': typeof ApiProactiveEnabledRoute
   '/api/push/subscriptions': typeof ApiPushSubscriptionsRoute
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
-  '/api/revenue_/aggregate': typeof ApiRevenueAggregateRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
-  '/api/voice-call/quota': typeof ApiVoiceCallQuotaRoute
   '/characters/$id_/versions': typeof CharactersIdVersionsRoute
   '/chat/$id_/album': typeof ChatIdAlbumRoute
   '/chat/$id_/documents': typeof ChatIdDocumentsRoute
@@ -951,7 +853,6 @@ export interface FileRoutesById {
   '/api/catalog/$id_/fork': typeof ApiCatalogIdForkRoute
   '/api/catalog/$id_/like': typeof ApiCatalogIdLikeRoute
   '/api/catalog/$id_/reactions': typeof ApiCatalogIdReactionsRoute
-  '/api/catalog/$id_/tip': typeof ApiCatalogIdTipRoute
   '/api/characters/$id_/avatar': typeof ApiCharactersIdAvatarRoute
   '/api/characters/$id_/documents': typeof ApiCharactersIdDocumentsRouteWithChildren
   '/api/characters/$id_/keep': typeof ApiCharactersIdKeepRoute
@@ -1004,18 +905,14 @@ export interface FileRouteTypes {
     | '/design-kit'
     | '/my'
     | '/notifications'
-    | '/revenue'
     | '/settings'
     | '/api/board'
     | '/api/catalog'
     | '/api/characters'
     | '/api/clips'
-    | '/api/currency'
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
-    | '/api/plan'
-    | '/api/revenue'
     | '/api/settings'
     | '/api/stories'
     | '/api/tts'
@@ -1041,17 +938,11 @@ export interface FileRouteTypes {
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
-    | '/api/currency/ad-reward'
-    | '/api/currency/daily-pass'
-    | '/api/currency/login-bonus'
     | '/api/media/$id'
-    | '/api/plan/cancel'
     | '/api/proactive/enabled'
     | '/api/push/subscriptions'
     | '/api/push/vapid-key'
-    | '/api/revenue/aggregate'
     | '/api/stories/$id'
-    | '/api/voice-call/quota'
     | '/characters/$id/versions'
     | '/chat/$id/album'
     | '/chat/$id/documents'
@@ -1062,7 +953,6 @@ export interface FileRouteTypes {
     | '/api/catalog/$id/fork'
     | '/api/catalog/$id/like'
     | '/api/catalog/$id/reactions'
-    | '/api/catalog/$id/tip'
     | '/api/characters/$id/avatar'
     | '/api/characters/$id/documents'
     | '/api/characters/$id/keep'
@@ -1113,18 +1003,14 @@ export interface FileRouteTypes {
     | '/design-kit'
     | '/my'
     | '/notifications'
-    | '/revenue'
     | '/settings'
     | '/api/board'
     | '/api/catalog'
     | '/api/characters'
     | '/api/clips'
-    | '/api/currency'
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
-    | '/api/plan'
-    | '/api/revenue'
     | '/api/settings'
     | '/api/stories'
     | '/api/tts'
@@ -1150,17 +1036,11 @@ export interface FileRouteTypes {
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
-    | '/api/currency/ad-reward'
-    | '/api/currency/daily-pass'
-    | '/api/currency/login-bonus'
     | '/api/media/$id'
-    | '/api/plan/cancel'
     | '/api/proactive/enabled'
     | '/api/push/subscriptions'
     | '/api/push/vapid-key'
-    | '/api/revenue/aggregate'
     | '/api/stories/$id'
-    | '/api/voice-call/quota'
     | '/characters/$id/versions'
     | '/chat/$id/album'
     | '/chat/$id/documents'
@@ -1171,7 +1051,6 @@ export interface FileRouteTypes {
     | '/api/catalog/$id/fork'
     | '/api/catalog/$id/like'
     | '/api/catalog/$id/reactions'
-    | '/api/catalog/$id/tip'
     | '/api/characters/$id/avatar'
     | '/api/characters/$id/documents'
     | '/api/characters/$id/keep'
@@ -1222,18 +1101,14 @@ export interface FileRouteTypes {
     | '/design-kit'
     | '/my'
     | '/notifications'
-    | '/revenue'
     | '/settings'
     | '/api/board'
     | '/api/catalog'
     | '/api/characters'
     | '/api/clips'
-    | '/api/currency'
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
-    | '/api/plan'
-    | '/api/revenue'
     | '/api/settings'
     | '/api/stories'
     | '/api/tts'
@@ -1259,17 +1134,11 @@ export interface FileRouteTypes {
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
-    | '/api/currency/ad-reward'
-    | '/api/currency/daily-pass'
-    | '/api/currency/login-bonus'
     | '/api/media/$id'
-    | '/api/plan/cancel'
     | '/api/proactive/enabled'
     | '/api/push/subscriptions'
     | '/api/push/vapid-key'
-    | '/api/revenue_/aggregate'
     | '/api/stories/$id'
-    | '/api/voice-call/quota'
     | '/characters/$id_/versions'
     | '/chat/$id_/album'
     | '/chat/$id_/documents'
@@ -1280,7 +1149,6 @@ export interface FileRouteTypes {
     | '/api/catalog/$id_/fork'
     | '/api/catalog/$id_/like'
     | '/api/catalog/$id_/reactions'
-    | '/api/catalog/$id_/tip'
     | '/api/characters/$id_/avatar'
     | '/api/characters/$id_/documents'
     | '/api/characters/$id_/keep'
@@ -1332,18 +1200,14 @@ export interface RootRouteChildren {
   DesignKitRoute: typeof DesignKitRoute
   MyRoute: typeof MyRoute
   NotificationsRoute: typeof NotificationsRoute
-  RevenueRoute: typeof RevenueRoute
   SettingsRoute: typeof SettingsRoute
   ApiBoardRoute: typeof ApiBoardRouteWithChildren
   ApiCatalogRoute: typeof ApiCatalogRouteWithChildren
   ApiCharactersRoute: typeof ApiCharactersRouteWithChildren
   ApiClipsRoute: typeof ApiClipsRouteWithChildren
-  ApiCurrencyRoute: typeof ApiCurrencyRouteWithChildren
   ApiFollowsRoute: typeof ApiFollowsRoute
   ApiGroupsRoute: typeof ApiGroupsRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
-  ApiPlanRoute: typeof ApiPlanRouteWithChildren
-  ApiRevenueRoute: typeof ApiRevenueRoute
   ApiSettingsRoute: typeof ApiSettingsRoute
   ApiStoriesRoute: typeof ApiStoriesRouteWithChildren
   ApiTtsRoute: typeof ApiTtsRoute
@@ -1368,8 +1232,6 @@ export interface RootRouteChildren {
   ApiProactiveEnabledRoute: typeof ApiProactiveEnabledRoute
   ApiPushSubscriptionsRoute: typeof ApiPushSubscriptionsRoute
   ApiPushVapidKeyRoute: typeof ApiPushVapidKeyRoute
-  ApiRevenueAggregateRoute: typeof ApiRevenueAggregateRoute
-  ApiVoiceCallQuotaRoute: typeof ApiVoiceCallQuotaRoute
   CharactersIdVersionsRoute: typeof CharactersIdVersionsRoute
   ChatIdAlbumRoute: typeof ChatIdAlbumRoute
   ChatIdDocumentsRoute: typeof ChatIdDocumentsRoute
@@ -1456,13 +1318,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/revenue': {
-      id: '/revenue'
-      path: '/revenue'
-      fullPath: '/revenue'
-      preLoaderRoute: typeof RevenueRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -1498,13 +1353,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiClipsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/currency': {
-      id: '/api/currency'
-      path: '/api/currency'
-      fullPath: '/api/currency'
-      preLoaderRoute: typeof ApiCurrencyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/follows': {
       id: '/api/follows'
       path: '/api/follows'
@@ -1524,20 +1372,6 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/plan': {
-      id: '/api/plan'
-      path: '/api/plan'
-      fullPath: '/api/plan'
-      preLoaderRoute: typeof ApiPlanRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/revenue': {
-      id: '/api/revenue'
-      path: '/api/revenue'
-      fullPath: '/api/revenue'
-      preLoaderRoute: typeof ApiRevenueRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/settings': {
@@ -1715,40 +1549,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiClipsIdRouteImport
       parentRoute: typeof ApiClipsRoute
     }
-    '/api/currency/ad-reward': {
-      id: '/api/currency/ad-reward'
-      path: '/ad-reward'
-      fullPath: '/api/currency/ad-reward'
-      preLoaderRoute: typeof ApiCurrencyAdRewardRouteImport
-      parentRoute: typeof ApiCurrencyRoute
-    }
-    '/api/currency/daily-pass': {
-      id: '/api/currency/daily-pass'
-      path: '/daily-pass'
-      fullPath: '/api/currency/daily-pass'
-      preLoaderRoute: typeof ApiCurrencyDailyPassRouteImport
-      parentRoute: typeof ApiCurrencyRoute
-    }
-    '/api/currency/login-bonus': {
-      id: '/api/currency/login-bonus'
-      path: '/login-bonus'
-      fullPath: '/api/currency/login-bonus'
-      preLoaderRoute: typeof ApiCurrencyLoginBonusRouteImport
-      parentRoute: typeof ApiCurrencyRoute
-    }
     '/api/media/$id': {
       id: '/api/media/$id'
       path: '/api/media/$id'
       fullPath: '/api/media/$id'
       preLoaderRoute: typeof ApiMediaIdRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/api/plan/cancel': {
-      id: '/api/plan/cancel'
-      path: '/cancel'
-      fullPath: '/api/plan/cancel'
-      preLoaderRoute: typeof ApiPlanCancelRouteImport
-      parentRoute: typeof ApiPlanRoute
     }
     '/api/proactive/enabled': {
       id: '/api/proactive/enabled'
@@ -1771,26 +1577,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPushVapidKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/revenue_/aggregate': {
-      id: '/api/revenue_/aggregate'
-      path: '/api/revenue/aggregate'
-      fullPath: '/api/revenue/aggregate'
-      preLoaderRoute: typeof ApiRevenueAggregateRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/stories/$id': {
       id: '/api/stories/$id'
       path: '/$id'
       fullPath: '/api/stories/$id'
       preLoaderRoute: typeof ApiStoriesIdRouteImport
       parentRoute: typeof ApiStoriesRoute
-    }
-    '/api/voice-call/quota': {
-      id: '/api/voice-call/quota'
-      path: '/api/voice-call/quota'
-      fullPath: '/api/voice-call/quota'
-      preLoaderRoute: typeof ApiVoiceCallQuotaRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/characters/$id_/versions': {
       id: '/characters/$id_/versions'
@@ -1860,13 +1652,6 @@ declare module '@tanstack/react-router' {
       path: '/$id/reactions'
       fullPath: '/api/catalog/$id/reactions'
       preLoaderRoute: typeof ApiCatalogIdReactionsRouteImport
-      parentRoute: typeof ApiCatalogRoute
-    }
-    '/api/catalog/$id_/tip': {
-      id: '/api/catalog/$id_/tip'
-      path: '/$id/tip'
-      fullPath: '/api/catalog/$id/tip'
-      preLoaderRoute: typeof ApiCatalogIdTipRouteImport
       parentRoute: typeof ApiCatalogRoute
     }
     '/api/characters/$id_/avatar': {
@@ -2175,7 +1960,6 @@ interface ApiCatalogRouteChildren {
   ApiCatalogIdForkRoute: typeof ApiCatalogIdForkRoute
   ApiCatalogIdLikeRoute: typeof ApiCatalogIdLikeRoute
   ApiCatalogIdReactionsRoute: typeof ApiCatalogIdReactionsRoute
-  ApiCatalogIdTipRoute: typeof ApiCatalogIdTipRoute
 }
 
 const ApiCatalogRouteChildren: ApiCatalogRouteChildren = {
@@ -2185,7 +1969,6 @@ const ApiCatalogRouteChildren: ApiCatalogRouteChildren = {
   ApiCatalogIdForkRoute: ApiCatalogIdForkRoute,
   ApiCatalogIdLikeRoute: ApiCatalogIdLikeRoute,
   ApiCatalogIdReactionsRoute: ApiCatalogIdReactionsRoute,
-  ApiCatalogIdTipRoute: ApiCatalogIdTipRoute,
 }
 
 const ApiCatalogRouteWithChildren = ApiCatalogRoute._addFileChildren(
@@ -2296,22 +2079,6 @@ const ApiClipsRouteWithChildren = ApiClipsRoute._addFileChildren(
   ApiClipsRouteChildren,
 )
 
-interface ApiCurrencyRouteChildren {
-  ApiCurrencyAdRewardRoute: typeof ApiCurrencyAdRewardRoute
-  ApiCurrencyDailyPassRoute: typeof ApiCurrencyDailyPassRoute
-  ApiCurrencyLoginBonusRoute: typeof ApiCurrencyLoginBonusRoute
-}
-
-const ApiCurrencyRouteChildren: ApiCurrencyRouteChildren = {
-  ApiCurrencyAdRewardRoute: ApiCurrencyAdRewardRoute,
-  ApiCurrencyDailyPassRoute: ApiCurrencyDailyPassRoute,
-  ApiCurrencyLoginBonusRoute: ApiCurrencyLoginBonusRoute,
-}
-
-const ApiCurrencyRouteWithChildren = ApiCurrencyRoute._addFileChildren(
-  ApiCurrencyRouteChildren,
-)
-
 interface ApiGroupsRouteChildren {
   ApiGroupsIdMessagesRoute: typeof ApiGroupsIdMessagesRoute
 }
@@ -2323,17 +2090,6 @@ const ApiGroupsRouteChildren: ApiGroupsRouteChildren = {
 const ApiGroupsRouteWithChildren = ApiGroupsRoute._addFileChildren(
   ApiGroupsRouteChildren,
 )
-
-interface ApiPlanRouteChildren {
-  ApiPlanCancelRoute: typeof ApiPlanCancelRoute
-}
-
-const ApiPlanRouteChildren: ApiPlanRouteChildren = {
-  ApiPlanCancelRoute: ApiPlanCancelRoute,
-}
-
-const ApiPlanRouteWithChildren =
-  ApiPlanRoute._addFileChildren(ApiPlanRouteChildren)
 
 interface ApiStoriesIdChaptersRouteChildren {
   ApiStoriesIdChaptersCidRoute: typeof ApiStoriesIdChaptersCidRoute
@@ -2391,18 +2147,14 @@ const rootRouteChildren: RootRouteChildren = {
   DesignKitRoute: DesignKitRoute,
   MyRoute: MyRoute,
   NotificationsRoute: NotificationsRoute,
-  RevenueRoute: RevenueRoute,
   SettingsRoute: SettingsRoute,
   ApiBoardRoute: ApiBoardRouteWithChildren,
   ApiCatalogRoute: ApiCatalogRouteWithChildren,
   ApiCharactersRoute: ApiCharactersRouteWithChildren,
   ApiClipsRoute: ApiClipsRouteWithChildren,
-  ApiCurrencyRoute: ApiCurrencyRouteWithChildren,
   ApiFollowsRoute: ApiFollowsRoute,
   ApiGroupsRoute: ApiGroupsRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,
-  ApiPlanRoute: ApiPlanRouteWithChildren,
-  ApiRevenueRoute: ApiRevenueRoute,
   ApiSettingsRoute: ApiSettingsRoute,
   ApiStoriesRoute: ApiStoriesRouteWithChildren,
   ApiTtsRoute: ApiTtsRoute,
@@ -2427,8 +2179,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiProactiveEnabledRoute: ApiProactiveEnabledRoute,
   ApiPushSubscriptionsRoute: ApiPushSubscriptionsRoute,
   ApiPushVapidKeyRoute: ApiPushVapidKeyRoute,
-  ApiRevenueAggregateRoute: ApiRevenueAggregateRoute,
-  ApiVoiceCallQuotaRoute: ApiVoiceCallQuotaRoute,
   CharactersIdVersionsRoute: CharactersIdVersionsRoute,
   ChatIdAlbumRoute: ChatIdAlbumRoute,
   ChatIdDocumentsRoute: ChatIdDocumentsRoute,

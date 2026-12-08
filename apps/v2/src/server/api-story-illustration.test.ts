@@ -1,13 +1,12 @@
-// 章挿絵 API（RIT-215）。生成課金・失敗返却・所有者確認を実 D1 相当のフェイクで検証する。
+// 章挿絵 API（RIT-215）。生成・失敗・所有者確認を実 D1 相当のフェイクで検証する。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   chapters: new Map<string, Record<string, unknown>>(),
   stories: new Map<string, Record<string, unknown>>(),
   characters: new Map<string, Record<string, unknown>>(),
-  ledger: [] as Record<string, unknown>[],
-  ledgerByKey: new Map<string, Record<string, unknown>>(),
-  balance: 0,
+  // 課金を外した（#355）ことの確認用に、発行した SQL を全部残す。
+  sqls: [] as string[],
   bucket: new Map<string, Uint8Array>(),
 }));
 
@@ -36,8 +35,6 @@ const firstChapterImage = (args: unknown[]): { imageKey: string | null } | null 
 const firstRow = (sql: string, args: unknown[]): unknown => {
   if (sql.includes("image_key AS imageKey")) return firstChapterImage(args);
   if (sql.includes("JOIN v2_story")) return firstOwnedChapter(args);
-  if (sql.includes("FROM v2_currency_ledger")) return state.ledgerByKey.get(`${args[0]}`) ?? null;
-  if (sql.includes("FROM v2_currency_balance")) return { balance: state.balance };
   if (sql.includes("FROM character")) return state.characters.get(`${args[0]}`) ?? null;
   return null;
 };
@@ -46,19 +43,10 @@ const runWrite = (sql: string, args: unknown[]): void => {
   if (sql.includes("UPDATE v2_chapter SET image_key")) {
     const ch = state.chapters.get(`${args[2]}`);
     if (ch) ch.image_key = args[0];
-  } else if (sql.includes("INSERT INTO v2_currency_ledger")) {
-    const row = {
-      id: args[0],
-      user_id: args[1],
-      kind: args[2],
-      amount: args[3],
-      balance_after: args[4],
-      idempotency_key: args[8],
-    };
-    state.ledger.push(row);
-    state.ledgerByKey.set(`${args[8]}`, row);
-  } else if (sql.includes("INSERT INTO v2_currency_balance")) state.balance = Number(args[1]);
+  }
 };
+
+const currencySqls = (): string[] => state.sqls.filter((sql) => sql.includes("v2_currency"));
 
 type Bound = {
   first: () => Promise<unknown>;
@@ -76,12 +64,15 @@ vi.mock("./platform", () => ({
   getPlatform: vi.fn(async () => ({
     env: {
       DB: {
-        prepare: (sql: string) => ({
-          bind: (...args: unknown[]) => bind(sql, args),
-          first: async () => firstRow(sql, []),
-          all: async () => ({ results: [] }),
-          run: async () => runWrite(sql, []),
-        }),
+        prepare: (sql: string) => {
+          state.sqls.push(sql);
+          return {
+            bind: (...args: unknown[]) => bind(sql, args),
+            first: async () => firstRow(sql, []),
+            all: async () => ({ results: [] }),
+            run: async () => runWrite(sql, []),
+          };
+        },
         batch: async (stmts: Bound[]) => Promise.all(stmts.map((s) => s.run())),
       },
       BUCKET: {
@@ -137,9 +128,7 @@ describe("generateChapterIllustration", () => {
     state.chapters.clear();
     state.stories.clear();
     state.characters.clear();
-    state.ledger.length = 0;
-    state.ledgerByKey.clear();
-    state.balance = 0;
+    state.sqls.length = 0;
     state.bucket.clear();
     okFetch.mockClear();
   });
@@ -155,10 +144,10 @@ describe("generateChapterIllustration", () => {
     });
     expect(result).toMatchObject({ ok: true, imageUrl: "/api/chapter-media/c1" });
     expect(state.chapters.get("c1")?.image_key).toMatch(/^images\//);
-    expect(state.ledger.some((r) => r.kind === "spend")).toBe(true);
+    expect(currencySqls()).toEqual([]);
   });
 
-  it("生成失敗は台帳へ返却して 502 を返す", async () => {
+  it("生成失敗は 502 を返す", async () => {
     seed();
     const badFetch = vi.fn(async (url: RequestInfo | URL) => {
       const u = String(url);
@@ -177,7 +166,7 @@ describe("generateChapterIllustration", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.status).toBe(502);
     expect(state.chapters.get("c1")?.image_key).toBeUndefined();
-    expect(state.ledger.some((r) => r.kind === "refund")).toBe(true);
+    expect(currencySqls()).toEqual([]);
   });
 
   it("他人の章は 404", async () => {

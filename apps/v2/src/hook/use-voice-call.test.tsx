@@ -20,12 +20,6 @@ class FakeRecognition {
   abort = vi.fn();
 }
 
-const quotaResponse = () =>
-  new Response(JSON.stringify({ remainingSeconds: 600 }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
-
 const transcriptEvent = (text: string) => ({ results: [[{ transcript: text }]] });
 
 describe("音声通話の送受話ループ", () => {
@@ -40,9 +34,12 @@ describe("音声通話の送受話ループ", () => {
         return rec;
       }
     };
+    // 通話は残り時間を照会せずに始まる（課金の無料枠は外した）。照会が戻れば検査で落ちる。
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => quotaResponse()),
+      vi.fn(async () => {
+        throw new Error("音声通話は fetch を呼ばない");
+      }),
     );
   });
 
@@ -54,7 +51,7 @@ describe("音声通話の送受話ループ", () => {
   const startCall = async (deps: Parameters<typeof useVoiceCall>[0]) => {
     const view = renderHook(() => useVoiceCall(deps));
     await act(async () => {
-      await view.result.current.start();
+      view.result.current.start();
     });
     return view;
   };
