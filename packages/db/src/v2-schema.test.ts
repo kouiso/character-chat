@@ -21,6 +21,8 @@ import {
   v2GenerationMemoryTable,
   v2LedgerTable,
   v2LegacyImportTable,
+  v2ForeshadowTable,
+  v2ForeshadowUnlockTable,
   v2LoreEntryTable,
   v2MemoryTable,
   v2MemoryJobTable,
@@ -60,6 +62,8 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
     v2LegacyImportTable,
     v2CharacterKeepTable,
     v2LoreEntryTable,
+    v2ForeshadowTable,
+    v2ForeshadowUnlockTable,
   ];
 
   it("SQL 側にすべての v2_ テーブルが存在する", async () => {
@@ -81,6 +85,8 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         "v2_clip",
         "v2_conversation",
         "v2_follow",
+        "v2_foreshadow",
+        "v2_foreshadow_unlock",
         "v2_generation",
         "v2_generation_memory",
         "v2_group",

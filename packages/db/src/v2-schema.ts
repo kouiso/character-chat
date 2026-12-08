@@ -463,6 +463,46 @@ export const v2LoreEntryTable = sqliteTable(
   ],
 );
 
+// #372: ストーリーに仕込む伏線の定義。会話をまたいで同じ定義を使う。
+// reveal は解放するまで生成へ渡さん。持ち主はストーリー側（v2_story.user_id）で決まるので列を重ねて持たん。
+export const v2ForeshadowTable = sqliteTable(
+  "v2_foreshadow",
+  {
+    id: text("id").primaryKey(),
+    storyId: text("story_id")
+      .notNull()
+      .references(() => v2StoryTable.id, { onDelete: "cascade" }),
+    hint: text("hint").notNull(),
+    condition: text("condition").notNull(),
+    reveal: text("reveal").notNull(),
+    ord: integer("ord").notNull(),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [index("idx_v2_foreshadow_story").on(table.storyId, table.ord)],
+);
+
+// #372: 会話ごとの解放の記録。伏線か会話のどちらが消えても、この行は残さん。
+export const v2ForeshadowUnlockTable = sqliteTable(
+  "v2_foreshadow_unlock",
+  {
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => v2ConversationTable.id, { onDelete: "cascade" }),
+    foreshadowId: text("foreshadow_id")
+      .notNull()
+      .references(() => v2ForeshadowTable.id, { onDelete: "cascade" }),
+    unlockedTurn: integer("unlocked_turn").notNull(),
+    unlockedBy: text("unlocked_by", { enum: ["model", "manual"] }).notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conversationId, table.foreshadowId] }),
+    // 伏線の削除が子行を索引で引けるようにする（主キーの先頭は会話側）。
+    index("idx_v2_foreshadow_unlock_foreshadow").on(table.foreshadowId),
+  ],
+);
+
 // Web Push の購読。端末ごとに1行。話しかけの着信に使う。
 export const v2PushSubscriptionTable = sqliteTable(
   "v2_push_subscription",

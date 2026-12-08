@@ -1,0 +1,280 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { characterTable } from "../../../src/schema/character";
+import { userTable } from "../../../src/schema/user";
+
+import {
+  addForeshadow,
+  deleteForeshadow,
+  FORESHADOW_CONDITION_MAX,
+  FORESHADOW_HINT_MAX,
+  FORESHADOW_LIMIT,
+  FORESHADOW_REVEAL_MAX,
+  ForeshadowError,
+  listForeshadows,
+  updateForeshadow,
+  type ForeshadowInput,
+  type ForeshadowScope,
+} from "./foreshadow-store";
+import { openLocalD1, type LocalD1 } from "./test/local-d1";
+import {
+  v2ConversationTable,
+  v2ForeshadowTable,
+  v2ForeshadowUnlockTable,
+  v2StoryTable,
+} from "./v2-schema";
+
+const suffix = crypto.randomUUID();
+const owner = `fs-owner-${suffix}`;
+const other = `fs-other-${suffix}`;
+const characterId = `fs-char-${suffix}`;
+const storyId = `fs-story-${suffix}`;
+const otherStoryId = `fs-story-other-${suffix}`;
+const scope: ForeshadowScope = { userId: owner, storyId };
+const otherScope: ForeshadowScope = { userId: other, storyId: otherStoryId };
+
+const input = (label = "a"): ForeshadowInput => ({
+  hint: `匂わせ${label}`,
+  condition: `条件${label}`,
+  reveal: `明かす内容${label}`,
+});
+
+const codeOf = async (promise: Promise<unknown>) => {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof ForeshadowError) return error.code;
+    throw error;
+  }
+  return null;
+};
+
+describe("foreshadow store (local D1)", () => {
+  let local: LocalD1;
+
+  beforeAll(async () => {
+    local = await openLocalD1();
+    const now = Date.now();
+    for (const id of [owner, other]) {
+      await local.db.insert(userTable).values({ id, email: `${id}@test`, createdAt: now });
+    }
+    await local.db.insert(characterTable).values({
+      id: characterId,
+      userId: owner,
+      name: characterId,
+      systemPrompt: "test",
+      greeting: "hi",
+      tags: [],
+      createdAt: now,
+    });
+    await local.db.insert(v2StoryTable).values([
+      { id: storyId, userId: owner, characterId, title: "t", createdAt: now, updatedAt: now },
+      {
+        id: otherStoryId,
+        userId: other,
+        characterId,
+        title: "t",
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+  }, 300_000);
+
+  afterAll(async () => {
+    if (!local) return;
+    try {
+      await local.db.delete(v2StoryTable).where(eq(v2StoryTable.characterId, characterId));
+      await local.db.delete(characterTable).where(eq(characterTable.id, characterId));
+      for (const id of [owner, other]) {
+        await local.db.delete(userTable).where(eq(userTable.id, id));
+      }
+    } finally {
+      await local.dispose();
+    }
+  });
+
+  it("追加・一覧・更新・削除ができ、並びは追加順に採番される", async () => {
+    const first = await addForeshadow(local.db, { scope, input: input("1"), now: 10 });
+    const second = await addForeshadow(local.db, {
+      scope,
+      input: { hint: " 空白あり ", condition: " 条件 ", reveal: " 明かす " },
+      now: 20,
+    });
+    expect([first.ord, second.ord]).toEqual([0, 1]);
+    expect(second).toMatchObject({ hint: "空白あり", condition: "条件", reveal: "明かす" });
+    expect((await listForeshadows(local.db, scope)).map((row) => row.id)).toEqual([
+      first.id,
+      second.id,
+    ]);
+
+    const updated = await updateForeshadow(local.db, {
+      scope,
+      id: first.id,
+      input: input("改"),
+      now: 30,
+    });
+    expect(updated).toMatchObject({ id: first.id, hint: "匂わせ改", ord: 0, createdAt: 10 });
+    expect(updated?.updatedAt).toBe(30);
+
+    expect(await deleteForeshadow(local.db, { scope, id: first.id })).toBe(true);
+    expect(await deleteForeshadow(local.db, { scope, id: first.id })).toBe(false);
+    // 消した後の追加は最大の並び+1。欠番を詰め直さん。
+    const third = await addForeshadow(local.db, { scope, input: input("3"), now: 40 });
+    expect(third.ord).toBe(2);
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
+  });
+
+  it("文字数の上限ちょうどは通り、1字超えは invalid、空も invalid", async () => {
+    const atLimit = await addForeshadow(local.db, {
+      scope,
+      input: {
+        hint: "あ".repeat(FORESHADOW_HINT_MAX),
+        condition: "い".repeat(FORESHADOW_CONDITION_MAX),
+        reveal: "う".repeat(FORESHADOW_REVEAL_MAX),
+      },
+    });
+    expect(atLimit.reveal).toHaveLength(FORESHADOW_REVEAL_MAX);
+
+    const over = [
+      { ...input(), hint: "あ".repeat(FORESHADOW_HINT_MAX + 1) },
+      { ...input(), condition: "い".repeat(FORESHADOW_CONDITION_MAX + 1) },
+      { ...input(), reveal: "う".repeat(FORESHADOW_REVEAL_MAX + 1) },
+      { ...input(), hint: "   " },
+      { ...input(), condition: "" },
+      { ...input(), reveal: " " },
+    ];
+    for (const value of over) {
+      expect(await codeOf(addForeshadow(local.db, { scope, input: value }))).toBe("invalid");
+      expect(
+        await codeOf(updateForeshadow(local.db, { scope, id: atLimit.id, input: value })),
+      ).toBe("invalid");
+    }
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
+  });
+
+  it("件数は上限ちょうどまで追加でき、次は limit_reached。消せばまた追加できる", async () => {
+    const added = [];
+    for (let index = 0; index < FORESHADOW_LIMIT; index += 1) {
+      added.push(await addForeshadow(local.db, { scope, input: input(String(index)) }));
+    }
+    expect(await listForeshadows(local.db, scope)).toHaveLength(FORESHADOW_LIMIT);
+    expect(await codeOf(addForeshadow(local.db, { scope, input: input("超過") }))).toBe(
+      "limit_reached",
+    );
+    // 別のストーリーの件数には数えん。
+    await addForeshadow(local.db, { scope: otherScope, input: input("他") });
+
+    const first = added[0];
+    if (!first) throw new Error("seed");
+    await deleteForeshadow(local.db, { scope, id: first.id });
+    await addForeshadow(local.db, { scope, input: input("戻り") });
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, otherStoryId));
+  });
+
+  it("並行して上限を超える追加をしても、上限を超えて入らない", async () => {
+    for (let index = 0; index < FORESHADOW_LIMIT - 1; index += 1) {
+      await addForeshadow(local.db, { scope, input: input(String(index)) });
+    }
+    const results = await Promise.allSettled([
+      addForeshadow(local.db, { scope, input: input("x") }),
+      addForeshadow(local.db, { scope, input: input("y") }),
+      addForeshadow(local.db, { scope, input: input("z") }),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(await listForeshadows(local.db, scope)).toHaveLength(FORESHADOW_LIMIT);
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
+  });
+
+  it("他人のストーリーの伏線は、読めず・足せず・直せず・消せない", async () => {
+    const mine = await addForeshadow(local.db, { scope, input: input("自分") });
+    const theirs = await addForeshadow(local.db, { scope: otherScope, input: input("他人") });
+
+    const intruder: ForeshadowScope = { userId: other, storyId };
+    expect(await codeOf(listForeshadows(local.db, intruder))).toBe("not_found");
+    expect(await codeOf(addForeshadow(local.db, { scope: intruder, input: input() }))).toBe(
+      "not_found",
+    );
+    expect(
+      await updateForeshadow(local.db, { scope: intruder, id: mine.id, input: input("乗取") }),
+    ).toBeNull();
+    expect(await deleteForeshadow(local.db, { scope: intruder, id: mine.id })).toBe(false);
+    // 自分のストーリーの URL に、他人の伏線の id を混ぜても触れん。
+    expect(
+      await updateForeshadow(local.db, { scope, id: theirs.id, input: input("横取") }),
+    ).toBeNull();
+    expect(await deleteForeshadow(local.db, { scope, id: theirs.id })).toBe(false);
+    // 存在しないストーリーも同じ not_found（有無を漏らさん）。
+    expect(
+      await codeOf(listForeshadows(local.db, { userId: owner, storyId: "no-such-story" })),
+    ).toBe("not_found");
+
+    expect((await listForeshadows(local.db, scope))[0]).toMatchObject({ hint: "匂わせ自分" });
+    expect((await listForeshadows(local.db, otherScope))[0]).toMatchObject({ hint: "匂わせ他人" });
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, otherStoryId));
+  });
+
+  it("expectedUpdatedAt が食い違えば更新も削除も conflict で、値は変わらない", async () => {
+    const row = await addForeshadow(local.db, { scope, input: input("競合"), now: 100 });
+    expect(
+      await codeOf(
+        updateForeshadow(local.db, {
+          scope,
+          id: row.id,
+          input: input("上書き"),
+          expectedUpdatedAt: 99,
+        }),
+      ),
+    ).toBe("conflict");
+    expect(
+      await codeOf(deleteForeshadow(local.db, { scope, id: row.id, expectedUpdatedAt: 99 })),
+    ).toBe("conflict");
+    expect((await listForeshadows(local.db, scope))[0]).toMatchObject({ hint: "匂わせ競合" });
+    const ok = await updateForeshadow(local.db, {
+      scope,
+      id: row.id,
+      input: input("通る"),
+      expectedUpdatedAt: 100,
+      now: 200,
+    });
+    expect(ok?.updatedAt).toBe(200);
+    expect(await deleteForeshadow(local.db, { scope, id: row.id, expectedUpdatedAt: 200 })).toBe(
+      true,
+    );
+  });
+
+  it("削除が連動する: 伏線を消すと解放の記録も、ストーリーを消すと伏線も消える", async () => {
+    const conversationId = `fs-conv-${suffix}`;
+    const now = Date.now();
+    await local.db.insert(v2ConversationTable).values({
+      id: conversationId,
+      userId: owner,
+      characterId,
+      threadId: conversationId,
+      promptVersion: "test",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const a = await addForeshadow(local.db, { scope, input: input("連動a") });
+    const b = await addForeshadow(local.db, { scope, input: input("連動b") });
+    await local.db.insert(v2ForeshadowUnlockTable).values([
+      { conversationId, foreshadowId: a.id, unlockedTurn: 1, unlockedBy: "model", createdAt: now },
+      { conversationId, foreshadowId: b.id, unlockedTurn: 2, unlockedBy: "manual", createdAt: now },
+    ]);
+
+    await deleteForeshadow(local.db, { scope, id: a.id });
+    const afterOne = await local.db.select().from(v2ForeshadowUnlockTable);
+    expect(afterOne.filter((row) => row.conversationId === conversationId)).toHaveLength(1);
+
+    await local.db.delete(v2StoryTable).where(eq(v2StoryTable.id, storyId));
+    expect(
+      await local.db.select().from(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId)),
+    ).toHaveLength(0);
+    const afterStory = await local.db.select().from(v2ForeshadowUnlockTable);
+    expect(afterStory.filter((row) => row.conversationId === conversationId)).toHaveLength(0);
+
+    await local.db.delete(v2ConversationTable).where(eq(v2ConversationTable.id, conversationId));
+  });
+});

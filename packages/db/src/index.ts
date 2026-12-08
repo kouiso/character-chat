@@ -29,5 +29,7 @@ export * from "./usage-store";
 export * from "./document-store";
 export * from "./log";
 export * from "./user-settings-store";
+export * from "./foreshadow-limits";
+export * from "./foreshadow-store";
 export * from "./lore-limits";
 export * from "./lore-store";
