@@ -326,11 +326,26 @@ describe("キャラごとの呼び方の節", () => {
     );
   });
 
+  it("別人の名前の敬称の「君」は二人称違反にしない", () => {
+    const voice = extractVoice(["二人称: あなた", callNameSection("太郎君")].join("\n\n"));
+    expect(
+      voiceCheck("<dialogue>太郎君、次郎君にも聞いて、John君にも聞こう</dialogue>", voice)
+        .forbiddenAddress,
+    ).toBeUndefined();
+  });
+
   it("呼び方より長い一人称（呼び方「わた」に対する「わたし」）は隠れず、禁止のまま", () => {
     const voice = extractVoice(["一人称: 僕", callNameSection("わた")].join("\n\n"));
     expect(voiceCheck("<dialogue>わたしはそう思う</dialogue>", voice).forbiddenPronoun).toBe(
       "わたし",
     );
+  });
+
+  it("呼び方と助詞「しか」をまたぐ文字列は一人称「わたし」にしない", () => {
+    const voice = extractVoice(["一人称: 僕", callNameSection("わた")].join("\n\n"));
+    expect(
+      voiceCheck("<dialogue>わたしか持っていない鍵だよ</dialogue>", voice).forbiddenPronoun,
+    ).toBeUndefined();
   });
 
   it("呼び方そのものが一人称の語なら許し、同じ台詞でも呼び方が別の名前なら禁止になる", () => {
