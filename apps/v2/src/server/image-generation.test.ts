@@ -618,6 +618,27 @@ describe("generateConversationImage", () => {
       expect(negativePrompt).not.toMatch(/(?:^|, )nude(?:,|$)/);
     });
 
+    it("重みなし括弧の内側にある negative の重み付き設定も潰さない", async () => {
+      await setPhase("afterglow");
+      const { negativePrompt } = await upstreamFor(
+        "(cum, window light)",
+        "(soft focus, (cum:1.6))",
+      );
+      expect(negativePrompt).toContain("(soft focus, (cum:1.6))");
+      const beforeOverride = negativePrompt.split("(soft focus, (cum:1.6))")[0];
+      expect(beforeOverride).not.toMatch(/(?:^|, )cum(?:,|$)/);
+    });
+
+    it("同じタグでは重み付きを残し、重みなしの重複を入れ子でも外す", async () => {
+      await setPhase("conversation");
+      const { negativePrompt } = await upstreamFor(
+        "window light",
+        "nude, (soft focus, (nude:1.6))",
+      );
+      expect(negativePrompt).toContain("(soft focus, (nude:1.6))");
+      expect(negativePrompt).not.toMatch(/(?:^|, )nude(?:,|$)/);
+    });
+
     it("hair_with_cum と covered_in_cum も、通常の表記と重み付きの表記の両方で除く", async () => {
       await setPhase("climax");
       const { prompt, negativePrompt } = await upstreamFor(

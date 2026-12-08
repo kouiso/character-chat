@@ -79,62 +79,122 @@ const splitTopLevelTags = (prompt: string): string[] => {
   return tags;
 };
 
-const parseWeightedGroup = (tag: string): { body: string; weight: string } | null => {
-  const matched = /^\((.*):\s*([\d.]+)\)$/s.exec(tag);
-  return matched ? { body: matched[1], weight: matched[2] } : null;
+// 入れ子の括弧を見て外側だけを剥がす。`(soft focus, (cum:1.6))` の内側の重みを
+// 外側の重みと取り違えると、重みなしのグループを weighted 扱いしてしまう。
+const outerGroupBody = (tag: string): string | null => {
+  if (!tag.startsWith("(") || !tag.endsWith(")")) return null;
+  let depth = 0;
+  for (let i = 0; i < tag.length; i += 1) {
+    const char = tag[i];
+    if (char === "(") depth += 1;
+    if (char === ")") {
+      depth -= 1;
+      if (depth < 0 || (depth === 0 && i !== tag.length - 1)) return null;
+    }
+  }
+  return depth === 0 ? tag.slice(1, -1) : null;
 };
 
-const parseTagGroup = (tag: string): { body: string; weight: string } | null => {
-  const weighted = parseWeightedGroup(tag);
-  if (weighted) return weighted;
-  const matched = /^\((.*)\)$/s.exec(tag);
-  return matched ? { body: matched[1], weight: "" } : null;
+const topLevelWeight = (body: string): { body: string; weight: string } | null => {
+  let depth = 0;
+  for (let i = body.length - 1; i >= 0; i -= 1) {
+    const char = body[i];
+    if (char === ")") depth += 1;
+    else if (char === "(") depth -= 1;
+    else if (char === ":" && depth === 0) {
+      const weight = body.slice(i + 1).trim();
+      if (!/^\d+(?:\.\d+)?$/.test(weight)) return null;
+      return { body: body.slice(0, i), weight };
+    }
+  }
+  return null;
+};
+
+const parsePromptGroup = (tag: string): { body: string; weight: string | null } | null => {
+  const outer = outerGroupBody(tag);
+  if (outer === null) return null;
+  return topLevelWeight(outer) ?? { body: outer, weight: null };
+};
+
+const collectWeightedPromptKeys = (
+  prompt: string,
+  keys: Set<string>,
+  weightedContext = false,
+): void => {
+  for (const raw of splitTopLevelTags(prompt)) {
+    const tag = raw.trim();
+    if (!tag) continue;
+    const group = parsePromptGroup(tag);
+    if (group)
+      collectWeightedPromptKeys(group.body, keys, weightedContext || group.weight !== null);
+    else if (weightedContext) keys.add(tagKey(tag));
+  }
+};
+
+type DedupeState = {
+  seen: Set<string>;
+  weightedKeys: Set<string>;
+};
+
+const dedupeLeafTag = (tag: string, state: DedupeState, weightedContext: boolean): string => {
+  const key = tagKey(tag);
+  const overriddenByWeight = key.length > 0 && !weightedContext && state.weightedKeys.has(key);
+  if (overriddenByWeight || (key.length > 0 && state.seen.has(key))) return "";
+  if (key.length > 0) state.seen.add(key);
+  return tag;
+};
+
+const dedupeGroupTag = (
+  group: { body: string; weight: string | null },
+  state: DedupeState,
+  weightedContext: boolean,
+): string => {
+  const childWeightedContext = weightedContext || group.weight !== null;
+  const members = splitTopLevelTags(group.body)
+    .map((member) => dedupePromptTag(member, state, childWeightedContext))
+    .filter(Boolean);
+  if (members.length === 0) return "";
+  const weight = group.weight === null ? "" : `:${group.weight}`;
+  return `(${members.join(", ")}${weight})`;
+};
+
+const dedupePromptTag = (raw: string, state: DedupeState, weightedContext = false): string => {
+  const tag = raw.trim();
+  if (!tag) return "";
+  const group = parsePromptGroup(tag);
+  return group
+    ? dedupeGroupTag(group, state, weightedContext)
+    : dedupeLeafTag(tag, state, weightedContext);
 };
 
 export const dedupePromptTags = (prompt: string): string => {
-  const seen = new Set<string>();
-  const dedupeTag = (raw: string): string => {
-    const tag = raw.trim();
-    if (!tag) return "";
-
-    const group = parseWeightedGroup(tag);
-    if (group) {
-      const members = splitTopLevelTags(group.body).map(dedupeTag).filter(Boolean);
-      return members.length === 0 ? "" : `(${members.join(", ")}:${group.weight})`;
-    }
-
-    const key = tagKey(tag);
-    if (key && seen.has(key)) return "";
-    if (key) seen.add(key);
-    return tag;
-  };
-
-  return splitTopLevelTags(prompt).map(dedupeTag).filter(Boolean).join(", ");
+  const weightedKeys = new Set<string>();
+  collectWeightedPromptKeys(prompt, weightedKeys);
+  const state = { seen: new Set<string>(), weightedKeys };
+  return splitTopLevelTags(prompt)
+    .map((tag) => dedupePromptTag(tag, state))
+    .filter(Boolean)
+    .join(", ");
 };
 
-const collectGroupMemberKeys = (body: string, keys: Set<string>): void => {
-  for (const member of splitTopLevelTags(body)) {
+const collectTagKeys = (prompt: string, keys: Set<string>): void => {
+  for (const member of splitTopLevelTags(prompt)) {
     const trimmed = member.trim();
     if (!trimmed) continue;
-    const group = parseTagGroup(trimmed);
-    if (group) collectGroupMemberKeys(group.body, keys);
+    const group = parsePromptGroup(trimmed);
+    if (group) collectTagKeys(group.body, keys);
     else keys.add(tagKey(trimmed));
   }
 };
 
-const collectWeightedTagKeys = (tag: string, keys: Set<string>): void => {
-  const group = parseWeightedGroup(tag.trim());
-  if (group) collectGroupMemberKeys(group.body, keys);
-};
-
-// 禁止タグは切り捨てに負けないよう先頭へ置く。ただし利用者が重みを付けた negative が
-// 同じ概念なら、先頭の重みなしタグでその重みを潰さない。
+// 禁止タグは切り捨てに負けないよう先頭へ置く。ただし negative に同じ概念があれば、
+// 重みなしの括弧の内側にある指定も見て、重み付きの設定を重複タグで潰さない。
 export const mergeNegativePromptTags = (removed: string, negativePrompt: string): string => {
-  const weightedKeys = new Set<string>();
-  for (const tag of splitTopLevelTags(negativePrompt)) collectWeightedTagKeys(tag, weightedKeys);
+  const existingKeys = new Set<string>();
+  collectTagKeys(negativePrompt, existingKeys);
   const priority = splitTopLevelTags(removed)
     .map((tag) => tag.trim())
-    .filter((tag) => tag && !weightedKeys.has(tagKey(tag)));
+    .filter((tag) => tag && !existingKeys.has(tagKey(tag)));
   return dedupePromptTags([...priority, negativePrompt].filter(Boolean).join(", "));
 };
 
@@ -169,7 +229,7 @@ const stripForbiddenTagsDetailed = (
 ): StrippedTags => {
   const removed: string[] = [];
   const stripInsideGroup = (group: string): string => {
-    const parsedGroup = parseTagGroup(group);
+    const parsedGroup = parsePromptGroup(group);
     if (!parsedGroup) return group;
     const kept = splitTopLevelTags(parsedGroup.body)
       .map((tag) => tag.trim())
@@ -181,9 +241,8 @@ const stripForbiddenTagsDetailed = (
         return false;
       });
     if (kept.length === 0) return "";
-    return parsedGroup.weight
-      ? `(${kept.join(", ")}:${parsedGroup.weight})`
-      : `(${kept.join(", ")})`;
+    const weight = parsedGroup.weight === null ? "" : `:${parsedGroup.weight}`;
+    return `(${kept.join(", ")}${weight})`;
   };
   const cleaned = splitTopLevelTags(prompt)
     .map((tag) => tag.trim())
