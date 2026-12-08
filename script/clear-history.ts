@@ -167,6 +167,11 @@ export const CLEARABLE_TABLES: readonly TableSpec[] = [
   { table: "v2_generation", kind: "history", where: (c) => `conversation_id IN (${c.c2})` },
   { table: "v2_message", kind: "history", where: (c) => `conversation_id IN (${c.c2})` },
   {
+    table: "v2_conversation_foreshadow",
+    kind: "history",
+    where: (c) => `conversation_id IN (${c.c2})`,
+  },
+  {
     table: "v2_conversation",
     kind: "history",
     where: (c) => c.cond("user_id", "character_id"),

@@ -557,6 +557,15 @@ const seed = (db: DatabaseSync) => {
     // 消さない表にも行を入れて、消す側の DELETE が外部キーで止まらんことを実データの形で見る。
     insert(db, "usage_log", { id: `usage-${u}`, user_id: u, conversation_id: `conv-${u}-c1` });
     insert(db, "v2_story", { id: `story-${u}`, user_id: u, character_id: "c1" });
+    insert(db, "v2_foreshadow", { id: `fs-${u}`, story_id: `story-${u}` });
+    for (const c of ["c1", "c2"]) {
+      insert(db, "v2_conversation_foreshadow", {
+        conversation_id: `v2c-${u}-${c}`,
+        foreshadow_id: `fs-${u}`,
+        unlocked_turn: 1,
+        unlocked_by: "model",
+      });
+    }
     insert(db, "v2_clip", { id: `clip-${u}`, user_id: u, character_id: "c1", status: "ok" });
     insert(db, "v2_user_settings", { user_id: u });
   }
@@ -613,6 +622,8 @@ describe.skipIf(!DatabaseSyncCtor)("本物のスキーマで消す", () => {
     seed(db);
     apply(db, "history", { characterId: "c1" });
     expect(count(db, "v2_conversation", "character_id = 'c1'")).toBe(0);
+    expect(count(db, "v2_conversation_foreshadow", "conversation_id LIKE 'v2c-%-c1'")).toBe(0);
+    expect(count(db, "v2_conversation_foreshadow", "conversation_id LIKE 'v2c-%-c2'")).toBe(2);
     expect(count(db, "v2_memory", "conversation_id LIKE 'v2c-%-c1'")).toBe(0);
     expect(count(db, "v2_summary", "conversation_id LIKE 'v2c-%-c1'")).toBe(0);
     expect(count(db, "memory_note", "character_id = 'c1' AND source_message_id IS NOT NULL")).toBe(
