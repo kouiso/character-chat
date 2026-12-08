@@ -1,0 +1,4 @@
+source: https://github.com/maragudk/evals-skills (skills/llm-as-a-judge)
+commit: cb4ff15894ccb9e727974700624143293a905e15
+license: CC0-1.0 (LICENSE はリポジトリ直下の物を写した)
+installed: 2026-12-08 (unmodified copy。SKILL.md は references/ と書くが元のリポジトリでも同じ階層に置かれている)

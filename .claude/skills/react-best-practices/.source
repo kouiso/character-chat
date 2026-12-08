@@ -1,0 +1,4 @@
+source: https://github.com/vercel-labs/agent-skills (skills/react-best-practices)
+commit: 5a37a6329fbad3666c3207392a6a7c0110e92efb
+license: MIT (SKILL.md の frontmatter。リポジトリ直下に LICENSE なし)
+installed: 2026-12-08 (unmodified copy)
