@@ -480,6 +480,52 @@ describe("immutable character version store", () => {
     }
   });
 
+  it("関係性のキーが無い既存の版を読んで、そのまま保存し直せる", async () => {
+    const created = await createCharacterWithVersion(local.db, "local", content("関係性なし"));
+    characterIds.push(created.id);
+    const [stored] = await local.db
+      .select({ contentJson: characterVersionTable.contentJson })
+      .from(characterVersionTable)
+      .where(eq(characterVersionTable.id, created.versionId));
+    expect(stored?.contentJson).not.toContain("userRelationship");
+
+    const version = await readCharacterVersion(local.db, {
+      characterId: created.id,
+      versionId: created.versionId,
+      userId: "local",
+    });
+    expect(version?.content.userRelationship).toBe("");
+    if (!version) throw new Error("existing version was not readable");
+    const unchanged = await updateCharacterWithVersion(local.db, {
+      id: created.id,
+      userId: "local",
+      expectedRevision: 1,
+      content: version.content,
+    });
+    expect(unchanged).toEqual({
+      revision: 1,
+      versionId: created.versionId,
+      changed: false,
+    });
+
+    const updated = await updateCharacterWithVersion(local.db, {
+      id: created.id,
+      userId: "local",
+      expectedRevision: 1,
+      content: { ...version.content, userRelationship: "幼なじみで同じ大学の先輩後輩" },
+    });
+    expect(updated?.changed).toBe(true);
+    const saved = await readCharacterVersion(local.db, {
+      characterId: created.id,
+      versionId: updated?.versionId ?? "",
+      userId: "local",
+    });
+    expect(saved?.content.userRelationship).toBe("幼なじみで同じ大学の先輩後輩");
+    expect(saved ? composeSystemPrompt(saved.content) : "").toContain(
+      "【関係性】\n幼なじみで同じ大学の先輩後輩",
+    );
+  });
+
   it("reconstructs legacy content byte-for-byte and pins old conversations before an edit", async () => {
     const prompt = `旧人格設定\n${"長い設定。".repeat(900)}`;
     const { id, userId } = await insertLegacyCharacter(prompt);
