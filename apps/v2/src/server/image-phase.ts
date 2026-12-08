@@ -79,30 +79,113 @@ const splitTopLevelTags = (prompt: string): string[] => {
   return tags;
 };
 
-const parseWeightedGroup = (tag: string): { body: string; weight: string } | null => {
-  const matched = /^\((.*):\s*([\d.]+)\)$/s.exec(tag);
-  return matched ? { body: matched[1], weight: matched[2] } : null;
+// 入れ子の括弧を見て外側だけを剥がす。`(soft focus, (cum:1.6))` の内側の重みを
+// 外側の重みと取り違えると、重みなしのグループを weighted 扱いしてしまう。
+const outerGroupBody = (tag: string): string | null => {
+  if (!tag.startsWith("(") || !tag.endsWith(")")) return null;
+  let depth = 0;
+  for (let i = 0; i < tag.length; i += 1) {
+    const char = tag[i];
+    if (char === "(") depth += 1;
+    if (char === ")") {
+      depth -= 1;
+      if (depth < 0 || (depth === 0 && i !== tag.length - 1)) return null;
+    }
+  }
+  return depth === 0 ? tag.slice(1, -1) : null;
+};
+
+const topLevelWeight = (body: string): { body: string; weight: string } | null => {
+  let depth = 0;
+  for (let i = body.length - 1; i >= 0; i -= 1) {
+    const char = body[i];
+    if (char === ")") depth += 1;
+    else if (char === "(") depth -= 1;
+    else if (char === ":" && depth === 0) {
+      const weight = body.slice(i + 1).trim();
+      if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(weight)) return null;
+      return { body: body.slice(0, i), weight };
+    }
+  }
+  return null;
+};
+
+const parsePromptGroup = (tag: string): { body: string; weight: string | null } | null => {
+  const outer = outerGroupBody(tag);
+  if (outer === null) return null;
+  return topLevelWeight(outer) ?? { body: outer, weight: null };
+};
+
+const collectWeightedPromptKeys = (
+  prompt: string,
+  keys: Set<string>,
+  weightedContext = false,
+): void => {
+  for (const raw of splitTopLevelTags(prompt)) {
+    const tag = raw.trim();
+    if (!tag) continue;
+    const group = parsePromptGroup(tag);
+    if (group)
+      collectWeightedPromptKeys(group.body, keys, weightedContext || group.weight !== null);
+    else if (weightedContext) keys.add(tagKey(tag));
+  }
+};
+
+type DedupeState = {
+  seen: Set<string>;
+  weightedKeys: Set<string>;
+};
+
+const dedupeLeafTag = (tag: string, state: DedupeState, weightedContext: boolean): string => {
+  const key = tagKey(tag);
+  const overriddenByWeight = key.length > 0 && !weightedContext && state.weightedKeys.has(key);
+  if (overriddenByWeight || (key.length > 0 && state.seen.has(key))) return "";
+  if (key.length > 0) state.seen.add(key);
+  return tag;
+};
+
+const dedupeGroupTag = (
+  group: { body: string; weight: string | null },
+  state: DedupeState,
+  weightedContext: boolean,
+): string => {
+  const childWeightedContext = weightedContext || group.weight !== null;
+  const members = splitTopLevelTags(group.body)
+    .map((member) => dedupePromptTag(member, state, childWeightedContext))
+    .filter(Boolean);
+  if (members.length === 0) return "";
+  const weight = group.weight === null ? "" : `:${group.weight}`;
+  return `(${members.join(", ")}${weight})`;
+};
+
+const dedupePromptTag = (raw: string, state: DedupeState, weightedContext = false): string => {
+  const tag = raw.trim();
+  if (!tag) return "";
+  const group = parsePromptGroup(tag);
+  return group
+    ? dedupeGroupTag(group, state, weightedContext)
+    : dedupeLeafTag(tag, state, weightedContext);
 };
 
 export const dedupePromptTags = (prompt: string): string => {
-  const seen = new Set<string>();
-  const dedupeTag = (raw: string): string => {
-    const tag = raw.trim();
-    if (!tag) return "";
+  const weightedKeys = new Set<string>();
+  collectWeightedPromptKeys(prompt, weightedKeys);
+  const state = { seen: new Set<string>(), weightedKeys };
+  return splitTopLevelTags(prompt)
+    .map((tag) => dedupePromptTag(tag, state))
+    .filter(Boolean)
+    .join(", ");
+};
 
-    const group = parseWeightedGroup(tag);
-    if (group) {
-      const members = splitTopLevelTags(group.body).map(dedupeTag).filter(Boolean);
-      return members.length === 0 ? "" : `(${members.join(", ")}:${group.weight})`;
-    }
-
-    const key = tagKey(tag);
-    if (key && seen.has(key)) return "";
-    if (key) seen.add(key);
-    return tag;
-  };
-
-  return splitTopLevelTags(prompt).map(dedupeTag).filter(Boolean).join(", ");
+// 禁止タグは切り捨てに負けないよう先頭へ置く。重み付きの指定だけは利用者の強さを
+// 保つため重複を足さず、重みなしの同じ指定は先頭へ移して切り捨てを防ぐ。
+export const mergeNegativePromptTags = (removed: string, negativePrompt: string): string => {
+  const weightedKeys = new Set<string>();
+  collectWeightedPromptKeys(negativePrompt, weightedKeys);
+  const priority = splitTopLevelTags(removed)
+    .map((tag) => tag.trim())
+    .filter((tag) => tag && !weightedKeys.has(tagKey(tag)));
+  return dedupePromptTags([...priority, negativePrompt].filter(Boolean).join(", "));
 };
 
 // 顔・髪・宙に飛ぶ汎用ザーメンタグ。中出し(creampie/cum_in_pussy 等の局所タグ)は含めない。
@@ -122,26 +205,68 @@ const FLOATING_CUM_TAGS = new Set([
   "cum_inside",
   "excessive_cum",
   "cum_drip",
+  "hair_with_cum",
+  "covered_in_cum",
 ]);
 
 const FLOATING_CUM_TAG_KEYS = new Set([...FLOATING_CUM_TAGS].map(tagKey));
 
-const stripForbiddenInsideGroup = (group: string): string => {
-  const weightedGroup = parseWeightedGroup(group);
-  if (!weightedGroup) return group;
-  const kept = splitTopLevelTags(weightedGroup.body)
+type StrippedTags = { cleaned: string; removed: string[] };
+
+const stripForbiddenTagsDetailed = (
+  prompt: string,
+  isForbidden: (tag: string) => boolean,
+): StrippedTags => {
+  const removed: string[] = [];
+  const stripInsideGroup = (group: string): string => {
+    const parsedGroup = parsePromptGroup(group);
+    if (!parsedGroup) return group;
+    const kept = splitTopLevelTags(parsedGroup.body)
+      .map((tag) => tag.trim())
+      .map((tag) => (tag.startsWith("(") ? stripInsideGroup(tag) : tag))
+      .filter((tag) => {
+        if (!tag) return false;
+        if (!isForbidden(tag)) return true;
+        removed.push(tag);
+        return false;
+      });
+    if (kept.length === 0) return "";
+    const weight = parsedGroup.weight === null ? "" : `:${parsedGroup.weight}`;
+    return `(${kept.join(", ")}${weight})`;
+  };
+  const cleaned = splitTopLevelTags(prompt)
     .map((tag) => tag.trim())
-    .map((tag) => (tag.startsWith("(") ? stripForbiddenInsideGroup(tag) : tag))
-    .filter((tag) => tag && !FLOATING_CUM_TAG_KEYS.has(tagKey(tag)));
-  return kept.length === 0 ? "" : `(${kept.join(", ")}:${weightedGroup.weight})`;
+    .map((tag) => (tag.startsWith("(") ? stripInsideGroup(tag) : tag))
+    .filter((tag) => {
+      if (!tag) return false;
+      if (!isForbidden(tag)) return true;
+      removed.push(tag);
+      return false;
+    })
+    .join(", ");
+  return { cleaned, removed };
 };
 
+export const stripFloatingCumTagsDetailed = (prompt: string): StrippedTags =>
+  stripForbiddenTagsDetailed(prompt, (tag) => FLOATING_CUM_TAG_KEYS.has(tagKey(tag)));
+
 export const stripFloatingCumTags = (prompt: string): string =>
-  splitTopLevelTags(prompt)
-    .map((tag) => tag.trim())
-    .map((tag) => (tag.startsWith("(") ? stripForbiddenInsideGroup(tag) : tag))
-    .filter((tag) => tag && !FLOATING_CUM_TAG_KEYS.has(tagKey(tag)))
-    .join(", ");
+  stripFloatingCumTagsDetailed(prompt).cleaned;
+
+export const splitInstructionForPhase = (
+  phase: ImagePhase,
+  instruction: string,
+): { positive: string; removed: string } => {
+  const sanitized = sanitizeImageTagsForPhaseDetailed(phase, instruction.trim());
+  const stripped =
+    phase === "climax" || phase === "afterglow"
+      ? stripFloatingCumTagsDetailed(sanitized.cleaned)
+      : { cleaned: sanitized.cleaned, removed: [] };
+  return {
+    positive: stripped.cleaned.trim(),
+    removed: dedupePromptTags([...sanitized.removed, ...stripped.removed].join(", ")),
+  };
+};
 
 // --- 身元アンカー ---
 const HAIR_COLOR_ANCHOR_TAGS = [
@@ -304,14 +429,16 @@ const isConversationForbiddenTag = (raw: string): boolean => {
   return false;
 };
 
-export const sanitizeImageTagsForPhase = (phase: ImagePhase, tags: string): string => {
-  if (phase !== "conversation") return tags;
-  return tags
-    .split(",")
-    .map((tag) => tag.trim())
-    .filter((tag) => !isConversationForbiddenTag(tag))
-    .join(", ");
+export const sanitizeImageTagsForPhaseDetailed = (
+  phase: ImagePhase,
+  tags: string,
+): StrippedTags => {
+  if (phase !== "conversation") return { cleaned: tags, removed: [] };
+  return stripForbiddenTagsDetailed(tags, isConversationForbiddenTag);
 };
+
+export const sanitizeImageTagsForPhase = (phase: ImagePhase, tags: string): string =>
+  sanitizeImageTagsForPhaseDetailed(phase, tags).cleaned;
 
 // --- 日本語シーン文からの明示コンテンツ検知（v1 image-explicit-tags 移植） ---
 // 台帳フェーズが pre-climax に留まっていても、本文が射精系を含むなら

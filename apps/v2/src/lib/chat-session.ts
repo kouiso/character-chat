@@ -333,6 +333,7 @@ export type ChatImageParams = {
   strength?: number;
   sourceMessageId?: string;
   instruction?: string;
+  referenceImage?: { mediaType: string; data: string };
 };
 
 // 画像生成ボタン。失敗理由はサーバの message をそのまま画面へ出す（RIT-182 の失敗可視）。

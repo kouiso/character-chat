@@ -458,6 +458,221 @@ describe("generateConversationImage", () => {
     expect(lineage?.source_generation_id).toBe(sourceGen?.id);
   });
 
+  it("i2i: 上げた参照画像を base64 で渡し、派生元なしで記録する", async () => {
+    const captured: { body?: { request: Record<string, unknown> } } = {};
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/img2img")) {
+        captured.body = JSON.parse(String(init?.body));
+        return Response.json({ task_id: "ref-task" });
+      }
+      if (url.includes("/task-result")) {
+        return Response.json({
+          task: { task_id: "ref-task", status: "TASK_STATUS_SUCCEED" },
+          images: [{ image_url: "https://example.com/ref.png", seed: 7 }],
+        });
+      }
+      if (url === "https://example.com/ref.png") {
+        return new Response(PNG_HEAD, { headers: { "content-type": "image/png" } });
+      }
+      return new Response("unexpected", { status: 500 });
+    }) as unknown as typeof fetch;
+    const uploaded = btoa(String.fromCharCode(...PNG_HEAD));
+
+    const result = await generateConversationImage({
+      env: env(bucketOf()),
+      characterId: charId,
+      conversationId: "rit182-conv",
+      instruction: "夕方の窓辺",
+      referenceImageBase64: uploaded,
+      fetchImpl,
+    });
+
+    expect(result.ok).toBe(true);
+    const request = captured.body?.request;
+    expect(request?.image_base64).toBe(uploaded);
+    expect(String(request?.prompt)).toMatch(/^夕方の窓辺,/);
+    expect(request?.strength).toBe(0.45);
+    if (result.ok !== true) throw new Error("generation failed");
+    const lineage = await local.d1
+      .prepare("SELECT source_generation_id, strength FROM v2_image_generation WHERE id = ?")
+      .bind(result.generationId)
+      .first<{ source_generation_id: string | null; strength: number | null }>();
+    expect(lineage?.source_generation_id).toBeNull();
+    expect(lineage?.strength).toBe(0.45);
+  });
+
+  describe("参照画像・表情変更の依頼文は段階ごとの禁止タグを通る（IMG-1）", () => {
+    const setPhase = (phase: string) =>
+      local.d1
+        .prepare(
+          "INSERT OR REPLACE INTO v2_ledger (conversation_id, turn, ledger_json, created_at) VALUES (?, ?, ?, ?)",
+        )
+        .bind(
+          "rit182-conv",
+          1,
+          JSON.stringify({
+            phase,
+            location: "寝室",
+            time: "深夜",
+            present: ["さくら"],
+            clothing: {},
+            position: null,
+            lastEvents: [],
+            items: {},
+          }),
+          NOW,
+        )
+        .run();
+
+    const upstreamFor = async (
+      instruction: string,
+      negativeOverride?: string,
+    ): Promise<{ prompt: string; negativePrompt: string }> => {
+      const captured: { prompt?: string; negativePrompt?: string } = {};
+      const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/img2img")) {
+          const request = JSON.parse(String(init?.body)).request;
+          captured.prompt = request.prompt;
+          captured.negativePrompt = request.negative_prompt;
+          return Response.json({ task_id: "img1-task" });
+        }
+        if (url.includes("/task-result")) {
+          return Response.json({
+            task: { task_id: "img1-task", status: "TASK_STATUS_SUCCEED" },
+            images: [{ image_url: "https://example.com/img1.png", seed: 1 }],
+          });
+        }
+        if (url === "https://example.com/img1.png") {
+          return new Response(PNG_HEAD, { headers: { "content-type": "image/png" } });
+        }
+        return new Response("unexpected", { status: 500 });
+      }) as unknown as typeof fetch;
+      const result = await generateConversationImage({
+        env: env(bucketOf()),
+        characterId: charId,
+        conversationId: "rit182-conv",
+        instruction,
+        params: negativeOverride ? { negativePrompt: negativeOverride } : undefined,
+        referenceImageBase64: btoa(String.fromCharCode(...PNG_HEAD)),
+        fetchImpl,
+      });
+      expect(result.ok).toBe(true);
+      return { prompt: captured.prompt ?? "", negativePrompt: captured.negativePrompt ?? "" };
+    };
+
+    afterAll(async () => {
+      await local.d1
+        .prepare("DELETE FROM v2_ledger WHERE conversation_id = ?")
+        .bind("rit182-conv")
+        .run();
+    });
+
+    it("afterglow の依頼文から体液付着タグを除き、ほかの語は残す", async () => {
+      await setPhase("afterglow");
+      const { prompt, negativePrompt } = await upstreamFor("cum, window light");
+      expect(prompt).toContain("window light");
+      expect(prompt).not.toMatch(/(?:^|, )cum(?:,|$)/);
+      expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
+      expect(negativePrompt.startsWith("cum,")).toBe(true);
+      expect(negativePrompt).not.toContain("window light");
+    });
+
+    it("重み付きの複合グループに混ざった体液付着タグも negative へ移す", async () => {
+      await setPhase("afterglow");
+      const { prompt, negativePrompt } = await upstreamFor(
+        "(cum, window light:1.2), (hair_with_cum, covered_in_cum:1.3)",
+      );
+      expect(prompt).toContain("(window light:1.2)");
+      expect(prompt).not.toMatch(/(?:^|, |\()cum(?:,|\)|$)/);
+      expect(prompt).not.toContain("hair_with_cum");
+      expect(prompt).not.toContain("covered_in_cum");
+      expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
+      expect(negativePrompt).toContain("hair_with_cum");
+      expect(negativePrompt).toContain("covered_in_cum");
+    });
+
+    it("重みのない括弧に混ざった体液付着タグも negative へ移す", async () => {
+      await setPhase("afterglow");
+      const { prompt, negativePrompt } = await upstreamFor("(cum, window light)");
+      expect(prompt).toContain("window light");
+      expect(prompt).not.toMatch(/(?:^|, |\()cum(?:,|\)|$)/);
+      expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
+      expect(negativePrompt).not.toContain("window light");
+    });
+
+    it("利用者が重みを付けた negative を、除去タグの重みなし表記で潰さない", async () => {
+      await setPhase("conversation");
+      const { negativePrompt } = await upstreamFor("nude, window light", "(nude:1.6)");
+      expect(negativePrompt).toContain("(nude:1.6)");
+      expect(negativePrompt).not.toMatch(/(?:^|, )nude(?:,|$)/);
+    });
+
+    it("重みなし括弧の内側にある negative の重み付き設定も潰さない", async () => {
+      await setPhase("afterglow");
+      const { negativePrompt } = await upstreamFor(
+        "(cum, window light)",
+        "(soft focus, (cum:1.6))",
+      );
+      expect(negativePrompt).toContain("(soft focus, (cum:1.6))");
+      const beforeOverride = negativePrompt.split("(soft focus, (cum:1.6))")[0];
+      expect(beforeOverride).not.toMatch(/(?:^|, )cum(?:,|$)/);
+    });
+
+    it("同じタグでは重み付きを残し、重みなしの重複を入れ子でも外す", async () => {
+      await setPhase("conversation");
+      const { negativePrompt } = await upstreamFor(
+        "window light",
+        "nude, (soft focus, (nude:1.6))",
+      );
+      expect(negativePrompt).toContain("(soft focus, (nude:1.6))");
+      expect(negativePrompt).not.toMatch(/(?:^|, )nude(?:,|$)/);
+    });
+
+    it("小数点だけ・末尾小数点の重みの入れ子でも体液付着タグだけ negative へ移す", async () => {
+      await setPhase("afterglow");
+      const { prompt, negativePrompt } = await upstreamFor(
+        "((cum, window light):.6), ((hair_with_cum, soft focus):1.)",
+      );
+      expect(prompt).toContain("((window light):.6)");
+      expect(prompt).toContain("((soft focus):1.)");
+      expect(prompt).not.toMatch(/(?:^|, |\()cum(?:,|\)|$)/);
+      expect(prompt).not.toContain("hair_with_cum");
+      expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
+      expect(negativePrompt).toContain("hair_with_cum");
+    });
+
+    it("既定 negative にある重みなしの禁止タグは先頭へ移して切り捨てを防ぐ", async () => {
+      await setPhase("afterglow");
+      const { negativePrompt } = await upstreamFor("facial, window light");
+      expect(negativePrompt.startsWith("facial,")).toBe(true);
+      expect(negativePrompt.split("facial")).toHaveLength(2);
+    });
+
+    it("hair_with_cum と covered_in_cum も、通常の表記と重み付きの表記の両方で除く", async () => {
+      await setPhase("climax");
+      const { prompt, negativePrompt } = await upstreamFor(
+        "hair_with_cum, (covered_in_cum:1.2), window light",
+      );
+      expect(prompt).toContain("window light");
+      expect(prompt).not.toContain("hair_with_cum");
+      expect(prompt).not.toContain("covered_in_cum");
+      expect(negativePrompt).toContain("hair_with_cum");
+      expect(negativePrompt).toContain("covered_in_cum");
+      expect(negativePrompt.split("hair_with_cum")).toHaveLength(2);
+      expect(negativePrompt.split("covered_in_cum")).toHaveLength(2);
+    });
+
+    it("conversation の依頼文から会話に似合わない明示タグを除く", async () => {
+      await setPhase("conversation");
+      const { prompt } = await upstreamFor("nude, window light");
+      expect(prompt).toContain("window light");
+      expect(prompt).not.toMatch(/(?:^|, )nude(?:,|$)/);
+    });
+  });
+
   it("i2i: strength 未指定は v1 既定 0.45 へ倒す", async () => {
     const bucket = bucketOf();
     await generateConversationImage({
@@ -865,6 +1080,25 @@ describe("buildImagePrompt", () => {
     expect(climax.prompt).not.toMatch(/(?:^|, )cum(?:,|$)/);
     expect(climax.negativePrompt).toContain("cum_on_face");
     expect(climax.negativePrompt).toContain("bukkake");
+  });
+
+  it("キャラ設定由来の付着タグも positive から negative へ移す", () => {
+    const withCumTags = {
+      visualPrompt: null,
+      imageMeta: {
+        appearance: "silver hair, hair_with_cum",
+        artStyle: "anime",
+        outfit: "covered_in_cum",
+      },
+      loraModel: null,
+      loraWeight: null,
+      loraTriggerPrompt: null,
+    };
+    const { prompt, negativePrompt } = buildImagePrompt(withCumTags, [], "climax", 1);
+    expect(prompt).not.toContain("hair_with_cum");
+    expect(prompt).not.toContain("covered_in_cum");
+    expect(negativePrompt).toContain("hair_with_cum");
+    expect(negativePrompt).toContain("covered_in_cum");
   });
 
   it("シーン文の明示キーワードを対応タグへ翻し、conversation では露出系タグを剥がす", () => {

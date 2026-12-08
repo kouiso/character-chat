@@ -2073,6 +2073,165 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
   });
 
+  describe("参照画像から画像を作る", () => {
+    const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const startChat = async (imageResponse: () => Response) => {
+      stubReplies({ 最初の発言: quickReply("前一", 1) });
+      const base = globalThis.fetch;
+      const bodies: Record<string, unknown>[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+          if (!String(url).endsWith("/images") || init?.method !== "POST") return base(url, init);
+          bodies.push(JSON.parse(String(init.body)));
+          return imageResponse();
+        }),
+      );
+      render(<ChatView characterId="a" characterName="案内役" />);
+      sendMessage("最初の発言");
+      await screen.findByText("前一");
+      fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+      return bodies;
+    };
+    const attach = async (name = "ref.png", type = "image/png") => {
+      const file = new File([PNG_BYTES], name, { type });
+      fireEvent.change(screen.getByLabelText("参照画像から作る"), { target: { files: [file] } });
+      await screen.findByRole("img", { name: `参照画像: ${name}` });
+    };
+
+    it("上げた画像と依頼文が画像の依頼へ載り、作れたら外れる", async () => {
+      const bodies = await startChat(() =>
+        Response.json({ messageId: "img1", imageUrl: "/api/media/img1" }),
+      );
+      await attach();
+      fireEvent.change(screen.getByLabelText("参照画像への依頼"), {
+        target: { value: "夕方の窓辺" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      expect(bodies[0]).toMatchObject({
+        instruction: "夕方の窓辺",
+        referenceImage: { mediaType: "image/png", data: btoa(String.fromCharCode(...PNG_BYTES)) },
+      });
+      await waitFor(() =>
+        expect(screen.queryByRole("img", { name: /参照画像/ })).not.toBeInTheDocument(),
+      );
+    });
+
+    it("作れなかった時は参照画像と依頼文が残り、そのまま押し直せる", async () => {
+      const bodies = await startChat(() =>
+        Response.json({ message: "画像を生成できませんでした。" }, { status: 502 }),
+      );
+      await attach();
+      fireEvent.change(screen.getByLabelText("参照画像への依頼"), {
+        target: { value: "夕方の窓辺" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+      await screen.findByText("画像を生成できませんでした。");
+      expect(screen.getByRole("img", { name: "参照画像: ref.png" })).toBeInTheDocument();
+      expect(screen.getByLabelText("参照画像への依頼")).toHaveValue("夕方の窓辺");
+      fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+      await waitFor(() => expect(bodies).toHaveLength(2));
+    });
+
+    it("作れたのに履歴の読み直しだけ失敗しても、参照画像は外れて二重に作らない", async () => {
+      const bodies = await startChat(() =>
+        Response.json({ messageId: "img1", imageUrl: "/api/media/img1" }),
+      );
+      await attach();
+      const stubbed = globalThis.fetch;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+          if (String(url).includes("/history") || (init?.method ?? "GET") === "GET") {
+            throw new TypeError("Failed to fetch");
+          }
+          return stubbed(url, init);
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+      await waitFor(() =>
+        expect(screen.queryByRole("img", { name: /参照画像/ })).not.toBeInTheDocument(),
+      );
+      expect(bodies).toHaveLength(1);
+    });
+
+    it("読込中に選んだ別の画像は、前の画像の生成が成功しても消えない", async () => {
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const bodies = await startChat(() =>
+        Response.json({ messageId: "img1", imageUrl: "/api/media/img1" }),
+      );
+      await attach("a.png");
+      fireEvent.change(screen.getByLabelText("参照画像への依頼"), {
+        target: { value: "夕方の窓辺" },
+      });
+      const gated = globalThis.fetch;
+      let postDone = false;
+      let historyReloaded = false;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+          const isPost = String(url).endsWith("/images") && init?.method === "POST";
+          if (isPost) await gate;
+          const response = await gated(url, init);
+          if (isPost) postDone = true;
+          else if (postDone) historyReloaded = true;
+          return response;
+        }),
+      );
+      const pending: { finish: () => void }[] = [];
+      vi.stubGlobal(
+        "FileReader",
+        class {
+          onerror: (() => void) | null = null;
+          onload: (() => void) | null = null;
+          result = "";
+          readAsDataURL(file: File) {
+            this.result = `data:${file.type};base64,${btoa("b")}`;
+            pending.push({ finish: () => this.onload?.() });
+          }
+        },
+      );
+      const second = new File([PNG_BYTES], "b.png", { type: "image/png" });
+      fireEvent.change(screen.getByLabelText("参照画像から作る"), { target: { files: [second] } });
+      fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+      await waitFor(() => expect(bodies).toHaveLength(0));
+      expect(pending).toHaveLength(1);
+      await act(async () => {
+        pending[0]?.finish();
+        release();
+        // 生成の成功と履歴の再読み込みが終わるまで、描画を挟まずに待つ。
+        while (!historyReloaded) await new Promise((resolve) => setTimeout(resolve, 5));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(bodies).toHaveLength(1);
+      expect(screen.getByRole("img", { name: "参照画像: b.png" })).toBeInTheDocument();
+      expect(screen.getByLabelText("参照画像への依頼")).toHaveValue("夕方の窓辺");
+    });
+
+    it("対応外の種類は選んだ時点で理由が出て、参照画像にならない", async () => {
+      await startChat(() => Response.json({}));
+      const file = new File(["x"], "a.gif", { type: "image/gif" });
+      fireEvent.change(screen.getByLabelText("参照画像から作る"), { target: { files: [file] } });
+      await screen.findByText("PNG・JPEG・WebP の画像を選んでください。");
+      expect(screen.queryByRole("img", { name: /参照画像/ })).not.toBeInTheDocument();
+    });
+
+    it("外すと画像の依頼に参照画像が載らない", async () => {
+      const bodies = await startChat(() =>
+        Response.json({ messageId: "img1", imageUrl: "/api/media/img1" }),
+      );
+      await attach();
+      fireEvent.click(screen.getByRole("button", { name: "参照画像を外す" }));
+      fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      expect(bodies[0]).not.toHaveProperty("referenceImage");
+    });
+  });
+
   // 開き直し: サーバが保存してから十分たった done は、経過（serverNow - savedAt）ぶん過ぎた扱いで
   // 予定の長い塊も待たずに出る。端末の時計は使わん（RIT-69・#195）。
   describe("保存済みの返事への再接続", () => {

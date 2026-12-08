@@ -17,6 +17,7 @@ import {
   generateConversationImage,
   ImageGenerationError,
 } from "./image-generation";
+import { ReferenceImageSchema, verifyReferenceImage } from "./image-reference";
 import { getPlatform } from "./platform";
 
 // RIT-183: 生成パラメータの露出。未指定は確定レシピの既定値へ倒す。
@@ -34,6 +35,7 @@ const BodySchema = z.object({
   // i2i（RIT-184）: 参照元は同一会話の画像メッセージ id。依頼文は表情変更等の自由文。
   sourceMessageId: z.string().min(1).max(120).optional(),
   instruction: z.string().max(500).optional(),
+  referenceImage: ReferenceImageSchema.optional(),
 });
 
 const json = (status: number, body: Record<string, unknown>): Response =>
@@ -59,6 +61,19 @@ const imageErrorResponse = (error: unknown, env: unknown, route: string): Respon
   return json(500, { message: "画像を生成できませんでした。" });
 };
 
+const resolveReference = (
+  body: z.infer<typeof BodySchema>,
+): { referenceImageBase64: string | undefined } | { error: string } => {
+  const { referenceImage, sourceMessageId } = body;
+  if (!referenceImage) return { referenceImageBase64: undefined };
+  if (sourceMessageId) return { error: "参照画像は1つだけ指定してください。" };
+  const verified = verifyReferenceImage(referenceImage);
+  if (!verified) {
+    return { error: "参照画像を読めませんでした。4MB以内のPNG・JPEG・WebPを選んでください。" };
+  }
+  return { referenceImageBase64: verified };
+};
+
 export const handleImageRequest = async (
   characterId: string,
   request: Request,
@@ -71,11 +86,25 @@ export const handleImageRequest = async (
   }
   const parsed = BodySchema.safeParse(payload);
   if (!parsed.success) return json(400, { message: "送信内容を確認してください。" });
+  const reference = resolveReference(parsed.data);
+  if ("error" in reference) return json(400, { message: reference.error });
+  const { referenceImageBase64 } = reference;
   // getPlatform が落ちた時も 500 の記録と知らせは出したいので、env は失敗しうる値として持つ。
   let env: Cloudflare.Env | undefined;
   try {
     ({ env } = await getPlatform());
-    const { conversationId, sourceMessageId, instruction, ...params } = parsed.data;
+    const {
+      conversationId,
+      sourceMessageId,
+      instruction,
+      cfg,
+      seed,
+      negativePrompt,
+      width,
+      height,
+      strength,
+    } = parsed.data;
+    const params = { cfg, seed, negativePrompt, width, height, strength };
     const result = await generateConversationImage({
       env,
       characterId,
@@ -83,6 +112,7 @@ export const handleImageRequest = async (
       params,
       sourceMessageId,
       instruction,
+      referenceImageBase64,
     });
     if (!result.ok) return json(result.status, { message: result.message });
     return json(200, {

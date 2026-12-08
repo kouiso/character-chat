@@ -28,12 +28,14 @@ import {
   hasUsableIdentityAnchor,
   KNOWN_FAILURE_NEGATIVE,
   LORA_PINNED_RECIPE,
+  mergeNegativePromptTags,
   NOVITA_HAIR_COLOR_NEGATIVE_TAGS,
   PHASE_GUARDRAILS,
   phaseExpressionForPhase,
   resolveVisualAnchorWeight,
   sanitizeImageTagsForPhase,
-  stripFloatingCumTags,
+  splitInstructionForPhase,
+  stripFloatingCumTagsDetailed,
   subjectTagsForPhase,
   type ImagePhase,
 } from "./image-phase";
@@ -294,12 +296,15 @@ export const buildImagePrompt = (
       .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
       .join(", "),
   );
-  const prompt =
-    phase === "climax" || phase === "afterglow" ? stripFloatingCumTags(assembled) : assembled;
+  const stripped =
+    phase === "climax" || phase === "afterglow"
+      ? stripFloatingCumTagsDetailed(assembled)
+      : { cleaned: assembled, removed: [] };
+  const negativePrompt = buildNegativePrompt(visual, phase, lora, extraNegative);
 
   return {
-    prompt,
-    negativePrompt: buildNegativePrompt(visual, phase, lora, extraNegative),
+    prompt: stripped.cleaned,
+    negativePrompt: mergeNegativePromptTags(stripped.removed.join(", "), negativePrompt),
     loraActive: lora !== null,
   };
 };
@@ -362,6 +367,22 @@ const objectToBase64 = async (bucket: R2Bucket, key: string): Promise<string | n
   return btoa(binary);
 };
 
+const readStoredSource = async (
+  env: ImageEnv,
+  conversationId: string,
+  sourceMessageId: string,
+): Promise<{ base64: string; sourceGenerationId: string | null }> => {
+  const source = await readImageSource(env.DB, conversationId, sourceMessageId);
+  if (!source) {
+    throw new ImageGenerationError("参照元の画像が見つかりません。", 404);
+  }
+  const base64 = await objectToBase64(env.BUCKET, source.imageKey);
+  if (!base64) {
+    throw new ImageGenerationError("参照元の画像データを読めませんでした。", 502);
+  }
+  return { base64, sourceGenerationId: source.sourceGenerationId };
+};
+
 // i2i 入力の確定。参照元メッセージを同一会話内に限って解決し R2 から元絵を引く。
 // 依頼文はプロンプト先頭へ（構図の保持は strength が担う）、strength は実値を記録へ残す。
 const prepareI2i = async (
@@ -371,25 +392,28 @@ const prepareI2i = async (
   params: ResolvedImageParams,
   sourceMessageId: string | undefined,
   instruction: string | undefined,
+  phase: ImagePhase,
+  negativePrompt: string,
+  uploadedBase64?: string,
 ): Promise<{
   base64: string;
   sourceGenerationId: string | null;
   prompt: string;
+  negativePrompt: string;
   strength: number;
 }> => {
-  const source = await readImageSource(env.DB, conversationId, sourceMessageId ?? "");
-  if (!source) {
-    throw new ImageGenerationError("参照元の画像が見つかりません。", 404);
-  }
-  const base64 = await objectToBase64(env.BUCKET, source.imageKey);
-  if (!base64) {
-    throw new ImageGenerationError("参照元の画像データを読めませんでした。", 502);
-  }
-  const finalPrompt = instruction?.trim() ? `${instruction.trim()}, ${prompt}` : prompt;
+  const source = uploadedBase64
+    ? { base64: uploadedBase64, sourceGenerationId: null }
+    : await readStoredSource(env, conversationId, sourceMessageId ?? "");
+  const { base64 } = source;
+  const { positive, removed } = splitInstructionForPhase(phase, instruction ?? "");
+  const finalPrompt = positive ? `${positive}, ${prompt}` : prompt;
   return {
     base64,
     sourceGenerationId: source.sourceGenerationId,
     prompt: finalPrompt,
+    // negative は上流の文字数制限で切られるので、禁止タグを先頭へ置いて欠けないようにする。
+    negativePrompt: mergeNegativePromptTags(removed, negativePrompt),
     strength: params.strength ?? I2I_DEFAULT_STRENGTH,
   };
 };
@@ -620,6 +644,33 @@ const runGeneration = async (deps: {
   }
 };
 
+const prepareI2iIfRequested = async (
+  env: ImageEnv,
+  input: {
+    conversationId: string;
+    sourceMessageId?: string;
+    instruction?: string;
+    referenceImageBase64?: string;
+  },
+  prompt: string,
+  params: ResolvedImageParams,
+  phase: ImagePhase,
+  negativePrompt: string,
+): Promise<Awaited<ReturnType<typeof prepareI2i>> | null> => {
+  if (!input.sourceMessageId && !input.referenceImageBase64) return null;
+  return prepareI2i(
+    env,
+    input.conversationId,
+    prompt,
+    params,
+    input.sourceMessageId,
+    input.instruction,
+    phase,
+    negativePrompt,
+    input.referenceImageBase64,
+  );
+};
+
 export const generateConversationImage = async (input: {
   env: ImageEnv;
   characterId: string;
@@ -628,6 +679,7 @@ export const generateConversationImage = async (input: {
   // i2i: 参照元メッセージ（同一会話の画像付き行のみ受ける）と表情変更等の依頼文。
   sourceMessageId?: string;
   instruction?: string;
+  referenceImageBase64?: string;
   fetchImpl?: typeof fetch;
 }): Promise<ConversationImageResult> => {
   const { env } = input;
@@ -663,16 +715,7 @@ export const generateConversationImage = async (input: {
   }
 
   // i2i: 指定時だけ参照元を解決。確定したプロンプトと実効 strength は記録へ残す。
-  const i2i = input.sourceMessageId
-    ? await prepareI2i(
-        env,
-        input.conversationId,
-        prompt,
-        params,
-        input.sourceMessageId,
-        input.instruction,
-      )
-    : null;
+  const i2i = await prepareI2iIfRequested(env, input, prompt, params, phase, negativePrompt);
   const resolved: ResolvedImageParams = i2i ? { ...params, strength: i2i.strength } : params;
 
   const base: GenerationBase = {
@@ -680,7 +723,7 @@ export const generateConversationImage = async (input: {
     conversationId: input.conversationId,
     characterId: input.characterId,
     prompt: i2i ? i2i.prompt : prompt,
-    negativePrompt,
+    negativePrompt: i2i ? i2i.negativePrompt : negativePrompt,
     sourceGenerationId: i2i?.sourceGenerationId ?? null,
     ...resolved,
   };
