@@ -323,14 +323,13 @@ describe("SettingsScreen（板 Settings）", () => {
     );
   });
 
-  it("返答スタイルの欄に、会話画面にまだ出ないこととチップは別であることを書く（#408）", async () => {
+  it("返答スタイルの欄に、それぞれの効き方とチップは別であることを書く（#408）", async () => {
     await renderScreen();
 
     const region = within(screen.getByRole("region", { name: "返答スタイル" }));
     // #359 の「分かれ道と候補チップは別」を利用者に伝える唯一の文なので、消えたら落とす。
-    expect(region.getByText(/返事のあとに物語の分かれ道を並べる予定です/)).toBeInTheDocument();
-    expect(region.getByText(/会話画面にはまだ出ません/)).toBeInTheDocument();
-    expect(region.getByText(/連続も返事の出方にはまだ効きません/)).toBeInTheDocument();
+    expect(region.getByText(/返事のあとに物語の分かれ道を並べます/)).toBeInTheDocument();
+    expect(region.getByText(/短い吹き出しを複数続けて返します/)).toBeInTheDocument();
     expect(
       region.getByText(/次に言う文の候補は、会話ごとの切り替えのままです/),
     ).toBeInTheDocument();
