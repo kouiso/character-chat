@@ -26,7 +26,7 @@ const cycleSheetFocus = (event: KeyboardEvent<HTMLDivElement>, dialog: HTMLDivEl
   (backward ? last : first).focus();
 };
 
-const handleSheetKeyDown = (
+export const handleSheetKeyDown = (
   event: KeyboardEvent<HTMLDivElement>,
   dialog: HTMLDivElement | null,
   onClose: () => void,

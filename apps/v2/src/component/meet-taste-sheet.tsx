@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { ATTITUDE_CHIPS, RELATION_CHIPS } from "../lib/meet-taste";
 import { CheckIcon, XIcon } from "./meet-icon";
+import { handleSheetKeyDown } from "./option-sheet";
 
 const ChipGroup = ({
   label,
@@ -62,9 +63,7 @@ export const MeetTasteSheet = ({
         ref={dialogRef}
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") onDone([]);
-        }}
+        onKeyDown={(event) => handleSheetKeyDown(event, dialogRef.current, () => onDone([]))}
       >
         <div className="v2-make-sheet-grabber" aria-hidden="true" />
         <div className="v2-make-sheet-head">
