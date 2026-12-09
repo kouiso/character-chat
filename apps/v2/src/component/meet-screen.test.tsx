@@ -703,4 +703,20 @@ describe("出会う（初回の好み選び）", () => {
     fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
     expect(last).toHaveFocus();
   });
+
+  it("開いた直後の Shift+Tab でもシートの外へ出ず、Escape で閉じられる", async () => {
+    await renderScreen([meet()], { firstVisit: true });
+    const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
+    const buttons = within(dialog)
+      .getAllByRole("button")
+      .filter((b) => !b.hasAttribute("disabled"));
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (!first || !last) throw new Error("buttons not found");
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(last, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });

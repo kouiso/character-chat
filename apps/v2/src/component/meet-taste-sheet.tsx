@@ -49,7 +49,7 @@ export const MeetTasteSheet = ({
 
   useEffect(() => {
     const restore = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialogRef.current?.focus();
+    dialogRef.current?.querySelector<HTMLElement>("button")?.focus();
     return () => restore?.focus();
   }, []);
 
