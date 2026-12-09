@@ -762,9 +762,6 @@ const regenerateWithDeadline = async (
   }
 };
 
-// 画面に出ることが決まった塊（seq < cursor かつ判定通過）の本文。繰り返し判定の比較相手と
-// 書き直しの「ここまでの本文」の両方で使う。判定で落ちた塊は画面に出とらんので入れん
-// （FR-5: 出とらん文を繰り返しと数えんし、モデルにも出とらん文の続きを書かせん）。
 // 連続の通数の上限はプロンプトの頼みだけでは破られる。費用に直結するので、超えた吹き出し
 // 以降は配らず保存もせん（先頭から数え、地の文の塊は数えん）。
 const capBurstBubbles = (chunks: string[], burst?: boolean): string[] => {
@@ -789,6 +786,9 @@ const overBurstCap = (chunks: JudgedChunk[], index: number): boolean =>
   chunks.slice(0, index).filter((item) => item.judge.ok && isDialogueChunk(item.text)).length >=
     BURST_MAX_BUBBLES;
 
+// 画面に出ることが決まった塊（seq < cursor かつ判定通過）の本文。繰り返し判定の比較相手と
+// 書き直しの「ここまでの本文」の両方で使う。判定で落ちた塊は画面に出とらんので入れん
+// （FR-5: 出とらん文を繰り返しと数えんし、モデルにも出とらん文の続きを書かせん）。
 const acceptedChunkTexts = (state: { cursor: number; chunks: JudgedChunk[] }): string[] =>
   state.chunks
     .filter((chunkItem) => chunkItem.seq < state.cursor && chunkItem.judge.ok)

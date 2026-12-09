@@ -762,64 +762,86 @@ describe("createTurnGraph", () => {
     expect(burst.events.filter((event) => event.type === "done")).toHaveLength(1);
   });
 
-  test("連続で吹き出しが上限を超えて返っても、上限までで切って配る（#360）", async () => {
-    const bubbles = Array.from(
-      { length: BURST_MAX_BUBBLES + 2 },
-      (_, i) => `<dialogue>台詞その${i + 1}です</dialogue>`,
-    );
-    const reply = `<response><action>窓辺で小さく手を振った</action>${bubbles.join("")}</response>`;
-    const run = async (burst: boolean | undefined) => {
+  describe("連続の吹き出しの上限（#360）", () => {
+    const dialogue = (n: number) => `<dialogue>台詞その${n}です</dialogue>`;
+    const dialogues = (count: number) => Array.from({ length: count }, (_, i) => dialogue(i + 1));
+    const runCap = async (reply: string, burst: boolean | undefined, regen: string[] = []) => {
+      const id = `conv-cap-${burst}-${reply.length}`;
+      const store = createMemoryTurnStore();
       const graph = createTurnGraph({
-        model: new FakeListChatModel({ responses: [reply] }),
-        store: createMemoryTurnStore(),
+        model: new FakeListChatModel({ responses: [reply, ...regen] }),
+        store,
         extendBelowRatio: 0,
         burst,
       });
       const events: TurnEvent[] = [];
       for await (const event of runTurn(
         graph,
-        { conversationId: `conv-cap-${burst}`, userText: "おはよう", character },
-        `conv-cap-${burst}`,
+        { conversationId: id, userText: "おはよう", character },
+        id,
       )) {
         events.push(event);
       }
-      return events;
+      const deliveredTexts = (list: TurnEvent[]) =>
+        list
+          .filter(isChunkEvent)
+          .filter((e) => e.text.startsWith("<dialogue>"))
+          .map((e) => e.text);
+      const saved = store.turns.get(id)?.[0]?.events ?? [];
+      return { delivered: deliveredTexts(events), saved: deliveredTexts(saved) };
     };
-    const capped = (await run(true))
-      .filter(isChunkEvent)
-      .filter((e) => e.text.startsWith("<dialogue>"));
-    expect(capped).toHaveLength(BURST_MAX_BUBBLES);
-    const plain = (await run(undefined))
-      .filter(isChunkEvent)
-      .filter((e) => e.text.startsWith("<dialogue>"));
-    expect(plain).toHaveLength(BURST_MAX_BUBBLES + 2);
-  });
 
-  test("連続で空の塊が台詞に書き直されても、台詞は上限までしか配らない（#360）", async () => {
-    const bubbles = Array.from(
-      { length: BURST_MAX_BUBBLES },
-      (_, i) => `<dialogue>台詞その${i + 1}です</dialogue>`,
-    );
-    const reply = `<response><action></action>${bubbles.join("")}</response>`;
-    const graph = createTurnGraph({
-      model: new FakeListChatModel({ responses: [reply, "<dialogue>雨が止んだね</dialogue>"] }),
-      store: createMemoryTurnStore(),
-      extendBelowRatio: 0,
-      burst: true,
+    test("上限を超えて返っても、上限までを配り、保存も同じになる", async () => {
+      const reply = `<response><action>窓辺で小さく手を振った</action>${dialogues(BURST_MAX_BUBBLES + 2).join("")}</response>`;
+      const capped = await runCap(reply, true);
+      expect(capped.delivered).toEqual(dialogues(BURST_MAX_BUBBLES));
+      expect(capped.saved).toEqual(dialogues(BURST_MAX_BUBBLES));
+      const plain = await runCap(reply, undefined);
+      expect(plain.delivered).toHaveLength(BURST_MAX_BUBBLES + 2);
     });
-    const events: TurnEvent[] = [];
-    for await (const event of runTurn(
-      graph,
-      { conversationId: "conv-cap-regen", userText: "おはよう", character },
-      "conv-cap-regen",
-    )) {
-      events.push(event);
-    }
-    const dialogues = events.filter(isChunkEvent).filter((e) => e.text.startsWith("<dialogue>"));
-    expect(dialogues).toHaveLength(BURST_MAX_BUBBLES);
-    expect(dialogues.map((e) => e.text)).not.toContain(
-      `<dialogue>台詞その${BURST_MAX_BUBBLES}です</dialogue>`,
-    );
+
+    test("ちょうど上限の通数は全部配り、上限+1 は最後の1通だけ外す", async () => {
+      const exact = await runCap(
+        `<response>${dialogues(BURST_MAX_BUBBLES).join("")}</response>`,
+        true,
+      );
+      expect(exact.delivered).toEqual(dialogues(BURST_MAX_BUBBLES));
+      const over = await runCap(
+        `<response>${dialogues(BURST_MAX_BUBBLES + 1).join("")}</response>`,
+        true,
+      );
+      expect(over.delivered).toEqual(dialogues(BURST_MAX_BUBBLES));
+    });
+
+    test("地の文が台詞の間に挟まっても、地の文は数えない", async () => {
+      const actions = [
+        "<action>窓辺で小さく手を振った</action>",
+        "<action>髪を耳にかけた</action>",
+      ];
+      const reply = `<response>${actions[0]}${dialogues(3).join("")}${actions[1]}${dialogues(
+        BURST_MAX_BUBBLES + 1,
+      )
+        .slice(3)
+        .join("")}</response>`;
+      const result = await runCap(reply, true);
+      expect(result.delivered).toEqual(dialogues(BURST_MAX_BUBBLES));
+    });
+
+    test("判定で落ちる台詞も枠を使うので、配る通数は上限より減る", async () => {
+      const bubbles = dialogues(BURST_MAX_BUBBLES + 1);
+      bubbles[1] = "<dialogue></dialogue>";
+      const result = await runCap(`<response>${bubbles.join("")}</response>`, true, [""]);
+      expect(result.delivered).toEqual(dialogues(BURST_MAX_BUBBLES).filter((_, i) => i !== 1));
+      expect(result.saved).toEqual(result.delivered);
+    });
+
+    test("空の塊が台詞に書き直されても、台詞は上限までしか配らず保存もしない", async () => {
+      const reply = `<response><action></action>${dialogues(BURST_MAX_BUBBLES).join("")}</response>`;
+      const result = await runCap(reply, true, ["<dialogue>雨が止んだね</dialogue>"]);
+      expect(result.delivered).toHaveLength(BURST_MAX_BUBBLES);
+      expect(result.delivered).not.toContain(dialogue(BURST_MAX_BUBBLES));
+      expect(result.saved).toEqual(result.delivered);
+    });
   });
 
   test("連続の返事は保存では1ターン、次ターンの履歴では1メッセージになる（#436）", async () => {
