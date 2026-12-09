@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -46,7 +46,7 @@ const REJECTED_SECONDARY = "このままでは送れません。";
 const OFFLINE_PRIMARY = "オフラインです。";
 const CUT_OFF_PRIMARY = "返事が途中で止まりました。";
 const STOPPED_MARKER = "ここで止めました";
-const INPUT_SELECTOR = 'input[aria-label="メッセージ"]';
+const INPUT_SELECTOR = 'textarea[aria-label="メッセージ"]';
 
 // 複数塊の返事。タグブロックごとに 1 塊になる（split-chunks）。各塊は 80 文字前後で、
 // 小出しの間は 1.6 秒以上空く（20ms/字）。nearDuplicate の判定で落ちんよう文は全部別物。
@@ -220,15 +220,16 @@ const fillText = async (page, text) => {
   const input = inputOf(page);
   let lastError = null;
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    await input.fill(text);
+    // SSR 木へ先に値が残ると、fill が同じ値と判断して入力イベントを出さず、
+    // 水和後の React の状態だけ空のままになる。実キーで入れて状態を確実に動かす。
+    await input.fill("");
+    await input.pressSequentially(text);
     try {
       await page.waitForFunction(
         ([selector, expected]) => {
           const el = document.querySelector(selector);
-          const button = [...document.querySelectorAll("button")].find(
-            (candidate) => candidate.textContent === "送信",
-          );
-          return el !== null && el.value === expected && button !== undefined && !button.disabled;
+          const button = document.querySelector('button[aria-label="送信"]');
+          return el !== null && el.value === expected && button !== null && !button.disabled;
         },
         [INPUT_SELECTOR, text],
         { timeout: 3000 },
@@ -258,8 +259,8 @@ const sendText = async (page, text) => {
   }
 };
 // POST の本文から受付番号を拾う口。API の確かめ（turn/history）に使う。
-const captureSubmit = (page) =>
-  page
+const captureSubmit = (page) => {
+  const captured = page
     .waitForRequest(
       (request) =>
         request.method() === "POST" &&
@@ -267,6 +268,11 @@ const captureSubmit = (page) =>
       { timeout: UI_WAIT_MS },
     )
     .then((request) => request.postDataJSON());
+  // 送信自体が失敗した時に、待ち係の timeout だけが unhandled として先に出て
+  // 本当の原因を隠す。呼び出し側で await するので、ここでは noise だけ抑える。
+  captured.catch(() => {});
+  return captured;
+};
 
 // 入力欄へ送信文が戻った事の確かめ。止める・入力に戻す・発言の操作は全部同じ終点。
 const restoredInput = (page, sentText) =>
@@ -727,6 +733,39 @@ try {
     );
     await page.unroute(`**${submitPath}/stop`, abortStop);
     results.push("S-14b: failed stop POST flushes remaining chunks to idle");
+  }
+
+  // #194: 小出しの途中で「全部表示」を押すと、残りが一遍に出て待ちの操作は畳まれる。
+  {
+    await mkdir(outputDir, { recursive: true });
+    await freshChat(page);
+    await sendText(page, `showall-${randomBytes(3).toString("hex")}`);
+    // あいさつ＋塊 2 つが出た所で押す。残りの塊と pending の「…」がまだある状態。
+    await page
+      .locator(".v2-message-turn.assistant:not(.pending)")
+      .nth(2)
+      .waitFor({ timeout: UI_WAIT_MS });
+    const before = await page.locator(".v2-message-turn.assistant:not(.pending)").count();
+    assert.ok(
+      (await page.locator(".v2-message-turn.assistant.pending").count()) > 0,
+      "#194: 押す前に pending の塊がある",
+    );
+    await page.screenshot({ path: path.join(outputDir, "show-all-before.png"), fullPage: true });
+    await page.getByRole("button", { name: "全部表示" }).click();
+    await page.waitForFunction(
+      () => document.querySelectorAll(".v2-message-turn.assistant.pending").length === 0,
+      undefined,
+      { timeout: UI_WAIT_MS },
+    );
+    const after = await page.locator(".v2-message-turn.assistant:not(.pending)").count();
+    assert.ok(after > before, "#194: 残りの塊が一遍に出る");
+    assert.equal(
+      await page.getByRole("button", { name: "返事を止める" }).count(),
+      0,
+      "#194: 出し切ったあと止めるは残らない",
+    );
+    await page.screenshot({ path: path.join(outputDir, "show-all-after.png"), fullPage: true });
+    results.push("#194: show-all flushes remaining chunks and returns to idle");
   }
 
   // idle: 送信・戻る

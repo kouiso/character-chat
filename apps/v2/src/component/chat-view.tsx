@@ -358,6 +358,8 @@ type ChatFooterProps = {
   onRetry: () => void;
   stopping: boolean;
   onStop: () => void;
+  canShowAll: boolean;
+  onShowAll: () => void;
   input: string;
   onInput: Dispatch<SetStateAction<string>>;
   onSubmit: (event: React.FormEvent) => Promise<void>;
@@ -548,6 +550,8 @@ const ChatFooter = ({
   onRetry,
   stopping,
   onStop,
+  canShowAll,
+  onShowAll,
   input,
   onInput,
   onSubmit,
@@ -623,8 +627,16 @@ const ChatFooter = ({
           canSubmit={canSend}
         />
         {isWaitingPhase(phase) ? (
-          // 部品 D: 待っている間は送信ボタンと入れ替わる（FR-6）。
-          <TurnStopButton disabled={stopping} onClick={onStop} />
+          // 部品 D: 待っている間は送信ボタンと入れ替わる（FR-6）。小出しの途中だけ、
+          // 残りを待たずに読める道を隣へ出す。
+          <>
+            {canShowAll && (
+              <button type="button" className="v2-turn-show-all" onClick={onShowAll}>
+                全部表示
+              </button>
+            )}
+            <TurnStopButton disabled={stopping} onClick={onStop} />
+          </>
         ) : (
           <button type="submit" aria-label="送信" disabled={!canSend}>
             <TalkIcon name="send" />
@@ -960,6 +972,7 @@ const ChatViewInner = ({
   // 1 日の上限（429）の時だけ、部品 B の副の文をサーバの文へ差し替える。
   const [dailyLimitMessage, setDailyLimitMessage] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
+  const [revealActive, setRevealActive] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   // RIT-202: 「ここから戻る」で眠らせた末尾を「進む」で起こせるよう、戻したターンを覚える。
   const [rewoundFrom, setRewoundFrom] = useState<number | null>(null);
@@ -1061,11 +1074,13 @@ const ChatViewInner = ({
           // 届いた塊は出したまま、読み直しの失敗だけを知らせる（保留は片付け済み）。
           if (reveal) {
             revealTexts.current = texts;
+            setRevealActive(true);
             startScheduledReveal(revealCancel, setBubbles, texts, sendAt, baseAt, (index, more) => {
               shownCount.current = index + 1;
               if (!more) {
                 revealTexts.current = null;
                 activeTurn.current = null;
+                setRevealActive(false);
                 setPhase("idle");
               }
             });
@@ -1081,16 +1096,19 @@ const ChatViewInner = ({
         if (!reveal) {
           revealTexts.current = null;
           activeTurn.current = null;
+          setRevealActive(false);
           setBubbles(history.bubbles);
           setPhase("idle");
           return;
         }
         revealTexts.current = texts;
+        setRevealActive(true);
         startScheduledReveal(revealCancel, setBubbles, texts, sendAt, baseAt, (index, more) => {
           shownCount.current = index + 1;
           if (!more) {
             revealTexts.current = null;
             activeTurn.current = null;
+            setRevealActive(false);
             setPhase("idle");
           }
         });
@@ -1101,6 +1119,7 @@ const ChatViewInner = ({
         clearPendingTurn(turn.characterId, turn);
         setPending(null);
         activeTurn.current = null;
+        setRevealActive(false);
         const stopped = await loadChatHistory(turn.characterId, turn.conversationId, signal).catch(
           () => null,
         );
@@ -1499,6 +1518,7 @@ const ChatViewInner = ({
     revealCancel.current = null;
     revealTexts.current = null;
     activeTurn.current = null;
+    setRevealActive(false);
     // setBubbles の更新は遅れて走る。中で shownCount.current を読むと、後続の
     // 代入（texts.length）が先に見えて残りの塊が全部落ちるので、ここで確定させる。
     const shown = shownCount.current;
@@ -1511,6 +1531,10 @@ const ChatViewInner = ({
     });
     shownCount.current = texts.length;
     return true;
+  };
+
+  const showAllReveal = () => {
+    if (flushRevealRest()) setPhase("idle");
   };
 
   // 「止める」（部品 D）。止めるの結果は押した時の状態で変わる（FR-9）。
@@ -1568,6 +1592,7 @@ const ChatViewInner = ({
         controller.current?.abort();
         revealCancel.current?.();
         revealCancel.current = null;
+        setRevealActive(false);
         if (result.outcome === "stopped") {
           // 保存される前（受付が部屋に無い 404 missing も同じ扱い）: 吹き出しを外し文を入力へ。
           restoreSentText(turn, withoutPending(bubblesRef.current, turn));
@@ -2033,6 +2058,8 @@ const ChatViewInner = ({
         onRetry={retryTurn}
         stopping={stopping}
         onStop={stopTurn}
+        canShowAll={revealActive}
+        onShowAll={showAllReveal}
         input={input}
         onInput={setInput}
         onSubmit={send}
