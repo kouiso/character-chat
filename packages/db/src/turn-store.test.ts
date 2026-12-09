@@ -1071,6 +1071,63 @@ describe("createD1TurnStore", () => {
     expect(loaded.ledger.location).toBe("枝の部屋");
   });
 
+  it("連続（複数の吹き出し）の返事をやり直しても assistant は1行ずつで、巻き戻しで丸ごと消える（#360）", async () => {
+    const conversationId = newConversationId();
+    const bubbles = (label: string): TurnEvent[] =>
+      [
+        `<action>${label}の動作</action>`,
+        ...[1, 2, 3].map((n) => `<dialogue>${label}${n}</dialogue>`),
+      ].map((text, seq) => ({
+        type: "chunk",
+        seq,
+        text,
+        judge: OK_JUDGE,
+        attempt: 1,
+        preExtend: true,
+      }));
+    await store.saveTurn({
+      conversationId,
+      turn: 1,
+      userText: "user 1",
+      events: [generationEvent(1), ...bubbles("初回")],
+      ledger: ledgerAt(1),
+    });
+    const branchStore = createD1TurnStore(local.db, { ...storeOpts(), branch: true });
+    await branchStore.saveTurn({
+      conversationId,
+      turn: 1,
+      userText: "user 1",
+      events: [generationEvent(1), ...bubbles("再生成")],
+      ledger: ledgerAt(1),
+    });
+
+    const messages = await local.db
+      .select()
+      .from(v2MessageTable)
+      .where(eq(v2MessageTable.conversationId, conversationId));
+    const assistants = messages.filter((row) => row.role === "assistant");
+    // 4つの塊は枝ごとに1つの assistant 行へ入り、やり直しで増えるのは枝の数だけ。
+    expect(assistants).toHaveLength(2);
+    expect(assistants.filter((row) => row.active === 1)).toHaveLength(1);
+    const active = assistants.find((row) => row.active === 1);
+    expect(active?.content).toContain("再生成1");
+    expect(active?.content).toContain("再生成3");
+    expect(active?.content).not.toContain("初回1");
+    const chunks = await local.db
+      .select()
+      .from(v2ChunkTable)
+      .where(eq(v2ChunkTable.messageId, active?.id ?? ""));
+    expect(chunks).toHaveLength(4);
+
+    // 次ターンへ渡る履歴では、やり直した返事も1メッセージ。
+    const loaded = await store.load(conversationId);
+    expect(loaded.history.filter((message) => message.role === "assistant")).toHaveLength(1);
+
+    await truncateFromTurn(local.db, conversationId, 1);
+    const afterTruncate = await store.load(conversationId);
+    expect(afterTruncate.history).toEqual([]);
+  });
+
   it("存在せん character_id なら batch 全体が拒否され、どのテーブルにも行が残らん", async () => {
     const conversationId = newConversationId();
     const broken = createD1TurnStore(local.db, {
