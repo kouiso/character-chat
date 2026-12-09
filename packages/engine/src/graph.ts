@@ -772,7 +772,7 @@ const capBurstBubbles = (chunks: string[], burst?: boolean): string[] => {
   let bubbles = 0;
   const kept: string[] = [];
   for (const text of chunks) {
-    if (text.startsWith("<dialogue>")) {
+    if (isDialogueChunk(text)) {
       bubbles += 1;
       if (bubbles > BURST_MAX_BUBBLES) break;
     }
@@ -780,6 +780,14 @@ const capBurstBubbles = (chunks: string[], burst?: boolean): string[] => {
   }
   return kept;
 };
+
+const isDialogueChunk = (text: string): boolean => text.startsWith("<dialogue>");
+
+// index の塊が台詞で、手前の配れる台詞が既に上限に達しているか。
+const overBurstCap = (chunks: JudgedChunk[], index: number): boolean =>
+  isDialogueChunk(chunks[index].text) &&
+  chunks.slice(0, index).filter((item) => item.judge.ok && isDialogueChunk(item.text)).length >=
+    BURST_MAX_BUBBLES;
 
 const acceptedChunkTexts = (state: { cursor: number; chunks: JudgedChunk[] }): string[] =>
   state.chunks
@@ -1151,6 +1159,13 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
             attempt: current.attempt,
           } satisfies TurnEvent);
           return { cursor: state.cursor + 1, dropped: [...state.dropped, current] };
+        }
+        // 書き直しで空の塊が台詞に置き換わると、chunk ノードで数えた後に台詞が上限を超えうる。
+        // 配信と保存（ok の塊だけ）から外すため、判定を落とした形で chunks へ戻す。
+        if (deps.burst && overBurstCap(state.chunks, state.cursor)) {
+          const chunks = [...state.chunks];
+          chunks[state.cursor] = { ...current, judge: { ...current.judge, ok: false } };
+          return { cursor: state.cursor + 1, chunks, dropped: [...state.dropped, current] };
         }
         runtime.writer({
           type: "chunk",

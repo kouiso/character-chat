@@ -795,6 +795,33 @@ describe("createTurnGraph", () => {
     expect(plain).toHaveLength(BURST_MAX_BUBBLES + 2);
   });
 
+  test("連続で空の塊が台詞に書き直されても、台詞は上限までしか配らない（#360）", async () => {
+    const bubbles = Array.from(
+      { length: BURST_MAX_BUBBLES },
+      (_, i) => `<dialogue>台詞その${i + 1}です</dialogue>`,
+    );
+    const reply = `<response><action></action>${bubbles.join("")}</response>`;
+    const graph = createTurnGraph({
+      model: new FakeListChatModel({ responses: [reply, "<dialogue>雨が止んだね</dialogue>"] }),
+      store: createMemoryTurnStore(),
+      extendBelowRatio: 0,
+      burst: true,
+    });
+    const events: TurnEvent[] = [];
+    for await (const event of runTurn(
+      graph,
+      { conversationId: "conv-cap-regen", userText: "おはよう", character },
+      "conv-cap-regen",
+    )) {
+      events.push(event);
+    }
+    const dialogues = events.filter(isChunkEvent).filter((e) => e.text.startsWith("<dialogue>"));
+    expect(dialogues).toHaveLength(BURST_MAX_BUBBLES);
+    expect(dialogues.map((e) => e.text)).not.toContain(
+      `<dialogue>台詞その${BURST_MAX_BUBBLES}です</dialogue>`,
+    );
+  });
+
   test("連続の返事は保存では1ターン、次ターンの履歴では1メッセージになる（#436）", async () => {
     const reply =
       "<response><action>窓辺で小さく手を振った</action><dialogue>おはよう、待ってたよ</dialogue><dialogue>今日は早いんだね</dialogue><dialogue>ちょっと嬉しいの</dialogue></response>";
