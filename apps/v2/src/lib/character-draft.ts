@@ -14,6 +14,7 @@ const draftContentSchema = z.object({
   privateNotes: z.string(),
   // 追加前の下書きを捨てんよう、無い場合は初期値で復元する。
   userCallName: z.string().default(""),
+  userRelationship: z.string().default(""),
   memoryInstruction: z.string().default(""),
   memoryKinds: z.array(z.enum(["fact", "preference"])).default(["fact", "preference"]),
   tags: z.array(z.string()),
@@ -57,6 +58,7 @@ export const EMPTY_CHARACTER_CONTENT: CharacterDraft["content"] = {
   greeting: "",
   privateNotes: "",
   userCallName: "",
+  userRelationship: "",
   memoryInstruction: "",
   memoryKinds: ["fact", "preference"],
   tags: [],

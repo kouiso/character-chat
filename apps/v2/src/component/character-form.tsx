@@ -41,6 +41,12 @@ const FIELDS: Field[] = [
     multiline: true,
   },
   { key: "userCallName", label: "あなたの呼び方（このキャラがあなたを呼ぶ名前）", max: 30 },
+  {
+    key: "userRelationship",
+    label: "あなたとの関係性（幼なじみ・上司と部下など）",
+    max: 500,
+    multiline: true,
+  },
 ];
 
 export const CharacterForm = ({
