@@ -4,7 +4,7 @@ import { FakeListChatModel } from "@langchain/core/utils/testing";
 import { createMemorySummaryStore } from "@v2/db";
 import { chunkGapMs } from "@v2/db/chunk-schedule";
 import { splitChunks } from "@v2/judge";
-import { emptyLedger, exemplarForPhase } from "@v2/prompt";
+import { BURST_MAX_BUBBLES, emptyLedger, exemplarForPhase } from "@v2/prompt";
 
 import {
   buildLoreQuery,
@@ -760,6 +760,39 @@ describe("createTurnGraph", () => {
     );
     expect(burst.events.filter(isChunkEvent)).toHaveLength(4);
     expect(burst.events.filter((event) => event.type === "done")).toHaveLength(1);
+  });
+
+  test("連続で吹き出しが上限を超えて返っても、上限までで切って配る（#360）", async () => {
+    const bubbles = Array.from(
+      { length: BURST_MAX_BUBBLES + 2 },
+      (_, i) => `<dialogue>台詞その${i + 1}です</dialogue>`,
+    );
+    const reply = `<response><action>窓辺で小さく手を振った</action>${bubbles.join("")}</response>`;
+    const run = async (burst: boolean | undefined) => {
+      const graph = createTurnGraph({
+        model: new FakeListChatModel({ responses: [reply] }),
+        store: createMemoryTurnStore(),
+        extendBelowRatio: 0,
+        burst,
+      });
+      const events: TurnEvent[] = [];
+      for await (const event of runTurn(
+        graph,
+        { conversationId: `conv-cap-${burst}`, userText: "おはよう", character },
+        `conv-cap-${burst}`,
+      )) {
+        events.push(event);
+      }
+      return events;
+    };
+    const capped = (await run(true))
+      .filter(isChunkEvent)
+      .filter((e) => e.text.startsWith("<dialogue>"));
+    expect(capped).toHaveLength(BURST_MAX_BUBBLES);
+    const plain = (await run(undefined))
+      .filter(isChunkEvent)
+      .filter((e) => e.text.startsWith("<dialogue>"));
+    expect(plain).toHaveLength(BURST_MAX_BUBBLES + 2);
   });
 
   test("連続の返事は保存では1ターン、次ターンの履歴では1メッセージになる（#436）", async () => {
