@@ -1073,7 +1073,7 @@ describe("createD1TurnStore", () => {
 
   it("連続（複数の吹き出し）の返事をやり直しても assistant は1行ずつで、巻き戻しで丸ごと消える（#360）", async () => {
     const conversationId = newConversationId();
-    const bubbles = (label: string): TurnEvent[] =>
+    const bubbles = (label: string): Extract<TurnEvent, { type: "chunk" }>[] =>
       [
         `<action>${label}の動作</action>`,
         ...[1, 2, 3].map((n) => `<dialogue>${label}${n}</dialogue>`),
@@ -1085,11 +1085,14 @@ describe("createD1TurnStore", () => {
         attempt: 1,
         preExtend: true,
       }));
+    const initialBubbles = bubbles("初回");
+    const regeneratedBubbles = bubbles("再生成");
+    const expectedContent = regeneratedBubbles.map((event) => event.text).join("\n\n");
     await store.saveTurn({
       conversationId,
       turn: 1,
       userText: "user 1",
-      events: [generationEvent(1), ...bubbles("初回")],
+      events: [generationEvent(1), ...initialBubbles],
       ledger: ledgerAt(1),
     });
     const branchStore = createD1TurnStore(local.db, { ...storeOpts(), branch: true });
@@ -1097,7 +1100,7 @@ describe("createD1TurnStore", () => {
       conversationId,
       turn: 1,
       userText: "user 1",
-      events: [generationEvent(1), ...bubbles("再生成")],
+      events: [generationEvent(1), ...regeneratedBubbles],
       ledger: ledgerAt(1),
     });
 
@@ -1110,18 +1113,19 @@ describe("createD1TurnStore", () => {
     expect(assistants).toHaveLength(2);
     expect(assistants.filter((row) => row.active === 1)).toHaveLength(1);
     const active = assistants.find((row) => row.active === 1);
-    expect(active?.content).toContain("再生成1");
-    expect(active?.content).toContain("再生成3");
-    expect(active?.content).not.toContain("初回1");
+    expect(active?.content).toBe(expectedContent);
     const chunks = await local.db
       .select()
       .from(v2ChunkTable)
-      .where(eq(v2ChunkTable.messageId, active?.id ?? ""));
-    expect(chunks).toHaveLength(4);
+      .where(eq(v2ChunkTable.messageId, active?.id ?? ""))
+      .orderBy(asc(v2ChunkTable.seq));
+    expect(chunks.map((row) => row.text)).toEqual(regeneratedBubbles.map((event) => event.text));
 
     // 次ターンへ渡る履歴では、やり直した返事も1メッセージ。
     const loaded = await store.load(conversationId);
-    expect(loaded.history.filter((message) => message.role === "assistant")).toHaveLength(1);
+    const assistantHistory = loaded.history.filter((message) => message.role === "assistant");
+    expect(assistantHistory).toHaveLength(1);
+    expect(assistantHistory[0]?.content).toBe(expectedContent);
 
     await truncateFromTurn(local.db, conversationId, 1);
     const afterTruncate = await store.load(conversationId);
