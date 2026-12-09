@@ -34,7 +34,6 @@ const ChipGroup = ({
   </div>
 );
 
-// 初回の好み選び。選ばずに閉じても出会うは空にならず、元の並びで始まる。
 export const MeetTasteSheet = ({
   initial,
   onDone,

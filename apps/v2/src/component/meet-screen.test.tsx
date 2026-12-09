@@ -43,7 +43,6 @@ const catalogItem = (over: Partial<CatalogItem> = {}): CatalogItem => ({
   ...over,
 });
 
-// 既存の試験は初回の好み選びを済ませた状態で始める。初回の試験だけ firstVisit で外す。
 const renderScreen = async (items: MeetCharacter[], { firstVisit = false } = {}) => {
   if (!firstVisit && localStorage.getItem("v2-meet-taste") === null) {
     localStorage.setItem("v2-meet-taste", JSON.stringify({ tags: [] }));
@@ -637,7 +636,6 @@ describe("出会う（初回の好み選び）", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "職場" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "再会" }));
     fireEvent.click(decide);
-    // 2つ合う凛が先頭で、次に1つ合う茜、合わない鈴の順
     expect(screen.getByRole("heading", { name: "凛" })).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("v2-meet-taste") ?? "null")).toEqual({
       tags: ["職場", "再会"],

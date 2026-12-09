@@ -1013,7 +1013,6 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
   const [want, setWant] = useState<WantFilter>("all");
   const [listKind, setListKind] = useState<"catalog" | "meet">("catalog");
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
-  // 初回の画面は SSR とクライアントで見え方を揃えるため、最初は「済み」として描き、乗ってから端末の記憶を読む
   const [taste, setTaste] = useState({ answered: true, tags: [] as string[] });
   const [tasteOpen, setTasteOpen] = useState(false);
   useEffect(() => {
