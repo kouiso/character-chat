@@ -654,6 +654,16 @@ const hideMemoryBlock = (state: { memoryRetrieval: string | null; retrieved: rea
   state.memoryRetrieval === "off" ||
   (state.memoryRetrieval === "disabled" && state.retrieved.length === 0);
 
+// unlock を受け付けるのは、そのターンの指示文へ渡した未解放の候補だけ。
+// 未知・解放済みの識別子は生成の記録には残るが、状態の解放へは使わん。
+const validForeshadowUnlockIds = (
+  raw: string,
+  context: ForeshadowPromptContext | null,
+): string[] => {
+  const candidateIds = new Set((context?.candidates ?? []).map((entry) => entry.id));
+  return parseUnlockIds(raw).filter((unlockId) => candidateIds.has(unlockId));
+};
+
 // compose ノードの層ブロック組み立て。要約・記憶・資料・伏線・人物像の5層を決めて返す。
 const buildContextBlocks = async (
   state: {
@@ -1029,12 +1039,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
         // <unlock> は制御印なので画面へ出る塊へは残さん。rawOutput には残して監査できるようにする。
         const visibleRaw = stripUnlockTags(state.raw);
         const pendingChunks = splitChunks(visibleRaw);
-        const candidateIds = new Set(
-          (state.foreshadowContext?.candidates ?? []).map((entry) => entry.id),
-        );
-        const foreshadowUnlockIds = parseUnlockIds(state.raw).filter((unlockId) =>
-          candidateIds.has(unlockId),
-        );
+        const foreshadowUnlockIds = validForeshadowUnlockIds(state.raw, state.foreshadowContext);
         const preExtendVisibleRawLength = stripUnlockTags(
           state.raw.slice(0, state.preExtendRawLength),
         ).length;
@@ -1150,7 +1155,20 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
         pendingChunks[state.cursor] = stripUnlockTags(text);
         const attempts = [...state.attempts];
         attempts[state.cursor] = (attempts[state.cursor] ?? 1) + 1;
-        return { pendingChunks, attempts, regenerationCount: state.regenerationCount + 1 };
+        // 書き直しは最初の生成とは別の本文なので、ここで出た制御印も候補へ照らして残す。
+        // 初回分と同じ id が重なっても、保存側へ渡す一覧は 1 件にする。
+        const foreshadowUnlockIds = [
+          ...new Set([
+            ...state.foreshadowUnlockIds,
+            ...validForeshadowUnlockIds(text, state.foreshadowContext),
+          ]),
+        ];
+        return {
+          pendingChunks,
+          attempts,
+          regenerationCount: state.regenerationCount + 1,
+          foreshadowUnlockIds,
+        };
       })
       .addNode("emit", (state, runtime) => {
         const current = state.chunks[state.cursor];

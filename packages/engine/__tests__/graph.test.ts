@@ -505,6 +505,44 @@ describe("createTurnGraph", () => {
     expect(requiredAt(savedInputs, 1).foreshadowUnlocks).toBeUndefined();
   });
 
+  test("書き直しで出た有効な unlock も記録し、本文からは消す (#373)", async () => {
+    const store = createMemoryTurnStore();
+    const saveTurn = store.saveTurn.bind(store);
+    const savedInputs: Parameters<typeof store.saveTurn>[0][] = [];
+    store.saveTurn = async (input) => {
+      savedInputs.push(input);
+      return saveTurn(input);
+    };
+    const ok0 = "<action>窓の外で雨が強くなり、部屋の灯りが一度だけ揺れた。</action>";
+    const ok2 = "<dialogue>「……ねえ、聞こえてる？」</dialogue>";
+    const regen = '彼女が静かに目を伏せた。<unlock id="cand-r"/><unlock id="unknown-r"/>';
+    const model = new FakeListChatModel({
+      responses: [`${ok0}\n\n${EXEMPLAR_COPY}\n\n${ok2}`, regen],
+    });
+    const graph = createTurnGraph({
+      model,
+      store,
+      extendBelowRatio: 0,
+      retrieveForeshadows: async () => ({
+        candidates: [{ id: "cand-r", hint: "匂わせ", condition: "条件" }],
+        revealed: [],
+      }),
+    });
+
+    const events: TurnEvent[] = [];
+    for await (const event of runTurn(
+      graph,
+      { conversationId: "conv-foreshadow-regen", userText: "一回目", character, phase: "climax" },
+      "conv-foreshadow-regen",
+    )) {
+      events.push(event);
+    }
+
+    expect(events.filter(isChunkEvent).map((event) => event.seq)).toEqual([0, 1, 2]);
+    expect(events.filter(isChunkEvent).every((event) => !event.text.includes("unlock"))).toBe(true);
+    expect(requiredAt(savedInputs, 0).foreshadowUnlocks).toEqual(["cand-r"]);
+  });
+
   test("buildLoreQuery は今の発言と直近4件だけを見る (#380)", () => {
     const history = [
       { role: "user" as const, content: "古い王都", turn: 1 },
