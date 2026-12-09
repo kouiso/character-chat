@@ -778,13 +778,14 @@ const capBurstBubbles = (chunks: string[], burst?: boolean): string[] => {
   return kept;
 };
 
-const isDialogueChunk = (text: string): boolean => text.startsWith("<dialogue>");
+// 書き直しの結果は trim されず先頭に改行が付きうる。初期分割（trim 済み）と同じ分類にそろえる。
+const isDialogueChunk = (text: string): boolean => text.trimStart().startsWith("<dialogue>");
 
-// index の塊が台詞で、手前の配れる台詞が既に上限に達しているか。
+// index の塊が台詞で、手前の台詞（判定で落ちた物も含む）が既に上限に達しているか。chunk ノードの
+// 数え方と同じにして、判定で落ちた台詞も枠を使う。
 const overBurstCap = (chunks: JudgedChunk[], index: number): boolean =>
   isDialogueChunk(chunks[index].text) &&
-  chunks.slice(0, index).filter((item) => item.judge.ok && isDialogueChunk(item.text)).length >=
-    BURST_MAX_BUBBLES;
+  chunks.slice(0, index).filter((item) => isDialogueChunk(item.text)).length >= BURST_MAX_BUBBLES;
 
 // 画面に出ることが決まった塊（seq < cursor かつ判定通過）の本文。繰り返し判定の比較相手と
 // 書き直しの「ここまでの本文」の両方で使う。判定で落ちた塊は画面に出とらんので入れん
@@ -1163,9 +1164,17 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
         // 書き直しで空の塊が台詞に置き換わると、chunk ノードで数えた後に台詞が上限を超えうる。
         // 配信と保存（ok の塊だけ）から外すため、判定を落とした形で chunks へ戻す。
         if (deps.burst && overBurstCap(state.chunks, state.cursor)) {
+          const capped = {
+            ...current,
+            judge: {
+              ...current.judge,
+              ok: false,
+              warnings: [...current.judge.warnings, "連続の通数の上限を超えた"],
+            },
+          };
           const chunks = [...state.chunks];
-          chunks[state.cursor] = { ...current, judge: { ...current.judge, ok: false } };
-          return { cursor: state.cursor + 1, chunks, dropped: [...state.dropped, current] };
+          chunks[state.cursor] = capped;
+          return { cursor: state.cursor + 1, chunks, dropped: [...state.dropped, capped] };
         }
         runtime.writer({
           type: "chunk",

@@ -785,7 +785,7 @@ describe("createTurnGraph", () => {
       const deliveredTexts = (list: TurnEvent[]) =>
         list
           .filter(isChunkEvent)
-          .filter((e) => e.text.startsWith("<dialogue>"))
+          .filter((e) => e.text.trimStart().startsWith("<dialogue>"))
           .map((e) => e.text);
       const saved = store.turns.get(id)?.[0]?.events ?? [];
       return { delivered: deliveredTexts(events), saved: deliveredTexts(saved) };
@@ -833,6 +833,29 @@ describe("createTurnGraph", () => {
       const result = await runCap(`<response>${bubbles.join("")}</response>`, true, [""]);
       expect(result.delivered).toEqual(dialogues(BURST_MAX_BUBBLES).filter((_, i) => i !== 1));
       expect(result.saved).toEqual(result.delivered);
+    });
+
+    test("書き直しで先頭に改行の付いた台詞が返っても、上限までしか配らない", async () => {
+      const reply = `<response><action></action>${dialogues(BURST_MAX_BUBBLES).join("")}</response>`;
+      const result = await runCap(reply, true, ["\n<dialogue>雨が止んだね</dialogue>"]);
+      expect(result.delivered).toHaveLength(BURST_MAX_BUBBLES);
+      expect(result.saved).toEqual(result.delivered);
+    });
+
+    test("書き直しで台詞が増え、書き直した台詞も判定で落ちた時、落ちた台詞は枠を使う", async () => {
+      const bubbles = dialogues(BURST_MAX_BUBBLES);
+      bubbles[1] = "<dialogue></dialogue>";
+      const reply = `<response><action></action>${bubbles.join("")}</response>`;
+      const result = await runCap(reply, true, [
+        "<dialogue>雨が止んだね</dialogue>",
+        "<dialogue></dialogue>",
+      ]);
+      expect(result.delivered).toEqual([
+        "<dialogue>雨が止んだね</dialogue>",
+        dialogue(1),
+        dialogue(3),
+        dialogue(4),
+      ]);
     });
 
     test("空の塊が台詞に書き直されても、台詞は上限までしか配らず保存もしない", async () => {
