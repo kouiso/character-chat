@@ -37,10 +37,14 @@ const ChipGroup = ({
 
 export const MeetTasteSheet = ({
   initial,
-  onDone,
+  error,
+  onDecide,
+  onCancel,
 }: {
   initial: readonly string[];
-  onDone: (tags: string[]) => void;
+  error: string | null;
+  onDecide: (tags: string[]) => void;
+  onCancel: () => void;
 }) => {
   const [selected, setSelected] = useState<string[]>([...initial]);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -54,7 +58,7 @@ export const MeetTasteSheet = ({
   }, []);
 
   return (
-    <div className="v2-make-scrim" onClick={() => onDone([])}>
+    <div className="v2-make-scrim" onClick={onCancel}>
       <div
         role="dialog"
         aria-modal="true"
@@ -63,7 +67,7 @@ export const MeetTasteSheet = ({
         ref={dialogRef}
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => handleSheetKeyDown(event, dialogRef.current, () => onDone([]))}
+        onKeyDown={(event) => handleSheetKeyDown(event, dialogRef.current, onCancel)}
       >
         <div className="v2-make-sheet-grabber" aria-hidden="true" />
         <div className="v2-make-sheet-head">
@@ -72,7 +76,7 @@ export const MeetTasteSheet = ({
             type="button"
             aria-label="好みを選ばずに閉じる"
             className="v2-make-icon-button"
-            onClick={() => onDone([])}
+            onClick={onCancel}
           >
             <XIcon />
           </button>
@@ -80,15 +84,20 @@ export const MeetTasteSheet = ({
         <p className="v2-meet-taste-note">選んだ札の子を先に出します。あとから変えられます。</p>
         <ChipGroup label="状況・関係" row={RELATION_CHIPS} selected={selected} onToggle={toggle} />
         <ChipGroup label="相手の態度" row={ATTITUDE_CHIPS} selected={selected} onToggle={toggle} />
+        {error !== null && (
+          <p className="v2-meet-taste-note" role="alert">
+            {error}
+          </p>
+        )}
         <div className="v2-meet-taste-actions">
-          <button type="button" className="v2-meet-quiet-button" onClick={() => onDone([])}>
+          <button type="button" className="v2-meet-quiet-button" onClick={onCancel}>
             あとで選ぶ
           </button>
           <button
             type="button"
             className="v2-meet-quiet-button primary"
             disabled={selected.length === 0}
-            onClick={() => onDone(selected)}
+            onClick={() => onDecide(selected)}
           >
             この好みで会う
           </button>

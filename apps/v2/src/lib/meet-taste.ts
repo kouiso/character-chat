@@ -30,10 +30,13 @@ export const readMeetTaste = (): MeetTaste => {
   }
 };
 
-export const writeMeetTaste = (tags: readonly string[]): void => {
+export const writeMeetTaste = (tags: readonly string[]): boolean => {
   try {
     localStorage.setItem(TASTE_KEY, JSON.stringify({ tags }));
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export const sortByTaste = <T extends { tags: readonly string[] }>(

@@ -1015,6 +1015,7 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const [taste, setTaste] = useState({ answered: true, tags: [] as string[] });
   const [tasteOpen, setTasteOpen] = useState(false);
+  const [tasteError, setTasteError] = useState<string | null>(null);
   useEffect(() => {
     const stored = readMeetTaste();
     setTaste(stored);
@@ -1084,9 +1085,22 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
       {tasteOpen && (
         <MeetTasteSheet
           initial={taste.tags}
-          onDone={(tags) => {
-            writeMeetTaste(tags);
+          error={tasteError}
+          onDecide={(tags) => {
+            const saved = writeMeetTaste(tags);
             setTaste({ answered: true, tags });
+            if (saved) setTasteOpen(false);
+            else
+              setTasteError(
+                "好みを端末へ残せませんでした。今は並びに効いていますが、次に開く時はもう一度選ぶことになります。",
+              );
+          }}
+          onCancel={() => {
+            if (!taste.answered) {
+              writeMeetTaste([]);
+              setTaste({ answered: true, tags: [] });
+            }
+            setTasteError(null);
             setTasteOpen(false);
           }}
         />

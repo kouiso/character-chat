@@ -86,6 +86,8 @@ beforeAll(() => {
   Element.prototype.releasePointerCapture = () => {};
 });
 
+let setItemSpy: ReturnType<typeof vi.spyOn> | undefined;
+
 const firePointer = (el: Element, type: string, clientX: number) => {
   act(() => {
     el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX }));
@@ -93,6 +95,8 @@ const firePointer = (el: Element, type: string, clientX: number) => {
 };
 
 afterEach(() => {
+  setItemSpy?.mockRestore();
+  setItemSpy = undefined;
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -677,15 +681,71 @@ describe("出会う（初回の好み選び）", () => {
     });
   });
 
-  it("端末が書けなくても画面は壊れない", async () => {
-    await renderScreen([meet({ name: "鈴" })], { firstVisit: true });
+  it("端末へ書けない時は理由を見せてシートを残し、並びは今のセッションへ効かせる", async () => {
+    await renderScreen(
+      [meet({ name: "鈴", tags: ["甘々"] }), meet({ name: "茜", tags: ["職場"] })],
+      { firstVisit: true },
+    );
     const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("denied");
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "あとで選ぶ" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "職場" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "この好みで会う" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("端末へ残せませんでした");
+    fireEvent.click(within(dialog).getByRole("button", { name: "好みを選ばずに閉じる" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    vi.restoreAllMocks();
+    expect(screen.getByRole("heading", { name: "茜" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      "あとで選ぶ",
+      (d: HTMLElement) => fireEvent.click(within(d).getByRole("button", { name: "あとで選ぶ" })),
+    ],
+    [
+      "×",
+      (d: HTMLElement) =>
+        fireEvent.click(within(d).getByRole("button", { name: "好みを選ばずに閉じる" })),
+    ],
+    ["Escape", (d: HTMLElement) => fireEvent.keyDown(d, { key: "Escape" })],
+    ["外側のクリック", (d: HTMLElement) => fireEvent.click(d.parentElement as HTMLElement)],
+  ])("初回に「%s」で閉じると、飛ばした印を残して並びを変えない", async (_name, close) => {
+    await renderScreen([meet({ name: "鈴" })], { firstVisit: true });
+    close(await screen.findByRole("dialog", { name: "好みを選ぶ" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("v2-meet-taste") ?? "null")).toEqual({ tags: [] });
+  });
+
+  it.each([
+    [
+      "あとで選ぶ",
+      (d: HTMLElement) => fireEvent.click(within(d).getByRole("button", { name: "あとで選ぶ" })),
+    ],
+    [
+      "×",
+      (d: HTMLElement) =>
+        fireEvent.click(within(d).getByRole("button", { name: "好みを選ばずに閉じる" })),
+    ],
+    ["Escape", (d: HTMLElement) => fireEvent.keyDown(d, { key: "Escape" })],
+    ["外側のクリック", (d: HTMLElement) => fireEvent.click(d.parentElement as HTMLElement)],
+  ])("選びなおしを「%s」で取りやめても、前に選んだ好みと並びは消えない", async (_name, close) => {
+    localStorage.setItem("v2-meet-taste", JSON.stringify({ tags: ["職場"] }));
+    await renderScreen([
+      meet({ name: "鈴", tags: ["甘々"] }),
+      meet({ name: "茜", tags: ["職場"] }),
+    ]);
+    expect(screen.getByRole("heading", { name: "茜" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "茜を飛ばす" }));
+    fireEvent.click(await screen.findByRole("button", { name: "鈴を飛ばす" }));
+    fireEvent.click(await screen.findByRole("button", { name: "好みを選びなおす" }));
+    close(await screen.findByRole("dialog", { name: "好みを選ぶ" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("v2-meet-taste") ?? "null")).toEqual({
+      tags: ["職場"],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "はじめから見る" }));
+    expect(screen.getByRole("heading", { name: "茜" })).toBeInTheDocument();
   });
 
   it("Tab で最後の操作から先頭へ、Shift+Tab で先頭から最後へ回り、シートの外へ出ない", async () => {
