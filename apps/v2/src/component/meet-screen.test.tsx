@@ -43,7 +43,11 @@ const catalogItem = (over: Partial<CatalogItem> = {}): CatalogItem => ({
   ...over,
 });
 
-const renderScreen = async (items: MeetCharacter[]) => {
+// 既存の試験は初回の好み選びを済ませた状態で始める。初回の試験だけ firstVisit で外す。
+const renderScreen = async (items: MeetCharacter[], { firstVisit = false } = {}) => {
+  if (!firstVisit && localStorage.getItem("v2-meet-taste") === null) {
+    localStorage.setItem("v2-meet-taste", JSON.stringify({ tags: [] }));
+  }
   const root = createRootRoute({ component: () => <Outlet /> });
   const children = [
     createRoute({
@@ -603,5 +607,86 @@ describe("出会う（公開キャラ）", () => {
     const createLink = screen.getByRole("link", { name: "この言葉でつくる" });
     expect(createLink).toBeInTheDocument();
     expect(createLink.getAttribute("href")).toContain("name=");
+  });
+});
+
+describe("出会う（初回の好み選び）", () => {
+  it("初回は好みを選ぶ画面が出て、飛ばしても出会うは空にならず元の並びで始まる", async () => {
+    await renderScreen([meet({ name: "鈴", tags: ["甘々"] })], { firstVisit: true });
+    const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
+    expect(within(dialog).getByRole("group", { name: "状況・関係" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("group", { name: "相手の態度" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "あとで選ぶ" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "鈴" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("v2-meet-taste") ?? "null")).toEqual({ tags: [] });
+  });
+
+  it("選ばないと決められず、選んだ札の子が先に出て、端末へ残る", async () => {
+    await renderScreen(
+      [
+        meet({ name: "鈴", tags: ["幼なじみ", "甘々"] }),
+        meet({ name: "茜", tags: ["職場", "強気"] }),
+        meet({ name: "凛", tags: ["職場", "強気", "再会"] }),
+      ],
+      { firstVisit: true },
+    );
+    const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
+    const decide = within(dialog).getByRole("button", { name: "この好みで会う" });
+    expect(decide).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "職場" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "再会" }));
+    fireEvent.click(decide);
+    // 2つ合う凛が先頭で、次に1つ合う茜、合わない鈴の順
+    expect(screen.getByRole("heading", { name: "凛" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("v2-meet-taste") ?? "null")).toEqual({
+      tags: ["職場", "再会"],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "会える子" }));
+    const tiles = screen.getAllByRole("link").map((a) => a.textContent ?? "");
+    expect(tiles.findIndex((t) => t.includes("凛"))).toBeLessThan(
+      tiles.findIndex((t) => t.includes("茜")),
+    );
+    expect(tiles.findIndex((t) => t.includes("茜"))).toBeLessThan(
+      tiles.findIndex((t) => t.includes("鈴")),
+    );
+  });
+
+  it("済んだ端末では出さず、閉じるボタンと Escape でも飛ばせる", async () => {
+    await renderScreen([meet()]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    cleanup();
+    localStorage.clear();
+    await renderScreen([meet()], { firstVisit: true });
+    await screen.findByRole("dialog", { name: "好みを選ぶ" });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    cleanup();
+    await renderScreen([meet()]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("全員を見終えたら、好みを選びなおせる", async () => {
+    await renderScreen([meet({ name: "鈴" })]);
+    fireEvent.click(screen.getByRole("button", { name: "鈴を飛ばす" }));
+    fireEvent.click(await screen.findByRole("button", { name: "好みを選びなおす" }));
+    const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "甘々" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "この好みで会う" }));
+    expect(JSON.parse(localStorage.getItem("v2-meet-taste") ?? "null")).toEqual({
+      tags: ["甘々"],
+    });
+  });
+
+  it("端末が書けなくても画面は壊れない", async () => {
+    await renderScreen([meet({ name: "鈴" })], { firstVisit: true });
+    const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "あとで選ぶ" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 });

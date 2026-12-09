@@ -933,3 +933,30 @@
   background: var(--color-skeleton-hi);
   color: var(--color-peach);
 }
+
+/* 初回の好み選び */
+.v2-meet-taste-note {
+  margin: 0 var(--space-gutter) 12px;
+  color: var(--color-text-sub);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-meet-taste-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 var(--space-gutter) 8px;
+}
+
+.v2-meet-taste-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px var(--space-gutter) 0;
+}
+
+.v2-meet-quiet-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
