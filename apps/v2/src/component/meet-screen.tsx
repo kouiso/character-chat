@@ -1089,8 +1089,10 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
           onDecide={(tags) => {
             const saved = writeMeetTaste(tags);
             setTaste({ answered: true, tags });
-            if (saved) setTasteOpen(false);
-            else
+            if (saved) {
+              setTasteError(null);
+              setTasteOpen(false);
+            } else
               setTasteError(
                 "好みを端末へ残せませんでした。今は並びに効いていますが、次に開く時はもう一度選ぶことになります。",
               );

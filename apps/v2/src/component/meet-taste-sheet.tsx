@@ -58,7 +58,7 @@ export const MeetTasteSheet = ({
   }, []);
 
   return (
-    <div className="v2-make-scrim" onClick={onCancel}>
+    <div className="v2-make-scrim" onMouseDown={onCancel}>
       <div
         role="dialog"
         aria-modal="true"
@@ -66,7 +66,7 @@ export const MeetTasteSheet = ({
         className="v2-make-sheet"
         ref={dialogRef}
         tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => handleSheetKeyDown(event, dialogRef.current, onCancel)}
       >
         <div className="v2-make-sheet-grabber" aria-hidden="true" />

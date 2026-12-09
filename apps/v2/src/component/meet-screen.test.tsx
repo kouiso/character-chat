@@ -709,7 +709,7 @@ describe("出会う（初回の好み選び）", () => {
         fireEvent.click(within(d).getByRole("button", { name: "好みを選ばずに閉じる" })),
     ],
     ["Escape", (d: HTMLElement) => fireEvent.keyDown(d, { key: "Escape" })],
-    ["外側のクリック", (d: HTMLElement) => fireEvent.click(d.parentElement as HTMLElement)],
+    ["外側のクリック", (d: HTMLElement) => fireEvent.mouseDown(d.parentElement as HTMLElement)],
   ])("初回に「%s」で閉じると、飛ばした印を残して並びを変えない", async (_name, close) => {
     await renderScreen([meet({ name: "鈴" })], { firstVisit: true });
     close(await screen.findByRole("dialog", { name: "好みを選ぶ" }));
@@ -728,7 +728,7 @@ describe("出会う（初回の好み選び）", () => {
         fireEvent.click(within(d).getByRole("button", { name: "好みを選ばずに閉じる" })),
     ],
     ["Escape", (d: HTMLElement) => fireEvent.keyDown(d, { key: "Escape" })],
-    ["外側のクリック", (d: HTMLElement) => fireEvent.click(d.parentElement as HTMLElement)],
+    ["外側のクリック", (d: HTMLElement) => fireEvent.mouseDown(d.parentElement as HTMLElement)],
   ])("選びなおしを「%s」で取りやめても、前に選んだ好みと並びは消えない", async (_name, close) => {
     localStorage.setItem("v2-meet-taste", JSON.stringify({ tags: ["職場"] }));
     await renderScreen([
@@ -778,5 +778,33 @@ describe("出会う（初回の好み選び）", () => {
     expect(last).toHaveFocus();
     fireEvent.keyDown(last, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("保存に失敗したあと再試行で保存できたら、次に開いた時に古い理由を出さない", async () => {
+    await renderScreen([meet({ name: "鈴", tags: ["甘々"] })], { firstVisit: true });
+    const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
+    setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "甘々" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "この好みで会う" }));
+    expect(within(dialog).getByRole("alert")).toBeInTheDocument();
+    setItemSpy.mockRestore();
+    setItemSpy = undefined;
+    fireEvent.click(within(dialog).getByRole("button", { name: "この好みで会う" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "鈴を飛ばす" }));
+    fireEvent.click(await screen.findByRole("button", { name: "好みを選びなおす" }));
+    expect(within(await screen.findByRole("dialog")).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("シート内で押してから背景で離しても、選択は取りやめにならない", async () => {
+    await renderScreen([meet()], { firstVisit: true });
+    const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
+    fireEvent.mouseDown(
+      within(dialog).getByText("選んだ札の子を先に出します。あとから変えられます。"),
+    );
+    fireEvent.click(dialog.parentElement as HTMLElement);
+    expect(screen.getByRole("dialog", { name: "好みを選ぶ" })).toBeInTheDocument();
   });
 });
