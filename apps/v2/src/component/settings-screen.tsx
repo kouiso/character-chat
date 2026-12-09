@@ -331,7 +331,7 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
           {failures.replyStyle && <FailureBlock failure={failures.replyStyle} />}
           <p className="v2-settings-note">
             {
-              "選択肢にすると、返事のあとに物語の分かれ道を並べる予定です。今は選んだ値を保存するだけで、選択肢は会話画面にはまだ出ません。連続も返事の出方にはまだ効きません。次に言う文の候補は、会話ごとの切り替えのままです。"
+              "選択肢にすると、返事のあとに物語の分かれ道を並べます。連続にすると、短い吹き出しを複数続けて返します。次に言う文の候補は、会話ごとの切り替えのままです。"
             }
           </p>
         </section>
