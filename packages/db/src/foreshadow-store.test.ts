@@ -584,6 +584,60 @@ describe("foreshadow store (local D1)", () => {
     await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
   });
 
+  it("同じターンに手で解放した伏線は、新しく解放した順に指示文へ入る", async () => {
+    const conversationId = `fs-order-conv-${suffix}`;
+    const now = Date.now();
+    await local.db.insert(v2ConversationTable).values({
+      id: conversationId,
+      userId: owner,
+      characterId,
+      threadId: conversationId,
+      promptVersion: "test",
+      storyId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await local.db.insert(v2MessageTable).values({
+      id: `fs-order-message-${suffix}`,
+      conversationId,
+      turn: 4,
+      role: "user",
+      content: "続きを聞かせて",
+      createdAt: now,
+    });
+    const rows = [];
+    for (let index = 0; index < 6; index += 1) {
+      rows.push(await addForeshadow(local.db, { scope, input: input(`順${index}`), now }));
+    }
+    for (const row of rows) {
+      await unlockConversationForeshadow(local.db, {
+        userId: owner,
+        conversationId,
+        characterId,
+        foreshadowId: row.id,
+        // 同じミリ秒でも、押した順を挿入順から復元できる必要がある。
+        now,
+      });
+    }
+
+    const prompt = await readForeshadowPromptContext(local.db, {
+      userId: owner,
+      conversationId,
+      beforeTurn: 5,
+    });
+    expect(prompt.revealed.map((row) => row.id)).toEqual(
+      rows
+        .slice(1)
+        .reverse()
+        .map((row) => row.id),
+    );
+    expect(prompt.revealed).toHaveLength(5);
+
+    await local.db.delete(v2MessageTable).where(eq(v2MessageTable.conversationId, conversationId));
+    await local.db.delete(v2ConversationTable).where(eq(v2ConversationTable.id, conversationId));
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
+  });
+
   it("空の返事を送り直すターンでも、直前に手で解放した伏線が指示文へ入る", async () => {
     const conversationId = `fs-dead-conv-${suffix}`;
     const now = Date.now();

@@ -286,6 +286,8 @@ export const readForeshadowPromptContext = async (
       reveal: v2ForeshadowTable.reveal,
       ord: v2ForeshadowTable.ord,
       unlockedTurn: v2ForeshadowUnlockTable.unlockedTurn,
+      unlockedCreatedAt: v2ForeshadowUnlockTable.createdAt,
+      unlockRowid: sql<number | null>`v2_foreshadow_unlock.rowid`,
     })
     .from(v2ForeshadowTable)
     .innerJoin(
@@ -315,7 +317,13 @@ export const readForeshadowPromptContext = async (
     .map(({ id, hint, condition }) => ({ id, hint, condition }));
   const revealed = rows
     .filter((row) => row.unlockedTurn !== null)
-    .sort((a, b) => (b.unlockedTurn ?? 0) - (a.unlockedTurn ?? 0) || a.ord - b.ord)
+    .sort(
+      (a, b) =>
+        (b.unlockedTurn ?? 0) - (a.unlockedTurn ?? 0) ||
+        (b.unlockedCreatedAt ?? 0) - (a.unlockedCreatedAt ?? 0) ||
+        (b.unlockRowid ?? 0) - (a.unlockRowid ?? 0) ||
+        a.ord - b.ord,
+    )
     .slice(0, FORESHADOW_PROMPT_LIMIT)
     .map(({ id, reveal }) => ({ id, reveal }));
   return { candidates, revealed };
