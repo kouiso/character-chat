@@ -30,11 +30,9 @@ export const PROMPT_LAYER_BUDGET = {
 } as const;
 
 // 全層の既定上限の合計。どれかの層の上限検査が抜けとっても、合計がこれを超える事は無いはず。
-// 環境変数で層の上限を既定より上げた時に止める最後の網。
-export const PROMPT_TOTAL_CHARACTERS = Object.values(PROMPT_LAYER_BUDGET).reduce(
-  (total, characters) => total + characters,
-  0,
-);
+// 環境変数で層の上限を既定より上げた時に止める最後の網。計算で追従させると
+// 層を足した時に勝手に緩むので、層を足す・上限を上げる時はここも明示して直す。
+export const PROMPT_TOTAL_CHARACTERS = 35_224;
 
 // 層の上限検査が抜けた（＝指示文が予算を超えた）時に投げる決定的な失敗。
 // 黙って切り詰めんのがこの票の筋なので、ターンを失敗にして原因を残す。
