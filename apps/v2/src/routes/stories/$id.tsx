@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 
+import { ForeshadowEditor } from "../../component/foreshadow-editor";
 import {
   addChapter,
   deleteChapter,
@@ -311,6 +312,7 @@ const StoryEditorPage = () => {
         confirmLabel="本当に削除"
         onConfirm={() => void deleteStory(id).then(() => navigate({ to: "/stories" }))}
       />
+      <ForeshadowEditor key={id} storyId={id} />
       <section className="v2-chapters">
         <h2>章</h2>
         <button type="button" disabled={busy} onClick={() => void add()}>

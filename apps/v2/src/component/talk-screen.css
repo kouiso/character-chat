@@ -409,7 +409,8 @@
 .v2-talk-card > button,
 .v2-talk-card .v2-ledger > .v2-ledger-toggle,
 .v2-talk-card .v2-bookmarks > button,
-.v2-talk-card > .v2-image-params > summary {
+.v2-talk-card > .v2-image-params > summary,
+.v2-talk-card > .v2-foreshadow-panel > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -445,6 +446,45 @@
 }
 .v2-talk-tray .v2-image-params > summary::-webkit-details-marker {
   display: none;
+}
+
+.v2-talk-tray .v2-foreshadow-panel {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+.v2-talk-tray .v2-foreshadow-panel > summary {
+  list-style: none;
+}
+.v2-talk-tray .v2-foreshadow-panel > summary::-webkit-details-marker {
+  display: none;
+}
+.v2-foreshadow-panel ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0 16px 12px;
+  list-style: none;
+}
+.v2-foreshadow-panel li {
+  display: grid;
+  gap: 6px;
+}
+.v2-foreshadow-panel p {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+.v2-foreshadow-panel li button {
+  justify-self: start;
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 0 12px;
+  background: var(--gradient-press);
+  color: var(--color-text);
 }
 
 .v2-talk-sheet {

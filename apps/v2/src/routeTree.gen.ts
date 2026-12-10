@@ -79,6 +79,7 @@ import { Route as ApiChatIdBranchRouteImport } from './routes/api/chat/$id_/bran
 import { Route as ApiChatIdBranchOptionsRouteImport } from './routes/api/chat/$id_/branch-options'
 import { Route as ApiChatIdComicRouteImport } from './routes/api/chat/$id_/comic'
 import { Route as ApiChatIdEventsRouteImport } from './routes/api/chat/$id_/events'
+import { Route as ApiChatIdForeshadowsRouteImport } from './routes/api/chat/$id_/foreshadows'
 import { Route as ApiChatIdHistoryRouteImport } from './routes/api/chat/$id_/history'
 import { Route as ApiChatIdImagesRouteImport } from './routes/api/chat/$id_/images'
 import { Route as ApiChatIdLedgerRouteImport } from './routes/api/chat/$id_/ledger'
@@ -459,6 +460,11 @@ const ApiChatIdEventsRoute = ApiChatIdEventsRouteImport.update({
   path: '/api/chat/$id/events',
   getParentRoute: () => rootRouteImport,
 })
+const ApiChatIdForeshadowsRoute = ApiChatIdForeshadowsRouteImport.update({
+  id: '/api/chat/$id_/foreshadows',
+  path: '/api/chat/$id/foreshadows',
+  getParentRoute: () => rootRouteImport,
+})
 const ApiChatIdHistoryRoute = ApiChatIdHistoryRouteImport.update({
   id: '/api/chat/$id_/history',
   path: '/api/chat/$id/history',
@@ -682,6 +688,7 @@ export interface FileRoutesByFullPath {
   '/api/chat/$id/branch-options': typeof ApiChatIdBranchOptionsRoute
   '/api/chat/$id/comic': typeof ApiChatIdComicRoute
   '/api/chat/$id/events': typeof ApiChatIdEventsRoute
+  '/api/chat/$id/foreshadows': typeof ApiChatIdForeshadowsRoute
   '/api/chat/$id/history': typeof ApiChatIdHistoryRoute
   '/api/chat/$id/images': typeof ApiChatIdImagesRoute
   '/api/chat/$id/ledger': typeof ApiChatIdLedgerRoute
@@ -782,6 +789,7 @@ export interface FileRoutesByTo {
   '/api/chat/$id/branch-options': typeof ApiChatIdBranchOptionsRoute
   '/api/chat/$id/comic': typeof ApiChatIdComicRoute
   '/api/chat/$id/events': typeof ApiChatIdEventsRoute
+  '/api/chat/$id/foreshadows': typeof ApiChatIdForeshadowsRoute
   '/api/chat/$id/history': typeof ApiChatIdHistoryRoute
   '/api/chat/$id/images': typeof ApiChatIdImagesRoute
   '/api/chat/$id/ledger': typeof ApiChatIdLedgerRoute
@@ -883,6 +891,7 @@ export interface FileRoutesById {
   '/api/chat/$id_/branch-options': typeof ApiChatIdBranchOptionsRoute
   '/api/chat/$id_/comic': typeof ApiChatIdComicRoute
   '/api/chat/$id_/events': typeof ApiChatIdEventsRoute
+  '/api/chat/$id_/foreshadows': typeof ApiChatIdForeshadowsRoute
   '/api/chat/$id_/history': typeof ApiChatIdHistoryRoute
   '/api/chat/$id_/images': typeof ApiChatIdImagesRoute
   '/api/chat/$id_/ledger': typeof ApiChatIdLedgerRoute
@@ -985,6 +994,7 @@ export interface FileRouteTypes {
     | '/api/chat/$id/branch-options'
     | '/api/chat/$id/comic'
     | '/api/chat/$id/events'
+    | '/api/chat/$id/foreshadows'
     | '/api/chat/$id/history'
     | '/api/chat/$id/images'
     | '/api/chat/$id/ledger'
@@ -1085,6 +1095,7 @@ export interface FileRouteTypes {
     | '/api/chat/$id/branch-options'
     | '/api/chat/$id/comic'
     | '/api/chat/$id/events'
+    | '/api/chat/$id/foreshadows'
     | '/api/chat/$id/history'
     | '/api/chat/$id/images'
     | '/api/chat/$id/ledger'
@@ -1185,6 +1196,7 @@ export interface FileRouteTypes {
     | '/api/chat/$id_/branch-options'
     | '/api/chat/$id_/comic'
     | '/api/chat/$id_/events'
+    | '/api/chat/$id_/foreshadows'
     | '/api/chat/$id_/history'
     | '/api/chat/$id_/images'
     | '/api/chat/$id_/ledger'
@@ -1265,6 +1277,7 @@ export interface RootRouteChildren {
   ApiChatIdBranchOptionsRoute: typeof ApiChatIdBranchOptionsRoute
   ApiChatIdComicRoute: typeof ApiChatIdComicRoute
   ApiChatIdEventsRoute: typeof ApiChatIdEventsRoute
+  ApiChatIdForeshadowsRoute: typeof ApiChatIdForeshadowsRoute
   ApiChatIdHistoryRoute: typeof ApiChatIdHistoryRoute
   ApiChatIdImagesRoute: typeof ApiChatIdImagesRoute
   ApiChatIdLedgerRoute: typeof ApiChatIdLedgerRoute
@@ -1770,6 +1783,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiChatIdEventsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/chat/$id_/foreshadows': {
+      id: '/api/chat/$id_/foreshadows'
+      path: '/api/chat/$id/foreshadows'
+      fullPath: '/api/chat/$id/foreshadows'
+      preLoaderRoute: typeof ApiChatIdForeshadowsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/chat/$id_/history': {
       id: '/api/chat/$id_/history'
       path: '/api/chat/$id/history'
@@ -2243,6 +2263,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatIdBranchOptionsRoute: ApiChatIdBranchOptionsRoute,
   ApiChatIdComicRoute: ApiChatIdComicRoute,
   ApiChatIdEventsRoute: ApiChatIdEventsRoute,
+  ApiChatIdForeshadowsRoute: ApiChatIdForeshadowsRoute,
   ApiChatIdHistoryRoute: ApiChatIdHistoryRoute,
   ApiChatIdImagesRoute: ApiChatIdImagesRoute,
   ApiChatIdLedgerRoute: ApiChatIdLedgerRoute,

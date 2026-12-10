@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, gte } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { characterTable } from "../../../src/schema/character";
@@ -12,8 +12,11 @@ import {
   FORESHADOW_LIMIT,
   FORESHADOW_REVEAL_MAX,
   ForeshadowError,
+  listConversationForeshadows,
   listForeshadows,
+  lockConversationForeshadow,
   readForeshadowPromptContext,
+  unlockConversationForeshadow,
   updateForeshadow,
   type ForeshadowInput,
   type ForeshadowScope,
@@ -23,6 +26,7 @@ import {
   v2ConversationTable,
   v2ForeshadowTable,
   v2ForeshadowUnlockTable,
+  v2MessageTable,
   v2StoryTable,
 } from "./v2-schema";
 
@@ -365,6 +369,401 @@ describe("foreshadow store (local D1)", () => {
     await local.db
       .delete(v2ConversationTable)
       .where(eq(v2ConversationTable.id, otherConversationId));
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
+  });
+
+  it("会話画面では手で解放・取り消しでき、次のターンの指示文へ反映する", async () => {
+    const conversationId = `fs-manual-conv-${suffix}`;
+    const now = Date.now();
+    await local.db.insert(v2ConversationTable).values({
+      id: conversationId,
+      userId: owner,
+      characterId,
+      threadId: conversationId,
+      promptVersion: "test",
+      storyId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const foreshadow = await addForeshadow(local.db, { scope, input: input("手動"), now });
+    await local.db.insert(v2MessageTable).values({
+      id: `fs-manual-message-${suffix}`,
+      conversationId,
+      turn: 4,
+      role: "user",
+      content: "続きを聞かせて",
+      createdAt: now,
+    });
+
+    const initial = await listConversationForeshadows(local.db, {
+      userId: owner,
+      conversationId,
+      characterId,
+    });
+    expect(initial).toHaveLength(1);
+    expect(initial?.[0]).toMatchObject({
+      id: foreshadow.id,
+      hint: foreshadow.hint,
+      condition: foreshadow.condition,
+      reveal: null,
+      unlockedTurn: null,
+      unlockedBy: null,
+    });
+
+    expect(
+      await unlockConversationForeshadow(local.db, {
+        userId: owner,
+        conversationId,
+        characterId,
+        foreshadowId: foreshadow.id,
+        now: now + 1,
+      }),
+    ).toBe(true);
+    const unlocked = await listConversationForeshadows(local.db, {
+      userId: owner,
+      conversationId,
+      characterId,
+    });
+    expect(unlocked?.[0]).toMatchObject({
+      reveal: foreshadow.reveal,
+      unlockedTurn: 4,
+      unlockedBy: "manual",
+    });
+    // 解放は今の最新ターンへ付くので、次ターン（5）の指示文には reveal が入る。
+    const nextPrompt = await readForeshadowPromptContext(local.db, {
+      userId: owner,
+      conversationId,
+      beforeTurn: 5,
+    });
+    expect(nextPrompt.revealed).toEqual([{ id: foreshadow.id, reveal: foreshadow.reveal }]);
+
+    // 再送しても重複させない。
+    expect(
+      await unlockConversationForeshadow(local.db, {
+        userId: owner,
+        conversationId,
+        characterId,
+        foreshadowId: foreshadow.id,
+        now: now + 2,
+      }),
+    ).toBe(true);
+    expect(
+      await local.db
+        .select()
+        .from(v2ForeshadowUnlockTable)
+        .where(eq(v2ForeshadowUnlockTable.conversationId, conversationId)),
+    ).toHaveLength(1);
+
+    expect(
+      await lockConversationForeshadow(local.db, {
+        userId: owner,
+        conversationId,
+        characterId,
+        foreshadowId: foreshadow.id,
+      }),
+    ).toBe(true);
+    // 取り消しの再送も最終状態が同じなので失敗にしない。
+    expect(
+      await lockConversationForeshadow(local.db, {
+        userId: owner,
+        conversationId,
+        characterId,
+        foreshadowId: foreshadow.id,
+      }),
+    ).toBe(true);
+    const locked = await listConversationForeshadows(local.db, {
+      userId: owner,
+      conversationId,
+      characterId,
+    });
+    expect(locked?.[0]).toMatchObject({ reveal: null, unlockedTurn: null, unlockedBy: null });
+    const lockedPrompt = await readForeshadowPromptContext(local.db, {
+      userId: owner,
+      conversationId,
+      beforeTurn: 5,
+    });
+    expect(lockedPrompt.revealed).toEqual([]);
+    expect(lockedPrompt.candidates.map((row) => row.id)).toEqual([foreshadow.id]);
+
+    // 他人の会話としては開放状態も操作も見せない。
+    expect(
+      await listConversationForeshadows(local.db, { userId: other, conversationId, characterId }),
+    ).toBeNull();
+    expect(
+      await unlockConversationForeshadow(local.db, {
+        userId: other,
+        conversationId,
+        characterId,
+        foreshadowId: foreshadow.id,
+      }),
+    ).toBe(false);
+
+    await local.db.delete(v2MessageTable).where(eq(v2MessageTable.conversationId, conversationId));
+    await local.db.delete(v2ConversationTable).where(eq(v2ConversationTable.id, conversationId));
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
+  });
+
+  it("巻き戻すと未来の解放は画面から外れ、今の位置で解放し直せる", async () => {
+    const conversationId = `fs-rewind-conv-${suffix}`;
+    const now = Date.now();
+    await local.db.insert(v2ConversationTable).values({
+      id: conversationId,
+      userId: owner,
+      characterId,
+      threadId: conversationId,
+      promptVersion: "test",
+      storyId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const foreshadow = await addForeshadow(local.db, { scope, input: input("巻戻"), now });
+    await local.db.insert(v2MessageTable).values(
+      [1, 2, 3, 4].flatMap((turn) => [
+        {
+          id: `fs-rewind-u-${turn}-${suffix}`,
+          conversationId,
+          turn,
+          role: "user" as const,
+          content: `問${turn}`,
+          createdAt: now + turn,
+        },
+        {
+          id: `fs-rewind-a-${turn}-${suffix}`,
+          conversationId,
+          turn,
+          role: "assistant" as const,
+          content: `答${turn}`,
+          createdAt: now + turn,
+        },
+      ]),
+    );
+
+    await unlockConversationForeshadow(local.db, {
+      userId: owner,
+      conversationId,
+      characterId,
+      foreshadowId: foreshadow.id,
+      now,
+    });
+    expect(
+      (
+        await listConversationForeshadows(local.db, { userId: owner, conversationId, characterId })
+      )?.[0],
+    ).toMatchObject({ reveal: foreshadow.reveal, unlockedTurn: 4 });
+
+    // turn 3 から戻すと、turn 4 で起きた解放は表示中の未来になる。
+    await local.db
+      .update(v2MessageTable)
+      .set({ active: 0 })
+      .where(and(eq(v2MessageTable.conversationId, conversationId), gte(v2MessageTable.turn, 3)));
+    expect(
+      (
+        await listConversationForeshadows(local.db, { userId: owner, conversationId, characterId })
+      )?.[0],
+    ).toMatchObject({ reveal: null, unlockedTurn: null, unlockedBy: null });
+
+    // 記録が残っていても、今の位置へ付け直せる。古い未来のターンのまま残さない。
+    await unlockConversationForeshadow(local.db, {
+      userId: owner,
+      conversationId,
+      characterId,
+      foreshadowId: foreshadow.id,
+      now: now + 1,
+    });
+    expect(
+      (
+        await listConversationForeshadows(local.db, { userId: owner, conversationId, characterId })
+      )?.[0],
+    ).toMatchObject({ reveal: foreshadow.reveal, unlockedTurn: 2, unlockedBy: "manual" });
+    expect(
+      await readForeshadowPromptContext(local.db, { userId: owner, conversationId, beforeTurn: 3 }),
+    ).toMatchObject({ revealed: [{ id: foreshadow.id, reveal: foreshadow.reveal }] });
+
+    await local.db.delete(v2MessageTable).where(eq(v2MessageTable.conversationId, conversationId));
+    await local.db.delete(v2ConversationTable).where(eq(v2ConversationTable.id, conversationId));
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
+  });
+
+  it("既に効いている解放を押し直しても、元の解放ターンを遅らせない", async () => {
+    const conversationId = `fs-effective-conv-${suffix}`;
+    const now = Date.now();
+    await local.db.insert(v2ConversationTable).values({
+      id: conversationId,
+      userId: owner,
+      characterId,
+      threadId: conversationId,
+      promptVersion: "test",
+      storyId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const foreshadow = await addForeshadow(local.db, { scope, input: input("済み"), now });
+    await local.db.insert(v2MessageTable).values(
+      [1, 2, 3, 4].flatMap((turn) => [
+        {
+          id: `fs-effective-u-${turn}-${suffix}`,
+          conversationId,
+          turn,
+          role: "user" as const,
+          content: `問${turn}`,
+          createdAt: now + turn,
+        },
+        {
+          id: `fs-effective-a-${turn}-${suffix}`,
+          conversationId,
+          turn,
+          role: "assistant" as const,
+          content: `答${turn}`,
+          createdAt: now + turn,
+        },
+      ]),
+    );
+    await local.db.insert(v2ForeshadowUnlockTable).values({
+      conversationId,
+      foreshadowId: foreshadow.id,
+      unlockedTurn: 2,
+      unlockedBy: "model",
+      createdAt: now - 10,
+    });
+
+    await unlockConversationForeshadow(local.db, {
+      userId: owner,
+      conversationId,
+      characterId,
+      foreshadowId: foreshadow.id,
+      now,
+    });
+
+    const [unlock] = await local.db
+      .select()
+      .from(v2ForeshadowUnlockTable)
+      .where(
+        and(
+          eq(v2ForeshadowUnlockTable.conversationId, conversationId),
+          eq(v2ForeshadowUnlockTable.foreshadowId, foreshadow.id),
+        ),
+      );
+    expect(unlock).toMatchObject({
+      unlockedTurn: 2,
+      unlockedBy: "model",
+      createdAt: now - 10,
+    });
+    expect(
+      (
+        await listConversationForeshadows(local.db, { userId: owner, conversationId, characterId })
+      )?.[0],
+    ).toMatchObject({ reveal: foreshadow.reveal, unlockedTurn: 2, unlockedBy: "model" });
+
+    await local.db.delete(v2MessageTable).where(eq(v2MessageTable.conversationId, conversationId));
+    await local.db.delete(v2ConversationTable).where(eq(v2ConversationTable.id, conversationId));
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
+  });
+
+  it("同じターンに手で解放した伏線は、新しく解放した順に指示文へ入る", async () => {
+    const conversationId = `fs-order-conv-${suffix}`;
+    const now = Date.now();
+    await local.db.insert(v2ConversationTable).values({
+      id: conversationId,
+      userId: owner,
+      characterId,
+      threadId: conversationId,
+      promptVersion: "test",
+      storyId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await local.db.insert(v2MessageTable).values({
+      id: `fs-order-message-${suffix}`,
+      conversationId,
+      turn: 4,
+      role: "user",
+      content: "続きを聞かせて",
+      createdAt: now,
+    });
+    const rows = [];
+    for (let index = 0; index < 6; index += 1) {
+      rows.push(await addForeshadow(local.db, { scope, input: input(`順${index}`), now }));
+    }
+    for (const row of rows) {
+      await unlockConversationForeshadow(local.db, {
+        userId: owner,
+        conversationId,
+        characterId,
+        foreshadowId: row.id,
+        // 同じミリ秒でも、押した順を挿入順から復元できる必要がある。
+        now,
+      });
+    }
+
+    const prompt = await readForeshadowPromptContext(local.db, {
+      userId: owner,
+      conversationId,
+      beforeTurn: 5,
+    });
+    expect(prompt.revealed.map((row) => row.id)).toEqual(
+      rows
+        .slice(1)
+        .reverse()
+        .map((row) => row.id),
+    );
+    expect(prompt.revealed).toHaveLength(5);
+
+    await local.db.delete(v2MessageTable).where(eq(v2MessageTable.conversationId, conversationId));
+    await local.db.delete(v2ConversationTable).where(eq(v2ConversationTable.id, conversationId));
+    await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
+  });
+
+  it("空の返事を送り直すターンでも、直前に手で解放した伏線が指示文へ入る", async () => {
+    const conversationId = `fs-dead-conv-${suffix}`;
+    const now = Date.now();
+    await local.db.insert(v2ConversationTable).values({
+      id: conversationId,
+      userId: owner,
+      characterId,
+      threadId: conversationId,
+      promptVersion: "test",
+      storyId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const foreshadow = await addForeshadow(local.db, { scope, input: input("失敗"), now });
+    await local.db.insert(v2MessageTable).values([
+      {
+        id: `fs-dead-u-${suffix}`,
+        conversationId,
+        turn: 4,
+        role: "user" as const,
+        content: "続きを聞かせて",
+        createdAt: now,
+      },
+      {
+        id: `fs-dead-a-${suffix}`,
+        conversationId,
+        turn: 4,
+        role: "assistant" as const,
+        content: "",
+        createdAt: now,
+      },
+    ]);
+
+    await unlockConversationForeshadow(local.db, {
+      userId: owner,
+      conversationId,
+      characterId,
+      foreshadowId: foreshadow.id,
+      now,
+    });
+    expect(
+      (
+        await listConversationForeshadows(local.db, { userId: owner, conversationId, characterId })
+      )?.[0],
+    ).toMatchObject({ reveal: foreshadow.reveal, unlockedTurn: 3, unlockedBy: "manual" });
+    expect(
+      await readForeshadowPromptContext(local.db, { userId: owner, conversationId, beforeTurn: 4 }),
+    ).toMatchObject({ revealed: [{ id: foreshadow.id, reveal: foreshadow.reveal }] });
+
+    await local.db.delete(v2MessageTable).where(eq(v2MessageTable.conversationId, conversationId));
+    await local.db.delete(v2ConversationTable).where(eq(v2ConversationTable.id, conversationId));
     await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
   });
 
