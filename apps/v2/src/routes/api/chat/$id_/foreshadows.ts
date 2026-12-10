@@ -9,8 +9,8 @@ import {
 export const Route = createFileRoute("/api/chat/$id_/foreshadows")({
   server: {
     handlers: {
-      GET: ({ request }) => handleConversationForeshadowList(request),
-      POST: ({ request }) => handleConversationForeshadowAction(request),
+      GET: ({ request, params }) => handleConversationForeshadowList(params.id, request),
+      POST: ({ request, params }) => handleConversationForeshadowAction(params.id, request),
     },
   },
 });

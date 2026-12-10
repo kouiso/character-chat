@@ -220,13 +220,18 @@ export const deleteForeshadow = async (
 
 const readOwnedConversationStory = async (
   db: V2Db,
-  userId: string,
-  conversationId: string,
+  {
+    userId,
+    conversationId,
+    characterId,
+  }: { userId: string; conversationId: string; characterId?: string },
 ): Promise<{ storyId: string | null } | null> => {
+  const conditions = [eq(v2ConversationTable.id, conversationId)];
+  if (characterId !== undefined) conditions.push(eq(v2ConversationTable.characterId, characterId));
   const [conversation] = await db
     .select({ userId: v2ConversationTable.userId, storyId: v2ConversationTable.storyId })
     .from(v2ConversationTable)
-    .where(eq(v2ConversationTable.id, conversationId));
+    .where(and(...conditions));
   if (!conversation || conversation.userId !== userId) return null;
   return { storyId: conversation.storyId };
 };
@@ -241,7 +246,7 @@ export const readForeshadowPromptContext = async (
     beforeTurn,
   }: { userId: string; conversationId: string; beforeTurn: number },
 ): Promise<ForeshadowPromptContext> => {
-  const conversation = await readOwnedConversationStory(db, userId, conversationId);
+  const conversation = await readOwnedConversationStory(db, { userId, conversationId });
   if (!conversation?.storyId) {
     return { candidates: [], revealed: [] };
   }
@@ -292,9 +297,17 @@ export const readForeshadowPromptContext = async (
 // 他人の会話・ストーリー未連携は null で、所有者以外へ有無を漏らさない。
 export const listConversationForeshadows = async (
   db: V2Db,
-  { userId, conversationId }: { userId: string; conversationId: string },
+  {
+    userId,
+    conversationId,
+    characterId,
+  }: { userId: string; conversationId: string; characterId: string },
 ): Promise<ConversationForeshadow[] | null> => {
-  const conversation = await readOwnedConversationStory(db, userId, conversationId);
+  const conversation = await readOwnedConversationStory(db, {
+    userId,
+    conversationId,
+    characterId,
+  });
   if (!conversation?.storyId) return null;
   const rows = await db
     .select({
@@ -342,9 +355,14 @@ const isConversationForeshadow = async (
     userId,
     conversationId,
     foreshadowId,
-  }: { userId: string; conversationId: string; foreshadowId: string },
+    characterId,
+  }: { userId: string; conversationId: string; foreshadowId: string; characterId: string },
 ): Promise<boolean> => {
-  const conversation = await readOwnedConversationStory(db, userId, conversationId);
+  const conversation = await readOwnedConversationStory(db, {
+    userId,
+    conversationId,
+    characterId,
+  });
   if (!conversation?.storyId) return false;
   const [row] = await db
     .select({ id: v2ForeshadowTable.id })
@@ -371,9 +389,17 @@ export const unlockConversationForeshadow = async (
     conversationId,
     foreshadowId,
     now = Date.now(),
-  }: { userId: string; conversationId: string; foreshadowId: string; now?: number },
+    characterId,
+  }: {
+    userId: string;
+    conversationId: string;
+    foreshadowId: string;
+    characterId: string;
+    now?: number;
+  },
 ): Promise<boolean> => {
-  if (!(await isConversationForeshadow(db, { userId, conversationId, foreshadowId }))) return false;
+  if (!(await isConversationForeshadow(db, { userId, conversationId, foreshadowId, characterId })))
+    return false;
   const [latest] = await db
     .select({ turn: v2MessageTable.turn })
     .from(v2MessageTable)
@@ -402,9 +428,11 @@ export const lockConversationForeshadow = async (
     userId,
     conversationId,
     foreshadowId,
-  }: { userId: string; conversationId: string; foreshadowId: string },
+    characterId,
+  }: { userId: string; conversationId: string; foreshadowId: string; characterId: string },
 ): Promise<boolean> => {
-  if (!(await isConversationForeshadow(db, { userId, conversationId, foreshadowId }))) return false;
+  if (!(await isConversationForeshadow(db, { userId, conversationId, foreshadowId, characterId })))
+    return false;
   await db
     .delete(v2ForeshadowUnlockTable)
     .where(

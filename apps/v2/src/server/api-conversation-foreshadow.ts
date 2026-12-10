@@ -25,45 +25,56 @@ const actionSchema = z.object({
   foreshadowId: z.string().min(1).max(120),
 });
 
-const readList = async (conversationId: string) => {
+const readList = async (characterId: string, conversationId: string) => {
   const { env } = await getPlatform();
   return listConversationForeshadows(createDb(env.DB), {
     userId: LOCAL_USER_ID,
     conversationId,
+    characterId,
   });
 };
 
-export const handleConversationForeshadowList = async (request: Request): Promise<Response> => {
+export const handleConversationForeshadowList = async (
+  characterId: string,
+  request: Request,
+): Promise<Response> => {
   const url = new URL(request.url);
   const parsed = listSchema.safeParse({ conversationId: url.searchParams.get("conversationId") });
   if (!parsed.success) return json(422, { code: "invalid" });
-  const foreshadows = await readList(parsed.data.conversationId);
+  const foreshadows = await readList(characterId, parsed.data.conversationId);
   if (!foreshadows) return notFound();
   return json(200, { foreshadows });
 };
 
-export const handleConversationForeshadowAction = async (request: Request): Promise<Response> => {
+export const handleConversationForeshadowAction = async (
+  characterId: string,
+  request: Request,
+): Promise<Response> => {
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json(422, { code: "invalid" });
   const { conversationId, foreshadowId, action } = parsed.data;
   const { env } = await getPlatform();
   const db = createDb(env.DB);
-  const changed =
+  const valid =
     action === "unlock"
       ? await unlockConversationForeshadow(db, {
           userId: LOCAL_USER_ID,
           conversationId,
           foreshadowId,
+          characterId,
         })
       : await lockConversationForeshadow(db, {
           userId: LOCAL_USER_ID,
           conversationId,
           foreshadowId,
+          characterId,
         });
-  if (!changed) return notFound();
+  if (!valid) return notFound();
   const foreshadows = await listConversationForeshadows(db, {
     userId: LOCAL_USER_ID,
     conversationId,
+    characterId,
   });
-  return json(200, { foreshadows: foreshadows ?? [] });
+  if (!foreshadows) return notFound();
+  return json(200, { foreshadows });
 };

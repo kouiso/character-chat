@@ -395,7 +395,11 @@ describe("foreshadow store (local D1)", () => {
       createdAt: now,
     });
 
-    const initial = await listConversationForeshadows(local.db, { userId: owner, conversationId });
+    const initial = await listConversationForeshadows(local.db, {
+      userId: owner,
+      conversationId,
+      characterId,
+    });
     expect(initial).toHaveLength(1);
     expect(initial?.[0]).toMatchObject({
       id: foreshadow.id,
@@ -410,11 +414,16 @@ describe("foreshadow store (local D1)", () => {
       await unlockConversationForeshadow(local.db, {
         userId: owner,
         conversationId,
+        characterId,
         foreshadowId: foreshadow.id,
         now: now + 1,
       }),
     ).toBe(true);
-    const unlocked = await listConversationForeshadows(local.db, { userId: owner, conversationId });
+    const unlocked = await listConversationForeshadows(local.db, {
+      userId: owner,
+      conversationId,
+      characterId,
+    });
     expect(unlocked?.[0]).toMatchObject({
       reveal: foreshadow.reveal,
       unlockedTurn: 4,
@@ -433,6 +442,7 @@ describe("foreshadow store (local D1)", () => {
       await unlockConversationForeshadow(local.db, {
         userId: owner,
         conversationId,
+        characterId,
         foreshadowId: foreshadow.id,
         now: now + 2,
       }),
@@ -448,6 +458,7 @@ describe("foreshadow store (local D1)", () => {
       await lockConversationForeshadow(local.db, {
         userId: owner,
         conversationId,
+        characterId,
         foreshadowId: foreshadow.id,
       }),
     ).toBe(true);
@@ -456,10 +467,15 @@ describe("foreshadow store (local D1)", () => {
       await lockConversationForeshadow(local.db, {
         userId: owner,
         conversationId,
+        characterId,
         foreshadowId: foreshadow.id,
       }),
     ).toBe(true);
-    const locked = await listConversationForeshadows(local.db, { userId: owner, conversationId });
+    const locked = await listConversationForeshadows(local.db, {
+      userId: owner,
+      conversationId,
+      characterId,
+    });
     expect(locked?.[0]).toMatchObject({ reveal: null, unlockedTurn: null, unlockedBy: null });
     const lockedPrompt = await readForeshadowPromptContext(local.db, {
       userId: owner,
@@ -471,12 +487,13 @@ describe("foreshadow store (local D1)", () => {
 
     // 他人の会話としては開放状態も操作も見せない。
     expect(
-      await listConversationForeshadows(local.db, { userId: other, conversationId }),
+      await listConversationForeshadows(local.db, { userId: other, conversationId, characterId }),
     ).toBeNull();
     expect(
       await unlockConversationForeshadow(local.db, {
         userId: other,
         conversationId,
+        characterId,
         foreshadowId: foreshadow.id,
       }),
     ).toBe(false);

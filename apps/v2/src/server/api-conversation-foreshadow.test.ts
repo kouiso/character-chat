@@ -114,13 +114,14 @@ describe("会話の伏線 API", () => {
       .run();
 
     const initial = listBodySchema.parse(
-      await (await handleConversationForeshadowList(list(conversationId))).json(),
+      await (await handleConversationForeshadowList(characterId, list(conversationId))).json(),
     );
     expect(initial.foreshadows).toEqual([
       { id: foreshadowId, reveal: null, unlockedTurn: null, unlockedBy: null },
     ]);
 
     const unlocked = await handleConversationForeshadowAction(
+      characterId,
       post({ action: "unlock", conversationId, foreshadowId }),
     );
     expect(unlocked.status).toBe(200);
@@ -136,6 +137,7 @@ describe("会話の伏線 API", () => {
     expect(nextPrompt.candidates).toEqual([]);
 
     const locked = await handleConversationForeshadowAction(
+      characterId,
       post({ action: "lock", conversationId, foreshadowId }),
     );
     expect(locked.status).toBe(200);
@@ -154,10 +156,11 @@ describe("会話の伏線 API", () => {
   it("他人の会話・ストーリー未連携・別ストーリーの伏線は 404", async () => {
     const foreshadowId = `fs-chat-row-${crypto.randomUUID()}`;
     await addForeshadow(foreshadowId);
-    expect((await handleConversationForeshadowList(list("no-such"))).status).toBe(404);
+    expect((await handleConversationForeshadowList(characterId, list("no-such"))).status).toBe(404);
     expect(
       (
         await handleConversationForeshadowAction(
+          characterId,
           post({ action: "unlock", conversationId: "no-such", foreshadowId }),
         )
       ).status,
@@ -165,7 +168,20 @@ describe("会話の伏線 API", () => {
     expect(
       (
         await handleConversationForeshadowAction(
+          characterId,
           post({ action: "unlock", conversationId, foreshadowId: "other-story-row" }),
+        )
+      ).status,
+    ).toBe(404);
+    // URL のキャラと会話のキャラが違う時も、存在を漏らさず 404 へ揃える。
+    expect(
+      (await handleConversationForeshadowList(`${characterId}-other`, list(conversationId))).status,
+    ).toBe(404);
+    expect(
+      (
+        await handleConversationForeshadowAction(
+          `${characterId}-other`,
+          post({ action: "unlock", conversationId, foreshadowId }),
         )
       ).status,
     ).toBe(404);
@@ -177,14 +193,15 @@ describe("会話の伏線 API", () => {
       )
       .bind(unlinked, LOCAL_USER_ID, characterId, unlinked, "test", 1, 1)
       .run();
-    expect((await handleConversationForeshadowList(list(unlinked))).status).toBe(404);
+    expect((await handleConversationForeshadowList(characterId, list(unlinked))).status).toBe(404);
   });
 
   it("不正な本文は 422", async () => {
-    expect((await handleConversationForeshadowList(list(""))).status).toBe(422);
+    expect((await handleConversationForeshadowList(characterId, list(""))).status).toBe(422);
     expect(
       (
         await handleConversationForeshadowAction(
+          characterId,
           post({ action: "unlock", conversationId, foreshadowId: "" }),
         )
       ).status,
