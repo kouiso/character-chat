@@ -443,6 +443,19 @@ export const unlockConversationForeshadow = async (
     return false;
   const nextTurn = await readConversationNextTurn(db, conversationId);
   const unlockedTurn = Math.max(0, nextTurn - 1);
+  const [existing] = await db
+    .select({ unlockedTurn: v2ForeshadowUnlockTable.unlockedTurn })
+    .from(v2ForeshadowUnlockTable)
+    .where(
+      and(
+        eq(v2ForeshadowUnlockTable.conversationId, conversationId),
+        eq(v2ForeshadowUnlockTable.foreshadowId, foreshadowId),
+      ),
+    )
+    .limit(1);
+  // 既に表示位置から効いている解放を押し直しても、効き始めを今の末尾へ遅らせない。
+  // 巻き戻しで隠れた未来の解放だけ、今の位置へ付け直す。
+  if (existing && existing.unlockedTurn < nextTurn) return true;
   await db
     .insert(v2ForeshadowUnlockTable)
     .values({
