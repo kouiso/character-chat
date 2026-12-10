@@ -87,6 +87,22 @@ describe("ConversationForeshadowPanel", () => {
     expect(screen.queryByText("差出人は姉")).not.toBeInTheDocument();
   });
 
+  it("最初の読み込みに失敗した時は失敗を出す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ code: "server_error" }, { status: 500 })),
+    );
+    render(
+      <ConversationForeshadowPanel
+        characterId="char"
+        conversationId="conv"
+        disabled={false}
+        refreshKey={1}
+      />,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("伏線を読み込めませんでした。");
+  });
+
   it("ストーリーの無い会話ではパネルを出さない", async () => {
     vi.stubGlobal(
       "fetch",

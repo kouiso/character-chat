@@ -66,7 +66,9 @@ describe("ForeshadowEditor", () => {
       "fetch",
       vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
         const method = init?.method ?? "GET";
-        const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+        const body: Record<string, unknown> | null = init?.body
+          ? JSON.parse(String(init.body))
+          : null;
         calls.push({ method, body });
         return respond(method, body);
       }),

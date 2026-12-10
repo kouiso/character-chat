@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   loadConversationForeshadows,
@@ -24,28 +24,31 @@ export const ConversationForeshadowPanel = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    if (!conversationId) {
-      setRows(null);
-      return;
-    }
-    try {
-      setRows(await loadConversationForeshadows(characterId, conversationId));
-      setError(null);
-    } catch (error: unknown) {
-      if (error instanceof ForeshadowRequestError && error.status === 404) {
-        setRows([]);
-        return;
-      }
-      setError("伏線を読み込めませんでした。");
-    }
-  }, [characterId, conversationId]);
-
   useEffect(() => {
-    void reload();
-  }, [reload, refreshKey]);
+    if (!conversationId) return;
+    let active = true;
+    void loadConversationForeshadows(characterId, conversationId)
+      .then((loaded) => {
+        if (!active) return;
+        setRows(loaded);
+        setError(null);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (error instanceof ForeshadowRequestError && error.status === 404) {
+          setRows([]);
+          return;
+        }
+        setError("伏線を読み込めませんでした。");
+      });
+    return () => {
+      active = false;
+    };
+  }, [characterId, conversationId, refreshKey]);
 
-  if (!conversationId || !rows || rows.length === 0) return null;
+  if (!conversationId) return null;
+  if (!rows) return error ? <p role="alert">{error}</p> : null;
+  if (rows.length === 0) return null;
   const unlockedCount = rows.filter((row) => row.unlockedTurn !== null).length;
 
   const change = (foreshadowId: string, unlocked: boolean) => {

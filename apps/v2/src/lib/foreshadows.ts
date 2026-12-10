@@ -1,14 +1,18 @@
 // 伏線 API クライアント（#372/#374）。expectedUpdatedAt を画面側へ返して、
 // 古い編集画面が別の保存を黙って上書きしない形にする。
-export type StoryForeshadow = {
-  id: string;
-  hint: string;
-  condition: string;
-  reveal: string;
-  ord: number;
-  createdAt: number;
-  updatedAt: number;
-};
+import { z } from "zod";
+
+const storyForeshadowSchema = z.object({
+  id: z.string(),
+  hint: z.string(),
+  condition: z.string(),
+  reveal: z.string(),
+  ord: z.number(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+});
+
+export type StoryForeshadow = z.infer<typeof storyForeshadowSchema>;
 
 export type ForeshadowInput = {
   hint: string;
@@ -16,15 +20,25 @@ export type ForeshadowInput = {
   reveal: string;
 };
 
-export type ConversationForeshadow = {
-  id: string;
-  hint: string;
-  condition: string;
-  reveal: string | null;
-  ord: number;
-  unlockedTurn: number | null;
-  unlockedBy: "model" | "manual" | null;
-};
+const conversationForeshadowSchema = z.object({
+  id: z.string(),
+  hint: z.string(),
+  condition: z.string(),
+  reveal: z.string().nullable(),
+  ord: z.number(),
+  unlockedTurn: z.number().nullable(),
+  unlockedBy: z.enum(["model", "manual"]).nullable(),
+});
+
+export type ConversationForeshadow = z.infer<typeof conversationForeshadowSchema>;
+
+const storyListResponseSchema = z.object({ foreshadows: z.array(storyForeshadowSchema) });
+const storyResponseSchema = z.object({ foreshadow: storyForeshadowSchema });
+const deleteResponseSchema = z.object({ deleted: z.boolean() });
+const conversationListResponseSchema = z.object({
+  foreshadows: z.array(conversationForeshadowSchema),
+});
+const errorResponseSchema = z.object({ code: z.string().optional() });
 
 export class ForeshadowRequestError extends Error {
   status: number;
@@ -36,12 +50,16 @@ export class ForeshadowRequestError extends Error {
   }
 }
 
-const readJson = async <T>(res: Response): Promise<T> => {
-  const body = (await res.json().catch(() => null)) as { code?: unknown } | null;
+const readJson = async <T>(res: Response, schema: z.ZodType<T>): Promise<T> => {
+  const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ForeshadowRequestError(res.status, typeof body?.code === "string" ? body.code : null);
+    const errorBody = errorResponseSchema.safeParse(body);
+    throw new ForeshadowRequestError(
+      res.status,
+      errorBody.success ? (errorBody.data.code ?? null) : null,
+    );
   }
-  return body as T;
+  return schema.parse(body);
 };
 
 const storyPath = (storyId: string) => `/api/stories/${encodeURIComponent(storyId)}/foreshadows`;
@@ -50,7 +68,7 @@ const conversationPath = (characterId: string) =>
 
 export const loadStoryForeshadows = (storyId: string): Promise<StoryForeshadow[]> =>
   fetch(storyPath(storyId)).then((res) =>
-    readJson<{ foreshadows: StoryForeshadow[] }>(res).then((body) => body.foreshadows),
+    readJson(res, storyListResponseSchema).then((body) => body.foreshadows),
   );
 
 export const createStoryForeshadow = (
@@ -61,7 +79,7 @@ export const createStoryForeshadow = (
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
-  }).then((res) => readJson<{ foreshadow: StoryForeshadow }>(res).then((body) => body.foreshadow));
+  }).then((res) => readJson(res, storyResponseSchema).then((body) => body.foreshadow));
 
 export const updateStoryForeshadow = (
   storyId: string,
@@ -72,7 +90,7 @@ export const updateStoryForeshadow = (
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...input, expectedUpdatedAt: foreshadow.updatedAt }),
-  }).then((res) => readJson<{ foreshadow: StoryForeshadow }>(res).then((body) => body.foreshadow));
+  }).then((res) => readJson(res, storyResponseSchema).then((body) => body.foreshadow));
 
 export const deleteStoryForeshadow = (
   storyId: string,
@@ -82,7 +100,7 @@ export const deleteStoryForeshadow = (
     method: "DELETE",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ expectedUpdatedAt: foreshadow.updatedAt }),
-  }).then((res) => readJson<{ deleted: boolean }>(res).then(() => undefined));
+  }).then((res) => readJson(res, deleteResponseSchema).then(() => undefined));
 
 export const loadConversationForeshadows = (
   characterId: string,
@@ -90,9 +108,7 @@ export const loadConversationForeshadows = (
 ): Promise<ConversationForeshadow[]> =>
   fetch(
     `${conversationPath(characterId)}?conversationId=${encodeURIComponent(conversationId)}`,
-  ).then((res) =>
-    readJson<{ foreshadows: ConversationForeshadow[] }>(res).then((body) => body.foreshadows),
-  );
+  ).then((res) => readJson(res, conversationListResponseSchema).then((body) => body.foreshadows));
 
 export const setConversationForeshadowUnlocked = (
   characterId: string,
@@ -106,6 +122,4 @@ export const setConversationForeshadowUnlocked = (
       conversationId: input.conversationId,
       foreshadowId: input.foreshadowId,
     }),
-  }).then((res) =>
-    readJson<{ foreshadows: ConversationForeshadow[] }>(res).then((body) => body.foreshadows),
-  );
+  }).then((res) => readJson(res, conversationListResponseSchema).then((body) => body.foreshadows));

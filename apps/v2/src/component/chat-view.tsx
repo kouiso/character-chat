@@ -1070,6 +1070,8 @@ const ChatViewInner = ({
         const reveal = texts.length > 0;
         if (!reveal) dropPendingAssistant(setBubbles);
         nextTurn.current = turn.baseTurn + 1;
+        // 伏線の解放は done で保存が済む。履歴の読み直しが失敗しても、トレイの一覧だけは読み直す。
+        setForeshadowReload((count) => count + 1);
         const history = await loadChatHistory(turn.characterId, turn.conversationId, signal).catch(
           () => null,
         );
@@ -1098,8 +1100,6 @@ const ChatViewInner = ({
         }
         nextTurn.current = history.nextTurn;
         bubblesRef.current = history.bubbles;
-        // 伏線の解放は done で保存が済む。トレイの一覧はこの印だけで読み直す。
-        setForeshadowReload((count) => count + 1);
         if (!reveal) {
           revealTexts.current = null;
           activeTurn.current = null;
@@ -2016,6 +2016,7 @@ const ChatViewInner = ({
                 <span className="v2-talk-row-value">{suggestOn ? "オン" : "オフ"}</span>
               </button>
               <ConversationForeshadowPanel
+                key={visibleConversationId}
                 characterId={characterId}
                 conversationId={visibleConversationId}
                 disabled={busy}
