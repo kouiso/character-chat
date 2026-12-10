@@ -1067,6 +1067,20 @@ body {
 .v2-chapter-current {
   font-weight: 700;
 }
+.v2-foreshadow-new,
+.v2-foreshadow-row {
+  border-top: 1px solid #ddd;
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+}
+.v2-foreshadow-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.4rem 0;
+}
+.v2-foreshadow-actions .v2-danger {
+  margin-left: 0;
+}
 .v2-danger {
   margin-left: 0.5rem;
   color: #c0392b;

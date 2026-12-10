@@ -42,6 +42,7 @@ import { playVoiceText, readVoiceAutoplay, type VoicePlayback } from "../lib/tts
 
 import { BranchControls } from "./branch-controls";
 import { BookmarkPanel } from "./bookmark-panel";
+import { ConversationForeshadowPanel } from "./chat-foreshadow";
 import { ChatHeaderControls } from "./chat-header-controls";
 import { ChatImage } from "./chat-image";
 import { ChatMessage, ChatMessageText } from "./chat-message";
@@ -979,9 +980,13 @@ const ChatViewInner = ({
   // 枝操作で同じ位置の返事が差し替わっても変わるよう、履歴の読み直しの度に進める番号。
   // 候補チップは返事の並び番号と合わせて使い、枝替わりでも取り直し・閉じた印の解除が効く。
   const [historyNonce, setHistoryNonce] = useState(0);
+  // 伏線の解放は返事の保存時にだけ起こる。候補チップの版とは別に読み直す。
+  const [foreshadowReload, setForeshadowReload] = useState(0);
   // トレイ側の雰囲気シートで変えた時に場面帯へ読み直しを伝える合図。
   const [sceneReload, setSceneReload] = useState(0);
   const conversationId = useRef<string | null>(null);
+  // ref は描画の合図にならないので、トレイへ出す分だけ state へ映す。
+  const [visibleConversationId, setVisibleConversationId] = useState<string | null>(null);
   const nextTurn = useRef(1);
   const controller = useRef<AbortController | null>(null);
   // 最後の失敗の形（「もう一度」の中身を決める）。
@@ -1093,6 +1098,8 @@ const ChatViewInner = ({
         }
         nextTurn.current = history.nextTurn;
         bubblesRef.current = history.bubbles;
+        // 伏線の解放は done で保存が済む。トレイの一覧はこの印だけで読み直す。
+        setForeshadowReload((count) => count + 1);
         if (!reveal) {
           revealTexts.current = null;
           activeTurn.current = null;
@@ -1634,6 +1641,7 @@ const ChatViewInner = ({
       const targetConversationId = resolved.conversationId;
       const saved = readChatSession(characterId, targetConversationId);
       conversationId.current = saved.conversationId;
+      setVisibleConversationId(saved.conversationId);
       setPending(saved.pending);
       if (!saved.conversationId) return;
       setBusy(true);
@@ -1715,6 +1723,7 @@ const ChatViewInner = ({
       return;
     }
     conversationId.current = turn.conversationId;
+    setVisibleConversationId(turn.conversationId);
     flushRevealRest();
     setPending(turn);
     setInput("");
@@ -2006,6 +2015,12 @@ const ChatViewInner = ({
                 <span>返事の候補</span>
                 <span className="v2-talk-row-value">{suggestOn ? "オン" : "オフ"}</span>
               </button>
+              <ConversationForeshadowPanel
+                characterId={characterId}
+                conversationId={visibleConversationId}
+                disabled={busy}
+                refreshKey={foreshadowReload}
+              />
             </div>
             <p className="v2-talk-caption">場面</p>
             <div className="v2-talk-card">

@@ -20,6 +20,10 @@
     "./lore-limits": {
       "types": "./src/lore-limits.ts",
       "default": "./src/lore-limits.ts"
+    },
+    "./foreshadow-limits": {
+      "types": "./src/foreshadow-limits.ts",
+      "default": "./src/foreshadow-limits.ts"
     }
   },
   "scripts": {

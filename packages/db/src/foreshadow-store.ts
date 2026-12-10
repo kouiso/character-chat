@@ -1,5 +1,5 @@
 // 伏線の定義のストア（#372）。全操作をストーリーの持ち主で絞り、他人のストーリーの伏線は読めず、直せず、消せん。
-import { and, asc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 
 import {
   FORESHADOW_CONDITION_MAX,
@@ -12,6 +12,7 @@ import {
   v2ConversationTable,
   v2ForeshadowTable,
   v2ForeshadowUnlockTable,
+  v2MessageTable,
   v2StoryTable,
 } from "./v2-schema";
 
@@ -34,6 +35,18 @@ export type ForeshadowInput = { hint: string; condition: string; reveal: string 
 export type ForeshadowPromptContext = {
   candidates: { id: string; hint: string; condition: string }[];
   revealed: { id: string; reveal: string }[];
+};
+
+// 会話画面へ出す形。未解放の reveal は生成どころか API の応答にも載せず、
+// 画面の実装ミスで先に見える事故をここで止める。
+export type ConversationForeshadow = {
+  id: string;
+  hint: string;
+  condition: string;
+  reveal: string | null;
+  ord: number;
+  unlockedTurn: number | null;
+  unlockedBy: "model" | "manual" | null;
 };
 
 export { FORESHADOW_CONDITION_MAX, FORESHADOW_HINT_MAX, FORESHADOW_LIMIT, FORESHADOW_REVEAL_MAX };
@@ -205,6 +218,19 @@ export const deleteForeshadow = async (
   return false;
 };
 
+const readOwnedConversationStory = async (
+  db: V2Db,
+  userId: string,
+  conversationId: string,
+): Promise<{ storyId: string | null } | null> => {
+  const [conversation] = await db
+    .select({ userId: v2ConversationTable.userId, storyId: v2ConversationTable.storyId })
+    .from(v2ConversationTable)
+    .where(eq(v2ConversationTable.id, conversationId));
+  if (!conversation || conversation.userId !== userId) return null;
+  return { storyId: conversation.storyId };
+};
+
 // その会話へ結ばれたストーリーの伏線だけを返す。他人の会話・ストーリー未連携は空で、
 // 有無を生成経路へ漏らさん。未解放は並び順の先頭 5 件、解放済みは新しい解放から 5 件。
 export const readForeshadowPromptContext = async (
@@ -215,11 +241,8 @@ export const readForeshadowPromptContext = async (
     beforeTurn,
   }: { userId: string; conversationId: string; beforeTurn: number },
 ): Promise<ForeshadowPromptContext> => {
-  const [conversation] = await db
-    .select({ userId: v2ConversationTable.userId, storyId: v2ConversationTable.storyId })
-    .from(v2ConversationTable)
-    .where(eq(v2ConversationTable.id, conversationId));
-  if (!conversation || conversation.userId !== userId || !conversation.storyId) {
+  const conversation = await readOwnedConversationStory(db, userId, conversationId);
+  if (!conversation?.storyId) {
     return { candidates: [], revealed: [] };
   }
   const rows = await db
@@ -229,7 +252,6 @@ export const readForeshadowPromptContext = async (
       condition: v2ForeshadowTable.condition,
       reveal: v2ForeshadowTable.reveal,
       ord: v2ForeshadowTable.ord,
-      createdAt: v2ForeshadowTable.createdAt,
       unlockedTurn: v2ForeshadowUnlockTable.unlockedTurn,
     })
     .from(v2ForeshadowTable)
@@ -264,4 +286,132 @@ export const readForeshadowPromptContext = async (
     .slice(0, FORESHADOW_PROMPT_LIMIT)
     .map(({ id, reveal }) => ({ id, reveal }));
   return { candidates, revealed };
+};
+
+// 会話画面の一覧。生成の絞り込みとは別に、その会話で今見えている解放状態を全部返す。
+// 他人の会話・ストーリー未連携は null で、所有者以外へ有無を漏らさない。
+export const listConversationForeshadows = async (
+  db: V2Db,
+  { userId, conversationId }: { userId: string; conversationId: string },
+): Promise<ConversationForeshadow[] | null> => {
+  const conversation = await readOwnedConversationStory(db, userId, conversationId);
+  if (!conversation?.storyId) return null;
+  const rows = await db
+    .select({
+      id: v2ForeshadowTable.id,
+      hint: v2ForeshadowTable.hint,
+      condition: v2ForeshadowTable.condition,
+      reveal: v2ForeshadowTable.reveal,
+      ord: v2ForeshadowTable.ord,
+      unlockedTurn: v2ForeshadowUnlockTable.unlockedTurn,
+      unlockedBy: v2ForeshadowUnlockTable.unlockedBy,
+    })
+    .from(v2ForeshadowTable)
+    .innerJoin(
+      v2StoryTable,
+      and(eq(v2StoryTable.id, v2ForeshadowTable.storyId), eq(v2StoryTable.userId, userId)),
+    )
+    .leftJoin(
+      v2ForeshadowUnlockTable,
+      and(
+        eq(v2ForeshadowUnlockTable.foreshadowId, v2ForeshadowTable.id),
+        eq(v2ForeshadowUnlockTable.conversationId, conversationId),
+      ),
+    )
+    .where(eq(v2ForeshadowTable.storyId, conversation.storyId))
+    .orderBy(
+      asc(v2ForeshadowTable.ord),
+      asc(v2ForeshadowTable.createdAt),
+      asc(v2ForeshadowTable.id),
+    )
+    .limit(FORESHADOW_LIMIT);
+  return rows.map((row) => ({
+    id: row.id,
+    hint: row.hint,
+    condition: row.condition,
+    reveal: row.unlockedTurn === null ? null : row.reveal,
+    ord: row.ord,
+    unlockedTurn: row.unlockedTurn,
+    unlockedBy: row.unlockedBy,
+  }));
+};
+
+const isConversationForeshadow = async (
+  db: V2Db,
+  {
+    userId,
+    conversationId,
+    foreshadowId,
+  }: { userId: string; conversationId: string; foreshadowId: string },
+): Promise<boolean> => {
+  const conversation = await readOwnedConversationStory(db, userId, conversationId);
+  if (!conversation?.storyId) return false;
+  const [row] = await db
+    .select({ id: v2ForeshadowTable.id })
+    .from(v2ForeshadowTable)
+    .innerJoin(
+      v2StoryTable,
+      and(eq(v2StoryTable.id, v2ForeshadowTable.storyId), eq(v2StoryTable.userId, userId)),
+    )
+    .where(
+      and(
+        eq(v2ForeshadowTable.id, foreshadowId),
+        eq(v2ForeshadowTable.storyId, conversation.storyId),
+      ),
+    );
+  return Boolean(row);
+};
+
+// 手での解放は「次に送るターンから効く」必要がある。今の最新ターンへ付ければ、
+// 生成側の `< beforeTurn` に合って次のターンの指示文へ入る。新しい会話では 0 へ置く。
+export const unlockConversationForeshadow = async (
+  db: V2Db,
+  {
+    userId,
+    conversationId,
+    foreshadowId,
+    now = Date.now(),
+  }: { userId: string; conversationId: string; foreshadowId: string; now?: number },
+): Promise<boolean> => {
+  if (!(await isConversationForeshadow(db, { userId, conversationId, foreshadowId }))) return false;
+  const [latest] = await db
+    .select({ turn: v2MessageTable.turn })
+    .from(v2MessageTable)
+    .where(and(eq(v2MessageTable.conversationId, conversationId), eq(v2MessageTable.active, 1)))
+    .orderBy(desc(v2MessageTable.turn))
+    .limit(1);
+  await db
+    .insert(v2ForeshadowUnlockTable)
+    .values({
+      conversationId,
+      foreshadowId,
+      unlockedTurn: latest?.turn ?? 0,
+      unlockedBy: "manual",
+      createdAt: now,
+    })
+    .onConflictDoNothing();
+  return true;
+};
+
+// 取り消しは model/manual の区別なく消す。誤判断の逃げ道なので、
+// 解放を付けた経路ごとに戻せない形にはしない。既に取り消し済みでも
+// 最終状態は同じなので成功へ揃え、画面の再送を失敗扱いにしない。
+export const lockConversationForeshadow = async (
+  db: V2Db,
+  {
+    userId,
+    conversationId,
+    foreshadowId,
+  }: { userId: string; conversationId: string; foreshadowId: string },
+): Promise<boolean> => {
+  if (!(await isConversationForeshadow(db, { userId, conversationId, foreshadowId }))) return false;
+  await db
+    .delete(v2ForeshadowUnlockTable)
+    .where(
+      and(
+        eq(v2ForeshadowUnlockTable.conversationId, conversationId),
+        eq(v2ForeshadowUnlockTable.foreshadowId, foreshadowId),
+      ),
+    );
+  return true;
 };
