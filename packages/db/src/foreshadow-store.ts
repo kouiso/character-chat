@@ -1,6 +1,7 @@
 // 伏線の定義のストア（#372）。全操作をストーリーの持ち主で絞り、他人のストーリーの伏線は読めず、直せず、消せん。
 import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 
+import { splitDeadTurns } from "./turn-dead-split";
 import {
   FORESHADOW_CONDITION_MAX,
   FORESHADOW_HINT_MAX,
@@ -236,6 +237,33 @@ const readOwnedConversationStory = async (
   return { storyId: conversation.storyId };
 };
 
+// 画面に見えている履歴から次のターンを数える。失敗ターンを送り直す時は
+// turn-store と同じ番号へ揃えんと、手での解放が消えた失敗ターンへ置かれる。
+const readConversationNextTurn = async (db: V2Db, conversationId: string): Promise<number> => {
+  const [latest] = await db
+    .select({ turn: v2MessageTable.turn })
+    .from(v2MessageTable)
+    .where(and(eq(v2MessageTable.conversationId, conversationId), eq(v2MessageTable.active, 1)))
+    .orderBy(desc(v2MessageTable.turn))
+    .limit(1);
+  if (!latest) return 1;
+  const rows = await db
+    .select({
+      turn: v2MessageTable.turn,
+      role: v2MessageTable.role,
+      content: v2MessageTable.content,
+    })
+    .from(v2MessageTable)
+    .where(
+      and(
+        eq(v2MessageTable.conversationId, conversationId),
+        eq(v2MessageTable.active, 1),
+        eq(v2MessageTable.turn, latest.turn),
+      ),
+    );
+  return splitDeadTurns(rows).nextTurn;
+};
+
 // その会話へ結ばれたストーリーの伏線だけを返す。他人の会話・ストーリー未連携は空で、
 // 有無を生成経路へ漏らさん。未解放は並び順の先頭 5 件、解放済みは新しい解放から 5 件。
 export const readForeshadowPromptContext = async (
@@ -309,6 +337,7 @@ export const listConversationForeshadows = async (
     characterId,
   });
   if (!conversation?.storyId) return null;
+  const nextTurn = await readConversationNextTurn(db, conversationId);
   const rows = await db
     .select({
       id: v2ForeshadowTable.id,
@@ -329,6 +358,9 @@ export const listConversationForeshadows = async (
       and(
         eq(v2ForeshadowUnlockTable.foreshadowId, v2ForeshadowTable.id),
         eq(v2ForeshadowUnlockTable.conversationId, conversationId),
+        // 巻き戻した会話では未来の解放を出さない。生成の絞り込みと同じく、
+        // 今の履歴から見た次ターンより前の解放だけを画面へ返す。
+        lt(v2ForeshadowUnlockTable.unlockedTurn, nextTurn),
       ),
     )
     .where(eq(v2ForeshadowTable.storyId, conversation.storyId))
@@ -380,8 +412,9 @@ const isConversationForeshadow = async (
   return Boolean(row);
 };
 
-// 手での解放は「次に送るターンから効く」必要がある。今の最新ターンへ付ければ、
-// 生成側の `< beforeTurn` に合って次のターンの指示文へ入る。新しい会話では 0 へ置く。
+// 手での解放は「次に送るターンから効く」必要がある。次ターンのひとつ前へ置けば、
+// 生成側の `< beforeTurn` に合ってそのターンの指示文へ入る。失敗ターンの送り直しでは
+// 失敗ターン自身へ置くと `< beforeTurn` から外れるので、画面の次ターンから逆算する。
 export const unlockConversationForeshadow = async (
   db: V2Db,
   {
@@ -400,22 +433,21 @@ export const unlockConversationForeshadow = async (
 ): Promise<boolean> => {
   if (!(await isConversationForeshadow(db, { userId, conversationId, foreshadowId, characterId })))
     return false;
-  const [latest] = await db
-    .select({ turn: v2MessageTable.turn })
-    .from(v2MessageTable)
-    .where(and(eq(v2MessageTable.conversationId, conversationId), eq(v2MessageTable.active, 1)))
-    .orderBy(desc(v2MessageTable.turn))
-    .limit(1);
+  const nextTurn = await readConversationNextTurn(db, conversationId);
+  const unlockedTurn = Math.max(0, nextTurn - 1);
   await db
     .insert(v2ForeshadowUnlockTable)
     .values({
       conversationId,
       foreshadowId,
-      unlockedTurn: latest?.turn ?? 0,
+      unlockedTurn,
       unlockedBy: "manual",
       createdAt: now,
     })
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: [v2ForeshadowUnlockTable.conversationId, v2ForeshadowUnlockTable.foreshadowId],
+      set: { unlockedTurn, unlockedBy: "manual", createdAt: now },
+    });
   return true;
 };
 
