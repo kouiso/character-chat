@@ -258,4 +258,41 @@ describe("ChatView の発言の識別子", () => {
     expect(screen.getByRole("button", { name: "次の枝" })).toBeInTheDocument();
     expect(screen.getByText("2/3")).toBeInTheDocument();
   });
+
+  it("枝を切り替えると伏線一覧を読み直す", async () => {
+    const state = newState();
+    let foreshadowLoads = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/foreshadows")) {
+          foreshadowLoads += 1;
+          return Response.json({
+            foreshadows: [
+              {
+                id: "fs-1",
+                hint: "匂わせ",
+                condition: "条件",
+                reveal: null,
+                ord: 0,
+                unlockedTurn: null,
+                unlockedBy: null,
+              },
+            ],
+          });
+        }
+        return respond(state, url, init);
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" initialConversationId="conv" />);
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    await screen.findByText("未解放");
+    expect(foreshadowLoads).toBe(1);
+
+    fireEvent.click(await screen.findByRole("button", { name: "次の枝" }));
+    await screen.findByText("別の枝の返事");
+
+    await waitFor(() => expect(foreshadowLoads).toBe(2));
+  });
 });

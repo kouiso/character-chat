@@ -1351,6 +1351,8 @@ const ChatViewInner = ({
     );
     nextTurn.current = history.nextTurn;
     setBubbles(history.bubbles);
+    // 枝で表示位置が変わると伏線の解放状態も変わる。トレイが古いボタンを出したままにしない。
+    setForeshadowReload((count) => count + 1);
     // 同じ位置の返事が差し替わっても候補チップへ「進んだ」ことを伝える。
     setHistoryNonce((count) => count + 1);
     void reloadMarks();
