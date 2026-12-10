@@ -28,6 +28,7 @@ import {
   resolveContextBudget,
   type ContextBudget,
 } from "./context-budget";
+import { buildForeshadowBlock, parseUnlockIds, stripUnlockTags } from "./foreshadow";
 import {
   measureContextUsage,
   packSummaries,
@@ -49,6 +50,7 @@ import type {
   CharacterSheet,
   ComposedPrompt,
   ContextUsage,
+  ForeshadowPromptContext,
   GenerationRecord,
   HistoryMessage,
   ModelAttempt,
@@ -305,6 +307,12 @@ export type TurnGraphDeps = {
   retrieveDocuments?: (query: string) => Promise<MemoryContextEntry[]>;
   // #380: 登録語に当たったロアブック。文脈検索とは別口で、語が出た時だけ入る。
   retrieveLoreEntries?: (query: string) => Promise<MemoryContextEntry[]>;
+  // #373: 会話へ結んだストーリーの伏線。beforeTurn はこれから生成するターンで、
+  // 取り出し側はそのターンより前に解放された分だけを返す。未連携・0件でも空の context を返してよい。
+  retrieveForeshadows?: (
+    conversationId: string,
+    beforeTurn: number,
+  ) => Promise<ForeshadowPromptContext | null>;
   model: TurnModel;
   // RIT-102: 拒否・時間切れ・5xx で順に試す逃げ道チェーン。未指定時は model 1 本だけ。
   models?: ModelCandidate[];
@@ -647,7 +655,17 @@ const hideMemoryBlock = (state: { memoryRetrieval: string | null; retrieved: rea
   state.memoryRetrieval === "off" ||
   (state.memoryRetrieval === "disabled" && state.retrieved.length === 0);
 
-// compose ノードの層ブロック組み立て。要約・記憶・資料・人物像の4層を決めて返す。
+// unlock を受け付けるのは、そのターンの指示文へ渡した未解放の候補だけ。
+// 未知・解放済みの識別子は生成の記録には残るが、状態の解放へは使わん。
+const validForeshadowUnlockIds = (
+  raw: string,
+  context: ForeshadowPromptContext | null,
+): string[] => {
+  const candidateIds = new Set((context?.candidates ?? []).map((entry) => entry.id));
+  return parseUnlockIds(raw).filter((unlockId) => candidateIds.has(unlockId));
+};
+
+// compose ノードの層ブロック組み立て。要約・記憶・資料・伏線・人物像の5層を決めて返す。
 const buildContextBlocks = async (
   state: {
     conversationId: string;
@@ -655,6 +673,7 @@ const buildContextBlocks = async (
     memoryRetrieval: string | null;
     retrieved: readonly string[];
     retrievedDocuments: readonly string[];
+    foreshadowContext: ForeshadowPromptContext | null;
   },
   deps: TurnGraphDeps,
   budget: { summaryCharacters: number },
@@ -686,8 +705,9 @@ const buildContextBlocks = async (
       ? DOCUMENT_CONTEXT_HEADER + state.retrievedDocuments.join("\n")
       : null;
   // ユーザーの人物像は会話履歴の直前。記憶や資料より新しい指示として読ませる。
+  const foreshadowBlock = buildForeshadowBlock(state.foreshadowContext);
   const personaBlock = deps.userPersona ? PERSONA_BLOCK_HEADER + deps.userPersona : null;
-  return { summaryBlock, memoryBlock, documentsBlock, personaBlock };
+  return { summaryBlock, memoryBlock, documentsBlock, foreshadowBlock, personaBlock };
 };
 
 // 全滅時は error イベントをここで流し、保存用の error 文字列を返す。
@@ -865,6 +885,8 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
   const id = deps.id ?? (() => crypto.randomUUID());
   const now = deps.now ?? (() => Date.now());
   const modelName = modelNameOf(deps.model);
+  // 伏線の取り出しが無い bench の素の fixture では、伏線なしとして進める。
+  const retrieveForeshadows = deps.retrieveForeshadows ?? (async () => null);
   // RIT-205: 目安字数へモード倍率を掛ける。下限 200 字（それ未満はXML枠の下書きにすら足りん）。
   const scaledTargetChars = (phase: ScenePhase): number =>
     Math.max(200, Math.round(targetCharsForPhase(phase) * (deps.charScale ?? 1)));
@@ -900,6 +922,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
               []),
             ...((await deps.retrieveDocuments?.(state.userText)) ?? []),
           ]),
+          foreshadowContext: await retrieveForeshadows(state.conversationId, state.turn),
         };
       })
       .addNode("compose", async (state) => {
@@ -924,6 +947,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           pov: deps.pov,
           burst: deps.burst,
           soloReaction: deps.soloReaction,
+          foreshadowUnlock: (state.foreshadowContext?.candidates.length ?? 0) > 0,
         });
         const { messages, omittedMessages, oldestIncludedTurn } = buildConversationContext(
           state.history,
@@ -931,13 +955,13 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           deps.contextBudget,
         );
         const budget = resolveContextBudget(deps.contextBudget);
-        const { summaryBlock, memoryBlock, documentsBlock, personaBlock } =
+        const { summaryBlock, memoryBlock, documentsBlock, foreshadowBlock, personaBlock } =
           await buildContextBlocks(state, deps, budget);
         const prompt: ComposedPrompt = {
           version: "v0002",
           system,
           messages: [
-            ...[summaryBlock, memoryBlock, documentsBlock, personaBlock]
+            ...[summaryBlock, memoryBlock, documentsBlock, foreshadowBlock, personaBlock]
               .filter((block): block is string => block !== null)
               .map((content) => ({ role: "user" as const, content })),
             ...messages,
@@ -949,6 +973,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
             summary: summaryBlock,
             memory: memoryBlock,
             documents: documentsBlock,
+            foreshadow: foreshadowBlock,
             persona: personaBlock,
           },
           budget,
@@ -1037,18 +1062,24 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
         return { raw, generation, extended: state.extended + 1 };
       })
       .addNode("chunk", (state) => {
-        const pendingChunks = capBurstBubbles(splitChunks(state.raw), deps.burst);
+        // <unlock> は制御印なので画面へ出る塊へは残さん。rawOutput には残して監査できるようにする。
+        const visibleRaw = stripUnlockTags(state.raw);
+        const pendingChunks = capBurstBubbles(splitChunks(visibleRaw), deps.burst);
+        const foreshadowUnlockIds = validForeshadowUnlockIds(state.raw, state.foreshadowContext);
+        const preExtendVisibleRawLength = stripUnlockTags(
+          state.raw.slice(0, state.preExtendRawLength),
+        ).length;
         // extend は raw へ追記するだけなので、extend 前の塊は必ず seq 順の接頭辞になる。
-        // 各塊の raw 内での開始位置を順に辿って preExtendRawLength と比べる。
+        // 各塊の表示用 raw 内での開始位置を順に辿って、制御印を除いた extend 前の長さと比べる。
         // splitChunks はタグブロックの切り出しと trim をするので、塊本文は raw の
         // 部分文字列として見つかる。見つからんかった場合は境目を取り違えるより
         // extend 側（false）へ倒す。
         let searchFrom = 0;
         const pendingPreExtend = pendingChunks.map((text) => {
-          const at = state.raw.indexOf(text, searchFrom);
+          const at = visibleRaw.indexOf(text, searchFrom);
           if (at === -1) return false;
           searchFrom = at + text.length;
-          return at < state.preExtendRawLength;
+          return at < preExtendVisibleRawLength;
         });
         // 穴あき配列を避けるため全 index を 1 で初期化しとく（regenerate_chunk が該当 index だけ 2 に上書き）。
         // chunks / regenerationCount も毎ターン空に戻す。checkpointer 付きで同じ thread_id を使うと
@@ -1062,6 +1093,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           dropped: [],
           chunks: [],
           regenerationCount: 0,
+          foreshadowUnlockIds,
         };
       })
       .addNode("judge_chunk", (state) => {
@@ -1144,10 +1176,25 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           text = "";
         }
         const pendingChunks = [...state.pendingChunks];
-        pendingChunks[state.cursor] = text;
+        // 書き直しの返事にも制御印が混ざることがある。最初の本文と同じく、
+        // 画面へ出す塊へ入る前に剥がす。
+        pendingChunks[state.cursor] = stripUnlockTags(text);
         const attempts = [...state.attempts];
         attempts[state.cursor] = (attempts[state.cursor] ?? 1) + 1;
-        return { pendingChunks, attempts, regenerationCount: state.regenerationCount + 1 };
+        // 書き直しは最初の生成とは別の本文なので、ここで出た制御印も候補へ照らして残す。
+        // 初回分と同じ id が重なっても、保存側へ渡す一覧は 1 件にする。
+        const foreshadowUnlockIds = [
+          ...new Set([
+            ...state.foreshadowUnlockIds,
+            ...validForeshadowUnlockIds(text, state.foreshadowContext),
+          ]),
+        ];
+        return {
+          pendingChunks,
+          attempts,
+          regenerationCount: state.regenerationCount + 1,
+          foreshadowUnlockIds,
+        };
       })
       .addNode("emit", (state, runtime) => {
         const current = state.chunks[state.cursor];
@@ -1236,6 +1283,9 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           userText: state.userText,
           events,
           ledger: state.ledger,
+          ...(state.foreshadowUnlockIds.length > 0
+            ? { foreshadowUnlocks: state.foreshadowUnlockIds }
+            : {}),
         });
         if (state.generation) {
           runtime.writer({

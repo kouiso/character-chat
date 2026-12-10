@@ -1,10 +1,11 @@
 // 層ごとの字数上限と、指示文の使用字数の測り方（RIT-71）。
-// 層は 7 つ: system（キャラの指示）・summary（あらすじ）・memory（記憶）・documents（設定資料）・
-// persona（ユーザーの人物像）・history（過去の会話）・current（今回の入力）。
+// 層は 8 つ: system（キャラの指示）・summary（あらすじ）・memory（記憶）・documents（設定資料）・
+// foreshadow（伏線）・persona（ユーザーの人物像）・history（過去の会話）・current（今回の入力）。
 // 字数は string.length（UTF-16 単位）で、見出し・区切りまで全部数える。
 import { MAX_SYSTEM_CHARS } from "@v2/prompt";
 
 import { resolveContextBudget, type ContextBudget } from "./context-budget";
+import { FORESHADOW_CONTEXT_CHARACTERS } from "./foreshadow";
 import { DOCUMENT_CONTEXT_CHARACTERS, MEMORY_CONTEXT_CHARACTERS } from "./memory-context";
 
 import type { ComposedPrompt, ContextUsage } from "./types";
@@ -22,14 +23,16 @@ export const PROMPT_LAYER_BUDGET = {
   summary: 2_500,
   memory: MEMORY_CONTEXT_CHARACTERS,
   documents: DOCUMENT_CONTEXT_CHARACTERS,
+  foreshadow: FORESHADOW_CONTEXT_CHARACTERS,
   persona: 2_011,
   history: 12_000,
   current: 4_000,
 } as const;
 
 // 全層の既定上限の合計。どれかの層の上限検査が抜けとっても、合計がこれを超える事は無いはず。
-// 環境変数で層の上限を既定より上げた時に止める最後の網。
-export const PROMPT_TOTAL_CHARACTERS = 30_511;
+// 環境変数で層の上限を既定より上げた時に止める最後の網。計算で追従させると
+// 層を足した時に勝手に緩むので、層を足す・上限を上げる時はここも明示して直す。
+export const PROMPT_TOTAL_CHARACTERS = 35_224;
 
 // 層の上限検査が抜けた（＝指示文が予算を超えた）時に投げる決定的な失敗。
 // 黙って切り詰めんのがこの票の筋なので、ターンを失敗にして原因を残す。
@@ -68,6 +71,7 @@ export type ContextMeasureParts = {
     summary: string | null;
     memory: string | null;
     documents: string | null;
+    foreshadow: string | null;
     persona: string | null;
   };
   // 実効予算（環境変数の反映後）。summary・history・current はこれで検査する。
@@ -76,7 +80,7 @@ export type ContextMeasureParts = {
   oldestIncludedTurn: number | null;
 };
 
-const LAYER_KEYS = ["summary", "memory", "documents", "persona"] as const;
+const LAYER_KEYS = ["summary", "memory", "documents", "foreshadow", "persona"] as const;
 
 // 指示文を層ごとに測る。計測と組み立てがずれとったら黙って通さず止める
 // （ずれたまま記録すると、落ちた場所の切り分けに使う数字が嘘になる）。
@@ -89,6 +93,7 @@ export const measureContextUsage = (
     summary: 0,
     memory: 0,
     documents: 0,
+    foreshadow: 0,
     persona: 0,
     history: 0,
     current: 0,
@@ -115,6 +120,7 @@ export const measureContextUsage = (
     usage.summary +
     usage.memory +
     usage.documents +
+    usage.foreshadow +
     usage.persona +
     usage.history +
     usage.current;
@@ -131,6 +137,7 @@ const assertWithinLayerBudget = (usage: ContextUsage, budget: ContextBudget): vo
     summary: budget.summaryCharacters,
     memory: PROMPT_LAYER_BUDGET.memory,
     documents: PROMPT_LAYER_BUDGET.documents,
+    foreshadow: PROMPT_LAYER_BUDGET.foreshadow,
     persona: PROMPT_LAYER_BUDGET.persona,
     history: budget.historyCharacters,
     current: budget.currentMessageCharacters,

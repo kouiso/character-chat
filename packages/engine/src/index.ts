@@ -2,6 +2,7 @@ export type {
   CharacterSheet,
   ComposedPrompt,
   ContextUsage,
+  ForeshadowPromptContext,
   GenerationRecord,
   HistoryMessage,
   MemoryRetrievalMarker,

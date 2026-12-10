@@ -1,13 +1,19 @@
 // 伏線の定義のストア（#372）。全操作をストーリーの持ち主で絞り、他人のストーリーの伏線は読めず、直せず、消せん。
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, lt, sql } from "drizzle-orm";
 
 import {
   FORESHADOW_CONDITION_MAX,
   FORESHADOW_HINT_MAX,
   FORESHADOW_LIMIT,
+  FORESHADOW_PROMPT_LIMIT,
   FORESHADOW_REVEAL_MAX,
 } from "./foreshadow-limits";
-import { v2ForeshadowTable, v2StoryTable } from "./v2-schema";
+import {
+  v2ConversationTable,
+  v2ForeshadowTable,
+  v2ForeshadowUnlockTable,
+  v2StoryTable,
+} from "./v2-schema";
 
 import type { V2Db } from "./client";
 
@@ -22,6 +28,13 @@ export type Foreshadow = {
   updatedAt: number;
 };
 export type ForeshadowInput = { hint: string; condition: string; reveal: string };
+
+// 生成へ渡す形。未解放は hint と condition だけ、解放済みは reveal だけに分けて、
+// 解放前の伏線の中身が指示文へ紛れんようにする。
+export type ForeshadowPromptContext = {
+  candidates: { id: string; hint: string; condition: string }[];
+  revealed: { id: string; reveal: string }[];
+};
 
 export { FORESHADOW_CONDITION_MAX, FORESHADOW_HINT_MAX, FORESHADOW_LIMIT, FORESHADOW_REVEAL_MAX };
 
@@ -190,4 +203,65 @@ export const deleteForeshadow = async (
     throw new ForeshadowError("conflict");
   }
   return false;
+};
+
+// その会話へ結ばれたストーリーの伏線だけを返す。他人の会話・ストーリー未連携は空で、
+// 有無を生成経路へ漏らさん。未解放は並び順の先頭 5 件、解放済みは新しい解放から 5 件。
+export const readForeshadowPromptContext = async (
+  db: V2Db,
+  {
+    userId,
+    conversationId,
+    beforeTurn,
+  }: { userId: string; conversationId: string; beforeTurn: number },
+): Promise<ForeshadowPromptContext> => {
+  const [conversation] = await db
+    .select({ userId: v2ConversationTable.userId, storyId: v2ConversationTable.storyId })
+    .from(v2ConversationTable)
+    .where(eq(v2ConversationTable.id, conversationId));
+  if (!conversation || conversation.userId !== userId || !conversation.storyId) {
+    return { candidates: [], revealed: [] };
+  }
+  const rows = await db
+    .select({
+      id: v2ForeshadowTable.id,
+      hint: v2ForeshadowTable.hint,
+      condition: v2ForeshadowTable.condition,
+      reveal: v2ForeshadowTable.reveal,
+      ord: v2ForeshadowTable.ord,
+      createdAt: v2ForeshadowTable.createdAt,
+      unlockedTurn: v2ForeshadowUnlockTable.unlockedTurn,
+    })
+    .from(v2ForeshadowTable)
+    .innerJoin(
+      v2StoryTable,
+      and(eq(v2StoryTable.id, v2ForeshadowTable.storyId), eq(v2StoryTable.userId, userId)),
+    )
+    .leftJoin(
+      v2ForeshadowUnlockTable,
+      and(
+        eq(v2ForeshadowUnlockTable.foreshadowId, v2ForeshadowTable.id),
+        eq(v2ForeshadowUnlockTable.conversationId, conversationId),
+        // 過去のターンを書き直す時は未来の解放を見せない。reveal は解放ターンの次から出す。
+        lt(v2ForeshadowUnlockTable.unlockedTurn, beforeTurn),
+      ),
+    )
+    .where(eq(v2ForeshadowTable.storyId, conversation.storyId))
+    .orderBy(
+      asc(v2ForeshadowTable.ord),
+      asc(v2ForeshadowTable.createdAt),
+      asc(v2ForeshadowTable.id),
+    )
+    .limit(FORESHADOW_LIMIT);
+
+  const candidates = rows
+    .filter((row) => row.unlockedTurn === null)
+    .slice(0, FORESHADOW_PROMPT_LIMIT)
+    .map(({ id, hint, condition }) => ({ id, hint, condition }));
+  const revealed = rows
+    .filter((row) => row.unlockedTurn !== null)
+    .sort((a, b) => (b.unlockedTurn ?? 0) - (a.unlockedTurn ?? 0) || a.ord - b.ord)
+    .slice(0, FORESHADOW_PROMPT_LIMIT)
+    .map(({ id, reveal }) => ({ id, reveal }));
+  return { candidates, revealed };
 };

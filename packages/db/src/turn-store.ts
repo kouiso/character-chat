@@ -15,6 +15,8 @@ import { invalidateSummariesFromStatement } from "./summary-store";
 import {
   v2ChunkTable,
   v2ConversationTable,
+  v2ForeshadowTable,
+  v2ForeshadowUnlockTable,
   v2GenerationTable,
   v2ImageGenerationTable,
   v2LedgerTable,
@@ -44,6 +46,8 @@ export type ContextUsage = {
   memory: number;
   documents: number;
   persona: number;
+  // ストーリーの伏線（#373）。結んでいない会話では 0。
+  foreshadow: number;
   history: number;
   current: number;
   total: number;
@@ -179,6 +183,9 @@ export type SaveTurnInput = {
   ledger: SceneLedger;
   // LangGraph の thread_id。engine が渡さん場合は conversationId と同じ値で保存する。
   threadId?: string;
+  // このターンの生成が解放した伏線。engine が渡した候補だけを記録し、
+  // 同じバッチで本文と一緒に入れるので、本文だけ残って解放だけ消えた形にせん。
+  foreshadowUnlocks?: string[];
 };
 
 // load() が返す turn は「次に演じるターン番号」（graph.ts の intake がそのまま state.turn に入れ、
@@ -763,6 +770,45 @@ const insertDroppedRows = (db: V2Db, dropped: DroppedEvent[], messageId: string,
     }),
   );
 
+// 生成が知らない識別子や別ストーリーの伏線を踏まんよう、会話へ結ばれた
+// ストーリーの伏線だけへ絞る。engine 側でも候補へ絞るが、保存層でも漏らさん。
+const validForeshadowUnlocks = async (db: V2Db, input: SaveTurnInput): Promise<string[]> => {
+  const requested = [...new Set(input.foreshadowUnlocks ?? [])].filter((id) => id.length > 0);
+  if (requested.length === 0) return [];
+  const [conversation] = await db
+    .select({ storyId: v2ConversationTable.storyId })
+    .from(v2ConversationTable)
+    .where(eq(v2ConversationTable.id, input.conversationId));
+  if (!conversation?.storyId) return [];
+  const rows = await db
+    .select({ id: v2ForeshadowTable.id })
+    .from(v2ForeshadowTable)
+    .where(
+      and(
+        eq(v2ForeshadowTable.storyId, conversation.storyId),
+        inArray(v2ForeshadowTable.id, requested),
+      ),
+    );
+  const valid = new Set(rows.map((row) => row.id));
+  return requested.filter((id) => valid.has(id));
+};
+
+// 解放の記録は (conversation, foreshadow) が主キーなので、枝替えや再送で同じ id が
+// 来ても重複させん。engine が候補へ絞った id だけを受け取る前提。
+const insertForeshadowUnlockRows = (db: V2Db, input: SaveTurnInput, now: number) =>
+  (input.foreshadowUnlocks ?? []).map((foreshadowId) =>
+    db
+      .insert(v2ForeshadowUnlockTable)
+      .values({
+        conversationId: input.conversationId,
+        foreshadowId,
+        unlockedTurn: input.turn,
+        unlockedBy: "model",
+        createdAt: now,
+      })
+      .onConflictDoNothing(),
+  );
+
 // 同じ turn の user/assistant それぞれで、既存系列の最大 branch_no を返す（RIT-202）。
 const sameTurnBranchMaxes = async (db: V2Db, sameTurn: SQL | undefined) => {
   const maxBranchOf = (role: "user" | "assistant") =>
@@ -828,6 +874,7 @@ const saveAssistantBranchTurn = async (args: {
     ...insertGenerationRows(db, generations, input, now),
     ...insertChunkRows(db, chunks, assistantMessageId, sendTimes, now),
     ...insertDroppedRows(db, dropped, assistantMessageId, now),
+    ...insertForeshadowUnlockRows(db, input, now),
     db
       .delete(v2LedgerTable)
       .where(
@@ -980,6 +1027,7 @@ const saveTurnMainLine = async (args: {
     ...insertChunkRows(db, chunks, assistantMessageId, sendTimes, now),
     // 判定で落ちて配らんかった塊も、理由つきで残す（RIT-70）。sendAt は無し。
     ...insertDroppedRows(db, dropped, assistantMessageId, now),
+    ...insertForeshadowUnlockRows(db, input, now),
     db.insert(v2LedgerTable).values({
       conversationId: input.conversationId,
       turn: input.turn,
@@ -1104,13 +1152,17 @@ export const createD1TurnStore = (db: V2Db, opts: D1TurnStoreOptions): TurnStore
     // 続き番号にするので、戻る/進むで前の世界へ帰れる。
     const sameTurnActive = and(sameTurn, eq(v2MessageTable.active, 1));
     const [userBranchMax, assistantBranchMax] = await sameTurnBranchMaxes(db, sameTurn);
+    const checkedInput = {
+      ...input,
+      foreshadowUnlocks: await validForeshadowUnlocks(db, input),
+    };
 
     // RIT-202 再生成: assistant 行だけ新しい枝として保存。user 行・memory 出処・
     // 同ターンの削除系は触らん。台帳だけ最新生成へ入れ直す。
     if (opts.branch) {
       return saveAssistantBranchTurn({
         db,
-        input,
+        input: checkedInput,
         assistantMessageId,
         assistantText,
         chunks,
@@ -1126,7 +1178,7 @@ export const createD1TurnStore = (db: V2Db, opts: D1TurnStoreOptions): TurnStore
     return saveTurnMainLine({
       db,
       opts,
-      input,
+      input: checkedInput,
       now,
       chunks,
       sendTimes,

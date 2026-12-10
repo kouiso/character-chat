@@ -22,6 +22,9 @@ const VALID_REPLY =
 const SECOND_REPLY =
   "<response><action>マフラーをほどいて、隣の椅子をそっと引いた。</action><dialogue>座って。今日あったこと、全部聞かせてよ。</dialogue><inner>帰ってきてくれて、ほんまに嬉しい。</inner></response>";
 
+const unlockReply = (candidateId: string) =>
+  `<response><action>窓辺から振り向いて、湯気の立つ湯呑みを差し出す。</action><dialogue>おかえり。約束の話、覚えててくれたんやね。</dialogue><inner>ずっと隠してたことを話す覚悟がようやくできた。</inner><unlock id="${candidateId}"/><unlock id="unknown"/><unlock id="already"/></response>`;
+
 const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 const replies = vi.hoisted(() => ({ queue: [] as string[][], calls: 0, log: [] as string[] }));
 
@@ -279,6 +282,113 @@ describe("ChatRoom", () => {
       .bind(conversationId)
       .first<{ story_id: string | null }>();
     expect(conversation?.story_id).toBe(storyId);
+  });
+
+  it("伏線を指示文へ渡し、有効な unlock だけを D1 へ記録して本文からは消す (#373)", async () => {
+    const storyId = `story-unlock-room-${crypto.randomUUID()}`;
+    const candidateId = crypto.randomUUID();
+    const conversationId = newConversation();
+    await local.d1.batch([
+      local.d1
+        .prepare(
+          "INSERT INTO v2_story (id,user_id,character_id,title,worldview,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+        )
+        .bind(storyId, LOCAL_USER_ID, characterId, "伏線試験", "", 1, 1),
+      local.d1
+        .prepare(
+          "INSERT INTO v2_foreshadow (id,story_id,hint,condition,reveal,ord,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+        )
+        .bind(
+          candidateId,
+          storyId,
+          "昔の約束を匂わせる",
+          "利用者が約束に触れた時",
+          "二人は幼い頃に同じ約束をしていた",
+          0,
+          1,
+          1,
+        ),
+    ]);
+    const room = newRoom();
+    replies.queue.push([unlockReply(candidateId)]);
+
+    const first = await submitAndRun(room, {
+      requestId: `req-unlock-${crypto.randomUUID()}`,
+      conversationId,
+      storyId,
+      text: "あの約束を思い出したよ",
+    });
+
+    expect(first.status).toBe("succeeded");
+    const firstGeneration = await local.d1
+      .prepare(
+        "SELECT request_json, raw_output FROM v2_generation WHERE conversation_id = ? AND turn = 1",
+      )
+      .bind(conversationId)
+      .first<{ request_json: string; raw_output: string }>();
+    const firstRequest = JSON.parse(firstGeneration?.request_json ?? "[]") as {
+      role: string;
+      content: string;
+    }[];
+    const firstBlock = firstRequest.find((message) =>
+      message.content.startsWith("【伏線】"),
+    )?.content;
+    expect(firstBlock).toContain("昔の約束を匂わせる");
+    expect(firstBlock).toContain("利用者が約束に触れた時");
+    expect(firstBlock).not.toContain("二人は幼い頃に同じ約束をしていた");
+    expect(firstGeneration?.raw_output).toContain("<unlock id=");
+
+    const unlocks = await local.d1
+      .prepare(
+        "SELECT foreshadow_id, unlocked_turn, unlocked_by FROM v2_foreshadow_unlock WHERE conversation_id = ? ORDER BY unlocked_turn, foreshadow_id",
+      )
+      .bind(conversationId)
+      .all<{ foreshadow_id: string; unlocked_turn: number; unlocked_by: string }>();
+    expect(unlocks.results).toEqual([
+      { foreshadow_id: candidateId, unlocked_turn: 1, unlocked_by: "model" },
+    ]);
+
+    const assistant = await local.d1
+      .prepare(
+        "SELECT content FROM v2_message WHERE conversation_id = ? AND turn = 1 AND role = 'assistant'",
+      )
+      .bind(conversationId)
+      .first<{ content: string }>();
+    expect(assistant?.content).not.toContain("unlock");
+    const chunks = await local.d1
+      .prepare(
+        "SELECT text, dropped FROM v2_chunk WHERE message_id IN (SELECT id FROM v2_message WHERE conversation_id = ? AND turn = 1)",
+      )
+      .bind(conversationId)
+      .all<{ text: string; dropped: number }>();
+    expect(chunks.results.length).toBeGreaterThan(0);
+    expect(chunks.results.filter((row) => row.text.includes("unlock"))).toEqual([]);
+
+    replies.queue.push([SECOND_REPLY]);
+    const second = await submitAndRun(room, {
+      requestId: `req-after-unlock-${crypto.randomUUID()}`,
+      conversationId,
+      text: "続きを聞かせて",
+    });
+    expect(second.status).toBe("succeeded");
+    const secondGeneration = await local.d1
+      .prepare("SELECT request_json FROM v2_generation WHERE conversation_id = ? AND turn = 2")
+      .bind(conversationId)
+      .first<{ request_json: string }>();
+    const secondRequest = JSON.parse(secondGeneration?.request_json ?? "[]") as {
+      role: string;
+      content: string;
+    }[];
+    const secondBlock = secondRequest.find((message) =>
+      message.content.startsWith("【伏線】"),
+    )?.content;
+    expect(secondBlock).toContain("二人は幼い頃に同じ約束をしていた");
+    expect(secondBlock).not.toContain("利用者が約束に触れた時");
+
+    await local.d1.batch([
+      local.d1.prepare("DELETE FROM v2_foreshadow WHERE story_id = ?").bind(storyId),
+      local.d1.prepare("DELETE FROM v2_story WHERE id = ?").bind(storyId),
+    ]);
   });
 
   it("同じ受付番号で storyId だけが違う送信は conflict にする", async () => {
