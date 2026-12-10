@@ -1027,6 +1027,46 @@ describe("createTurnGraph", () => {
       expect(result.delivered).not.toContain(dialogue(BURST_MAX_BUBBLES));
       expect(result.saved).toEqual(result.delivered);
     });
+
+    test("unlock を含む連続返事でも上限と印の除去を両立する (#373)", async () => {
+      const conversationId = "conv-cap-unlock";
+      const store = createMemoryTurnStore();
+      const saveTurn = store.saveTurn.bind(store);
+      const savedInputs: Parameters<typeof store.saveTurn>[0][] = [];
+      store.saveTurn = async (input) => {
+        savedInputs.push(input);
+        return saveTurn(input);
+      };
+      const reply = `<response><action>窓辺で小さく手を振った</action><unlock id="cand-cap"/>${dialogues(BURST_MAX_BUBBLES + 1).join("")}</response>`;
+      const graph = createTurnGraph({
+        model: new FakeListChatModel({ responses: [reply] }),
+        store,
+        extendBelowRatio: 0,
+        burst: true,
+        retrieveForeshadows: async () => ({
+          candidates: [{ id: "cand-cap", hint: "匂わせ", condition: "条件" }],
+          revealed: [],
+        }),
+      });
+      const events: TurnEvent[] = [];
+      for await (const event of runTurn(
+        graph,
+        { conversationId, userText: "おはよう", character },
+        conversationId,
+      )) {
+        events.push(event);
+      }
+
+      const deliveredDialogues = events
+        .filter(isChunkEvent)
+        .filter((event) => event.text.trimStart().startsWith("<dialogue>"))
+        .map((event) => event.text);
+      expect(deliveredDialogues).toEqual(dialogues(BURST_MAX_BUBBLES));
+      expect(events.filter(isChunkEvent).every((event) => !event.text.includes("unlock"))).toBe(
+        true,
+      );
+      expect(requiredAt(savedInputs, 0).foreshadowUnlocks).toEqual(["cand-cap"]);
+    });
   });
 
   test("連続の返事は保存では1ターン、次ターンの履歴では1メッセージになる（#436）", async () => {
