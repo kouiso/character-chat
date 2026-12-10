@@ -4,7 +4,7 @@ import { FakeListChatModel } from "@langchain/core/utils/testing";
 import { createMemorySummaryStore } from "@v2/db";
 import { chunkGapMs } from "@v2/db/chunk-schedule";
 import { splitChunks } from "@v2/judge";
-import { emptyLedger, exemplarForPhase } from "@v2/prompt";
+import { BURST_MAX_BUBBLES, emptyLedger, exemplarForPhase } from "@v2/prompt";
 
 import {
   buildLoreQuery,
@@ -760,6 +760,111 @@ describe("createTurnGraph", () => {
     );
     expect(burst.events.filter(isChunkEvent)).toHaveLength(4);
     expect(burst.events.filter((event) => event.type === "done")).toHaveLength(1);
+  });
+
+  describe("連続の吹き出しの上限（#360）", () => {
+    const dialogue = (n: number) => `<dialogue>台詞その${n}です</dialogue>`;
+    const dialogues = (count: number) => Array.from({ length: count }, (_, i) => dialogue(i + 1));
+    const runCap = async (reply: string, burst: boolean | undefined, regen: string[] = []) => {
+      const id = `conv-cap-${burst}-${reply.length}`;
+      const store = createMemoryTurnStore();
+      const graph = createTurnGraph({
+        model: new FakeListChatModel({ responses: [reply, ...regen] }),
+        store,
+        extendBelowRatio: 0,
+        burst,
+      });
+      const events: TurnEvent[] = [];
+      for await (const event of runTurn(
+        graph,
+        { conversationId: id, userText: "おはよう", character },
+        id,
+      )) {
+        events.push(event);
+      }
+      const deliveredTexts = (list: TurnEvent[]) =>
+        list
+          .filter(isChunkEvent)
+          .filter((e) => e.text.trimStart().startsWith("<dialogue>"))
+          .map((e) => e.text);
+      const saved = store.turns.get(id)?.[0]?.events ?? [];
+      return { delivered: deliveredTexts(events), saved: deliveredTexts(saved) };
+    };
+
+    test("上限を超えて返っても、上限までを配り、保存も同じになる", async () => {
+      const reply = `<response><action>窓辺で小さく手を振った</action>${dialogues(BURST_MAX_BUBBLES + 2).join("")}</response>`;
+      const capped = await runCap(reply, true);
+      expect(capped.delivered).toEqual(dialogues(BURST_MAX_BUBBLES));
+      expect(capped.saved).toEqual(dialogues(BURST_MAX_BUBBLES));
+      const plain = await runCap(reply, undefined);
+      expect(plain.delivered).toHaveLength(BURST_MAX_BUBBLES + 2);
+    });
+
+    test("ちょうど上限の通数は全部配り、上限+1 は最後の1通だけ外す", async () => {
+      const exact = await runCap(
+        `<response>${dialogues(BURST_MAX_BUBBLES).join("")}</response>`,
+        true,
+      );
+      expect(exact.delivered).toEqual(dialogues(BURST_MAX_BUBBLES));
+      const over = await runCap(
+        `<response>${dialogues(BURST_MAX_BUBBLES + 1).join("")}</response>`,
+        true,
+      );
+      expect(over.delivered).toEqual(dialogues(BURST_MAX_BUBBLES));
+    });
+
+    test("地の文が台詞の間に挟まっても、地の文は数えない", async () => {
+      const actions = [
+        "<action>窓辺で小さく手を振った</action>",
+        "<action>髪を耳にかけた</action>",
+      ];
+      const reply = `<response>${actions[0]}${dialogues(3).join("")}${actions[1]}${dialogues(
+        BURST_MAX_BUBBLES + 1,
+      )
+        .slice(3)
+        .join("")}</response>`;
+      const result = await runCap(reply, true);
+      expect(result.delivered).toEqual(dialogues(BURST_MAX_BUBBLES));
+    });
+
+    test("判定で落ちる台詞も枠を使うので、配る通数は上限より減る", async () => {
+      const bubbles = dialogues(BURST_MAX_BUBBLES + 1);
+      bubbles[1] = "<dialogue></dialogue>";
+      const result = await runCap(`<response>${bubbles.join("")}</response>`, true, [""]);
+      expect(result.delivered).toEqual(dialogues(BURST_MAX_BUBBLES).filter((_, i) => i !== 1));
+      expect(result.saved).toEqual(result.delivered);
+    });
+
+    test("書き直しで先頭に改行の付いた台詞が返っても、上限までしか配らない", async () => {
+      const reply = `<response><action></action>${dialogues(BURST_MAX_BUBBLES).join("")}</response>`;
+      const result = await runCap(reply, true, ["\n<dialogue>雨が止んだね</dialogue>"]);
+      expect(result.delivered).toHaveLength(BURST_MAX_BUBBLES);
+      expect(result.saved).toEqual(result.delivered);
+    });
+
+    test("書き直しで台詞が増え、書き直した台詞も判定で落ちた時、落ちた台詞は枠を使う", async () => {
+      const bubbles = dialogues(BURST_MAX_BUBBLES);
+      bubbles[1] = "<dialogue></dialogue>";
+      const reply = `<response><action></action>${bubbles.join("")}</response>`;
+      const result = await runCap(reply, true, [
+        "<dialogue>雨が止んだね</dialogue>",
+        "<dialogue></dialogue>",
+      ]);
+      expect(result.delivered).toEqual([
+        "<dialogue>雨が止んだね</dialogue>",
+        dialogue(1),
+        dialogue(3),
+        dialogue(4),
+      ]);
+    });
+
+    test("空の塊が台詞に書き直されても、台詞は上限までしか配らず保存もしない", async () => {
+      const reply = `<response><action></action>${dialogues(BURST_MAX_BUBBLES).join("")}</response>`;
+      const result = await runCap(reply, true, ["<dialogue>雨が止んだね</dialogue>"]);
+      expect(result.delivered).toHaveLength(BURST_MAX_BUBBLES);
+      expect(result.delivered).not.toContain(dialogue(BURST_MAX_BUBBLES));
+      expect(result.saved).toEqual(result.delivered);
+    });
   });
 
   test("連続の返事は保存では1ターン、次ターンの履歴では1メッセージになる（#436）", async () => {

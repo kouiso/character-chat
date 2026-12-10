@@ -16,6 +16,7 @@ import {
 import { extractVoice, judgeChunk, splitChunks } from "@v2/judge";
 import type { JudgeResult, Voice } from "@v2/judge";
 import {
+  BURST_MAX_BUBBLES,
   collectUsedPhrases,
   composeSystemPrompt,
   exemplarForPhase,
@@ -761,6 +762,31 @@ const regenerateWithDeadline = async (
   }
 };
 
+// 連続の通数の上限はプロンプトの頼みだけでは破られる。費用に直結するので、超えた吹き出し
+// 以降は配らず保存もせん（先頭から数え、地の文の塊は数えん）。
+const capBurstBubbles = (chunks: string[], burst?: boolean): string[] => {
+  if (!burst) return chunks;
+  let bubbles = 0;
+  const kept: string[] = [];
+  for (const text of chunks) {
+    if (isDialogueChunk(text)) {
+      bubbles += 1;
+      if (bubbles > BURST_MAX_BUBBLES) break;
+    }
+    kept.push(text);
+  }
+  return kept;
+};
+
+// 書き直しの結果は trim されず先頭に改行が付きうる。初期分割（trim 済み）と同じ分類にそろえる。
+const isDialogueChunk = (text: string): boolean => text.trimStart().startsWith("<dialogue>");
+
+// index の塊が台詞で、手前の台詞（判定で落ちた物も含む）が既に上限に達しているか。chunk ノードの
+// 数え方と同じにして、判定で落ちた台詞も枠を使う。
+const overBurstCap = (chunks: JudgedChunk[], index: number): boolean =>
+  isDialogueChunk(chunks[index].text) &&
+  chunks.slice(0, index).filter((item) => isDialogueChunk(item.text)).length >= BURST_MAX_BUBBLES;
+
 // 画面に出ることが決まった塊（seq < cursor かつ判定通過）の本文。繰り返し判定の比較相手と
 // 書き直しの「ここまでの本文」の両方で使う。判定で落ちた塊は画面に出とらんので入れん
 // （FR-5: 出とらん文を繰り返しと数えんし、モデルにも出とらん文の続きを書かせん）。
@@ -1011,7 +1037,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
         return { raw, generation, extended: state.extended + 1 };
       })
       .addNode("chunk", (state) => {
-        const pendingChunks = splitChunks(state.raw);
+        const pendingChunks = capBurstBubbles(splitChunks(state.raw), deps.burst);
         // extend は raw へ追記するだけなので、extend 前の塊は必ず seq 順の接頭辞になる。
         // 各塊の raw 内での開始位置を順に辿って preExtendRawLength と比べる。
         // splitChunks はタグブロックの切り出しと trim をするので、塊本文は raw の
@@ -1134,6 +1160,21 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
             attempt: current.attempt,
           } satisfies TurnEvent);
           return { cursor: state.cursor + 1, dropped: [...state.dropped, current] };
+        }
+        // 書き直しで空の塊が台詞に置き換わると、chunk ノードで数えた後に台詞が上限を超えうる。
+        // 配信と保存（ok の塊だけ）から外すため、判定を落とした形で chunks へ戻す。
+        if (deps.burst && overBurstCap(state.chunks, state.cursor)) {
+          const capped = {
+            ...current,
+            judge: {
+              ...current.judge,
+              ok: false,
+              warnings: [...current.judge.warnings, "連続の通数の上限を超えた"],
+            },
+          };
+          const chunks = [...state.chunks];
+          chunks[state.cursor] = capped;
+          return { cursor: state.cursor + 1, chunks, dropped: [...state.dropped, capped] };
         }
         runtime.writer({
           type: "chunk",
