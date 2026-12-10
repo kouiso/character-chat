@@ -192,7 +192,8 @@
 }
 
 /* 「止める」は板どおり文字つきの薬丸。アイコンだけの送信ボタンより横長でよい。 */
-.v2-talk-footer .v2-chat-form .v2-turn-stop {
+.v2-talk-footer .v2-chat-form .v2-turn-stop,
+.v2-talk-footer .v2-chat-form .v2-turn-show-all {
   width: auto;
   min-width: 0;
   padding: 0 16px;
@@ -210,7 +211,8 @@
   order: 2;
 }
 .v2-talk-footer .v2-chat-form[data-hand="left"] button[type="submit"],
-.v2-talk-footer .v2-chat-form[data-hand="left"] .v2-turn-stop {
+.v2-talk-footer .v2-chat-form[data-hand="left"] .v2-turn-stop,
+.v2-talk-footer .v2-chat-form[data-hand="left"] .v2-turn-show-all {
   order: 1;
 }
 

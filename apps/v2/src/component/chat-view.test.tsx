@@ -1997,6 +1997,56 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
   });
 
+  it("小出しの最中に全部表示を押すと、残りが一度に出て待ちの表示へ戻らない", async () => {
+    stubReplies({ 最初の発言: slowReply("前", 1) });
+    render(<ChatView characterId="a" characterName="案内役" />);
+    sendMessage("最初の発言");
+    await screen.findByText("前一");
+    expect(screen.queryByText("前二")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "全部表示" }));
+
+    expect(screen.getByText("前二")).toBeInTheDocument();
+    expect(screen.getByText("前三")).toBeInTheDocument();
+    expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "返事を止める" })).not.toBeInTheDocument();
+  });
+
+  it("最後の1塊だけ残った所で全部表示を押しても、残りを出して待ちを終える", async () => {
+    const almostDone =
+      chunk(0, "前一") + chunk(1, "前二") + chunk(2, "前三") + done(1, ',"sendAt":[0,0,60000]');
+    stubReplies({ 最初の発言: almostDone });
+    render(<ChatView characterId="a" characterName="案内役" />);
+    sendMessage("最初の発言");
+    await screen.findByText("前二");
+    expect(screen.queryByText("前三")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "全部表示" }));
+
+    expect(screen.getByText("前三")).toBeInTheDocument();
+    expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
+  });
+
+  it("全部表示の直後に次を送っても、出し切った塊が重ならない", async () => {
+    const gate = deferred();
+    stubReplies(
+      { 最初の発言: slowReply("前", 1), 次の発言: quickReply("次の返事", 2) },
+      { 次の発言: gate.promise },
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    sendMessage("最初の発言");
+    await screen.findByText("前一");
+    fireEvent.click(screen.getByRole("button", { name: "全部表示" }));
+
+    sendMessage("次の発言");
+    gate.release();
+    await screen.findByText("次の返事");
+
+    expectOrder(["前一", "前二", "前三", "次の発言", "次の返事"]);
+    expect(bubbleTexts().filter((text) => text.includes("前二"))).toHaveLength(1);
+    expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
+  });
+
   it("小出しの最中に 2 回続けて送っても、並びは送った順のまま「…」も残らない", async () => {
     const gate2 = deferred();
     const gate3 = deferred();

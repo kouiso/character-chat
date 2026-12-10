@@ -21,6 +21,14 @@ import {
 import { OptionSheet } from "./option-sheet";
 import { useChatOnline } from "../lib/chat-online";
 import { setCharacterKept } from "../lib/meet";
+import {
+  ATTITUDE_CHIPS,
+  RELATION_CHIPS,
+  readMeetTaste,
+  sortByTaste,
+  writeMeetTaste,
+} from "../lib/meet-taste";
+import { MeetTasteSheet } from "./meet-taste-sheet";
 
 import "./make-screen.css";
 import "./meet-screen.css";
@@ -34,10 +42,6 @@ type Toast =
   | { kind: "kept" }
   | { kind: "skipped" }
   | { kind: "keep-failed" | "offline"; retryId: string };
-
-// 板の札 2 段（状況・関係／相手の態度。MeetList）
-const RELATION_CHIPS = ["同棲", "職場", "禁断", "再会", "初対面"] as const;
-const ATTITUDE_CHIPS = ["甘々", "強気", "受け身", "ツンデレ", "そっけない"] as const;
 
 const WANT_LABELS: Record<WantFilter, string> = {
   all: "すべての子",
@@ -354,7 +358,7 @@ const MeetToast = ({
   );
 };
 
-const MeetDeckEmpty = ({ onReset }: { onReset: () => void }) => (
+const MeetDeckEmpty = ({ onReset, onTaste }: { onReset: () => void; onTaste: () => void }) => (
   <div className="v2-meet-deck">
     <div className="v2-meet-state">
       <div className="v2-meet-state-title">ひととおり会いました</div>
@@ -362,6 +366,9 @@ const MeetDeckEmpty = ({ onReset }: { onReset: () => void }) => (
       <div className="v2-meet-state-actions">
         <button type="button" className="v2-meet-quiet-button" onClick={onReset}>
           はじめから見る
+        </button>
+        <button type="button" className="v2-meet-quiet-button" onClick={onTaste}>
+          好みを選びなおす
         </button>
         <Link to="/characters/new" className="v2-meet-quiet-button primary">
           自分でつくる
@@ -550,6 +557,7 @@ const MeetDeck = ({
   setSkipped,
   onKept,
   onShowKept,
+  onTaste,
   toast,
   setToast,
 }: {
@@ -560,6 +568,7 @@ const MeetDeck = ({
   setSkipped: React.Dispatch<React.SetStateAction<string[]>>;
   onKept: (id: string) => void;
   onShowKept: () => void;
+  onTaste: () => void;
   toast: Toast | null;
   setToast: (toast: Toast | null) => void;
 }) => {
@@ -650,7 +659,7 @@ const MeetDeck = ({
         />
       ) : (
         <>
-          <MeetDeckEmpty onReset={() => setSkipped([])} />
+          <MeetDeckEmpty onReset={() => setSkipped([])} onTaste={onTaste} />
           {toast && (
             <MeetToast
               toast={toast}
@@ -1004,6 +1013,15 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
   const [want, setWant] = useState<WantFilter>("all");
   const [listKind, setListKind] = useState<"catalog" | "meet">("catalog");
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
+  const [taste, setTaste] = useState({ answered: true, tags: [] as string[] });
+  const [tasteOpen, setTasteOpen] = useState(false);
+  const [tasteError, setTasteError] = useState<string | null>(null);
+  useEffect(() => {
+    const stored = readMeetTaste();
+    setTaste(stored);
+    setTasteOpen(!stored.answered);
+  }, []);
+  const ordered = useMemo(() => [...sortByTaste(items, taste.tags)], [items, taste.tags]);
 
   // 知らせは 6 秒で消す（板は消え方を書いていないので、次の操作まで残り過ぎない程度）
   useEffect(() => {
@@ -1019,7 +1037,7 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
       <MeetHead mode={mode} onMode={setMode} />
       {mode === "deck" ? (
         <MeetDeck
-          items={items}
+          items={ordered}
           keptIds={keptIds}
           skipped={skippedIds}
           setSkipped={setSkippedIds}
@@ -1029,6 +1047,7 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
             setListKind("meet");
             setMode("list");
           }}
+          onTaste={() => setTasteOpen(true)}
           toast={toast}
           setToast={setToast}
         />
@@ -1054,7 +1073,7 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
             <CatalogListView />
           ) : (
             <MeetListView
-              items={items}
+              items={ordered}
               keptIds={keptIds}
               want={want}
               onWant={setWant}
@@ -1062,6 +1081,31 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
             />
           )}
         </>
+      )}
+      {tasteOpen && (
+        <MeetTasteSheet
+          initial={taste.tags}
+          error={tasteError}
+          onDecide={(tags) => {
+            const saved = writeMeetTaste(tags);
+            setTaste({ answered: true, tags });
+            if (saved) {
+              setTasteError(null);
+              setTasteOpen(false);
+            } else
+              setTasteError(
+                "好みを端末へ残せませんでした。今は並びに効いていますが、次に開く時はもう一度選ぶことになります。",
+              );
+          }}
+          onCancel={() => {
+            if (!taste.answered) {
+              writeMeetTaste([]);
+              setTaste({ answered: true, tags: [] });
+            }
+            setTasteError(null);
+            setTasteOpen(false);
+          }}
+        />
       )}
     </div>
   );
