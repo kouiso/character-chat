@@ -21,10 +21,13 @@ const run = async <T>(
 ): Promise<T> => {
   const database = await openDatabase();
   try {
+    // 要求が成功しても書き込みの確定で失敗することがあるので、取引の完了まで待つ。
     return await new Promise<T>((resolve, reject) => {
-      const request = action(database.transaction(STORE_NAME, mode).objectStore(STORE_NAME));
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      const transaction = database.transaction(STORE_NAME, mode);
+      const request = action(transaction.objectStore(STORE_NAME));
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = () => reject(transaction.error ?? request.error);
+      transaction.onerror = () => reject(transaction.error ?? request.error);
     });
   } finally {
     database.close();

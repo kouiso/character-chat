@@ -242,15 +242,27 @@ describe("アプリへの印の受け渡し", () => {
       pad: "x".repeat(4096),
     });
     const encoded = new TextEncoder().encode(form.toString());
-    // 少しずつ流れてくる本文（申告の無い送り方）を作る。
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        for (let offset = 0; offset < encoded.length; offset += 256) {
-          controller.enqueue(encoded.slice(offset, offset + 256));
-        }
-        controller.close();
+    // 少しずつ流れてくる本文（申告の無い送り方）を作り、どこまで読まれたかを数える。
+    const CHUNK = 256;
+    const totalChunks = Math.ceil(encoded.length / CHUNK);
+    let pulled = 0;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (pulled >= totalChunks) {
+            controller.close();
+            return;
+          }
+          controller.enqueue(encoded.slice(pulled * CHUNK, (pulled + 1) * CHUNK));
+          pulled += 1;
+        },
+        cancel() {
+          cancelled = true;
+        },
       },
-    });
+      { highWaterMark: 0 },
+    );
     const response = await handleNativeHandoff(
       new Request("https://example.com/native/handoff", {
         method: "POST",
@@ -263,5 +275,8 @@ describe("アプリへの印の受け渡し", () => {
       } as RequestInit),
     );
     expect(response.status).toBe(400);
+    // 上限を越えた所で読むのを止め、残りは読まずに捨てる。
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeLessThan(totalChunks);
   });
 });
