@@ -7,7 +7,10 @@ const chunk = {
   type: "chunk",
   seq: 0,
   text: "synthetic chunk",
-  judge: judgeChunk("synthetic chunk", { previousChunks: [], voice: extractVoice("synthetic") }),
+  judge: await judgeChunk("synthetic chunk", {
+    previousChunks: [],
+    voice: extractVoice("synthetic"),
+  }),
   attempt: 1,
   preExtend: false,
 } satisfies ChatSseEvent;

@@ -1370,7 +1370,7 @@ describe("ChatRoom", () => {
         characterId,
       });
       const insert = state.sqlite.prepare("INSERT INTO events (job_id,event) VALUES (?,?)");
-      const judge = judgeChunk("synthetic fixture", {
+      const judge = await judgeChunk("synthetic fixture", {
         previousChunks: [],
         voice: extractVoice("synthetic"),
       });

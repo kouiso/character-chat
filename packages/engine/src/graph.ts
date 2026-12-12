@@ -13,7 +13,7 @@ import {
   StateGraph,
   type BaseCheckpointSaver,
 } from "@langchain/langgraph";
-import { extractVoice, judgeChunk, splitChunks } from "@v2/judge";
+import { extractVoice, judgeChunk, splitChunks, type AiRun } from "@v2/judge";
 import type { JudgeResult, Voice } from "@v2/judge";
 import {
   BURST_MAX_BUBBLES,
@@ -357,6 +357,8 @@ export type TurnGraphDeps = {
   // false の呼び出し（アプリ）は塊の確定イベントだけを使い token を捨てるので、配信済みを
   // 理由に逃げ道へ切り替えんのは不要で、途中で切れた試行でも次の候補を試せる。
   streamsToCaller?: boolean;
+  // #459: 規則を通った塊の口調を clef-2 に聞く束ね。無ければ規則だけの判定（今までどおり）。
+  ai?: AiRun;
 };
 
 // 止めの合図を各呼び出しの締切 controller へ連結する。合図は 1 方向なので片側だけ。
@@ -877,6 +879,10 @@ export const regenReasonLines = (judge: JudgeResult, voice: Voice, selfName: str
     lines.push(
       "タグは <action>・<dialogue>・<inner> だけを使い、開いたら閉じる。Markdown の記号・コードの囲み・話者の札は書かん。<inner> は 1 返事に 1 回・120 字以内。",
     );
+  if (judge.reasons.includes("tone"))
+    lines.push(
+      "口調がキャラのシートと合っとらん。シートの語尾・一人称・話し方のまま書け。キャラに無い喋り方をさせるな。",
+    );
   if (judge.reasons.includes("empty")) lines.push("空にせず、この段落を書く。");
   return lines;
 };
@@ -1096,7 +1102,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           foreshadowUnlockIds,
         };
       })
-      .addNode("judge_chunk", (state) => {
+      .addNode("judge_chunk", async (state) => {
         const text = state.pendingChunks[state.cursor];
         const previousChunks = [
           // お手本はモデルが丸写しする（2026-09-04 v2 arm、絶頂ターンが EXEMPLAR_CLIMAX を逐語再現）。
@@ -1109,17 +1115,22 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           ...acceptedChunkTexts(state).slice(-20),
           ...(state.chunks[state.cursor] ? [state.chunks[state.cursor].text] : []),
         ];
-        const judge = judgeChunk(text, {
-          previousChunks,
-          voice: extractVoice(state.character.systemPrompt),
-          selfName: state.character.name,
-          pov: deps.pov,
-          userText: state.userText,
-          // 受理済みの塊だけ数える。落とされた inner の前科で正規の 1 個目を塞がんよう。
-          priorInnerCount: state.chunks.filter(
-            (chunkItem) => chunkItem.judge.ok && /<inner>/.test(chunkItem.text),
-          ).length,
-        });
+        const judge = await judgeChunk(
+          text,
+          {
+            previousChunks,
+            voice: extractVoice(state.character.systemPrompt),
+            selfName: state.character.name,
+            pov: deps.pov,
+            userText: state.userText,
+            // 受理済みの塊だけ数える。落とされた inner の前科で正規の 1 個目を塞がんよう。
+            priorInnerCount: state.chunks.filter(
+              (chunkItem) => chunkItem.judge.ok && /<inner>/.test(chunkItem.text),
+            ).length,
+            sheet: state.character.systemPrompt,
+          },
+          { ai: deps.ai },
+        );
         const attempt = state.attempts[state.cursor] ?? 1;
         const chunks = [...state.chunks];
         const judged: JudgedChunk = {

@@ -66,12 +66,18 @@ describe("ChatView message 表示接続", () => {
         encoder.encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`),
       );
     };
+    // SSE の形の試験なので judge の中身は試験対象ではない。同期的に emit する必要があるため
+    // 判定は事前に1回だけ評価して使い回す（text ごとの判定結果の正しさは judge の試験が見る）。
+    const judgeFixture = await judgeChunk("合成の塊", {
+      previousChunks: [],
+      voice: extractVoice("合成案内役"),
+    });
     const emitChunk = (seq: number, text: string) =>
       emit({
         type: "chunk",
         seq,
         text,
-        judge: judgeChunk(text, { previousChunks: [], voice: extractVoice("合成案内役") }),
+        judge: judgeFixture,
         attempt: 1,
         preExtend: false,
       });
