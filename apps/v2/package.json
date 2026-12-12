@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vite dev --port 3100",
     "build": "vite build",
+    "build:native-shell": "vite build --config native-shell/vite.config.ts",
+    "cap:sync": "pnpm build:native-shell && cap sync",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "lint": "oxlint --config ../../.oxlintrc.v2.json .",
@@ -27,6 +29,8 @@
   "dependencies": {
     "@block65/webcrypto-web-push": "^2.0.0",
     "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.7.1",
     "@capacitor/ios": "^8.7.1",
     "@langchain/core": "^1.2.9",

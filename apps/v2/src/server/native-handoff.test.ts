@@ -214,4 +214,69 @@ describe("アプリへの印の受け渡し", () => {
     bogus[0] = 4;
     expect((await open({ state: STATE, key: toBase64Url(bogus) })).status).toBe(400);
   });
+
+  it("長すぎる鍵は解読に回さず断る", async () => {
+    expect((await open({ state: STATE, key: "A".repeat(10_000) })).status).toBe(400);
+  });
+
+  it("長さの申告が上限を超える押下は、本文を読まずに断る", async () => {
+    const { raw } = await createAppKey();
+    const response = await handleNativeHandoff(
+      new Request("https://example.com/native/handoff", {
+        method: "POST",
+        headers: withHeaders(
+          { token: TOKEN, fetchSite: "same-origin" },
+          { "content-type": "application/x-www-form-urlencoded", "content-length": "4096" },
+        ),
+        body: new URLSearchParams({ state: STATE, key: toBase64Url(raw) }).toString(),
+      }),
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it("長さを申告せずに上限を超えて送られた押下は、読むのを止めて断る", async () => {
+    const { raw } = await createAppKey();
+    const form = new URLSearchParams({
+      state: STATE,
+      key: toBase64Url(raw),
+      pad: "x".repeat(4096),
+    });
+    const encoded = new TextEncoder().encode(form.toString());
+    // 少しずつ流れてくる本文（申告の無い送り方）を作り、どこまで読まれたかを数える。
+    const CHUNK = 256;
+    const totalChunks = Math.ceil(encoded.length / CHUNK);
+    let pulled = 0;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (pulled >= totalChunks) {
+            controller.close();
+            return;
+          }
+          controller.enqueue(encoded.slice(pulled * CHUNK, (pulled + 1) * CHUNK));
+          pulled += 1;
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const response = await handleNativeHandoff(
+      new Request("https://example.com/native/handoff", {
+        method: "POST",
+        headers: withHeaders(
+          { token: TOKEN, fetchSite: "same-origin" },
+          { "content-type": "application/x-www-form-urlencoded" },
+        ),
+        body,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(response.status).toBe(400);
+    // 上限を越えた所で読むのを止め、残りは読まずに捨てる。
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeLessThan(totalChunks);
+  });
 });

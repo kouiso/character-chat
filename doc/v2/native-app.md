@@ -4,8 +4,9 @@ v2 を Android・iOS のアプリとして動かす土台。親の課題は #462
 
 ## 作り
 
-- アプリは本番の Worker の画面（`https://character-chat.kouiso.workers.dev`）をそのまま読む。画面はアプリに同梱しない（#462 の A 案）。
-- 設定は `apps/v2/capacitor.config.ts`。`webDir`（`apps/v2/native-shell`）は Capacitor が必須にする置き場で、普段は表示されない。
+- アプリは本番の Worker の画面（`https://character-chat.kouiso.workers.dev`）をそのまま読む。本番の画面はアプリに同梱しない（#462 の A 案）。
+- アプリに同梱するのは、開いた時の最初の画面（`apps/v2/native-shell`）だけ。ここでログインの受け渡し（下）を済ませてから本番の画面へ進む。手順は `apps/v2/src/native/`。
+- 設定は `apps/v2/capacitor.config.ts`。WebView の中で開くのは本番のホストだけ（`server.allowNavigation`）。Access のログイン画面や Google は外のブラウザで開く。
 - ネイティブのプロジェクトは `apps/v2/android`（Android Studio）と `apps/v2/ios`（Xcode、Swift Package Manager）。Capacitor の生成物なので、フォーマッタの対象から外している。
 - Android はクラウドのバックアップと端末間の移行の両方からアプリのデータを外している。ログイン後に Access の印を WebView の Cookie に置くので、その印を端末の外へ出さないため。`android:allowBackup="false"` だけでは Android 12 以降の端末間の移行が止まらないので、`res/xml/backup.xml`（`dataExtractionRules`）で両方を外す。Android の資源の名前はハイフンを使えないので、名前は 1 語にした。
 - 署名鍵（`*.jks`・`*.keystore`）と `google-services.json` は `apps/v2/android/.gitignore` で無視している。リリース用の鍵をコミットしないため。
@@ -13,7 +14,8 @@ v2 を Android・iOS のアプリとして動かす土台。親の課題は #462
 
 ## まだ動かないこと
 
-- ログイン: 入口の Cloudflare Access（Google）は、アプリの中の画面ではログインできない（Google が WebView の中のログインを止める）。Worker 側の受け渡し口（下の「ログインの受け渡し」）はあるが、アプリ側の受け取りはまだ無い（#462 の段階 2）。
+- ログインの受け渡しは、実機でまだ確かめていない（このリポジトリの作業環境に Android SDK と Xcode が無い）。確かめることは下の「実機で確かめること」。
+- 使っている間に Access のログインが切れると、本番の画面が Access のログイン画面へ移ろうとして外のブラウザが開き、アプリの画面はそのまま残る。アプリを開き直すと最初の画面に「ログインし直す」が出るので、そこから受け渡しをやり直せる。自動で戻す仕組みは #462 の残り。
 - 音声通話: 聞き取りに使う Web Speech API がアプリの中の画面に無い。ネイティブの部品へ替える（#462 の段階 3）。
 
 ## ログインの受け渡し
@@ -21,10 +23,20 @@ v2 を Android・iOS のアプリとして動かす土台。親の課題は #462
 アプリは認証を持たない。外のブラウザで Access を通り、その印（Access の JWT）をアプリへ渡してもらう。Worker 側は `apps/v2/src/server/native-handoff.ts`。
 
 1. アプリが使い捨ての P-256 の鍵の組と、乱数の `state`（base64url で 22〜128 文字）を作る。
-2. アプリが外のブラウザ（Android は Custom Tabs、iOS は `ASWebAuthenticationSession`）で `/native/handoff?state=…&key=…` を開く。`key` は公開鍵の非圧縮形（65 バイト）の base64url。
+2. アプリが外のブラウザ（Android は Custom Tabs、iOS は SFSafariViewController。`@capacitor/browser`）で `/native/handoff?state=…&key=…` を開く。`key` は公開鍵の非圧縮形（65 バイト）の base64url。
 3. Access を通ったブラウザに確認ページが出る。本人が「アプリにログインする」を押すと、Worker は `com.kouiso.characterchat://handoff#state=…&epk=…&iv=…&ct=…` へ戻す。
 4. アプリは `state` が自分の出したものか確かめてから、`epk`（Worker の使い捨て公開鍵）と自分の秘密鍵で ECDH し、HKDF-SHA256（salt は `state`、info は `character-chat native handoff v1`）で AES-256-GCM の鍵を作り、`ct` を開く（`iv` は 12 バイト、AAD は `state`）。中身が Access の JWT。
-5. アプリは JWT を WebView の `CF_Authorization` Cookie（本番のホスト宛て）に置いて画面を読み直す。
+5. アプリは JWT を WebView の `CF_Authorization` Cookie（本番のホスト宛て）に置き、本番の画面へ進む。
+
+アプリ側の手順は `apps/v2/src/native/launcher.ts`。
+
+- 外のブラウザにいる間に Android がアプリを畳んでも受け取れるよう、依頼（`state` と、取り出せん形の秘密鍵）を端末の IndexedDB に 10 分だけ置く。
+- 自分の依頼と `state` が合わん戻りや、開けん戻りは捨てる。本物の戻りを待てるよう、依頼は消さない。
+- 次に開いた時は、覚えておいた印の期限（JWT の `exp`）まで 1 分以上あれば受け渡しを飛ばす。印そのものは WebView の Cookie にしか置かない。
+- 起動時は同じ戻りが起動 URL とイベントの両方から届き、Android でアプリが作り直された時は起動の処理と戻りの受け取りが同時に走る。手順は一つずつ順に処理し、同じ戻りは一度だけ受け取る。ログインの途中でアプリが作り直されても、新しい依頼で上書きせずに戻りを待つ。
+- Access がログアウトなどで期限より前に印を受け付けなくなった時は、本番の画面へ移れず最初の画面に残る。そこに「ログインし直す」が出る。
+- iOS は Cookie を WKWebView へ写し終わる前に返るので、本番の画面へ移る前に少し待つ。
+- Cookie は Capacitor の `CapacitorCookies` で置くので、`HttpOnly` が付かない。本番の画面の JavaScript から読める点は、Access 自身が置く Cookie より弱い。
 
 独自 URL スキームは他のアプリも名乗れるので、印は暗号化して渡す。端末に入った別のアプリが自分でこの道を開けば印を取れてしまうので、本人が確認ページで押した時だけ渡し、他のサイトからの押下と埋め込みは断る。確認ページの押下は、Chrome が独自スキームへ移る時に求める「人の操作」も兼ねる。この残りの心配を無くすには検証済みのリンク（Android App Links・iOS Universal Links）が要るが、`/.well-known` を Access の外に出す設定が要るので、持ち主が決める。
 
@@ -34,9 +46,16 @@ Mac で、リポジトリの直下から。
 
 ```sh
 pnpm install
-pnpm --filter @v2/app exec cap sync
+pnpm --filter @v2/app cap:sync   # 最初の画面（native-shell/dist）を作ってから cap sync する
 pnpm --filter @v2/app exec cap open android   # Android Studio が開く
 pnpm --filter @v2/app exec cap open ios       # Xcode が開く
 ```
 
 ストアへの提出と、有料の開発者アカウントの作成はしない（持ち主が決める）。
+
+## 実機で確かめること
+
+- Android の Custom Tabs と iOS の SFSafariViewController で、確認ページの押下（フォームの POST の後、`com.kouiso.characterchat://handoff` への 303）でアプリへ戻ること。
+- Access が POST にも `Cf-Access-Jwt-Assertion` を付けること（付かなければ押下が 403 になる）。
+- 受け取った印を Cookie に置いた後、本番の画面が Access のログインを挟まずに開くこと（iOS は待ち時間が足りているか）。
+- 外のブラウザにいる間にアプリを畳んでから戻っても（Android の開発者向けオプション「アクティビティを保持しない」で試せる）、ログインが通ること。
