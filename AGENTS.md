@@ -51,6 +51,7 @@ Novita API 直、モデルは固定。codex 経由や macmini `$imagegen` は使
 
 - ファイル名とディレクトリ名は英語小文字単数形のケバブケース（例: `chat-input.tsx`）。
 - コメントは日本語で「なぜ」だけ書く。
+- 例外: `apps/v2/android` と `apps/v2/ios` の Capacitor・Gradle・Xcode の生成物（`variables.gradle`、`AppDelegate.swift`、テンプレートの英語コメントなど）は生成されたままにする。名前や中身を変えると `cap sync` や Capacitor の更新で壊れるか上書きされるため。自分で書き足すネイティブのコードには上の 2 つを当てる。
 - アダルト内容や秘匿情報を含む課題は GitHub Issue に書かず、Linear（RIT-）に書く。
 
 ## レビュー
