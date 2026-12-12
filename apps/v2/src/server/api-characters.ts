@@ -44,17 +44,23 @@ const privateJson = (body: unknown, status = 200): Response =>
 
 const message = (status: number, text: string): Response => privateJson({ message: text }, status);
 
-const mutationRequestError = (request: Request): Response | null => {
+// 同一出所だけを許す検査。分岐を本体から分けておく（複雑さの上限がある）
+const crossOriginError = (request: Request): Response | null => {
   const origin = request.headers.get("origin");
-  if (origin) {
-    try {
-      if (new URL(origin).origin !== origin || origin !== new URL(request.url).origin) {
-        return message(403, "リクエストを確認してください。");
-      }
-    } catch {
+  if (!origin) return null;
+  try {
+    if (new URL(origin).origin !== origin || origin !== new URL(request.url).origin) {
       return message(403, "リクエストを確認してください。");
     }
+  } catch {
+    return message(403, "リクエストを確認してください。");
   }
+  return null;
+};
+
+const mutationRequestError = (request: Request): Response | null => {
+  const originError = crossOriginError(request);
+  if (originError) return originError;
   if (request.headers.get("sec-fetch-site")?.toLowerCase() === "cross-site") {
     return message(403, "リクエストを確認してください。");
   }
