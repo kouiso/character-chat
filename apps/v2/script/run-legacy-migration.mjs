@@ -1,8 +1,8 @@
 // 旧会話・旧記憶メモ・検索の塊の取り込みを外から流す道具（RIT-77・RIT-78）。
 //   run-legacy-migration.mjs <URL> [--mode conversations|memory|corpus] [--source-owner <札>]
 //     [--out <確認だけの結果.json>] [--apply --expected-file <確認だけの結果.json>] [--verify] [--search]
-// 認証は RIT-80 と同じ名前: V2_BASIC_USER/V2_BASIC_PASSWORD（Basic）か
-// CF_ACCESS_CLIENT_ID/CF_ACCESS_CLIENT_SECRET（Access）。1ページずつ送る。
+// 入口は Cloudflare Access なので、CF_ACCESS_CLIENT_ID/CF_ACCESS_CLIENT_SECRET
+// （サービストークン）で通る。1ページずつ送る。
 // --apply の後に --verify を頼まれた時は、検索箱の反映を待って 60 秒後に流す。
 // verify-memory --search で retrievable が偽の物が残れば 60 秒おきに 2 回まで流し直す。
 import { readFileSync, writeFileSync } from "node:fs";
@@ -43,13 +43,8 @@ if (
 // サーバーが 400 を返す前にこちらで 10 に畳む。
 const limit = values.limit === undefined ? 10 : Number.parseInt(values.limit, 10);
 const headers = { "content-type": "application/json" };
-const basicUser = process.env.V2_BASIC_USER ?? "";
-const basicPassword = process.env.V2_BASIC_PASSWORD ?? "";
 const accessId = process.env.CF_ACCESS_CLIENT_ID ?? "";
 const accessSecret = process.env.CF_ACCESS_CLIENT_SECRET ?? "";
-if (basicUser && basicPassword) {
-  headers.Authorization = `Basic ${Buffer.from(`${basicUser}:${basicPassword}`).toString("base64")}`;
-}
 if (accessId && accessSecret) {
   headers["CF-Access-Client-Id"] = accessId;
   headers["CF-Access-Client-Secret"] = accessSecret;

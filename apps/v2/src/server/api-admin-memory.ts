@@ -1,5 +1,5 @@
 // POST /api/admin/memory-reindex — 索引の失敗を戻す・記憶を全部入れ直す運用の口（RIT-74 FR-6/FR-8）。
-// 認可は api-admin-migration と同じく入口の Basic 認証・Cloudflare Access に任せ、この口では確かめない。
+// 認可は api-admin-migration と同じく入口の Cloudflare Access に任せ、この口では確かめない。
 // 対象は LOCAL_USER_ID の会話だけ（v2_conversation.user_id が境界）。戻した job は
 // 次の送り（ChatRoom alarm の publishMemories）で拾われて索引をやり直す。
 import { createDb, describeError, resetAllMemoryIndex, resetFailedMemoryIndex } from "@v2/db";

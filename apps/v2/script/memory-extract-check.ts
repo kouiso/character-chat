@@ -3,7 +3,7 @@
 // 使い方: pnpm exec tsx apps/v2/script/memory-extract-check.ts --env staging
 // 要る変数（無い時は実行せず「未確認」で止まる）:
 //   V2_STAGING_URL … staging の Worker の URL（例 https://character-chat-staging.<acct>.workers.dev）
-//   BASIC_AUTH_USERNAME / BASIC_AUTH_PASSWORD … staging の secret と同じ値
+//   CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET … staging の Access を通るサービストークン
 //   CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID … D1 を読むため（SELECT だけ）
 //   V2_CHECK_CHARACTER_ID … 省略時は直近の v2 会話が使ったキャラを使う
 // OPENROUTER_API_KEY は staging の Worker の secret なので手元には要らない。
@@ -22,8 +22,8 @@ const TURN_TIMEOUT_MS = 240_000;
 
 const REQUIRED_VARS = [
   "V2_STAGING_URL",
-  "BASIC_AUTH_USERNAME",
-  "BASIC_AUTH_PASSWORD",
+  "CF_ACCESS_CLIENT_ID",
+  "CF_ACCESS_CLIENT_SECRET",
   "CLOUDFLARE_API_TOKEN",
   "CLOUDFLARE_ACCOUNT_ID",
 ] as const;
@@ -34,10 +34,11 @@ const unverified = (reason: string): never => {
   process.exit(0);
 };
 
-const authHeader = (): string =>
-  `Basic ${Buffer.from(
-    `${process.env.BASIC_AUTH_USERNAME}:${process.env.BASIC_AUTH_PASSWORD}`,
-  ).toString("base64")}`;
+// staging の入口は Cloudflare Access。人のログインの代わりにサービストークンで通る。
+const accessHeaders = (): Record<string, string> => ({
+  "CF-Access-Client-Id": process.env.CF_ACCESS_CLIENT_ID ?? "",
+  "CF-Access-Client-Secret": process.env.CF_ACCESS_CLIENT_SECRET ?? "",
+});
 
 // D1 は SELECT 専用で読む。staging の DB 名・env 名は wrangler.jsonc の束ねと同じ。
 const queryD1 = <T>(sql: string): T[] => {
@@ -108,7 +109,7 @@ const sendTurn = async (
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: authHeader(),
+      ...accessHeaders(),
     },
     body: JSON.stringify({
       conversationId,
@@ -144,7 +145,7 @@ const waitLearned = async (
   )}/memories/learned?conversationId=${encodeURIComponent(conversationId)}&turn=${turn}`;
   for (;;) {
     const response = await fetch(url, {
-      headers: { authorization: authHeader() },
+      headers: accessHeaders(),
     });
     if (!response.ok) throw new Error(`learned GET failed: HTTP ${response.status}`);
     const body = (await response.json()) as LearnedResponse;
@@ -202,11 +203,13 @@ const checkPreconditions = async (): Promise<string> => {
   if (missing.length > 0) unverified(`環境変数が無い: ${missing.join(", ")}`);
   const base = (process.env.V2_STAGING_URL ?? "").replace(/\/$/, "");
   const health = await fetch(`${base}/api/health`, {
-    headers: { authorization: authHeader() },
+    headers: accessHeaders(),
     signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
   if (!health?.ok)
-    unverified(`GET ${base}/api/health が 200 を返さない（URL・Basic 認証を確かめる）`);
+    unverified(
+      `GET ${base}/api/health が 200 を返さない（URL・Access のサービストークンを確かめる）`,
+    );
   return base;
 };
 

@@ -5,12 +5,18 @@
 資格情報は Cloudflare の secret と手元の `.dev.vars` だけに置く。repo・PR 本文・
 ログ・ビルド成果物へは書かん。
 
+## 入口の認証
+
+ログインは Worker の前段の Cloudflare Access（Google ログイン）が担い、アプリ自身は認証を持たない（#461）。
+本番 `character-chat` と `character-chat-staging` はそれぞれ別の Access アプリで守る。誰を通すかは
+Access のポリシーで決め、repo には書かん。手元（`pnpm dev`）には Access が無いので、そのまま開ける。
+staging を外から叩く確かめ script は、Access のサービストークン（`CF_ACCESS_CLIENT_ID` /
+`CF_ACCESS_CLIENT_SECRET`）を環境変数で渡す。
+
 ## 必要な secret
 
 | 名前 | 用途 | 無い時の挙動 |
 |---|---|---|
-| `BASIC_AUTH_USERNAME` | 入口 BASIC 認証のユーザー名（コロン不可） | 全リクエスト 503 |
-| `BASIC_AUTH_PASSWORD` | 入口 BASIC 認証のパスワード | 全リクエスト 503 |
 | `OPENROUTER_API_KEY` | 返事生成のモデル呼び出し | チャット送信が 503 |
 | `SLACK_ERROR_WEBHOOK_URL` | 失敗の知らせの送り先（Slack 受け口） | 知らせは送られず記録だけ残る。訓練 API は 503 |
 
@@ -48,11 +54,9 @@ pnpm run deploy:staging   # 試し用 character-chat-staging
 
 ```sh
 cd apps/v2
-pnpm exec wrangler secret put BASIC_AUTH_USERNAME --env rag   # 値を貼る（履歴に残さんためプロンプトで）
-pnpm exec wrangler secret put BASIC_AUTH_PASSWORD --env rag
-pnpm exec wrangler secret put OPENROUTER_API_KEY --env rag
+pnpm exec wrangler secret put OPENROUTER_API_KEY --env rag   # 値を貼る（履歴に残さんためプロンプトで）
 # staging は --env staging を付ける
-pnpm exec wrangler secret put BASIC_AUTH_USERNAME --env staging
+pnpm exec wrangler secret put OPENROUTER_API_KEY --env staging
 ```
 
 `wrangler secret put` はビルド済みの設定へ転送されず `wrangler.jsonc` を読むので、
@@ -63,8 +67,6 @@ pnpm exec wrangler secret put BASIC_AUTH_USERNAME --env staging
 `apps/v2/.dev.vars`（git の無視対象、初回 0600 で作る）に同じ名前で書く:
 
 ```sh
-BASIC_AUTH_USERNAME=<手元用>
-BASIC_AUTH_PASSWORD=<手元用>
 OPENROUTER_API_KEY=<実機でモデルを呼ぶ時だけ>
 APP_ENV=test
 V2_FAKE_MODEL=1

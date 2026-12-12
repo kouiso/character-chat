@@ -43,7 +43,7 @@ node apps/v2/script/run-legacy-migration.mjs <URL> [--mode conversations|memory|
 
 `--source-owner` は conversations・memory の時に要る（corpus は共有なので要らない）。`--verify` は mode に対応する verify（conversations→verify-conversations・memory→verify-memory・corpus→verify-corpus）を全ページ流す。`--search` は verify-memory で retrievable の検査を点ける。`--apply` の後の `--verify` は検索箱の反映を待って 60 秒後に流し、retrievable が偽の物が残れば 60 秒おきに 2 回まで流し直す。
 
-認証は RIT-80 と同じ名前: `V2_BASIC_USER`/`V2_BASIC_PASSWORD`（Basic）か `CF_ACCESS_CLIENT_ID`/`CF_ACCESS_CLIENT_SECRET`（Access）。1 ページずつ送る。`--apply` で 409 を受けたら止まって確認だけからやり直す（書けたページは残る）。検索箱が使えなければ「検索箱が使えません（V2_RAG_ENABLED と束ねを確かめてください）」と出て終了コード 1。終了コードは `failures` が 0 で、`--verify` の時は `not_imported`・`mismatch`・`source_changed`・`not_indexed`・missing・retrievable 偽が全部 0 の時だけ 0。
+認証は入口の Cloudflare Access を `CF_ACCESS_CLIENT_ID`/`CF_ACCESS_CLIENT_SECRET`（サービストークン）で通る。1 ページずつ送る。`--apply` で 409 を受けたら止まって確認だけからやり直す（書けたページは残る）。検索箱が使えなければ「検索箱が使えません（V2_RAG_ENABLED と束ねを確かめてください）」と出て終了コード 1。終了コードは `failures` が 0 で、`--verify` の時は `not_imported`・`mismatch`・`source_changed`・`not_indexed`・missing・retrievable 偽が全部 0 の時だけ 0。
 
 ## 本番へ書く時の順番
 
@@ -94,11 +94,7 @@ V2_LOCAL_PERSIST_ROOT=/absolute/path/to/restored-d1 pnpm --filter @v2/app dev
 全件を最後のページまで検査するには同梱のスクリプトを使う。不合格が1件でも在れば終了コード1で、合計と不合格の一覧を `.work/report/` へ Markdown で残す。
 
 ```sh
-# BASIC 認証
-V2_BASIC_USER=... V2_BASIC_PASSWORD=... \
-  node apps/v2/script/verify-character-check.mjs https://character-chat-staging.kouiso.workers.dev
-
-# Cloudflare Access（サービストークン）
+# 入口は Cloudflare Access なので、サービストークンで通る
 CF_ACCESS_CLIENT_ID=... CF_ACCESS_CLIENT_SECRET=... \
   node apps/v2/script/verify-character-check.mjs https://character-chat-staging.kouiso.workers.dev
 ```

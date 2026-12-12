@@ -47,7 +47,7 @@ description: 動作確認の証跡（スクショ・画面録画・注釈つき�
 
 - **普通の画面:** Playwright のスクリプトを Node で直接動かす。`chromium.launch({ headless: true, args: ['--mute-audio'] })`、動画は `browser.newContext({ recordVideo: { dir, size } })`。`page.on('console')` と `page.on('response')` で、console のエラーと 400 番台以上の応答も控える。押す対象が画面の外にある時は `locator.scrollIntoViewIfNeeded()` で見える位置に出してから撮る。
 - **ログインが要る本番の画面（v1）:** skill `prod-verify` の手順（サービストークン）で入る。普段使いのブラウザのプロファイルは使わない。`page.route` で `route.continue` にヘッダーを足すだけの注入は偽物ではない（`script/verify/prod-shot.ts`）。応答を返す `fulfill` は偽物扱いになる。
-- **v2:** `apps/v2` で `pnpm dev`（port 3100）を起動して撮る。認証は `.dev.vars` の Basic 認証。
+- **v2:** `apps/v2` で `pnpm dev`（port 3100）を起動して撮る。手元のアプリには認証が無い（ログインは出した先の Cloudflare Access が担う）。
 - **有料の経路（OpenRouter・Novita）:** 実際の会話・画像生成は、明示された時だけ実物で撮る。それ以外はアプリ側のモックモデル（`APP_ENV=test V2_FAKE_MODEL=1`）で動かして撮り、どこまで確かめたかを書く。
 - **画面に写らない物（設定値・API の応答・ログ）:** skill `shot-annotate` の「画面に写らないものを図にする」に従う。値は実物から取る。
 
