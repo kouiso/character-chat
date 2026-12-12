@@ -14,6 +14,7 @@ import {
   visibleSummaries,
 } from "../src/graph";
 import { createMemoryTurnStore, type MemoryTurnStore } from "../src/memory-store";
+import { createModelChain } from "../src/model";
 
 import type { CharacterSheet, TurnEvent } from "../src/types";
 import type { JudgeResult } from "@v2/judge";
@@ -1205,6 +1206,41 @@ describe("createTurnGraph", () => {
         false,
       );
       expect(events.some((event) => event.type === "dropped")).toBe(true);
+    });
+
+    test("セーフモードの候補列でも心の声は同じ1回の生成で配られ、先頭の候補だけで済む", async () => {
+      const safeNames = createModelChain(
+        { OPENROUTER_API_KEY: "test-key" },
+        { safeMode: true },
+      ).map((candidate) => candidate.name);
+      const normalNames = createModelChain({ OPENROUTER_API_KEY: "test-key" }).map(
+        (candidate) => candidate.name,
+      );
+      const safeModels = safeNames.map(() => new FakeListChatModel({ responses: [VALID_XML] }));
+      const spies = safeModels.map((model) => vi.spyOn(model, "stream"));
+      const models = safeNames.map((name, index) => ({ name, model: safeModels[index] }));
+      const store = createMemoryTurnStore();
+      const graph = createTurnGraph({ model: safeModels[0], models, store, extendBelowRatio: 0 });
+      const events: TurnEvent[] = [];
+      for await (const event of runTurn(
+        graph,
+        { conversationId: "conv-inner-safe", userText: "一回目", character },
+        "conv-inner-safe",
+      )) {
+        events.push(event);
+      }
+      // セーフ側の名前が通常側と混ざっていないことで、記録されたモデル名がセーフ列のものだと言える。
+      expect(safeNames.some((name) => normalNames.includes(name))).toBe(false);
+      expect(spies[0]).toHaveBeenCalledTimes(1);
+      expect(spies.slice(1).every((spy) => spy.mock.calls.length === 0)).toBe(true);
+      const meta = events.find(
+        (event): event is Extract<TurnEvent, { type: "turn-meta" }> => event.type === "turn-meta",
+      );
+      expect(meta?.model).toBe(safeNames[0]);
+      const delivered = events
+        .filter(isChunkEvent)
+        .filter((event) => event.text.includes("<inner>"));
+      expect(delivered).toHaveLength(1);
     });
   });
 
