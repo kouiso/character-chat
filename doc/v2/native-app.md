@@ -13,8 +13,20 @@ v2 を Android・iOS のアプリとして動かす土台。親の課題は #462
 
 ## まだ動かないこと
 
-- ログイン: 入口の Cloudflare Access（Google）は、アプリの中の画面ではログインできない（Google が WebView の中のログインを止める）。Access の画面は外のブラウザで開くが、そこでのログインはアプリへ戻らない。受け渡しは次の PR で足す（#462）。
+- ログイン: 入口の Cloudflare Access（Google）は、アプリの中の画面ではログインできない（Google が WebView の中のログインを止める）。Worker 側の受け渡し口（下の「ログインの受け渡し」）はあるが、アプリ側の受け取りはまだ無い（#462 の段階 2）。
 - 音声通話: 聞き取りに使う Web Speech API がアプリの中の画面に無い。ネイティブの部品へ替える（#462 の段階 3）。
+
+## ログインの受け渡し
+
+アプリは認証を持たない。外のブラウザで Access を通り、その印（Access の JWT）をアプリへ渡してもらう。Worker 側は `apps/v2/src/server/native-handoff.ts`。
+
+1. アプリが使い捨ての P-256 の鍵の組と、乱数の `state`（base64url で 22〜128 文字）を作る。
+2. アプリが外のブラウザ（Android は Custom Tabs、iOS は `ASWebAuthenticationSession`）で `/native/handoff?state=…&key=…` を開く。`key` は公開鍵の非圧縮形（65 バイト）の base64url。
+3. Access を通ったブラウザに確認ページが出る。本人が「アプリにログインする」を押すと、Worker は `com.kouiso.characterchat://handoff#state=…&epk=…&iv=…&ct=…` へ戻す。
+4. アプリは `state` が自分の出したものか確かめてから、`epk`（Worker の使い捨て公開鍵）と自分の秘密鍵で ECDH し、HKDF-SHA256（salt は `state`、info は `character-chat native handoff v1`）で AES-256-GCM の鍵を作り、`ct` を開く（`iv` は 12 バイト、AAD は `state`）。中身が Access の JWT。
+5. アプリは JWT を WebView の `CF_Authorization` Cookie（本番のホスト宛て）に置いて画面を読み直す。
+
+独自 URL スキームは他のアプリも名乗れるので、印は暗号化して渡す。端末に入った別のアプリが自分でこの道を開けば印を取れてしまうので、本人が確認ページで押した時だけ渡し、他のサイトからの遷移と埋め込みは断る。確認ページの押下は、Chrome が独自スキームへ移る時に求める「人の操作」も兼ねる。この残りの心配を無くすには検証済みのリンク（Android App Links・iOS Universal Links）が要るが、`/.well-known` を Access の外に出す設定が要るので、持ち主が決める。
 
 ## 手元でアプリを作る
 
