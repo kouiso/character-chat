@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createConnection } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -163,11 +164,24 @@ const waitReady = async (timeoutMs = 90_000) => {
   throw new Error(`runtime server readiness timed out:\n${serverOutput.slice(-4000)}`);
 };
 
+// 別の Worker が同じポートで動いとると、その応答を起動した Worker と取り違える。
+// 以前は毎回違う Basic 資格情報で弾けたが、認証を外したので起動前に空きを確かめる。
+const assertPortFree = (port) =>
+  new Promise((resolve, reject) => {
+    const socket = createConnection({ host: "127.0.0.1", port });
+    socket.once("connect", () => {
+      socket.destroy();
+      reject(new Error(`127.0.0.1:${port} は既に使われています。先に止めてください`));
+    });
+    socket.once("error", () => resolve());
+  });
+
 // 試験故障ごとに vite dev（workerd）を起動する。故障は環境変数なので切り替えは再起動。
 const boot = async (fault, fakeResponse, faultMs) => {
   await killServer();
   await writeFile(varsFile, varsFor(fault, fakeResponse, faultMs), { mode: 0o600 });
   serverOutput = "";
+  await assertPortFree(PORT);
   server = spawn(
     "pnpm",
     [

@@ -108,7 +108,6 @@ assert.equal(new Set(replies).size, replies.length);
 process.stdout.write(
   JSON.stringify({
     runtime: "workerd",
-    unauthorizedBodiesEmpty: true,
     backgroundCompletedBeforeReconnect: true,
     replayIdentical: true,
     conflictStatus: conflict.status,

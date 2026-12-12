@@ -8,9 +8,13 @@ export const preventSharedCaching = (response: Response): Response => {
   const secured = new Response(response.body, response);
   const declared = secured.headers.get("cache-control");
   if (declared) {
-    // ASSETS やハンドラが宣言した私用キャッシュ方針（immutable 等）は潰さず、
-    // 共有キャッシュへ載る余地だけ private へ倒す。
-    secured.headers.set("cache-control", declared.replace(/\bpublic\b/i, "private"));
+    // ASSETS やハンドラが宣言した方針（immutable・no-cache 等）は潰さず、
+    // 共有キャッシュへ載る余地だけ消す。no-cache は保存を禁じんので private を必ず足す。
+    const withoutPublic = declared.replace(/\bpublic\b/i, "private");
+    secured.headers.set(
+      "cache-control",
+      /\b(private|no-store)\b/i.test(withoutPublic) ? withoutPublic : `private, ${withoutPublic}`,
+    );
   } else {
     secured.headers.set("cache-control", privateHeaders["cache-control"]);
     secured.headers.set("pragma", privateHeaders.pragma);
