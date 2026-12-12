@@ -113,7 +113,10 @@ const captureInputs = async (text: string): Promise<{ inputs: ClefInputs }> => {
   let captured: ClefInputs | undefined;
   const spyAi = async (_model: string, inputs: Record<string, unknown>): Promise<unknown> => {
     captured = inputs;
-    return { answers: { toneFit: { type: "score", score: 2, confidence: 1 } }, usage: { input_tokens: 0 } };
+    return {
+      answers: { toneFit: { type: "score", score: 2, confidence: 1 } },
+      usage: { input_tokens: 0 },
+    };
   };
   await toneCheck(text, SHEET, voice, "桜庭さくら", spyAi);
   if (!captured) throw new Error("clef-2 への inputs を横取りできんかった");
@@ -158,7 +161,10 @@ type CaseRow = {
   falsePositive: boolean;
 };
 
-const verdictFor = (c: Case, combined: JudgeResult): { verdict: string; correct: boolean; missed: boolean; falsePositive: boolean } => {
+const verdictFor = (
+  c: Case,
+  combined: JudgeResult,
+): { verdict: string; correct: boolean; missed: boolean; falsePositive: boolean } => {
   if (c.expect === "borderline") {
     // 正解を決めん観察枠。通っても落ちてもシートの指定次第なので集計から外す。
     return {
@@ -168,7 +174,8 @@ const verdictFor = (c: Case, combined: JudgeResult): { verdict: string; correct:
       falsePositive: false,
     };
   }
-  const correct = (c.expect === "in-tone" && combined.ok) || (c.expect === "broken" && !combined.ok);
+  const correct =
+    (c.expect === "in-tone" && combined.ok) || (c.expect === "broken" && !combined.ok);
   return {
     verdict: correct ? "正しい" : c.expect === "broken" ? "取りこぼし" : "誤検知",
     correct,
@@ -191,11 +198,18 @@ const judgeCase = async (
   if (!ruleOnly.ok) {
     // 規則で落ちる塊は本番でも clef-2 に聞かん。比較の意味は「規則だけで十分か」だけ。
     const verdict = c.expect === "broken" ? "規則で正しく落ちる" : "規則が誤って落とす";
-    return { ...base, correct: c.expect === "broken", line: line("—", `落ちる（${ruleOnly.reasons.join("・")}）`, verdict) };
+    return {
+      ...base,
+      correct: c.expect === "broken",
+      line: line("—", `落ちる（${ruleOnly.reasons.join("・")}）`, verdict),
+    };
   }
   const cached = cache.get(c.id);
   if (cached?.result === undefined) {
-    return { ...base, line: line(cached?.error ? "取得失敗" : "cache 無し", "（比較できず）", "—") };
+    return {
+      ...base,
+      line: line(cached?.error ? "取得失敗" : "cache 無し", "（比較できず）", "—"),
+    };
   }
   const combined = await judgeChunk(c.text, ctxFor(), { ai: cacheAi(cache, c.id) });
   const tone = combined.checks.tone;
@@ -235,8 +249,12 @@ const compare = async (cachePath: string): Promise<void> => {
   console.log("## tone judge 比較（規則だけ vs +clef-2）\n");
   console.log(rows.join("\n"));
   console.log("");
-  console.log(`- 入力トークン合計: ${totalInputTokens}（clef-2 は出力無料。$0.24/1M input で約 $${((totalInputTokens / 1_000_000) * 0.24).toFixed(6)}）`);
-  console.log(`- 正しく判定: ${hits} 件・broken の取りこぼし ${misses} 件・in-tone の誤検知 ${falsePositives} 件（borderline は集計外）`);
+  console.log(
+    `- 入力トークン合計: ${totalInputTokens}（clef-2 は出力無料。$0.24/1M input で約 $${((totalInputTokens / 1_000_000) * 0.24).toFixed(6)}）`,
+  );
+  console.log(
+    `- 正しく判定: ${hits} 件・broken の取りこぼし ${misses} 件・in-tone の誤検知 ${falsePositives} 件（borderline は集計外）`,
+  );
 };
 
 const main = async (): Promise<void> => {

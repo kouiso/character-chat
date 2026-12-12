@@ -50,11 +50,13 @@ import {
 
 export { LOCAL_USER_ID } from "./identity";
 
-
 // workers-types の Ai["run"] は inputs が unknown 型で、judge の AiRun（Record 必須）とは
 // 型の上でそのままでは繋がらん。型アサーションは規約で禁じられとるので、呼び出し側で
 // 形を写す関数を噛ませる。実害は無い（引数は同じものをそのまま渡すだけ）。
-const wrapAiRun = (ai: Pick<Ai, "run">): AiRun => async (model, inputs) => ai.run(model, inputs);
+const wrapAiRun =
+  (ai: Pick<Ai, "run">): AiRun =>
+  async (model, inputs) =>
+    ai.run(model, inputs);
 
 const MEMORY_TOP_K = 50;
 
