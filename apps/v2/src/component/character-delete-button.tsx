@@ -28,7 +28,9 @@ export const CharacterDeleteButton = ({
         setConfirming(false);
         await navigate({ to: "/my" });
       })
-      .catch((cause: unknown) => setError((cause as Error).message))
+      .catch((cause: unknown) =>
+        setError(cause instanceof Error ? cause.message : "削除できませんでした。"),
+      )
       .finally(() => setBusy(false));
   };
 

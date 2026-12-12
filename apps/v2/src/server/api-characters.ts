@@ -14,6 +14,7 @@ import {
 } from "@v2/db";
 import { z } from "zod";
 import { cleanupUnreferencedAvatarObjects, isUploadedAvatarRef } from "./avatar-cleanup";
+import { crossOriginError, crossSiteError } from "./cross-origin";
 import { LOCAL_USER_ID, resolveEditorUserId } from "./identity";
 import { getPlatform, runAfterResponse } from "./platform";
 
@@ -44,26 +45,11 @@ const privateJson = (body: unknown, status = 200): Response =>
 
 const message = (status: number, text: string): Response => privateJson({ message: text }, status);
 
-// 同一出所だけを許す検査。分岐を本体から分けておく（複雑さの上限がある）
-const crossOriginError = (request: Request): Response | null => {
-  const origin = request.headers.get("origin");
-  if (!origin) return null;
-  try {
-    if (new URL(origin).origin !== origin || origin !== new URL(request.url).origin) {
-      return message(403, "リクエストを確認してください。");
-    }
-  } catch {
-    return message(403, "リクエストを確認してください。");
-  }
-  return null;
-};
-
 const mutationRequestError = (request: Request): Response | null => {
   const originError = crossOriginError(request);
   if (originError) return originError;
-  if (request.headers.get("sec-fetch-site")?.toLowerCase() === "cross-site") {
-    return message(403, "リクエストを確認してください。");
-  }
+  const siteError = crossSiteError(request);
+  if (siteError) return siteError;
   // DELETE のように body を持たない操作は content-type を見ない（持たないのが正しいので
   // 見ると正規の要求まで 415 になる）
   if (request.method === "DELETE") return null;
@@ -181,7 +167,7 @@ const deleteCharacter = async (
   const requestError = mutationRequestError(request);
   if (requestError) return requestError;
   const userId = await resolveEditorUserId(await d1(), database, id);
-  const result = await deleteCharacterCascade(database, id, userId);
+  const result = await deleteCharacterCascade(await d1(), id, userId);
   if (!result.ok) {
     return message(
       result.reason === "not-owner" ? 403 : 404,
@@ -192,10 +178,16 @@ const deleteCharacter = async (
   }
   let r2Failures = 0;
   const { env } = await getPlatform();
-  const bucket = (env as { BUCKET?: { delete(key: string): Promise<void> } }).BUCKET;
-  if (bucket && result.r2Keys.length > 0) {
-    const settled = await Promise.allSettled(result.r2Keys.map((key) => bucket.delete(key)));
-    r2Failures = settled.filter((item) => item.status === "rejected").length;
+  const bucket = env.BUCKET as R2Bucket | undefined;
+  if (result.r2Keys.length > 0) {
+    if (!bucket) {
+      // 束縛が外れているのに成功と同じ応答を返すと、消えていない実体が残ったまま
+      // 利用者には全部消えたように見える。消せなかった数として正直に数える
+      r2Failures = result.r2Keys.length;
+    } else {
+      const settled = await Promise.allSettled(result.r2Keys.map((key) => bucket.delete(key)));
+      r2Failures = settled.filter((item) => item.status === "rejected").length;
+    }
   }
   return privateJson({ id, deleted: true, r2Keys: result.r2Keys.length, r2Failures });
 };

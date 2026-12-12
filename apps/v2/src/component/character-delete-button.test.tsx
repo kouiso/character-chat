@@ -42,4 +42,43 @@ describe("CharacterDeleteButton", () => {
       expect(vi.mocked(fetch)).toHaveBeenCalledWith("/api/characters/c1", { method: "DELETE" });
     });
   });
+  it("失敗した時はエラーを出して行き止まりにしない", async () => {
+    vi.mocked(fetch).mockResolvedValue(Response.json({ message: "消せませんでした。" }, { status: 500 }));
+    render(<CharacterDeleteButton characterId="c1" name="さくら" />);
+    fireEvent.click(screen.getByRole("button", { name: "このキャラを解除する" }));
+    fireEvent.click(screen.getByRole("button", { name: "全部消す" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toContain("消せませんでした。");
+    });
+    // 確認は開いたままで、やり直せる
+    expect(screen.getByRole("button", { name: "全部消す" })).toBeDefined();
+  });
+
+  it("busy の間は二重に DELETE を出さない", async () => {
+    let release: (value: Response) => void = () => undefined;
+    vi.mocked(fetch).mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    );
+    render(<CharacterDeleteButton characterId="c1" name="さくら" />);
+    fireEvent.click(screen.getByRole("button", { name: "このキャラを解除する" }));
+    fireEvent.click(screen.getByRole("button", { name: "全部消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "消しています…" }));
+    release(Response.json({ deleted: true }));
+    await waitFor(() => {
+      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("Error でない理由で失敗しても空の表示にならない", async () => {
+    vi.mocked(fetch).mockRejectedValue("plain string rejection");
+    render(<CharacterDeleteButton characterId="c1" name="さくら" />);
+    fireEvent.click(screen.getByRole("button", { name: "このキャラを解除する" }));
+    fireEvent.click(screen.getByRole("button", { name: "全部消す" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("削除できませんでした。");
+    });
+  });
 });

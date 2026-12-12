@@ -14,6 +14,10 @@ vi.mock("@v2/db", async (importOriginal) => ({
   deleteAccountCascade: state.cascade,
 }));
 
+vi.mock("./identity", () => ({
+  listOwnerIds: vi.fn(async () => ["local", "legacy-user-1"]),
+}));
+
 vi.mock("./platform", () => ({
   getPlatform: vi.fn(async () => ({
     env: {
@@ -62,6 +66,21 @@ describe("handleAccountDeleteRequest", () => {
   it("cross-site の要求は拒否する", async () => {
     state.cascade.mockResolvedValue({ r2Keys: [] });
     const res = await handleAccountDeleteRequest(req({ "sec-fetch-site": "cross-site" }));
+    expect(res.status).toBe(403);
+    expect(state.cascade).not.toHaveBeenCalled();
+  });
+
+  it("全名義をカスケードへ渡す", async () => {
+    state.cascade.mockResolvedValue({ r2Keys: [] });
+    const res = await handleAccountDeleteRequest(req());
+    expect(res.status).toBe(200);
+    // 旧名義のキャラが残らないよう、名義の集合ごと渡ることを固定する
+    expect(state.cascade).toHaveBeenCalledWith(expect.anything(), ["local", "legacy-user-1"]);
+  });
+
+  it("origin がリクエストと食い違う時は拒否する", async () => {
+    state.cascade.mockResolvedValue({ r2Keys: [] });
+    const res = await handleAccountDeleteRequest(req({ origin: "https://evil.example" }));
     expect(res.status).toBe(403);
     expect(state.cascade).not.toHaveBeenCalled();
   });

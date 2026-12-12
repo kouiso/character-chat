@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   cascade: vi.fn(),
   deletedKeys: [] as string[],
+  failKeys: new Set<string>(),
   editorUserId: "local",
 }));
 
@@ -21,6 +22,7 @@ vi.mock("./platform", () => ({
       DB: {},
       BUCKET: {
         delete: async (key: string) => {
+          if (state.failKeys.has(key)) throw new Error("r2 failure");
           state.deletedKeys.push(key);
         },
       },
@@ -45,6 +47,7 @@ describe("handleCharacterRequest DELETE", () => {
   beforeEach(() => {
     state.cascade.mockReset();
     state.deletedKeys = [];
+    state.failKeys.clear();
   });
 
   it("解除するとカスケードを呼んで R2 のキーを消す", async () => {
@@ -74,5 +77,66 @@ describe("handleCharacterRequest DELETE", () => {
       new Request("https://local.test/api/characters/char-x", { method: "DELETE" }),
     );
     expect(res.status).toBe(404);
+  });
+
+  it("cross-site の DELETE は拒否する", async () => {
+    const res = await handleCharacterRequest(
+      "char-1",
+      new Request("https://local.test/api/characters/char-1", {
+        method: "DELETE",
+        headers: { "sec-fetch-site": "cross-site" },
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(state.cascade).not.toHaveBeenCalled();
+  });
+
+  it("origin が食い違う DELETE は拒否する", async () => {
+    const res = await handleCharacterRequest(
+      "char-1",
+      new Request("https://local.test/api/characters/char-1", {
+        method: "DELETE",
+        headers: { origin: "https://evil.example" },
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(state.cascade).not.toHaveBeenCalled();
+  });
+
+  it("content-type の無い PUT は 415 のまま（DELETE の免除が広がらない）", async () => {
+    const res = await handleCharacterRequest(
+      "char-1",
+      new Request("https://local.test/api/characters/char-1", {
+        method: "PUT",
+        body: JSON.stringify({ expectedRevision: 0, content: {} }),
+      }),
+    );
+    expect(res.status).toBe(415);
+  });
+
+  it("対応していない POST は 405 のまま（DELETE の免除で素通しにならない）", async () => {
+    const res = await handleCharacterRequest(
+      "char-1",
+      new Request("https://local.test/api/characters/char-1", {
+        method: "POST",
+        body: JSON.stringify({ versionId: "v1", expectedRevision: 0 }),
+      }),
+    );
+    expect(res.status).toBe(405);
+    expect(state.cascade).not.toHaveBeenCalled();
+  });
+
+  it("R2 の削除に失敗したキーは数だけ返す", async () => {
+    state.cascade.mockResolvedValue({ ok: true, r2Keys: ["images/x.png", "images/y.png"] });
+    state.failKeys.add("images/y.png");
+    const res = await handleCharacterRequest(
+      "char-1",
+      new Request("https://local.test/api/characters/char-1", { method: "DELETE" }),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { r2Keys: number; r2Failures: number };
+    expect(body.r2Keys).toBe(2);
+    expect(body.r2Failures).toBe(1);
+    expect(state.deletedKeys).toEqual(["images/x.png"]);
   });
 });

@@ -1,129 +1,92 @@
 // #354: キャラ単位の解除とアカウント単位の削除のカスケード。
 // D1 は外部キーの連鎖削除に頼れない（enforce されない場面がある）ので、
-// 参照の深い方から順に明示的に消す。R2 の実体キーは行を消す前に集めて返し、
-// 呼び出し側（server）がオブジェクトを消す。db 層は D1 だけを触る設計。
-import { eq, inArray, or } from "drizzle-orm";
-
-import { characterTable } from "../../../src/schema/character";
-import { conversationTable } from "../../../src/schema/conversation";
-import { messageTable } from "../../../src/schema/message";
-
-import type { V2Db } from "./client";
-import {
-  characterRevisionTable,
-  characterVersionTable,
-  v2CatalogCommentTable,
-  v2CatalogLikeTable,
-  v2ChapterTable,
-  v2CharacterDocumentChunkTable,
-  v2CharacterDocumentTable,
-  v2CharacterKeepTable,
-  v2CharacterPublishTable,
-  v2CharacterVoiceTable,
-  v2ChunkTable,
-  v2ClipTable,
-  v2ConversationTable,
-  v2FollowTable,
-  v2BoardPostTable,
-  v2ForeshadowTable,
-  v2ForeshadowUnlockTable,
-  v2GenerationMemoryTable,
-  v2GenerationTable,
-  v2GroupMemberTable,
-  v2GroupMemoryTable,
-  v2GroupTable,
-  v2ImageGenerationTable,
-  v2LedgerTable,
-  v2LoreEntryTable,
-  v2MemoryJobTable,
-  v2MemorySourceTable,
-  v2MemoryTable,
-  v2MemoryTombstoneTable,
-  v2MemoryUseTable,
-  v2MessageMarkTable,
-  v2MessageTable,
-  v2PushSubscriptionTable,
-  v2StoryTable,
-  v2SummaryTable,
-  v2UserSettingsTable,
-  v2VideoGenerationTable,
-} from "./v2-schema";
+// キャラに紐づく行を、ほかの行から参照されている側を後にする順で明示的に消す。
+//
+// 件数に依存しない形にするため、id の配列をアプリ側で集めて inArray へ渡す形は
+// 取らない。D1 は 1 文あたりの束縛変数が 100 個までで、メッセージが 100 件を
+// 超えるキャラは消せなくなる（#198・#199・#201 で経験済み）。すべての文は
+// `IN (SELECT ...)` の入れ子でキャラ id 1 つだけを束縛し、件数が増えても
+// 変数の数は変わらない。
+//
+// 削除はキャラ 1 件あたり db.batch の 1 回にまとめる。D1 の batch は原子なので、
+// 途中で失敗しても行は半分消えた状態にならず、やり直しが効く。R2 の実体キーは
+// 行を消す前に集めて返し、呼び出し側（server）がオブジェクトを消す。
+// db 層は D1 だけを触る設計。
+type D1PreparedStatement = ReturnType<D1Database["prepare"]>;
 
 export type CharacterCascadeDeleteResult =
   | { ok: true; r2Keys: string[] }
   | { ok: false; reason: "not-found" | "not-owner" };
 
-type CharacterTreeIds = {
-  convIds: string[];
-  legacyConvIds: string[];
-  storyIds: string[];
-  docIds: string[];
-  msgIds: string[];
-  genIds: string[];
-  memIds: string[];
+// キャラ id だけを束縛する入れ子の副問合せ。削除とキー収集の両方がここにぶら下がる
+const CONV_SUB = "SELECT id FROM v2_conversation WHERE character_id = ?";
+const MSG_SUB = `SELECT id FROM v2_message WHERE conversation_id IN (${CONV_SUB})`;
+const GEN_SUB = `SELECT id FROM v2_generation WHERE conversation_id IN (${CONV_SUB})`;
+const MEM_SUB = `SELECT id FROM v2_memory WHERE conversation_id IN (${CONV_SUB})`;
+const STORY_SUB = "SELECT id FROM v2_story WHERE character_id = ?";
+const DOC_SUB = "SELECT id FROM v2_character_document WHERE character_id = ?";
+const LEGACY_CONV_SUB = "SELECT id FROM conversation WHERE character_id = ?";
+
+// `?` の数だけ同じ値を束縛する。副問合せを入れ子にすると同じ `?` が文の中に
+// 複数回現れるので、個数を数えて機械的に束縛し、数え間違いを入り込ませない
+const bindForEachMark = (
+  d1: D1Database,
+  sql: string,
+  value: string,
+): D1PreparedStatement => {
+  const count = (sql.match(/\?/g) ?? []).length;
+  return d1.prepare(sql).bind(...new Array<string>(count).fill(value));
 };
 
-const selectIds = async (query: Promise<Record<string, string>[]>): Promise<string[]> =>
-  (await query).map((row) => Object.values(row)[0]);
+const bindValues = (
+  d1: D1Database,
+  sql: string,
+  values: string[],
+): D1PreparedStatement => d1.prepare(sql).bind(...values);
 
-// キャラに紐づく id を木の浅い方から集める。削除の順と R2 キーの収集の両方がここにぶら下がる
-const collectTreeIds = async (db: V2Db, characterId: string): Promise<CharacterTreeIds> => {
-  const convIds = await selectIds(
-    db
-      .select({ id: v2ConversationTable.id })
-      .from(v2ConversationTable)
-      .where(eq(v2ConversationTable.characterId, characterId))
-      .all(),
-  );
-  const legacyConvIds = await selectIds(
-    db
-      .select({ id: conversationTable.id })
-      .from(conversationTable)
-      .where(eq(conversationTable.characterId, characterId))
-      .all(),
-  );
-  const storyIds = await selectIds(
-    db
-      .select({ id: v2StoryTable.id })
-      .from(v2StoryTable)
-      .where(eq(v2StoryTable.characterId, characterId))
-      .all(),
-  );
-  const docIds = await selectIds(
-    db
-      .select({ id: v2CharacterDocumentTable.id })
-      .from(v2CharacterDocumentTable)
-      .where(eq(v2CharacterDocumentTable.characterId, characterId))
-      .all(),
-  );
-  const msgIds = convIds.length
-    ? await selectIds(
-        db
-          .select({ id: v2MessageTable.id })
-          .from(v2MessageTable)
-          .where(inArray(v2MessageTable.conversationId, convIds))
-          .all(),
-      )
-    : [];
-  const genIds = convIds.length
-    ? await selectIds(
-        db
-          .select({ id: v2GenerationTable.id })
-          .from(v2GenerationTable)
-          .where(inArray(v2GenerationTable.conversationId, convIds))
-          .all(),
-      )
-    : [];
-  const memIds = convIds.length
-    ? await selectIds(
-        db
-          .select({ id: v2MemoryTable.id })
-          .from(v2MemoryTable)
-          .where(inArray(v2MemoryTable.conversationId, convIds))
-          .all(),
-      )
-    : [];
-  return { convIds, legacyConvIds, storyIds, docIds, msgIds, genIds, memIds };
+// 削除する全文の並び。上が先に実行される。参照されている側を後にする順:
+// 会話木の葉（chunk・generation・記憶の連結）→ 会話 → キャラ直結 → 版管理 → キャラ本体
+const characterDeleteStatements = (d1: D1Database, characterId: string): D1PreparedStatement[] => {
+  const sqls = [
+    `DELETE FROM v2_chunk WHERE message_id IN (${MSG_SUB})`,
+    `DELETE FROM v2_generation_memory WHERE generation_id IN (${GEN_SUB}) OR memory_id IN (${MEM_SUB})`,
+    `DELETE FROM v2_memory_source WHERE memory_id IN (${MEM_SUB})`,
+    `DELETE FROM v2_memory_use WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_memory_tombstone WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_foreshadow_unlock WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_message_mark WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_summary WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_ledger WHERE conversation_id IN (${CONV_SUB})`,
+    // 画像・動画の生成は message・conversation を参照する子なので、メッセージより先に消す
+    `DELETE FROM v2_image_generation WHERE character_id = ?`,
+    `DELETE FROM v2_video_generation WHERE character_id = ?`,
+    // memory_job は source_message_id で message を参照する子なので、メッセージより先に消す
+    `DELETE FROM v2_memory_job WHERE character_id = ?`,
+    `DELETE FROM v2_message WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_generation WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_memory WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_character_document_chunk WHERE document_id IN (${DOC_SUB})`,
+    `DELETE FROM v2_character_document WHERE character_id = ?`,
+    `DELETE FROM v2_chapter WHERE story_id IN (${STORY_SUB})`,
+    `DELETE FROM v2_foreshadow WHERE story_id IN (${STORY_SUB})`,
+    `DELETE FROM v2_story WHERE character_id = ?`,
+    `DELETE FROM v2_lore_entry WHERE character_id = ?`,
+    `DELETE FROM v2_clip WHERE character_id = ?`,
+    `DELETE FROM v2_character_voice WHERE character_id = ?`,
+    `DELETE FROM v2_character_keep WHERE character_id = ?`,
+    `DELETE FROM v2_character_publish WHERE character_id = ?`,
+    `DELETE FROM v2_catalog_like WHERE character_id = ?`,
+    `DELETE FROM v2_catalog_comment WHERE character_id = ?`,
+    `DELETE FROM v2_group_memory WHERE character_id = ?`,
+    `DELETE FROM v2_group_member WHERE character_id = ?`,
+    `DELETE FROM v2_conversation WHERE character_id = ?`,
+    `DELETE FROM message WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+    `DELETE FROM conversation WHERE character_id = ?`,
+    `DELETE FROM character_revision WHERE character_id = ?`,
+    `DELETE FROM character_version WHERE character_id = ?`,
+    `DELETE FROM character WHERE id = ?`,
+  ];
+  return sqls.map((sql) => bindForEachMark(d1, sql, characterId));
 };
 
 const pushIf = (keys: string[], ...candidates: (string | null | undefined)[]): void => {
@@ -142,158 +105,61 @@ const parseComicKeys = (comicKeys: string | null): string[] => {
   }
 };
 
-const collectChapterKeys = async (db: V2Db, storyIds: string[]): Promise<string[]> => {
-  if (!storyIds.length) return [];
-  const keys: string[] = [];
-  const chapters = await db
-    .select({
-      imageKey: v2ChapterTable.imageKey,
-      comicKeys: v2ChapterTable.comicKeys,
-      videoKey: v2ChapterTable.videoKey,
-    })
-    .from(v2ChapterTable)
-    .where(inArray(v2ChapterTable.storyId, storyIds))
-    .all();
-  for (const row of chapters) {
-    pushIf(keys, row.imageKey, row.videoKey, ...parseComicKeys(row.comicKeys));
-  }
-  return keys;
+const selectAll = async <T>(statement: D1PreparedStatement): Promise<T[]> => {
+  const result = await statement.all<T>();
+  return result.results ?? [];
 };
 
-// R2 の実体キーを行の削除より先に全部集める
-const collectR2Keys = async (
-  db: V2Db,
-  characterId: string,
-  tree: CharacterTreeIds,
-): Promise<string[]> => {
+// R2 の実体キーを行の削除より先に全部集める。どの SELECT もキャラ id だけを束縛する
+const collectR2Keys = async (d1: D1Database, characterId: string): Promise<string[]> => {
   const keys: string[] = [];
-  if (tree.convIds.length) {
-    const rows = await db
-      .select({ imageKey: v2MessageTable.imageKey })
-      .from(v2MessageTable)
-      .where(inArray(v2MessageTable.conversationId, tree.convIds))
-      .all();
-    for (const row of rows) pushIf(keys, row.imageKey);
+  const messageRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(
+      d1,
+      `SELECT image_key FROM v2_message WHERE conversation_id IN (${CONV_SUB})`,
+      characterId,
+    ),
+  );
+  for (const row of messageRows) pushIf(keys, row.image_key);
+  const imageRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(d1, "SELECT image_key FROM v2_image_generation WHERE character_id = ?", characterId),
+  );
+  for (const row of imageRows) pushIf(keys, row.image_key);
+  const videoRows = await selectAll<{ video_key: string | null }>(
+    bindForEachMark(d1, "SELECT video_key FROM v2_video_generation WHERE character_id = ?", characterId),
+  );
+  for (const row of videoRows) pushIf(keys, row.video_key);
+  const clipRows = await selectAll<{ video_key: string | null }>(
+    bindForEachMark(d1, "SELECT video_key FROM v2_clip WHERE character_id = ?", characterId),
+  );
+  for (const row of clipRows) pushIf(keys, row.video_key);
+  const docRows = await selectAll<{ r2_key: string | null }>(
+    bindForEachMark(d1, "SELECT r2_key FROM v2_character_document WHERE character_id = ?", characterId),
+  );
+  for (const row of docRows) pushIf(keys, row.r2_key);
+  const chapterRows = await selectAll<{
+    image_key: string | null;
+    comic_keys: string | null;
+    video_key: string | null;
+  }>(
+    bindForEachMark(
+      d1,
+      `SELECT image_key, comic_keys, video_key FROM v2_chapter WHERE story_id IN (${STORY_SUB})`,
+      characterId,
+    ),
+  );
+  for (const row of chapterRows) {
+    pushIf(keys, row.image_key, row.video_key, ...parseComicKeys(row.comic_keys));
   }
-  const images = await db
-    .select({ imageKey: v2ImageGenerationTable.imageKey })
-    .from(v2ImageGenerationTable)
-    .where(eq(v2ImageGenerationTable.characterId, characterId))
-    .all();
-  for (const row of images) pushIf(keys, row.imageKey);
-  const videos = await db
-    .select({ videoKey: v2VideoGenerationTable.videoKey })
-    .from(v2VideoGenerationTable)
-    .where(eq(v2VideoGenerationTable.characterId, characterId))
-    .all();
-  for (const row of videos) pushIf(keys, row.videoKey);
-  const clips = await db
-    .select({ videoKey: v2ClipTable.videoKey })
-    .from(v2ClipTable)
-    .where(eq(v2ClipTable.characterId, characterId))
-    .all();
-  for (const row of clips) pushIf(keys, row.videoKey);
-  const docs = await db
-    .select({ r2Key: v2CharacterDocumentTable.r2Key })
-    .from(v2CharacterDocumentTable)
-    .where(eq(v2CharacterDocumentTable.characterId, characterId))
-    .all();
-  for (const row of docs) pushIf(keys, row.r2Key);
-  for (const key of await collectChapterKeys(db, tree.storyIds)) keys.push(key);
-  if (tree.legacyConvIds.length) {
-    const rows = await db
-      .select({ imageKey: messageTable.imageKey })
-      .from(messageTable)
-      .where(inArray(messageTable.conversationId, tree.legacyConvIds))
-      .all();
-    for (const row of rows) pushIf(keys, row.imageKey);
-  }
+  const legacyRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(
+      d1,
+      `SELECT image_key FROM message WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+      characterId,
+    ),
+  );
+  for (const row of legacyRows) pushIf(keys, row.image_key);
   return [...new Set(keys)];
-};
-
-// 会話木の葉（generation・記憶の連結）を消す
-const deleteGenerationMemoryLinks = async (db: V2Db, tree: CharacterTreeIds): Promise<void> => {
-  const conditions = [];
-  if (tree.genIds.length)
-    conditions.push(inArray(v2GenerationMemoryTable.generationId, tree.genIds));
-  if (tree.memIds.length) conditions.push(inArray(v2GenerationMemoryTable.memoryId, tree.memIds));
-  if (conditions.length) {
-    await db
-      .delete(v2GenerationMemoryTable)
-      .where(or(...conditions))
-      .run();
-  }
-  if (tree.memIds.length) {
-    await db
-      .delete(v2MemorySourceTable)
-      .where(inArray(v2MemorySourceTable.memoryId, tree.memIds))
-      .run();
-  }
-};
-
-// 会話に直接ぶら下がる行を消す
-const deleteConversationRows = async (db: V2Db, convIds: string[]): Promise<void> => {
-  if (!convIds.length) return;
-  await db.delete(v2MemoryUseTable).where(inArray(v2MemoryUseTable.conversationId, convIds)).run();
-  await db
-    .delete(v2MemoryTombstoneTable)
-    .where(inArray(v2MemoryTombstoneTable.conversationId, convIds))
-    .run();
-  await db
-    .delete(v2ForeshadowUnlockTable)
-    .where(inArray(v2ForeshadowUnlockTable.conversationId, convIds))
-    .run();
-  await db
-    .delete(v2MessageMarkTable)
-    .where(inArray(v2MessageMarkTable.conversationId, convIds))
-    .run();
-  await db.delete(v2SummaryTable).where(inArray(v2SummaryTable.conversationId, convIds)).run();
-  await db.delete(v2LedgerTable).where(inArray(v2LedgerTable.conversationId, convIds)).run();
-  await db
-    .delete(v2GenerationTable)
-    .where(inArray(v2GenerationTable.conversationId, convIds))
-    .run();
-  await db.delete(v2MemoryTable).where(inArray(v2MemoryTable.conversationId, convIds)).run();
-  await db.delete(v2MessageTable).where(inArray(v2MessageTable.conversationId, convIds)).run();
-};
-
-// キャラの id で直接引ける行を消す
-const deleteCharacterOwnedRows = async (db: V2Db, characterId: string): Promise<void> => {
-  await db
-    .delete(v2ImageGenerationTable)
-    .where(eq(v2ImageGenerationTable.characterId, characterId))
-    .run();
-  await db
-    .delete(v2VideoGenerationTable)
-    .where(eq(v2VideoGenerationTable.characterId, characterId))
-    .run();
-  await db
-    .delete(v2CharacterDocumentTable)
-    .where(eq(v2CharacterDocumentTable.characterId, characterId))
-    .run();
-  await db.delete(v2StoryTable).where(eq(v2StoryTable.characterId, characterId)).run();
-  await db.delete(v2MemoryJobTable).where(eq(v2MemoryJobTable.characterId, characterId)).run();
-  await db.delete(v2LoreEntryTable).where(eq(v2LoreEntryTable.characterId, characterId)).run();
-  await db.delete(v2ClipTable).where(eq(v2ClipTable.characterId, characterId)).run();
-  await db
-    .delete(v2CharacterVoiceTable)
-    .where(eq(v2CharacterVoiceTable.characterId, characterId))
-    .run();
-  await db
-    .delete(v2CharacterKeepTable)
-    .where(eq(v2CharacterKeepTable.characterId, characterId))
-    .run();
-  await db
-    .delete(v2CharacterPublishTable)
-    .where(eq(v2CharacterPublishTable.characterId, characterId))
-    .run();
-  await db.delete(v2CatalogLikeTable).where(eq(v2CatalogLikeTable.characterId, characterId)).run();
-  await db
-    .delete(v2CatalogCommentTable)
-    .where(eq(v2CatalogCommentTable.characterId, characterId))
-    .run();
-  await db.delete(v2GroupMemoryTable).where(eq(v2GroupMemoryTable.characterId, characterId)).run();
-  await db.delete(v2GroupMemberTable).where(eq(v2GroupMemberTable.characterId, characterId)).run();
 };
 
 // キャラに紐づく行を全部消す。会話・記憶・画像はもちろん、版管理・カタログ・
@@ -301,92 +167,73 @@ const deleteCharacterOwnedRows = async (db: V2Db, characterId: string): Promise<
 // - グループの会話そのもの（他のキャラとの共有の履歴なので、キャラの解除で消えない）
 // - v2_legacy_import の台帳（スキーマに「消す側も台帳は残す約束」と明記されている）
 // - アカウントの設定などキャラに紐づかないもの
+//
+// 削除は db.batch 1 回で原子的に行う。途中失敗で行が半分消えることはなく、
+// 失敗した場合は行も R2 キーも残ったままなので、そのまま再実行できる。
 export const deleteCharacterCascade = async (
-  db: V2Db,
+  d1: D1Database,
   characterId: string,
   userId: string,
 ): Promise<CharacterCascadeDeleteResult> => {
-  const character = await db
-    .select({ id: characterTable.id, userId: characterTable.userId })
-    .from(characterTable)
-    .where(eq(characterTable.id, characterId))
-    .get();
+  const character = await d1
+    .prepare("SELECT id, user_id FROM character WHERE id = ?")
+    .bind(characterId)
+    .first<{ id: string; user_id: string }>();
   if (!character) return { ok: false, reason: "not-found" };
-  if (character.userId !== userId) return { ok: false, reason: "not-owner" };
+  if (character.user_id !== userId) return { ok: false, reason: "not-owner" };
 
-  const tree = await collectTreeIds(db, characterId);
-  const r2Keys = await collectR2Keys(db, characterId, tree);
-
-  if (tree.msgIds.length) {
-    await db.delete(v2ChunkTable).where(inArray(v2ChunkTable.messageId, tree.msgIds)).run();
-  }
-  await deleteGenerationMemoryLinks(db, tree);
-  await deleteConversationRows(db, tree.convIds);
-  await deleteCharacterOwnedRows(db, characterId);
-  if (tree.convIds.length) {
-    await db
-      .delete(v2ConversationTable)
-      .where(eq(v2ConversationTable.characterId, characterId))
-      .run();
-  }
-  if (tree.docIds.length) {
-    await db
-      .delete(v2CharacterDocumentChunkTable)
-      .where(inArray(v2CharacterDocumentChunkTable.documentId, tree.docIds))
-      .run();
-  }
-  if (tree.storyIds.length) {
-    await db.delete(v2ChapterTable).where(inArray(v2ChapterTable.storyId, tree.storyIds)).run();
-    await db
-      .delete(v2ForeshadowTable)
-      .where(inArray(v2ForeshadowTable.storyId, tree.storyIds))
-      .run();
-  }
-  if (tree.legacyConvIds.length) {
-    await db
-      .delete(messageTable)
-      .where(inArray(messageTable.conversationId, tree.legacyConvIds))
-      .run();
-    await db.delete(conversationTable).where(eq(conversationTable.characterId, characterId)).run();
-  }
-  await db
-    .delete(characterRevisionTable)
-    .where(eq(characterRevisionTable.characterId, characterId))
-    .run();
-  await db
-    .delete(characterVersionTable)
-    .where(eq(characterVersionTable.characterId, characterId))
-    .run();
-  await db.delete(characterTable).where(eq(characterTable.id, characterId)).run();
-
+  const r2Keys = await collectR2Keys(d1, characterId);
+  await d1.batch(characterDeleteStatements(d1, characterId));
   return { ok: true, r2Keys };
 };
 
-// アカウント単位の削除。ユーザーのキャラを全部カスケードで消した上で、
-// ユーザーに直接紐づく行（グループ・設定・購読・フォロー・掲示板）も消す。
+// アカウント単位の削除。userIds には本人の名義の全部（local と旧名義）を渡す。
+// 旧名義のキャラもマイ画面に本人の物として並ぶ以上、消えずに残ると
+// 「アカウント削除後に再ログインしても残らない」を満たさない。
 export const deleteAccountCascade = async (
-  db: V2Db,
-  userId: string,
+  d1: D1Database,
+  userIds: string[],
 ): Promise<{ r2Keys: string[] }> => {
-  const characterIds = (
-    await db
-      .select({ id: characterTable.id })
-      .from(characterTable)
-      .where(eq(characterTable.userId, userId))
-      .all()
-  ).map((row) => row.id);
+  if (!userIds.length) return { r2Keys: [] };
+  const marks = userIds.map(() => "?").join(",");
+
+  const characterRows = await selectAll<{ id: string }>(
+    bindValues(d1, `SELECT id FROM character WHERE user_id IN (${marks})`, userIds),
+  );
 
   const r2Keys: string[] = [];
-  for (const characterId of characterIds) {
-    const result = await deleteCharacterCascade(db, characterId, userId);
+  for (const row of characterRows) {
+    // 名義ごとにオーナー判定が変わるので、行の user_id をそのまま渡す
+    const owner = await d1
+      .prepare("SELECT user_id FROM character WHERE id = ?")
+      .bind(row.id)
+      .first<{ user_id: string }>();
+    if (!owner) continue;
+    const result = await deleteCharacterCascade(d1, row.id, owner.user_id);
     if (result.ok) r2Keys.push(...result.r2Keys);
   }
 
-  await db.delete(v2GroupTable).where(eq(v2GroupTable.userId, userId)).run();
-  await db.delete(v2UserSettingsTable).where(eq(v2UserSettingsTable.userId, userId)).run();
-  await db.delete(v2PushSubscriptionTable).where(eq(v2PushSubscriptionTable.userId, userId)).run();
-  await db.delete(v2FollowTable).where(eq(v2FollowTable.userId, userId)).run();
-  await db.delete(v2BoardPostTable).where(eq(v2BoardPostTable.userId, userId)).run();
+  // ユーザーに直接紐づく行を消す。グループの中身（所属・発言・記憶）は
+  // FK の連鎖に頼らず、グループ本体より先に明示的に消す
+  const groupSub = `SELECT id FROM v2_group WHERE user_id IN (${marks})`;
+  const perUserSqls = [
+    `DELETE FROM v2_group_message WHERE group_id IN (${groupSub})`,
+    `DELETE FROM v2_group_memory WHERE group_id IN (${groupSub})`,
+    `DELETE FROM v2_group_member WHERE group_id IN (${groupSub})`,
+    `DELETE FROM v2_group WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_user_settings WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_push_subscription WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_follow WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_board_post WHERE user_id IN (${marks})`,
+  ];
+  const statements = perUserSqls.map((sql) => {
+    const count = (sql.match(/\?/g) ?? []).length;
+    // `?` は userIds の並びの繰り返し。副問合せの中でも同じ並びで束縛する
+    const values: string[] = [];
+    for (let i = 0; i < count; i += 1) values.push(userIds[i % userIds.length]);
+    return bindValues(d1, sql, values);
+  });
+  await d1.batch(statements);
 
   return { r2Keys: [...new Set(r2Keys)] };
 };
