@@ -29,20 +29,13 @@ const LEGACY_CONV_SUB = "SELECT id FROM conversation WHERE character_id = ?";
 
 // `?` の数だけ同じ値を束縛する。副問合せを入れ子にすると同じ `?` が文の中に
 // 複数回現れるので、個数を数えて機械的に束縛し、数え間違いを入り込ませない
-const bindForEachMark = (
-  d1: D1Database,
-  sql: string,
-  value: string,
-): D1PreparedStatement => {
+const bindForEachMark = (d1: D1Database, sql: string, value: string): D1PreparedStatement => {
   const count = (sql.match(/\?/g) ?? []).length;
   return d1.prepare(sql).bind(...new Array<string>(count).fill(value));
 };
 
-const bindValues = (
-  d1: D1Database,
-  sql: string,
-  values: string[],
-): D1PreparedStatement => d1.prepare(sql).bind(...values);
+const bindValues = (d1: D1Database, sql: string, values: string[]): D1PreparedStatement =>
+  d1.prepare(sql).bind(...values);
 
 // 削除する全文の並び。上が先に実行される。参照されている側を後にする順:
 // 会話木の葉（chunk・generation・記憶の連結）→ 会話 → キャラ直結 → 版管理 → キャラ本体
@@ -122,11 +115,19 @@ const collectR2Keys = async (d1: D1Database, characterId: string): Promise<strin
   );
   for (const row of messageRows) pushIf(keys, row.image_key);
   const imageRows = await selectAll<{ image_key: string | null }>(
-    bindForEachMark(d1, "SELECT image_key FROM v2_image_generation WHERE character_id = ?", characterId),
+    bindForEachMark(
+      d1,
+      "SELECT image_key FROM v2_image_generation WHERE character_id = ?",
+      characterId,
+    ),
   );
   for (const row of imageRows) pushIf(keys, row.image_key);
   const videoRows = await selectAll<{ video_key: string | null }>(
-    bindForEachMark(d1, "SELECT video_key FROM v2_video_generation WHERE character_id = ?", characterId),
+    bindForEachMark(
+      d1,
+      "SELECT video_key FROM v2_video_generation WHERE character_id = ?",
+      characterId,
+    ),
   );
   for (const row of videoRows) pushIf(keys, row.video_key);
   const clipRows = await selectAll<{ video_key: string | null }>(
@@ -134,7 +135,11 @@ const collectR2Keys = async (d1: D1Database, characterId: string): Promise<strin
   );
   for (const row of clipRows) pushIf(keys, row.video_key);
   const docRows = await selectAll<{ r2_key: string | null }>(
-    bindForEachMark(d1, "SELECT r2_key FROM v2_character_document WHERE character_id = ?", characterId),
+    bindForEachMark(
+      d1,
+      "SELECT r2_key FROM v2_character_document WHERE character_id = ?",
+      characterId,
+    ),
   );
   for (const row of docRows) pushIf(keys, row.r2_key);
   const chapterRows = await selectAll<{

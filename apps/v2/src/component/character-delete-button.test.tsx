@@ -43,7 +43,9 @@ describe("CharacterDeleteButton", () => {
     });
   });
   it("失敗した時はエラーを出して行き止まりにしない", async () => {
-    vi.mocked(fetch).mockResolvedValue(Response.json({ message: "消せませんでした。" }, { status: 500 }));
+    vi.mocked(fetch).mockResolvedValue(
+      Response.json({ message: "消せませんでした。" }, { status: 500 }),
+    );
     render(<CharacterDeleteButton characterId="c1" name="さくら" />);
     fireEvent.click(screen.getByRole("button", { name: "このキャラを解除する" }));
     fireEvent.click(screen.getByRole("button", { name: "全部消す" }));

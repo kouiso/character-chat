@@ -129,7 +129,10 @@ const remainingForCharacter = async (
       "v2_character_document_chunk",
       `SELECT COUNT(*) n FROM v2_character_document_chunk WHERE document_id IN (${docSub})`,
     ],
-    ["v2_character_document", "SELECT COUNT(*) n FROM v2_character_document WHERE character_id = ?"],
+    [
+      "v2_character_document",
+      "SELECT COUNT(*) n FROM v2_character_document WHERE character_id = ?",
+    ],
     ["v2_character_voice", "SELECT COUNT(*) n FROM v2_character_voice WHERE character_id = ?"],
     ["v2_character_keep", "SELECT COUNT(*) n FROM v2_character_keep WHERE character_id = ?"],
     ["v2_character_publish", "SELECT COUNT(*) n FROM v2_character_publish WHERE character_id = ?"],
@@ -137,7 +140,10 @@ const remainingForCharacter = async (
     ["v2_catalog_comment", "SELECT COUNT(*) n FROM v2_catalog_comment WHERE character_id = ?"],
     ["v2_group_member", "SELECT COUNT(*) n FROM v2_group_member WHERE character_id = ?"],
     ["v2_group_memory", "SELECT COUNT(*) n FROM v2_group_memory WHERE character_id = ?"],
-    ["v2_message_mark", `SELECT COUNT(*) n FROM v2_message_mark WHERE conversation_id IN (${convSub})`],
+    [
+      "v2_message_mark",
+      `SELECT COUNT(*) n FROM v2_message_mark WHERE conversation_id IN (${convSub})`,
+    ],
     ["legacy_conversation", "SELECT COUNT(*) n FROM conversation WHERE character_id = ?"],
     [
       "legacy_message",
@@ -682,7 +688,11 @@ describe("deleteCharacterCascade", () => {
     ).toHaveLength(0);
     // グループは本体も中身も消える（アカウント削除では共有の履歴ごと消す）
     expect(
-      await countByCharacter(local, "SELECT COUNT(*) n FROM v2_group WHERE id = ?", `group-${created.id}`),
+      await countByCharacter(
+        local,
+        "SELECT COUNT(*) n FROM v2_group WHERE id = ?",
+        `group-${created.id}`,
+      ),
     ).toBe(0);
     expect(
       await countByCharacter(
@@ -713,7 +723,11 @@ describe("deleteCharacterCascade", () => {
       ),
     ).toBe(0);
     expect(
-      await countByCharacter(local, "SELECT COUNT(*) n FROM v2_board_post WHERE user_id = ?", "local"),
+      await countByCharacter(
+        local,
+        "SELECT COUNT(*) n FROM v2_board_post WHERE user_id = ?",
+        "local",
+      ),
     ).toBe(0);
   });
 
@@ -769,7 +783,11 @@ describe("deleteCharacterCascade", () => {
         .all(),
     ).toHaveLength(0);
     expect(
-      await countByCharacter(local, "SELECT COUNT(*) n FROM v2_message WHERE conversation_id = ?", convId),
+      await countByCharacter(
+        local,
+        "SELECT COUNT(*) n FROM v2_message WHERE conversation_id = ?",
+        convId,
+      ),
     ).toBe(0);
   });
 });

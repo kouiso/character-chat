@@ -6,9 +6,15 @@ import { useState } from "react";
 export const CharacterDeleteButton = ({
   characterId,
   name,
+  label,
+  onDeleted,
 }: {
   characterId: string;
   name: string;
+  // マイ画面の行など狭い場所では短い文に切り替える
+  label?: string;
+  // 一覧の行から消す時は画面遷移ではなく行の除去で済ます
+  onDeleted?: () => void;
 }) => {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -26,6 +32,10 @@ export const CharacterDeleteButton = ({
           throw new Error(body?.message ?? "解除できませんでした。");
         }
         setConfirming(false);
+        if (onDeleted) {
+          onDeleted();
+          return;
+        }
         await navigate({ to: "/my" });
       })
       .catch((cause: unknown) =>
@@ -37,7 +47,7 @@ export const CharacterDeleteButton = ({
   if (!confirming) {
     return (
       <button type="button" className="v2-profile-delete-entry" onClick={() => setConfirming(true)}>
-        このキャラを解除する
+        {label ?? "このキャラを解除する"}
       </button>
     );
   }
