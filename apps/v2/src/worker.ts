@@ -4,6 +4,7 @@ import { describeError } from "@v2/db";
 
 import { reportFailure } from "./server/log";
 import { consumeMemoryJobs } from "./server/memory-queue";
+import { handleNativeHandoff, NATIVE_HANDOFF_PATH } from "./server/native-handoff";
 import { preventSharedCaching } from "./server/private-cache";
 
 export { ChatRoom } from "./server/chat-room";
@@ -37,6 +38,13 @@ const revalidatableAsset = (response: Response): Response => {
 const fetchEntry = async (request: Request, env: WorkerEntryEnv): Promise<Response> => {
   // ログインは入口の Cloudflare Access に一本化した。アプリ自身は認証を持たない（#461）。
   try {
+    if (
+      (request.method === "GET" || request.method === "POST") &&
+      new URL(request.url).pathname === NATIVE_HANDOFF_PATH
+    ) {
+      // スマホアプリのログイン受け渡し口。静的ファイルやアプリの経路より先に受ける。
+      return await handleNativeHandoff(request);
+    }
     if (request.method === "GET" || request.method === "HEAD") {
       const asset = await env.ASSETS.fetch(request);
       if (asset.status !== 404) {
