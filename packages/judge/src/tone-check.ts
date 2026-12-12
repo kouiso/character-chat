@@ -2,7 +2,8 @@ import type { Voice } from "./voice-check";
 
 // #459: 規則（ngram・voice・format・empty）を通った塊だけ、Workers AI の clef-2 に
 // 「シートの口調にどれだけ合うか」を score 型で聞く。clef-2 は入力だけ課金で出力は無料、
-// 応答は 100ms 台なので高い生成モデルを判定に呼ばずに済む。
+// 応答は実測 200〜400ms 台（#459 のローカル比較・2026-12-12）で、高い生成モデルを
+// 判定に呼ぶより桁違いに安く速い。
 //
 // 規約の確認（2026-12-12、PBI #459 の完了条件）:
 // - Cloudflare Self-Serve Subscription Agreement 2.7 (Acceptable Use) が禁じるのは

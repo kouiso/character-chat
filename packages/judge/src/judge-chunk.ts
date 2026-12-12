@@ -69,7 +69,20 @@ const judgeTone = async (
   deps: JudgeDeps,
 ): Promise<ToneResult | undefined> => {
   if (!deps.ai) return undefined;
-  return toneCheck(text, ctx.sheet ?? "", ctx.voice, ctx.selfName, deps.ai, deps.toneThreshold);
+  try {
+    return await toneCheck(
+      text,
+      ctx.sheet ?? "",
+      ctx.voice,
+      ctx.selfName,
+      deps.ai,
+      deps.toneThreshold,
+    );
+  } catch {
+    // 口調の判定は補助の網なので、clef-2 側の障害やモデル未対応でターンそのものを
+    // 止めたら本末転倒。規則だけの判定へ落ちる。
+    return undefined;
+  }
 };
 
 export const judgeChunk = async (

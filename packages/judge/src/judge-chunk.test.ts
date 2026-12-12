@@ -152,6 +152,74 @@ describe("judgeChunk: inner の出力契約（1応答に1回・120字以内）",
   });
 });
 
+// #459: clef-2 の口調ゲートの配線。判定そのものは tone-check.test.ts で見るので、
+// ここでは「規則を通った時だけ聞く・低得点で落ちる・落ちてもターンを止めん」だけを押さえる。
+describe("judgeChunk: 口調ゲート（clef-2）の配線", () => {
+  const voice = extractVoice("一人称: わたし");
+  const passingText = "<dialogue>今日はいい天気ですね</dialogue>";
+
+  const fakeAi =
+    (
+      score: number,
+      calls: string[],
+    ): ((model: string, inputs: Record<string, unknown>) => Promise<unknown>) =>
+    (model) => {
+      calls.push(model);
+      return Promise.resolve({
+        answers: { toneFit: { type: "score", score, confidence: 0.9 } },
+        usage: { input_tokens: 100, output_tokens: 0 },
+      });
+    };
+
+  it("規則を通って点が低いと tone 理由で落ちる", async () => {
+    const calls: string[] = [];
+    const result = await judgeChunk(
+      passingText,
+      { previousChunks: [], voice },
+      { ai: fakeAi(0.2, calls) },
+    );
+    expect(calls).toHaveLength(1);
+    expect(result.ok).toBe(false);
+    expect(result.reasons).toEqual(["tone"]);
+    expect(result.checks.tone?.score).toBeCloseTo(0.2);
+  });
+
+  it("規則を通って点が高ければ通る", async () => {
+    const result = await judgeChunk(
+      passingText,
+      { previousChunks: [], voice },
+      { ai: fakeAi(1.9, []) },
+    );
+    expect(result.ok).toBe(true);
+    expect(result.reasons).toEqual([]);
+  });
+
+  it("規則で落ちる塊は clef-2 に聞かん（入力課金を無駄にせん）", async () => {
+    const calls: string[] = [];
+    const result = await judgeChunk(
+      "<action>   </action>",
+      { previousChunks: [], voice },
+      { ai: fakeAi(0.1, calls) },
+    );
+    expect(result.reasons).toEqual(["empty"]);
+    expect(calls).toHaveLength(0);
+    expect(result.checks.tone).toBeUndefined();
+  });
+
+  it("clef-2 が投げてもターンを止めん（規則だけの判定へ落ちる）", async () => {
+    const throwing = (): Promise<unknown> => Promise.reject(new Error("model unavailable"));
+    const result = await judgeChunk(passingText, { previousChunks: [], voice }, { ai: throwing });
+    expect(result.ok).toBe(true);
+    expect(result.checks.tone).toBeUndefined();
+  });
+
+  it("ai の注入が無ければ従来どおり規則だけで tone は無い", async () => {
+    const result = await judgeChunk(passingText, { previousChunks: [], voice });
+    expect(result.ok).toBe(true);
+    expect(result.checks.tone).toBeUndefined();
+  });
+});
+
 // RIT-70 NFR-2: 判定そのもの（judgeChunk）は 1 塊 50 ミリ秒以内。比較相手は FR-5 の上限どおり
 // 48 個（お手本 4 + 前 6 ターン 24 + このターン 20）。CI は 4 コアを共用して時間が揺れるので
 // 落とす閾値は 150 ミリ秒（50 の 3 倍）に置き、実測平均は出力に残す。
