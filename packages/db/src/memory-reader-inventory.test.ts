@@ -21,6 +21,8 @@ const MEMORY_READERS: Record<string, "scoped" | "writer" | "bench" | "schema" | 
   "apps/v2/src/server/memory-reset.ts": "writer",
   // 記憶の読み出しは @v2/db の loadRecallCueMemories（scoped）へ集約してある。
   "apps/v2/src/server/proactive-recall.ts": "scoped",
+  // 解除・アカウント削除のカスケードの消し手。区切りは通さない（消すのが仕事なので）
+  "packages/db/src/delete-cascade.ts": "writer",
   "packages/bench/src/memory-adversarial-check.ts": "bench",
   "packages/db/src/legacy-memory-migration.ts": "writer",
   "packages/db/src/memory-crud-store.ts": "scoped",
