@@ -1,16 +1,11 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { parseEnv } from "node:util";
 
 const base = new URL(process.env.V2_VERIFY_URL ?? "http://127.0.0.1:3100");
 if (!["127.0.0.1", "localhost", "[::1]"].includes(base.hostname)) {
   throw new Error("Verification requires a loopback URL");
 }
-const secrets = parseEnv(await readFile(new URL("../.dev.vars", import.meta.url), "utf8"));
-const headers = {
-  authorization: `Basic ${Buffer.from(`${secrets.BASIC_AUTH_USERNAME}:${secrets.BASIC_AUTH_PASSWORD}`).toString("base64")}`,
-  "content-type": "application/json",
-};
+// ログインは入口の Cloudflare Access が担い、手元のアプリには認証が無い（#461）。
+const headers = { "content-type": "application/json" };
 const characterId = process.env.V2_VERIFY_CHARACTER_ID ?? "runtime-probe";
 const endpoint = `/api/chat/${encodeURIComponent(characterId)}`;
 const request = (path, init = {}) =>
@@ -22,22 +17,6 @@ assert.equal(
   true,
   "Live model verification is not allowed by this script",
 );
-
-for (const path of [
-  "/",
-  "/assets/private.js",
-  endpoint,
-  `${endpoint}/history`,
-  "/api/health",
-  "/api/media/example",
-]) {
-  const denied = await fetch(new URL(path, base));
-  assert.equal(denied.status, 401);
-  assert.equal((await denied.arrayBuffer()).byteLength, 0);
-}
-const wrong = await fetch(new URL(endpoint, base), { headers: { authorization: "Basic invalid" } });
-assert.equal(wrong.status, 401);
-assert.equal((await wrong.arrayBuffer()).byteLength, 0);
 
 const body = {
   conversationId: crypto.randomUUID(),

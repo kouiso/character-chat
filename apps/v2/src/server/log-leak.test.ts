@@ -183,17 +183,11 @@ describe("目印を仕込んだ失敗が記録・知らせへ本文を漏らさ�
 
     // ── 1. 入口の例外（worker_request_failed）上流の message に目印 ──
     startFetch.mockRejectedValue(new Error(`上流の障害 ${CANARY}`));
-    const credentials = { BASIC_AUTH_USERNAME: "reader", BASIC_AUTH_PASSWORD: "test-only-pass" };
-    const authorization = `Basic ${Buffer.from("reader:test-only-pass").toString("base64")}`;
     const entryEnv = {
       ASSETS: { fetch: vi.fn(async () => new Response(null, { status: 404 })) },
-      ...credentials,
       ...NOTIFY_ENV,
     };
-    const entryResponse = await worker.fetch(
-      new Request("https://example.com/", { headers: { authorization } }),
-      entryEnv,
-    );
+    const entryResponse = await worker.fetch(new Request("https://example.com/"), entryEnv);
     expect(entryResponse.status).toBe(500);
 
     // ── 2. 返事の失敗（chat_turn_failed）利用者の発言に目印 ──

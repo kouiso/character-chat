@@ -9,8 +9,6 @@ interface __BaseEnv_Env {
   APP_ENV: string;
   V2_FAKE_MODEL: string;
   V2_RAG_ENABLED: string;
-  // 入口を Cloudflare Access へ委譲する環境だけ立てる印。無い環境は Basic 認証のまま。
-  V2_CF_ACCESS?: string;
   V2_MODEL?: string;
   V2_MODEL_CHAIN: string;
   V2_SAFE_MODEL_CHAIN: string;
@@ -29,8 +27,6 @@ interface __BaseEnv_Env {
   V2_OPENROUTER_BASE_URL: string;
   VAPID_PUBLIC_KEY: string;
   VAPID_SUBJECT: string;
-  BASIC_AUTH_USERNAME: string;
-  BASIC_AUTH_PASSWORD: string;
   OPENROUTER_API_KEY: string;
   VAPID_PRIVATE_KEY: string;
   NOVITA_API_KEY?: string;
@@ -52,7 +48,6 @@ declare namespace Cloudflare {
     AI: Ai;
     ASSETS: Fetcher;
     APP_ENV: string;
-    V2_CF_ACCESS: string;
     V2_FAKE_MODEL: string;
     V2_RAG_ENABLED: string;
     V2_MODEL?: string;
@@ -72,8 +67,6 @@ declare namespace Cloudflare {
     V2_OPENROUTER_BASE_URL: string;
     VAPID_PUBLIC_KEY: string;
     VAPID_SUBJECT: string;
-    BASIC_AUTH_USERNAME: string;
-    BASIC_AUTH_PASSWORD: string;
     OPENROUTER_API_KEY: string;
     VAPID_PRIVATE_KEY: string;
     NOVITA_API_KEY: string;
@@ -109,8 +102,6 @@ declare namespace Cloudflare {
     V2_OPENROUTER_BASE_URL: string;
     VAPID_PUBLIC_KEY: string;
     VAPID_SUBJECT: string;
-    BASIC_AUTH_USERNAME: string;
-    BASIC_AUTH_PASSWORD: string;
     OPENROUTER_API_KEY: string;
     VAPID_PRIVATE_KEY: string;
     NOVITA_API_KEY: string;
@@ -148,8 +139,6 @@ declare namespace NodeJS {
       | "V2_OPENROUTER_BASE_URL"
       | "VAPID_PUBLIC_KEY"
       | "VAPID_SUBJECT"
-      | "BASIC_AUTH_USERNAME"
-      | "BASIC_AUTH_PASSWORD"
       | "OPENROUTER_API_KEY"
       | "VAPID_PRIVATE_KEY"
       | "NOVITA_API_KEY"

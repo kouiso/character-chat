@@ -60,8 +60,6 @@ const resolve = (env?: string): ResolvedConfig =>
 const PROD_D1_ID = "b617800c-cf4c-4122-adbb-ce872a258da6";
 const LOCAL_D1_ID = "c0ffee00-0000-4000-8000-000000000001";
 const REQUIRED_SECRETS = [
-  "BASIC_AUTH_PASSWORD",
-  "BASIC_AUTH_USERNAME",
   "NOVITA_API_KEY",
   "OPENROUTER_API_KEY",
   "RUNWARE_API_KEY",
@@ -161,10 +159,11 @@ describe("本番と試し用の分離", () => {
     expect(production.r2_buckets[0]?.bucket_name).toBe("adult-ai-images");
   });
 
-  it("本番だけ V2_CF_ACCESS で入口認証を Access へ委譲する", () => {
-    // 本番は Access アプリが Google 認証を担う。staging は Access が無いので Basic 認証を残す。
-    expect(production.vars.V2_CF_ACCESS).toBe("1");
-    expect(staging.vars.V2_CF_ACCESS).toBeUndefined();
+  it("アプリ側の認証設定を持たない", () => {
+    // 入口のログインは Cloudflare Access に一本化した（#461）。古い印や Basic の秘密が残ると誤解を招く。
+    for (const config of [production, staging]) {
+      expect(config.vars.V2_CF_ACCESS).toBeUndefined();
+    }
   });
 
   it("staging は本番と別の資源だけを指す", () => {

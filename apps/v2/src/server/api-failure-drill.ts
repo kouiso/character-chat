@@ -1,5 +1,5 @@
 // POST /api/admin/failure-drill — 訓練用の知らせを 1 件送る（RIT-66 FR-7）。
-// Basic 認証の内側。利用者のデータは読まん。届いたかを答えるため送信の結果を待って返す。
+// Cloudflare Access の内側。利用者のデータは読まん。届いたかを答えるため送信の結果を待って返す。
 import { logEvent } from "@v2/db";
 
 import { notifyFailure } from "./failure-notifier";

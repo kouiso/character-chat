@@ -24,9 +24,6 @@ const varsFile = new URL("../.dev.vars", import.meta.url);
 const outputDir = path.resolve(root, ".work/rit65/browser");
 const PORT = Number(process.env.V2_EXIT_PORT ?? 3121);
 const base = `http://127.0.0.1:${PORT}`;
-const username = "runtime-exit-test";
-const password = randomBytes(32).toString("hex");
-const auth = `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
 const characterId = process.env.V2_VERIFY_CHARACTER_ID ?? "runtime-probe";
 const chatPath = `/chat/${characterId}`;
 
@@ -119,11 +116,7 @@ const deadEnds = [];
 const failures = [];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const api = (pathname, init = {}) =>
-  fetch(`${base}${pathname}`, {
-    ...init,
-    headers: { authorization: auth, ...(init.headers ?? {}) },
-  });
+const api = (pathname, init = {}) => fetch(`${base}${pathname}`, init);
 const turnOf = (conversationId, requestId) =>
   api(
     `/api/chat/${characterId}/turn?conversationId=${encodeURIComponent(conversationId)}` +
@@ -137,8 +130,7 @@ const historyOf = (conversationId) =>
 // .dev.vars は起動ごとに書き替える。元の中身は退避して、終わったら必ず戻す。
 const originalVars = await readFile(varsFile).catch(() => null);
 const varsFor = (fault, fakeResponse, faultMs) =>
-  `BASIC_AUTH_USERNAME=${username}\nBASIC_AUTH_PASSWORD=${password}\nAPP_ENV=test\n` +
-  `V2_FAKE_MODEL=1\nV2_TEST_FAULT=${fault}\n` +
+  `APP_ENV=test\nV2_FAKE_MODEL=1\nV2_TEST_FAULT=${fault}\n` +
   (fakeResponse === undefined ? "" : `V2_FAKE_RESPONSE=${JSON.stringify(fakeResponse)}\n`) +
   (faultMs === undefined ? "" : `V2_TEST_FAULT_MS=${faultMs}\n`);
 
@@ -382,7 +374,6 @@ try {
 
   browser = await chromium.launch({ headless: true });
   context = await browser.newContext({
-    httpCredentials: { username, password },
     viewport: { width: 390, height: 844 },
   });
   const page = await context.newPage();

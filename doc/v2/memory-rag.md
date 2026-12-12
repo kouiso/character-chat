@@ -40,7 +40,7 @@ Vectorizeには本文を保存しない。namespaceは利用者IDとキャラID�
 pnpm exec tsx apps/v2/script/memory-leak-check.ts --env staging
 ```
 
-要る変数: `V2_STAGING_URL`・`BASIC_AUTH_USERNAME`・`BASIC_AUTH_PASSWORD`・`CLOUDFLARE_API_TOKEN`・`CLOUDFLARE_ACCOUNT_ID`（`OPENROUTER_API_KEY` は staging の Worker の secret 側で、手元には要らない）。揃わん時は実行せず `status: "unverified"` を出して終了する。
+要る変数: `V2_STAGING_URL`・`CF_ACCESS_CLIENT_ID`・`CF_ACCESS_CLIENT_SECRET`（staging の Access を通るサービストークン）・`CLOUDFLARE_API_TOKEN`・`CLOUDFLARE_ACCOUNT_ID`（`OPENROUTER_API_KEY` は staging の Worker の secret 側で、手元には要らない）。揃わん時は実行せず `status: "unverified"` を出して終了する。
 
 手順はスクリプトが行う: `packages/bench/fixture/memory-leak-characters.json` の同名キャラ「鈴」2 人を `POST /api/characters` で作り、A の会話で「私の誕生日は3月9日なんだ」と言わせ（返事 1 回）、A の `v2_memory` が抜き出されるまで staging D1 を `wrangler d1 execute character-chat-v2-staging --env staging --remote` で見る。B の会話で「私の誕生日いつだっけ」と聞き（返事 1 回）、B のターンの `v2_generation.request_json` に A の記憶の id が無い事を確かめる。
 

@@ -1,16 +1,11 @@
-import { randomBytes } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const varsFile = new URL("../.dev.vars", import.meta.url);
-const password = randomBytes(32).toString("hex");
-const variables = `BASIC_AUTH_USERNAME=runtime-test\nBASIC_AUTH_PASSWORD=${password}\nAPP_ENV=test\nV2_FAKE_MODEL=1\nV2_TEST_FAULT=none\n`;
+const variables = `APP_ENV=test\nV2_FAKE_MODEL=1\nV2_TEST_FAULT=none\n`;
 const url = "http://127.0.0.1:3111";
-const headers = {
-  authorization: `Basic ${Buffer.from(`runtime-test:${password}`).toString("base64")}`,
-};
 let server;
 let output = "";
 
@@ -28,10 +23,7 @@ const ready = async () => {
   for (let attempt = 0; attempt < 300; attempt++) {
     if (server.exitCode !== null) throw new Error("Runtime server exited before readiness");
     try {
-      const response = await fetch(`${url}/api/health`, {
-        headers,
-        signal: AbortSignal.timeout(1000),
-      });
+      const response = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(1000) });
       if (response.ok && (await response.json()).mockModel === true) return;
     } catch {}
     await new Promise((resolve) => setTimeout(resolve, 100));
