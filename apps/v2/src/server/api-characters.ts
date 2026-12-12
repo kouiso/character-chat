@@ -58,6 +58,9 @@ const mutationRequestError = (request: Request): Response | null => {
   if (request.headers.get("sec-fetch-site")?.toLowerCase() === "cross-site") {
     return message(403, "リクエストを確認してください。");
   }
+  // DELETE のように body を持たない操作は content-type を見ない（持たないのが正しいので
+  // 見ると正規の要求まで 415 になる）
+  if (request.method === "DELETE") return null;
   const mediaType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   return mediaType === "application/json" ? null : message(415, "JSON形式で送信してください。");
 };
