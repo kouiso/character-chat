@@ -43,6 +43,16 @@ describe("Worker 入口", () => {
     expect(startFetch).toHaveBeenCalledOnce();
   });
 
+  it("アプリのログイン受け渡し口は静的ファイルやアプリへ回さず、その場で答える", async () => {
+    // state も鍵も無い要求なので受け渡し口が 400 で断る（中身は native-handoff.test.ts）。
+    const { env, assetFetch } = createEnv(200);
+    const response = await call(new Request("https://example.com/native/handoff"), env);
+    expect(response.status).toBe(400);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(assetFetch).not.toHaveBeenCalled();
+    expect(startFetch).not.toHaveBeenCalled();
+  });
+
   it("ハッシュ資産は端末の長期キャッシュへ置かせる", async () => {
     const { env } = createEnv(200);
     const response = await call(new Request("https://example.com/assets/main.js"), env);
