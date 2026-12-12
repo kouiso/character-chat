@@ -39,7 +39,12 @@ export const AccountDeleteSection = () => {
     <div className="v2-profile-delete-confirm" role="alertdialog" aria-label="アカウント削除の確認">
       <p>アカウントを削除します。キャラ・会話・記憶・設定が全部消えて、元には戻りません。</p>
       <div className="v2-profile-delete-actions">
-        <button type="button" className="v2-profile-delete-cancel" disabled={busy} onClick={() => setConfirming(false)}>
+        <button
+          type="button"
+          className="v2-profile-delete-cancel"
+          disabled={busy}
+          onClick={() => setConfirming(false)}
+        >
           やめる
         </button>
         <button type="button" className="v2-profile-delete-run" disabled={busy} onClick={run}>

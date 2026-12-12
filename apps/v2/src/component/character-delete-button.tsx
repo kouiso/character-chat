@@ -3,7 +3,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
-export const CharacterDeleteButton = ({ characterId, name }: { characterId: string; name: string }) => {
+export const CharacterDeleteButton = ({
+  characterId,
+  name,
+}: {
+  characterId: string;
+  name: string;
+}) => {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,11 +41,14 @@ export const CharacterDeleteButton = ({ characterId, name }: { characterId: stri
   }
   return (
     <div className="v2-profile-delete-confirm" role="alertdialog" aria-label="キャラの解除の確認">
-      <p>
-        {name} を解除します。会話・記憶・画像が全部消えて、元には戻りません。
-      </p>
+      <p>{name} を解除します。会話・記憶・画像が全部消えて、元には戻りません。</p>
       <div className="v2-profile-delete-actions">
-        <button type="button" className="v2-profile-delete-cancel" disabled={busy} onClick={() => setConfirming(false)}>
+        <button
+          type="button"
+          className="v2-profile-delete-cancel"
+          disabled={busy}
+          onClick={() => setConfirming(false)}
+        >
           やめる
         </button>
         <button type="button" className="v2-profile-delete-run" disabled={busy} onClick={run}>
@@ -52,7 +61,13 @@ export const CharacterDeleteButton = ({ characterId, name }: { characterId: stri
 };
 
 // プロフィール画面の「解除」節。見出しと間隔をこちらへ寄せて、画面側の分岐を増やさない
-export const DeleteCharacterSection = ({ characterId, name }: { characterId: string; name?: string }) => (
+export const DeleteCharacterSection = ({
+  characterId,
+  name,
+}: {
+  characterId: string;
+  name?: string;
+}) => (
   <>
     <div className="v2-profile-spacer-24" aria-hidden="true" />
     <h2 className="v2-profile-section">解除</h2>

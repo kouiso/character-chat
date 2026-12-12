@@ -217,29 +217,62 @@ export const deleteCharacterCascade = async (
       .where(or(...conditions))
       .run();
     if (memIds.length) {
-      await db.delete(v2MemorySourceTable).where(inArray(v2MemorySourceTable.memoryId, memIds)).run();
+      await db
+        .delete(v2MemorySourceTable)
+        .where(inArray(v2MemorySourceTable.memoryId, memIds))
+        .run();
     }
   }
   if (convIds.length) {
-    await db.delete(v2MemoryUseTable).where(inArray(v2MemoryUseTable.conversationId, convIds)).run();
-    await db.delete(v2MemoryTombstoneTable).where(inArray(v2MemoryTombstoneTable.conversationId, convIds)).run();
-    await db.delete(v2ForeshadowUnlockTable).where(inArray(v2ForeshadowUnlockTable.conversationId, convIds)).run();
-    await db.delete(v2MessageMarkTable).where(inArray(v2MessageMarkTable.conversationId, convIds)).run();
+    await db
+      .delete(v2MemoryUseTable)
+      .where(inArray(v2MemoryUseTable.conversationId, convIds))
+      .run();
+    await db
+      .delete(v2MemoryTombstoneTable)
+      .where(inArray(v2MemoryTombstoneTable.conversationId, convIds))
+      .run();
+    await db
+      .delete(v2ForeshadowUnlockTable)
+      .where(inArray(v2ForeshadowUnlockTable.conversationId, convIds))
+      .run();
+    await db
+      .delete(v2MessageMarkTable)
+      .where(inArray(v2MessageMarkTable.conversationId, convIds))
+      .run();
     await db.delete(v2SummaryTable).where(inArray(v2SummaryTable.conversationId, convIds)).run();
     await db.delete(v2LedgerTable).where(inArray(v2LedgerTable.conversationId, convIds)).run();
-    await db.delete(v2GenerationTable).where(inArray(v2GenerationTable.conversationId, convIds)).run();
+    await db
+      .delete(v2GenerationTable)
+      .where(inArray(v2GenerationTable.conversationId, convIds))
+      .run();
     await db.delete(v2MemoryTable).where(inArray(v2MemoryTable.conversationId, convIds)).run();
     await db.delete(v2MessageTable).where(inArray(v2MessageTable.conversationId, convIds)).run();
   }
-  await db.delete(v2ImageGenerationTable).where(eq(v2ImageGenerationTable.characterId, characterId)).run();
-  await db.delete(v2VideoGenerationTable).where(eq(v2VideoGenerationTable.characterId, characterId)).run();
+  await db
+    .delete(v2ImageGenerationTable)
+    .where(eq(v2ImageGenerationTable.characterId, characterId))
+    .run();
+  await db
+    .delete(v2VideoGenerationTable)
+    .where(eq(v2VideoGenerationTable.characterId, characterId))
+    .run();
   if (convIds.length) {
-    await db.delete(v2ConversationTable).where(eq(v2ConversationTable.characterId, characterId)).run();
+    await db
+      .delete(v2ConversationTable)
+      .where(eq(v2ConversationTable.characterId, characterId))
+      .run();
   }
   if (docIds.length) {
-    await db.delete(v2CharacterDocumentChunkTable).where(inArray(v2CharacterDocumentChunkTable.documentId, docIds)).run();
+    await db
+      .delete(v2CharacterDocumentChunkTable)
+      .where(inArray(v2CharacterDocumentChunkTable.documentId, docIds))
+      .run();
   }
-  await db.delete(v2CharacterDocumentTable).where(eq(v2CharacterDocumentTable.characterId, characterId)).run();
+  await db
+    .delete(v2CharacterDocumentTable)
+    .where(eq(v2CharacterDocumentTable.characterId, characterId))
+    .run();
   if (storyIds.length) {
     await db.delete(v2ChapterTable).where(inArray(v2ChapterTable.storyId, storyIds)).run();
     await db.delete(v2ForeshadowTable).where(inArray(v2ForeshadowTable.storyId, storyIds)).run();
@@ -248,11 +281,23 @@ export const deleteCharacterCascade = async (
   await db.delete(v2MemoryJobTable).where(eq(v2MemoryJobTable.characterId, characterId)).run();
   await db.delete(v2LoreEntryTable).where(eq(v2LoreEntryTable.characterId, characterId)).run();
   await db.delete(v2ClipTable).where(eq(v2ClipTable.characterId, characterId)).run();
-  await db.delete(v2CharacterVoiceTable).where(eq(v2CharacterVoiceTable.characterId, characterId)).run();
-  await db.delete(v2CharacterKeepTable).where(eq(v2CharacterKeepTable.characterId, characterId)).run();
-  await db.delete(v2CharacterPublishTable).where(eq(v2CharacterPublishTable.characterId, characterId)).run();
+  await db
+    .delete(v2CharacterVoiceTable)
+    .where(eq(v2CharacterVoiceTable.characterId, characterId))
+    .run();
+  await db
+    .delete(v2CharacterKeepTable)
+    .where(eq(v2CharacterKeepTable.characterId, characterId))
+    .run();
+  await db
+    .delete(v2CharacterPublishTable)
+    .where(eq(v2CharacterPublishTable.characterId, characterId))
+    .run();
   await db.delete(v2CatalogLikeTable).where(eq(v2CatalogLikeTable.characterId, characterId)).run();
-  await db.delete(v2CatalogCommentTable).where(eq(v2CatalogCommentTable.characterId, characterId)).run();
+  await db
+    .delete(v2CatalogCommentTable)
+    .where(eq(v2CatalogCommentTable.characterId, characterId))
+    .run();
   await db.delete(v2GroupMemoryTable).where(eq(v2GroupMemoryTable.characterId, characterId)).run();
   await db.delete(v2GroupMemberTable).where(eq(v2GroupMemberTable.characterId, characterId)).run();
   // v1 の会話木
@@ -260,8 +305,14 @@ export const deleteCharacterCascade = async (
     await db.delete(messageTable).where(inArray(messageTable.conversationId, legacyConvIds)).run();
     await db.delete(conversationTable).where(eq(conversationTable.characterId, characterId)).run();
   }
-  await db.delete(characterRevisionTable).where(eq(characterRevisionTable.characterId, characterId)).run();
-  await db.delete(characterVersionTable).where(eq(characterVersionTable.characterId, characterId)).run();
+  await db
+    .delete(characterRevisionTable)
+    .where(eq(characterRevisionTable.characterId, characterId))
+    .run();
+  await db
+    .delete(characterVersionTable)
+    .where(eq(characterVersionTable.characterId, characterId))
+    .run();
   await db.delete(characterTable).where(eq(characterTable.id, characterId)).run();
 
   return { ok: true, r2Keys: [...new Set(notEmpty(r2Keys))] };

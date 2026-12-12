@@ -162,7 +162,6 @@ const updateCharacter = async (
     : message(404, "キャラクターまたは指定された版が見つかりません。");
 };
 
-
 // #354: キャラ単位の解除。会話・記憶・画像を含む木を全部消し、R2 の実体も消す。
 // R2 の削除で失敗したものがあっても行は消えている（戻せない）ので、失敗は数だけ返す。
 const deleteCharacter = async (
@@ -177,7 +176,9 @@ const deleteCharacter = async (
   if (!result.ok) {
     return message(
       result.reason === "not-owner" ? 403 : 404,
-      result.reason === "not-owner" ? "このキャラクターは操作できません。" : "キャラクターが見つかりません。",
+      result.reason === "not-owner"
+        ? "このキャラクターは操作できません。"
+        : "キャラクターが見つかりません。",
     );
   }
   let r2Failures = 0;

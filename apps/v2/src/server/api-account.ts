@@ -17,11 +17,13 @@ const privateJson = (body: unknown, status = 200): Response =>
   });
 
 export const handleAccountDeleteRequest = async (request: Request): Promise<Response> => {
-  if (request.method !== "DELETE") return privateJson({ message: "この操作には対応していません。" }, 405);
+  if (request.method !== "DELETE")
+    return privateJson({ message: "この操作には対応していません。" }, 405);
   const origin = request.headers.get("origin");
   if (origin) {
     try {
-      if (origin !== new URL(request.url).origin) return privateJson({ message: "リクエストを確認してください。" }, 403);
+      if (origin !== new URL(request.url).origin)
+        return privateJson({ message: "リクエストを確認してください。" }, 403);
     } catch {
       return privateJson({ message: "リクエストを確認してください。" }, 403);
     }

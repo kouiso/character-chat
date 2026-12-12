@@ -156,37 +156,81 @@ describe("deleteCharacterCascade", () => {
       await local.db.select().from(characterTable).where(eq(characterTable.id, target.id)).all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(characterVersionTable).where(eq(characterVersionTable.characterId, target.id)).all(),
+      await local.db
+        .select()
+        .from(characterVersionTable)
+        .where(eq(characterVersionTable.characterId, target.id))
+        .all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(characterRevisionTable).where(eq(characterRevisionTable.characterId, target.id)).all(),
+      await local.db
+        .select()
+        .from(characterRevisionTable)
+        .where(eq(characterRevisionTable.characterId, target.id))
+        .all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(v2ConversationTable).where(eq(v2ConversationTable.characterId, target.id)).all(),
+      await local.db
+        .select()
+        .from(v2ConversationTable)
+        .where(eq(v2ConversationTable.characterId, target.id))
+        .all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(v2MessageTable).where(eq(v2MessageTable.conversationId, `conv-${target.id}`)).all(),
+      await local.db
+        .select()
+        .from(v2MessageTable)
+        .where(eq(v2MessageTable.conversationId, `conv-${target.id}`))
+        .all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(v2ChunkTable).where(eq(v2ChunkTable.messageId, `msg-conv-${target.id}`)).all(),
+      await local.db
+        .select()
+        .from(v2ChunkTable)
+        .where(eq(v2ChunkTable.messageId, `msg-conv-${target.id}`))
+        .all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(v2SummaryTable).where(eq(v2SummaryTable.conversationId, `conv-${target.id}`)).all(),
+      await local.db
+        .select()
+        .from(v2SummaryTable)
+        .where(eq(v2SummaryTable.conversationId, `conv-${target.id}`))
+        .all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(v2GenerationTable).where(eq(v2GenerationTable.conversationId, `conv-${target.id}`)).all(),
+      await local.db
+        .select()
+        .from(v2GenerationTable)
+        .where(eq(v2GenerationTable.conversationId, `conv-${target.id}`))
+        .all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(v2MemoryTable).where(eq(v2MemoryTable.conversationId, `conv-${target.id}`)).all(),
+      await local.db
+        .select()
+        .from(v2MemoryTable)
+        .where(eq(v2MemoryTable.conversationId, `conv-${target.id}`))
+        .all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(v2ImageGenerationTable).where(eq(v2ImageGenerationTable.characterId, target.id)).all(),
+      await local.db
+        .select()
+        .from(v2ImageGenerationTable)
+        .where(eq(v2ImageGenerationTable.characterId, target.id))
+        .all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(v2StoryTable).where(eq(v2StoryTable.characterId, target.id)).all(),
+      await local.db
+        .select()
+        .from(v2StoryTable)
+        .where(eq(v2StoryTable.characterId, target.id))
+        .all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(v2ChapterTable).where(eq(v2ChapterTable.storyId, `story-${target.id}`)).all(),
+      await local.db
+        .select()
+        .from(v2ChapterTable)
+        .where(eq(v2ChapterTable.storyId, `story-${target.id}`))
+        .all(),
     ).toHaveLength(0);
 
     // 無関係なキャラは全部残る
@@ -194,10 +238,18 @@ describe("deleteCharacterCascade", () => {
       await local.db.select().from(characterTable).where(eq(characterTable.id, other.id)).all(),
     ).toHaveLength(1);
     expect(
-      await local.db.select().from(v2ConversationTable).where(eq(v2ConversationTable.characterId, other.id)).all(),
+      await local.db
+        .select()
+        .from(v2ConversationTable)
+        .where(eq(v2ConversationTable.characterId, other.id))
+        .all(),
     ).toHaveLength(1);
     expect(
-      await local.db.select().from(v2MessageTable).where(eq(v2MessageTable.conversationId, `conv-${other.id}`)).all(),
+      await local.db
+        .select()
+        .from(v2MessageTable)
+        .where(eq(v2MessageTable.conversationId, `conv-${other.id}`))
+        .all(),
     ).toHaveLength(1);
   });
 
@@ -219,10 +271,13 @@ describe("deleteCharacterCascade", () => {
   it("deleteAccountCascade はユーザーのキャラと設定を全部消す", async () => {
     const created = await createCharacterWithVersion(local.db, "local", content("アカウント削除"));
     await seedCharacterTree(created.id, `conv-${created.id}`);
-    await local.db.insert(v2UserSettingsTable).values({
-      userId: "local",
-      updatedAt: Date.now(),
-    }).onConflictDoNothing();
+    await local.db
+      .insert(v2UserSettingsTable)
+      .values({
+        userId: "local",
+        updatedAt: Date.now(),
+      })
+      .onConflictDoNothing();
 
     const result = await deleteAccountCascade(local.db, "local");
     expect(result.r2Keys.length).toBeGreaterThan(0);
@@ -230,7 +285,11 @@ describe("deleteCharacterCascade", () => {
       await local.db.select().from(characterTable).where(eq(characterTable.id, created.id)).all(),
     ).toHaveLength(0);
     expect(
-      await local.db.select().from(v2UserSettingsTable).where(eq(v2UserSettingsTable.userId, "local")).all(),
+      await local.db
+        .select()
+        .from(v2UserSettingsTable)
+        .where(eq(v2UserSettingsTable.userId, "local"))
+        .all(),
     ).toHaveLength(0);
   });
 });
