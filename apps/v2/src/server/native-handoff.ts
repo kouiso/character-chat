@@ -106,6 +106,9 @@ const confirmPageHeaders = {
   "content-type": "text/html; charset=utf-8",
   "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${APP_CALLBACK.split(":")[0]}:; frame-ancestors 'none'; base-uri 'none'`,
   "x-frame-options": "DENY",
+  // no-referrer だとフォーム送信の Origin が null になり、古いブラウザ向けの Origin 照合が効かん。
+  // URL に載るのは公開鍵と state だけなので、同じ出どころへは参照元を出す。
+  "referrer-policy": "same-origin",
 };
 
 // state と key は英数字と - _ だけと確かめ済みなので、そのまま value に入れても壊れん。
@@ -141,11 +144,12 @@ const readHandoffRequest = async (request: Request): Promise<HandoffRequest | un
   return appKey ? { state, key, appKey } : undefined;
 };
 
+// 確認ページの表示は誰から来ても出す。Access のログイン直後は Google などから戻ってくるので
+// Sec-Fetch-Site が cross-site になり、そこで断ると本来の流れが壊れる。ページに秘密は無い。
 const isAllowedSource = (request: Request): boolean => {
-  const fetchSite = request.headers.get("sec-fetch-site");
-  // アプリは外のブラウザで直接開くので none になる。他のサイトから飛ばされた時は断る。
-  if (request.method !== "POST") return !fetchSite || fetchSite === "none";
+  if (request.method !== "POST") return true;
   // 押下は確認ページ自身からだけ受ける。古いブラウザは Sec-Fetch-Site を送らんので Origin でも見る。
+  const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite) return fetchSite === "same-origin";
   return request.headers.get("origin") === new URL(request.url).origin;
 };

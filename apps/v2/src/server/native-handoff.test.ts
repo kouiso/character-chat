@@ -155,17 +155,17 @@ describe("アプリへの印の受け渡し", () => {
     expect(response.headers.get("location")).toBeNull();
   });
 
-  it.each(["cross-site", "same-site"])(
-    "他のサイトから飛ばされた最初の要求（%s）は断る",
-    async (site) => {
-      const { raw } = await createAppKey();
-      const response = await open(
-        { state: STATE, key: toBase64Url(raw) },
-        { token: TOKEN, fetchSite: site },
-      );
-      expect(response.status).toBe(403);
-    },
-  );
+  it("Access のログイン直後に他のサイトから戻ってきても確認ページを出す", async () => {
+    // Google などでログインした後の遷移は Sec-Fetch-Site が cross-site になる。
+    const { raw } = await createAppKey();
+    const response = await open(
+      { state: STATE, key: toBase64Url(raw) },
+      { token: TOKEN, fetchSite: "cross-site" },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("referrer-policy")).toBe("same-origin");
+  });
 
   it.each([
     [
