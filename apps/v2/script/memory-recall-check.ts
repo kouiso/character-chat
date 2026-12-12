@@ -3,12 +3,12 @@
 //   質問ターンは返事に事実の言葉が入り、v2_generation_memory にその記憶 id が在る事を見る。
 // - confusion 会話: 「姉は看護師」と「母は小学校の先生」を植えて姉側を聞く。
 //   記憶の塊で固定を除く一番目（検索の最小 rank）が姉の記憶である事を見る。
-// 各ターンの発言は POST /api/chat/:id （Basic 認証・SSE）。返事の後、抜き出し
+// 各ターンの発言は POST /api/chat/:id （Access のサービストークン・SSE）。返事の後、抜き出し
 // （v2_memory_job の state）と索引（v2_memory.embedding）の完了を wrangler d1 で
 // 最長 120 秒待つ。結果は stdout の JSON。
 //
 // 使い方: pnpm exec tsx apps/v2/script/memory-recall-check.ts --env staging
-// 要る変数: V2_STAGING_URL・BASIC_AUTH_USERNAME・BASIC_AUTH_PASSWORD・
+// 要る変数: V2_STAGING_URL・CF_ACCESS_CLIENT_ID・CF_ACCESS_CLIENT_SECRET・
 //   CLOUDFLARE_API_TOKEN・CLOUDFLARE_ACCOUNT_ID（OPENROUTER_API_KEY は staging Worker の secret）
 // 鍵が揃っていない時は実行せず status "unverified" で終わる。
 import { execFile } from "node:child_process";
@@ -26,8 +26,8 @@ const SETTLE_POLL_MS = 5_000;
 
 const REQUIRED_ENV = [
   "V2_STAGING_URL",
-  "BASIC_AUTH_USERNAME",
-  "BASIC_AUTH_PASSWORD",
+  "CF_ACCESS_CLIENT_ID",
+  "CF_ACCESS_CLIENT_SECRET",
   "CLOUDFLARE_API_TOKEN",
   "CLOUDFLARE_ACCOUNT_ID",
 ] as const;
@@ -156,13 +156,16 @@ const wranglerMemoryQuery = async (args: {
   return found;
 };
 
-const basic = (): string =>
-  `Basic ${Buffer.from(`${process.env.BASIC_AUTH_USERNAME ?? ""}:${process.env.BASIC_AUTH_PASSWORD ?? ""}`).toString("base64")}`;
+// staging の入口は Cloudflare Access。人のログインの代わりにサービストークンで通る。
+const accessHeaders = (): Record<string, string> => ({
+  "CF-Access-Client-Id": process.env.CF_ACCESS_CLIENT_ID ?? "",
+  "CF-Access-Client-Secret": process.env.CF_ACCESS_CLIENT_SECRET ?? "",
+});
 
 const postJson = async (url: string, body: unknown): Promise<Response> =>
   fetch(url, {
     method: "POST",
-    headers: { authorization: basic(), "content-type": "application/json" },
+    headers: { ...accessHeaders(), "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 

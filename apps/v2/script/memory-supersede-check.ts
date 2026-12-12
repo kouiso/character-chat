@@ -1,10 +1,10 @@
 // RIT-86 の実モデル確かめ（staging 通し試験）。
-// fixture の発言を staging の /api/chat/:characterId へ Basic 認証で順に送り、
+// fixture の発言を staging の /api/chat/:characterId へ Access のサービストークンで順に送り、
 // 各発言の抜き出しが終わるのを待ってから次を送る。記録する物:
 // 3 つの記憶の subject が同じか、superseded_by の並び、4 ターン目の
 // v2_generation_memory の行、返事の本文。
 // 使い方: pnpm exec tsx apps/v2/script/memory-supersede-check.ts --character <id>
-// 要る変数: V2_STAGING_URL / BASIC_AUTH_USERNAME / BASIC_AUTH_PASSWORD /
+// 要る変数: V2_STAGING_URL / CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET /
 //   CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID /
 //   V2_STAGING_CHARACTER_ID（または --character）
 // 鍵が無い時は実行せず「未確認」を出す。呼ぶ回数は返事 4 回＋抜き出し 3 回まで。
@@ -24,8 +24,8 @@ type MemoryRow = {
 };
 type StagingEnv = {
   url: string;
-  user: string;
-  pass: string;
+  accessId: string;
+  accessSecret: string;
   character: string;
 };
 
@@ -39,8 +39,8 @@ const out = (text: string): void => {
 
 const readEnv = (): StagingEnv | null => {
   const url = process.env.V2_STAGING_URL;
-  const user = process.env.BASIC_AUTH_USERNAME;
-  const pass = process.env.BASIC_AUTH_PASSWORD;
+  const accessId = process.env.CF_ACCESS_CLIENT_ID;
+  const accessSecret = process.env.CF_ACCESS_CLIENT_SECRET;
   // 旗が無い時 indexOf は -1 → [0]（実行ファイルの道）を取ってしまうので先に見る
   const flagIndex = process.argv.indexOf("--character");
   const character =
@@ -48,8 +48,8 @@ const readEnv = (): StagingEnv | null => {
     process.env.V2_STAGING_CHARACTER_ID;
   // wrangler がリモート D1 を開くのに要る資格。無ければ実行自体を見送る。
   if (!process.env.CLOUDFLARE_API_TOKEN || !process.env.CLOUDFLARE_ACCOUNT_ID) return null;
-  if (!url || !user || !pass || !character) return null;
-  return { url, user, pass, character };
+  if (!url || !accessId || !accessSecret || !character) return null;
+  return { url, accessId, accessSecret, character };
 };
 
 const d1Query = <T>(sql: string): T[] => {
@@ -93,7 +93,9 @@ const sendTurn = async (env: StagingEnv, conversationId: string, text: string): 
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: `Basic ${Buffer.from(`${env.user}:${env.pass}`).toString("base64")}`,
+      // staging の入口は Cloudflare Access。人のログインの代わりにサービストークンで通る。
+      "CF-Access-Client-Id": env.accessId,
+      "CF-Access-Client-Secret": env.accessSecret,
     },
     body: JSON.stringify({ conversationId, requestId: crypto.randomUUID(), text }),
   });
@@ -118,7 +120,9 @@ const sendTurn = async (env: StagingEnv, conversationId: string, text: string): 
 const main = async (): Promise<void> => {
   const env = readEnv();
   if (!env) {
-    out("未確認: 必要な環境変数（V2_STAGING_URL・Basic認証・Cloudflare資格・キャラID）が無い");
+    out(
+      "未確認: 必要な環境変数（V2_STAGING_URL・Accessのサービストークン・Cloudflare資格・キャラID）が無い",
+    );
     return;
   }
   const fixture = JSON.parse(

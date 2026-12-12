@@ -2,17 +2,16 @@ import handler from "@tanstack/react-start/server-entry";
 
 import { describeError } from "@v2/db";
 
-import { preventSharedCaching, requireBasicAuth, type BasicAuthConfig } from "./server/basic-auth";
 import { reportFailure } from "./server/log";
 import { consumeMemoryJobs } from "./server/memory-queue";
+import { preventSharedCaching } from "./server/private-cache";
 
 export { ChatRoom } from "./server/chat-room";
 export { ProactiveScheduler } from "./server/proactive-scheduler";
 
 // 入口が触る束縛だけを型にしておくと、テストが Env 全体を偽装せずに済む。
-export type WorkerEntryEnv = BasicAuthConfig & {
+export type WorkerEntryEnv = {
   ASSETS: Pick<Fetcher, "fetch">;
-  V2_CF_ACCESS?: string;
 };
 
 // vite が内容ハッシュ付きで吐く /assets/* はURLごと不変なので長期キャッシュさせる。
@@ -36,11 +35,7 @@ const revalidatableAsset = (response: Response): Response => {
 };
 
 const fetchEntry = async (request: Request, env: WorkerEntryEnv): Promise<Response> => {
-  // Cloudflare Access が入口で認証済みの環境では Basic 認証は二重になり無用なので外す。
-  if (env.V2_CF_ACCESS !== "1") {
-    const denied = await requireBasicAuth(request, env);
-    if (denied) return denied;
-  }
+  // ログインは入口の Cloudflare Access に一本化した。アプリ自身は認証を持たない（#461）。
   try {
     if (request.method === "GET" || request.method === "HEAD") {
       const asset = await env.ASSETS.fetch(request);

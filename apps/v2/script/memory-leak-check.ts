@@ -8,8 +8,8 @@
 // 使い方: pnpm exec tsx apps/v2/script/memory-leak-check.ts --env staging
 // 要る変数（全部揃わん時は実行せず status: "unverified" を出して終了）:
 //   V2_STAGING_URL          staging の Worker の URL（例: https://character-chat-staging.….workers.dev）
-//   BASIC_AUTH_USERNAME     staging の Basic 認証
-//   BASIC_AUTH_PASSWORD
+//   CF_ACCESS_CLIENT_ID     staging の Access を通るサービストークン
+//   CF_ACCESS_CLIENT_SECRET
 //   CLOUDFLARE_API_TOKEN    wrangler d1 execute --remote 用
 //   CLOUDFLARE_ACCOUNT_ID
 // 呼び出し予算（実モデルの課金回数）: 返事 4 回＋抜き出し 2 回まで（この検査は 2+2 で済む）。
@@ -52,8 +52,8 @@ type Report = {
 
 const requiredEnv = [
   "V2_STAGING_URL",
-  "BASIC_AUTH_USERNAME",
-  "BASIC_AUTH_PASSWORD",
+  "CF_ACCESS_CLIENT_ID",
+  "CF_ACCESS_CLIENT_SECRET",
   "CLOUDFLARE_API_TOKEN",
   "CLOUDFLARE_ACCOUNT_ID",
 ] as const;
@@ -96,17 +96,14 @@ if (missing.length > 0) {
 }
 
 const baseUrl = process.env.V2_STAGING_URL!.replace(/\/+$/, "");
-const authHeader =
-  "Basic " +
-  Buffer.from(`${process.env.BASIC_AUTH_USERNAME}:${process.env.BASIC_AUTH_PASSWORD}`).toString(
-    "base64",
-  );
 
 const api = async (pathname: string, init: RequestInit = {}): Promise<Response> =>
   fetch(`${baseUrl}${pathname}`, {
     ...init,
     headers: {
-      authorization: authHeader,
+      // staging の入口は Cloudflare Access。人のログインの代わりにサービストークンで通る。
+      "CF-Access-Client-Id": process.env.CF_ACCESS_CLIENT_ID!,
+      "CF-Access-Client-Secret": process.env.CF_ACCESS_CLIENT_SECRET!,
       "content-type": "application/json",
       ...(init.headers ?? {}),
     },

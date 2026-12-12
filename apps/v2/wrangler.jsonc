@@ -26,9 +26,6 @@
       "name": "character-chat",
       "vars": {
         "APP_ENV": "production",
-        // Access アプリ（character-chat Worker destination）が入口の Google 認証を担うので、
-        // 二重になる Basic 認証は worker.ts 側でこの印を見て外す。
-        "V2_CF_ACCESS": "1",
         "V2_FAKE_MODEL": "0",
         "V2_RAG_ENABLED": "1",
         "V2_MODEL_CHAIN": "[{\"model\":\"deepseek/deepseek-v4.1-flash-1017\"},{\"model\":\"deepseek/deepseek-v4.1-flash\",\"providerOnly\":[\"Venice\"]},{\"model\":\"cognitivecomputations/dolphin-mistral-24b-venice-edition\"}]",
@@ -55,8 +52,6 @@
       },
       "secrets": {
         "required": [
-          "BASIC_AUTH_USERNAME",
-          "BASIC_AUTH_PASSWORD",
           "OPENROUTER_API_KEY",
           "VAPID_PRIVATE_KEY",
           "NOVITA_API_KEY",
@@ -133,8 +128,6 @@
       },
       "secrets": {
         "required": [
-          "BASIC_AUTH_USERNAME",
-          "BASIC_AUTH_PASSWORD",
           "OPENROUTER_API_KEY",
           "VAPID_PRIVATE_KEY",
           "NOVITA_API_KEY",
@@ -224,8 +217,6 @@
   },
   "secrets": {
     "required": [
-      "BASIC_AUTH_USERNAME",
-      "BASIC_AUTH_PASSWORD",
       "OPENROUTER_API_KEY",
       "VAPID_PRIVATE_KEY",
       "NOVITA_API_KEY",

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">character-chat</string>
+    <string name="title_activity_main">character-chat</string>
+    <string name="package_name">com.kouiso.characterchat</string>
+    <string name="custom_url_scheme">com.kouiso.characterchat</string>
+</resources>

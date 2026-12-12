@@ -3,8 +3,8 @@
 // /api/admin/character-check と /api/admin/image-check を最後のページまで呼び、
 // 合計と不合格の一覧を出して報告の Markdown を .work/report/ へ書く。
 // 不合格が 1 件でも在れば終了コード 1。
-// 認証: V2_BASIC_USER・V2_BASIC_PASSWORD（Basic）または
-//       CF_ACCESS_CLIENT_ID・CF_ACCESS_CLIENT_SECRET（Access サービストークン）。
+// 認証: 入口の Cloudflare Access を CF_ACCESS_CLIENT_ID・CF_ACCESS_CLIENT_SECRET
+//       （サービストークン）で通る。
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,15 +16,11 @@ if (!base) {
 }
 
 const headers = {};
-if (process.env.V2_BASIC_USER && process.env.V2_BASIC_PASSWORD) {
-  headers.authorization = `Basic ${Buffer.from(
-    `${process.env.V2_BASIC_USER}:${process.env.V2_BASIC_PASSWORD}`,
-  ).toString("base64")}`;
-} else if (process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET) {
+if (process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET) {
   headers["CF-Access-Client-Id"] = process.env.CF_ACCESS_CLIENT_ID;
   headers["CF-Access-Client-Secret"] = process.env.CF_ACCESS_CLIENT_SECRET;
 } else {
-  console.error("V2_BASIC_USER/V2_BASIC_PASSWORD か CF_ACCESS_CLIENT_ID/SECRET を設定してください");
+  console.error("CF_ACCESS_CLIENT_ID/SECRET を設定してください");
   process.exit(1);
 }
 

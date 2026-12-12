@@ -1,17 +1,25 @@
-import { randomBytes } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
 import { readFile, rm, writeFile } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const varsFile = new URL("../.dev.vars", import.meta.url);
-const password = randomBytes(32).toString("hex");
-const variables = `BASIC_AUTH_USERNAME=runtime-test\nBASIC_AUTH_PASSWORD=${password}\nAPP_ENV=test\nV2_FAKE_MODEL=1\nV2_TEST_FAULT=none\n`;
+const variables = `APP_ENV=test\nV2_FAKE_MODEL=1\nV2_TEST_FAULT=none\n`;
 const url = "http://127.0.0.1:3111";
-const headers = {
-  authorization: `Basic ${Buffer.from(`runtime-test:${password}`).toString("base64")}`,
-};
 let server;
+
+// 別の Worker が同じポートで動いとると、その応答を起動した Worker と取り違える。
+// 以前は毎回違う Basic 資格情報で弾けたが、認証を外したので起動前に空きを確かめる。
+const assertPortFree = (port) =>
+  new Promise((resolve, reject) => {
+    const socket = createConnection({ host: "127.0.0.1", port });
+    socket.once("connect", () => {
+      socket.destroy();
+      reject(new Error(`127.0.0.1:${port} は既に使われています。先に止めてください`));
+    });
+    socket.once("error", () => resolve());
+  });
 let output = "";
 
 const run = (args, env = process.env) =>
@@ -28,10 +36,7 @@ const ready = async () => {
   for (let attempt = 0; attempt < 300; attempt++) {
     if (server.exitCode !== null) throw new Error("Runtime server exited before readiness");
     try {
-      const response = await fetch(`${url}/api/health`, {
-        headers,
-        signal: AbortSignal.timeout(1000),
-      });
+      const response = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(1000) });
       if (response.ok && (await response.json()).mockModel === true) return;
     } catch {}
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -57,6 +62,7 @@ try {
     "../../packages/cf/wrangler.local.jsonc",
   ]);
   run(["--filter", "@v2/app", "seed:local"]);
+  await assertPortFree(3111);
   server = spawn(
     "pnpm",
     [
