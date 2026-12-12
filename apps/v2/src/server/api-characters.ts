@@ -4,6 +4,7 @@ import {
   characterContentSchema,
   createCharacterWithVersion,
   createDb,
+  deleteCharacterCascade,
   ensureLocalUser,
   listCharacterVersions,
   readCharacterDetail,
@@ -161,6 +162,34 @@ const updateCharacter = async (
     : message(404, "キャラクターまたは指定された版が見つかりません。");
 };
 
+
+// #354: キャラ単位の解除。会話・記憶・画像を含む木を全部消し、R2 の実体も消す。
+// R2 の削除で失敗したものがあっても行は消えている（戻せない）ので、失敗は数だけ返す。
+const deleteCharacter = async (
+  id: string,
+  request: Request,
+  database: ReturnType<typeof createDb>,
+): Promise<Response> => {
+  const requestError = mutationRequestError(request);
+  if (requestError) return requestError;
+  const userId = await resolveEditorUserId(await d1(), database, id);
+  const result = await deleteCharacterCascade(database, id, userId);
+  if (!result.ok) {
+    return message(
+      result.reason === "not-owner" ? 403 : 404,
+      result.reason === "not-owner" ? "このキャラクターは操作できません。" : "キャラクターが見つかりません。",
+    );
+  }
+  let r2Failures = 0;
+  const { env } = await getPlatform();
+  const bucket = (env as { BUCKET?: { delete(key: string): Promise<void> } }).BUCKET;
+  if (bucket && result.r2Keys.length > 0) {
+    const settled = await Promise.allSettled(result.r2Keys.map((key) => bucket.delete(key)));
+    r2Failures = settled.filter((item) => item.status === "rejected").length;
+  }
+  return privateJson({ id, deleted: true, r2Keys: result.r2Keys.length, r2Failures });
+};
+
 export const handleCharacterRequest = async (id: string, request: Request): Promise<Response> => {
   const parsedId = idSchema.safeParse(id);
   if (!parsedId.success) return message(422, "入力内容を確認してください。");
@@ -178,6 +207,7 @@ export const handleCharacterRequest = async (id: string, request: Request): Prom
         : message(404, "キャラクターまたは指定された版が見つかりません。");
     }
     if (request.method === "PUT") return await updateCharacter(parsedId.data, request, database);
+    if (request.method === "DELETE") return await deleteCharacter(parsedId.data, request, database);
     return message(405, "この操作には対応していません。");
   } catch (error) {
     return handleError(error);

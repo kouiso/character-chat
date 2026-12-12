@@ -1,5 +1,6 @@
 // マイ画面（板 My）。つくった子の一覧・並べ替え・行き先の束。
 // 値は design-token.css の変数だけ。文言は板どおり。
+import { AccountDeleteSection } from "./account-delete-section";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
@@ -349,6 +350,9 @@ export const MyScreen = ({ characters }: { characters: MyCharacter[] }) => {
             <NavRow label="通知の設定" to="/notifications" />
           </div>
         </nav>
+
+        <div className="v2-my-spacer" aria-hidden="true" />
+        <AccountDeleteSection />
       </div>
 
       {sortOpen && <SortSheet sort={sort} onPick={setSort} onClose={() => setSortOpen(false)} />}

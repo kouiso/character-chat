@@ -202,3 +202,46 @@
   letter-spacing: var(--text-tracking-title);
   text-decoration: none;
 }
+
+/* #354: 解除・アカウント削除の確認。やめるを主、消すを抑えた危険色に */
+.v2-profile-delete-entry {
+  color: var(--v2-danger, #b3452e);
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+.v2-profile-delete-confirm {
+  border: 1px solid var(--v2-danger, #b3452e);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+}
+.v2-profile-delete-confirm p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.v2-profile-delete-actions {
+  display: flex;
+  gap: 10px;
+}
+.v2-profile-delete-cancel {
+  flex: 1;
+  padding: 10px;
+  border-radius: 8px;
+  border: none;
+  background: var(--v2-accent, #5a7a5a);
+  color: #fff;
+  font-size: 15px;
+}
+.v2-profile-delete-run {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--v2-danger, #b3452e);
+  background: none;
+  color: var(--v2-danger, #b3452e);
+  font-size: 14px;
+}
