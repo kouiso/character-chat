@@ -4,6 +4,7 @@ import {
   characterContentSchema,
   createCharacterWithVersion,
   createDb,
+  deleteCharacterCascade,
   ensureLocalUser,
   listCharacterVersions,
   readCharacterDetail,
@@ -13,6 +14,7 @@ import {
 } from "@v2/db";
 import { z } from "zod";
 import { cleanupUnreferencedAvatarObjects, isUploadedAvatarRef } from "./avatar-cleanup";
+import { crossOriginError, crossSiteError } from "./cross-origin";
 import { LOCAL_USER_ID, resolveEditorUserId } from "./identity";
 import { getPlatform, runAfterResponse } from "./platform";
 
@@ -44,19 +46,13 @@ const privateJson = (body: unknown, status = 200): Response =>
 const message = (status: number, text: string): Response => privateJson({ message: text }, status);
 
 const mutationRequestError = (request: Request): Response | null => {
-  const origin = request.headers.get("origin");
-  if (origin) {
-    try {
-      if (new URL(origin).origin !== origin || origin !== new URL(request.url).origin) {
-        return message(403, "リクエストを確認してください。");
-      }
-    } catch {
-      return message(403, "リクエストを確認してください。");
-    }
-  }
-  if (request.headers.get("sec-fetch-site")?.toLowerCase() === "cross-site") {
-    return message(403, "リクエストを確認してください。");
-  }
+  const originError = crossOriginError(request);
+  if (originError) return originError;
+  const siteError = crossSiteError(request);
+  if (siteError) return siteError;
+  // DELETE のように body を持たない操作は content-type を見ない（持たないのが正しいので
+  // 見ると正規の要求まで 415 になる）
+  if (request.method === "DELETE") return null;
   const mediaType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   return mediaType === "application/json" ? null : message(415, "JSON形式で送信してください。");
 };
@@ -161,6 +157,41 @@ const updateCharacter = async (
     : message(404, "キャラクターまたは指定された版が見つかりません。");
 };
 
+// #354: キャラ単位の解除。会話・記憶・画像を含む木を全部消し、R2 の実体も消す。
+// R2 の削除で失敗したものがあっても行は消えている（戻せない）ので、失敗は数だけ返す。
+const deleteCharacter = async (
+  id: string,
+  request: Request,
+  database: ReturnType<typeof createDb>,
+): Promise<Response> => {
+  const requestError = mutationRequestError(request);
+  if (requestError) return requestError;
+  const userId = await resolveEditorUserId(await d1(), database, id);
+  const result = await deleteCharacterCascade(await d1(), id, userId);
+  if (!result.ok) {
+    return message(
+      result.reason === "not-owner" ? 403 : 404,
+      result.reason === "not-owner"
+        ? "このキャラクターは操作できません。"
+        : "キャラクターが見つかりません。",
+    );
+  }
+  let r2Failures = 0;
+  const { env } = await getPlatform();
+  const bucket = env.BUCKET as R2Bucket | undefined;
+  if (result.r2Keys.length > 0) {
+    if (!bucket) {
+      // 束縛が外れているのに成功と同じ応答を返すと、消えていない実体が残ったまま
+      // 利用者には全部消えたように見える。消せなかった数として正直に数える
+      r2Failures = result.r2Keys.length;
+    } else {
+      const settled = await Promise.allSettled(result.r2Keys.map((key) => bucket.delete(key)));
+      r2Failures = settled.filter((item) => item.status === "rejected").length;
+    }
+  }
+  return privateJson({ id, deleted: true, r2Keys: result.r2Keys.length, r2Failures });
+};
+
 export const handleCharacterRequest = async (id: string, request: Request): Promise<Response> => {
   const parsedId = idSchema.safeParse(id);
   if (!parsedId.success) return message(422, "入力内容を確認してください。");
@@ -178,6 +209,7 @@ export const handleCharacterRequest = async (id: string, request: Request): Prom
         : message(404, "キャラクターまたは指定された版が見つかりません。");
     }
     if (request.method === "PUT") return await updateCharacter(parsedId.data, request, database);
+    if (request.method === "DELETE") return await deleteCharacter(parsedId.data, request, database);
     return message(405, "この操作には対応していません。");
   } catch (error) {
     return handleError(error);

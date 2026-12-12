@@ -1,5 +1,6 @@
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 
+import { DeleteCharacterSection } from "../../component/character-delete-button";
 import { CharacterEditor } from "../../component/character-editor";
 import { PublishToggle } from "../../component/publish-toggle";
 import { VoicePanel } from "../../component/voice-panel";
@@ -123,6 +124,8 @@ const EditCharacterPage = () => {
         />
         <PublishToggle characterId={id} />
         <VoicePanel characterId={id} />
+
+        <DeleteCharacterSection characterId={id} name={character?.name} />
       </div>
     </main>
   );
