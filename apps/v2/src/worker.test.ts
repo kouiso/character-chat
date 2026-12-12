@@ -169,6 +169,7 @@ const UNAUTHENTICATED_PROBES = [
   ["GET", "/api/clip-media/example"],
   ["GET", "/api/clips/example"],
   ["POST", "/api/clips/example/play"],
+  ["DELETE", "/api/account"],
 ] as const;
 
 // routes/ のファイル名と URL を区切りごとに突き合わせる（$id は任意の 1 区切り、末尾 _ は入れ子を外す印、index は親）。
