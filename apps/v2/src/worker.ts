@@ -4,7 +4,8 @@ import { describeError } from "@v2/db";
 
 import { reportFailure } from "./server/log";
 import { consumeMemoryJobs } from "./server/memory-queue";
-import { handleNativeHandoff, NATIVE_HANDOFF_PATH } from "./server/native-handoff";
+import { NATIVE_HANDOFF_PATH } from "./lib/native-handoff-protocol";
+import { handleNativeHandoff } from "./server/native-handoff";
 import { preventSharedCaching } from "./server/private-cache";
 
 export { ChatRoom } from "./server/chat-room";
