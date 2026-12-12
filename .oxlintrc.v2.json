@@ -116,6 +116,7 @@
         "**/vite.config.ts",
         "**/vitest.config.ts",
         "**/vitest.config.mts",
+        "**/capacitor.config.ts",
         "**/src/worker.ts",
         "**/jest.config.*"
       ],

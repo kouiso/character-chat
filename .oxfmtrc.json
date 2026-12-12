@@ -18,6 +18,8 @@
     "**/routeTree.gen.ts",
     "**/worker-configuration.d.ts",
     "**/wrangler.jsonc",
+    "apps/v2/android/**",
+    "apps/v2/ios/**",
     "**/.output/**",
     "**/dist/**",
     "**/node_modules/**",

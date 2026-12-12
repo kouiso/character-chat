@@ -26,6 +26,9 @@
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "^2.0.0",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
     "@langchain/core": "^1.2.9",
     "@tanstack/react-router": "^1.170.32",
     "@tanstack/react-start": "^1.168.49",
@@ -41,6 +44,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
     "@cloudflare/vite-plugin": "^1.65.0",
     "@cloudflare/workers-types": "^5.20261026.1",
     "@testing-library/jest-dom": "^6.9.1",
