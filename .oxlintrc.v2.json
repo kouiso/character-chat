@@ -144,6 +144,7 @@
         "**/src/memory-adversarial-check.ts",
         "**/src/compare-baseline.ts",
         "**/src/model-compare.ts",
+        "**/src/tone-judge-compare.ts",
         "**/src/check.ts",
         "**/script/memory-extract-check.ts",
         "**/script/memory-leak-check.ts",

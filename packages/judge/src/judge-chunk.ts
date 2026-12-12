@@ -2,9 +2,10 @@ import { emptyCheck, type EmptyResult } from "./empty-check";
 import { formatCheck, type FormatResult } from "./format-check";
 import { nearDuplicateCheck, type NearDuplicateResult } from "./near-duplicate-check";
 import { ngramCheck, type NgramResult } from "./ngram-check";
+import { toneCheck, type AiRun, type ToneResult } from "./tone-check";
 import { voiceCheck, type Voice, type VoicePov, type VoiceResult } from "./voice-check";
 
-export type JudgeReason = "repetition" | "voice" | "format" | "empty";
+export type JudgeReason = "repetition" | "voice" | "format" | "empty" | "tone";
 
 export type JudgeResult = {
   ok: boolean;
@@ -16,6 +17,8 @@ export type JudgeResult = {
     voice: VoiceResult;
     format: FormatResult;
     empty: EmptyResult;
+    // #459: 規則を通った塊だけ clef-2 に聞く口調の点。ai の注入が無い・規則で落ちた時は無い。
+    tone?: ToneResult;
   };
 };
 
@@ -31,6 +34,15 @@ export type JudgeContext = {
   // このターンで既に受理した <inner> 塊の数。契約は 1 応答に 1 回なので、
   // 2 個目は format で落とす（プロンプト指示だけでは実測で複数個出る: RIT-19 findings）。
   priorInnerCount?: number;
+  // #459: 口調の判定に使うキャラシート本文。voice の抽出だけでは崩れ方が読めん時の根拠。
+  sheet?: string;
+};
+
+// #459: ai が無ければ規則だけの今までどおりの判定。比較（rule-only vs +clef-2）は
+// ai の有無で並べられるよう、判定そのものは同じ入口に置く。
+export type JudgeDeps = {
+  ai?: AiRun;
+  toneThreshold?: number;
 };
 
 // 出力契約「<inner> は 1 応答に 1 回だけ、120 字以内」。chunk はタグの塊単位なので
@@ -50,21 +62,45 @@ const innerContractCheck = (text: string, priorInnerCount: number): FormatResult
   return { ok: true };
 };
 
-export const judgeChunk = (text: string, ctx: JudgeContext): JudgeResult => {
+// #459: 規則を通った塊だけ。落ちた塊を clef-2 に聞いても無駄なので、reasons が空の時だけ。
+const judgeTone = async (
+  text: string,
+  ctx: JudgeContext,
+  deps: JudgeDeps,
+): Promise<ToneResult | undefined> => {
+  if (!deps.ai) return undefined;
+  return toneCheck(text, ctx.sheet ?? "", ctx.voice, ctx.selfName, deps.ai, deps.toneThreshold);
+};
+
+export const judgeChunk = async (
+  text: string,
+  ctx: JudgeContext,
+  deps: JudgeDeps = {},
+): Promise<JudgeResult> => {
   const corpus = ctx.userText ? [...ctx.previousChunks, ctx.userText] : ctx.previousChunks;
   const format = formatCheck(text);
-  const checks = {
+  const checks: JudgeResult["checks"] = {
     ngram: ngramCheck(text, corpus),
     nearDuplicate: nearDuplicateCheck(text, corpus),
     voice: voiceCheck(text, ctx.voice, ctx.selfName, ctx.pov),
     format: format.ok ? innerContractCheck(text, ctx.priorInnerCount ?? 0) : format,
     empty: emptyCheck(text),
   };
-  const reasons: JudgeReason[] = [];
-  if (!checks.ngram.ok || !checks.nearDuplicate.ok) reasons.push("repetition");
-  if (!checks.voice.ok) reasons.push("voice");
-  if (!checks.format.ok) reasons.push("format");
-  if (!checks.empty.ok) reasons.push("empty");
+  // 規則の理由は表で引く。分岐で書くと理由が増えるたびに complexity の上限へ頭をぶつける。
+  const ruleReasons: [JudgeReason, boolean][] = [
+    ["repetition", !checks.ngram.ok || !checks.nearDuplicate.ok],
+    ["voice", !checks.voice.ok],
+    ["format", !checks.format.ok],
+    ["empty", !checks.empty.ok],
+  ];
+  const reasons = ruleReasons.filter(([, failed]) => failed).map(([reason]) => reason);
+  if (reasons.length === 0) {
+    const tone = await judgeTone(text, ctx, deps);
+    if (tone) {
+      checks.tone = tone;
+      if (!tone.ok) reasons.push("tone");
+    }
+  }
   // 語尾の齟齬は reasons に入れず再生成を強制せん（既存仕様どおり warning のまま）。
   const warnings: string[] = [];
   if (checks.voice.endingsMismatch) warnings.push("voice: シートの語尾と合っとらん");

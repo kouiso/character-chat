@@ -3,7 +3,9 @@ export type { EmptyResult } from "./empty-check";
 export { formatCheck } from "./format-check";
 export type { FormatResult } from "./format-check";
 export { judgeChunk } from "./judge-chunk";
-export type { JudgeContext, JudgeReason, JudgeResult } from "./judge-chunk";
+export type { JudgeContext, JudgeDeps, JudgeReason, JudgeResult } from "./judge-chunk";
+export { DEFAULT_TONE_THRESHOLD, toneCheck } from "./tone-check";
+export type { AiRun, ToneResult } from "./tone-check";
 export { judgeTurn } from "./judge-turn";
 export type {
   JudgeTurnCheckName,
