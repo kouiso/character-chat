@@ -7,6 +7,8 @@ v2 を Android・iOS のアプリとして動かす土台。親の課題は #462
 - アプリは本番の Worker の画面（`https://character-chat.kouiso.workers.dev`）をそのまま読む。画面はアプリに同梱しない（#462 の A 案）。
 - 設定は `apps/v2/capacitor.config.ts`。`webDir`（`apps/v2/native-shell`）は Capacitor が必須にする置き場で、普段は表示されない。
 - ネイティブのプロジェクトは `apps/v2/android`（Android Studio）と `apps/v2/ios`（Xcode、Swift Package Manager）。Capacitor の生成物なので、フォーマッタの対象から外している。
+- Android はバックアップを切っている（`android:allowBackup="false"`）。ログイン後に Access の印を WebView の Cookie に置くので、その印を端末のバックアップへ出さないため。
+- 署名鍵（`*.jks`・`*.keystore`）と `google-services.json` は `apps/v2/android/.gitignore` で無視している。リリース用の鍵をコミットしないため。
 - Capacitor は 8 系。9 系は CLI に Node 24 が要り、リポジトリの Node 22 で動かないため。
 
 ## まだ動かないこと
