@@ -67,22 +67,41 @@ const judgeTone = async (
   text: string,
   ctx: JudgeContext,
   deps: JudgeDeps,
-): Promise<ToneResult | undefined> => {
-  if (!deps.ai) return undefined;
+): Promise<{ tone?: ToneResult; error?: string }> => {
+  if (!deps.ai) return {};
   try {
-    return await toneCheck(
-      text,
-      ctx.sheet ?? "",
-      ctx.voice,
-      ctx.selfName,
-      deps.ai,
-      deps.toneThreshold,
-    );
-  } catch {
+    return {
+      tone: await toneCheck(
+        text,
+        ctx.sheet ?? "",
+        ctx.voice,
+        ctx.selfName,
+        deps.ai,
+        deps.toneThreshold,
+      ),
+    };
+  } catch (error) {
     // 口調の判定は補助の網なので、clef-2 側の障害やモデル未対応でターンそのものを
-    // 止めたら本末転倒。規則だけの判定へ落ちる。
-    return undefined;
+    // 止めたら本末転倒。規則だけの判定へ落ちる。ただし無言で死ぬと、モデル名の誤りや
+    // 束ねの欠落で機能が丸ごと止まっとっても誰も気づかん。warning へ残して見えるようにする。
+    return { error: error instanceof Error ? error.message : String(error) };
   }
+};
+
+// 判定の結果を checks・reasons・warnings へ写す。分岐を1か所へ集めて judgeChunk 本体の
+// complexity を上限内に保つ（v2 lint の上限は 10）。
+const applyToneJudgment = (
+  judged: { tone?: ToneResult; error?: string },
+  checks: JudgeResult["checks"],
+  reasons: JudgeReason[],
+  warnings: string[],
+): void => {
+  if (judged.tone) {
+    checks.tone = judged.tone;
+    if (!judged.tone.ok) reasons.push("tone");
+  }
+  // 障害の文言は長くなり得るので畳む。中身は API の応答文で、利用者の本文は含まれん。
+  if (judged.error) warnings.push(`tone: clef-2 の判定を飛ばした（${judged.error.slice(0, 120)}）`);
 };
 
 export const judgeChunk = async (
@@ -107,15 +126,11 @@ export const judgeChunk = async (
     ["empty", !checks.empty.ok],
   ];
   const reasons = ruleReasons.filter(([, failed]) => failed).map(([reason]) => reason);
+  const warnings: string[] = [];
   if (reasons.length === 0) {
-    const tone = await judgeTone(text, ctx, deps);
-    if (tone) {
-      checks.tone = tone;
-      if (!tone.ok) reasons.push("tone");
-    }
+    applyToneJudgment(await judgeTone(text, ctx, deps), checks, reasons, warnings);
   }
   // 語尾の齟齬は reasons に入れず再生成を強制せん（既存仕様どおり warning のまま）。
-  const warnings: string[] = [];
   if (checks.voice.endingsMismatch) warnings.push("voice: シートの語尾と合っとらん");
   return { ok: reasons.length === 0, reasons, warnings, checks };
 };

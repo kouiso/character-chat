@@ -206,11 +206,15 @@ describe("judgeChunk: 口調ゲート（clef-2）の配線", () => {
     expect(result.checks.tone).toBeUndefined();
   });
 
-  it("clef-2 が投げてもターンを止めん（規則だけの判定へ落ちる）", async () => {
+  it("clef-2 が投げてもターンを止めん（規則だけの判定へ落ち、warning に残る）", async () => {
     const throwing = (): Promise<unknown> => Promise.reject(new Error("model unavailable"));
     const result = await judgeChunk(passingText, { previousChunks: [], voice }, { ai: throwing });
     expect(result.ok).toBe(true);
     expect(result.checks.tone).toBeUndefined();
+    // 無言で死ぬと機能が止まっとっても気づかんので、飛ばした事実は warning に残す決まり。
+    expect(
+      result.warnings.some((w) => w.includes("clef-2") && w.includes("model unavailable")),
+    ).toBe(true);
   });
 
   it("ai の注入が無ければ従来どおり規則だけで tone は無い", async () => {
