@@ -2,7 +2,13 @@
 import { describe, expect, it } from "vitest";
 
 import { handleNativeHandoff } from "../server/native-handoff";
-import { createHandoff, openToken, readCallback, readTokenExpiry } from "./handoff-client";
+import {
+  createHandoff,
+  openToken,
+  pendingHandoffSchema,
+  readCallback,
+  readTokenExpiry,
+} from "./handoff-client";
 
 const ORIGIN = "https://example.com";
 const NOW = 1_800_000_000_000;
@@ -93,5 +99,18 @@ describe("アプリ側の受け取り", () => {
     ["中身が JSON でない", `header.${Buffer.from("{").toString("base64url")}.signature`],
   ])("%s印は期限を読めん", (_label, token) => {
     expect(readTokenExpiry(token)).toBeUndefined();
+  });
+
+  it("保存した依頼は、読み戻した時の形の確かめを通る", async () => {
+    const { pending } = await createHandoff("https://example.com", 0);
+    expect(pendingHandoffSchema.safeParse(pending).success).toBe(true);
+  });
+
+  it.each([
+    ["何も無い", undefined],
+    ["秘密鍵が鍵でない", { state: "a".repeat(43), privateKey: "key", createdAt: 0, url: "u" }],
+    ["作った時刻が無い", { state: "a".repeat(43), url: "u" }],
+  ])("%s保存の値は、依頼として使わん", (_label, stored) => {
+    expect(pendingHandoffSchema.safeParse(stored).success).toBe(false);
   });
 });

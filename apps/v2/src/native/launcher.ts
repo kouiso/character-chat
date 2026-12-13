@@ -131,6 +131,6 @@ export const createLauncher = (deps: LauncherDeps) => {
     start: (launchUrl: string | undefined) => serially(() => startNow(launchUrl), undefined),
     begin: () => serially(beginNow, undefined),
     resume: () => serially(resumeNow, undefined),
-    receive: (rawUrl: string) => serially(() => receiveNow(rawUrl), "failed" as ReceiveResult),
+    receive: (rawUrl: string) => serially<ReceiveResult>(() => receiveNow(rawUrl), "failed"),
   };
 };
