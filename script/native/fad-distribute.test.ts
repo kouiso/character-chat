@@ -61,7 +61,9 @@ describe("fad-distribute.sh", () => {
   });
 
   it("改行を挟んだ宛先は断る", () => {
-    const r = run({ ...base, FAD_TESTERS: "kouiso@ritmo.co.jp,\nsomeone@example.com" }, [dummyApk()]);
+    const r = run({ ...base, FAD_TESTERS: "kouiso@ritmo.co.jp,\nsomeone@example.com" }, [
+      dummyApk(),
+    ]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("改行");
     expect(r.stdout).not.toContain("dry-run");
