@@ -84,4 +84,10 @@ pnpm install
 script/native/fad-distribute.sh
 ```
 
+つまずいた所（2026-12-13 の最初のビルドで確かめた）:
+
+- Gradle は JDK 21 が要る。17 では `21は無効なソース・リリースです` で落ちる。Android Studio に付いてくる JDK を `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` で渡せば通る。
+- firebase-tools に期限の切れたログイン（`firebase login`）が残っていると、`GOOGLE_APPLICATION_CREDENTIALS` より先にそちらを使い、401 で落ちる。`XDG_CONFIG_HOME` を空のフォルダにして動かすと、サービスアカウントの鍵だけで通る。
+- 作ったばかりのプロジェクトでは、配布の API（リリースとテスターの一覧）が 404 を返した。Firebase コンソールの App Distribution で一度「始める」を押す必要があるとみられる（まだ押していない）。
+
 `cap sync`・署名付きの release ビルド・アップロードまで 1 本で通る。できている APK を送るだけなら、引数に APK のパスを渡す。この時スクリプトは版の番号を変えないので、端末に入っている版より `versionCode` が大きい APK だけを渡す（Android Studio で作った APK は 1 のままで、上書き更新できない）。持ち主には Firebase からメールが届き、App Tester アプリかメールのリンクから入れる。
