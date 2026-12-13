@@ -41,6 +41,10 @@ fi
 
 testers=()
 requested="${FAD_TESTERS:-$(IFS=,; printf '%s' "${ALLOWED_TESTERS[*]}")}"
+# なぜ改行を断るか: read は 1 行目しか読まないので、2 行目以降の宛先が照らされずに抜ける。
+case "$requested" in
+  *$'\n'* | *$'\r'*) fail "FAD_TESTERS に改行は使えない。宛先はカンマで区切る" ;;
+esac
 IFS=',' read -r -a raw_testers <<<"$requested"
 # macOS 標準の bash 3.2 は set -u の下で空の配列を展開すると止まるので、この形で書く。
 for raw in ${raw_testers[@]+"${raw_testers[@]}"}; do
@@ -82,14 +86,22 @@ else
 
   # なぜ Gradle でなく apksigner で署名するか: Gradle へ渡すとパスワードがコマンドの引数に載り ps で見える。
   # apksigner は環境変数からパスワードを読める。Capacitor の生成物の build.gradle に署名の設定を書かずにも済む。
-  sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-  if [ -z "$sdk" ] && [ -f apps/v2/android/local.properties ]; then
+  # Gradle と同じ順で SDK を選ぶ: local.properties の sdk.dir が先、無ければ環境変数、無ければ Mac の既定の置き場。
+  sdk=""
+  if [ -f apps/v2/android/local.properties ]; then
     # Android Studio は空白やコロンを \ で逃がして書くので、Properties と同じく \ を外して読む。
-    sdk="$(sed -n 's/^sdk\.dir=//p' apps/v2/android/local.properties | sed 's/\\\(.\)/\1/g')"
+    sdk_dir="$(sed -n 's/^sdk\.dir=//p' apps/v2/android/local.properties | sed 's/\\\(.\)/\1/g')"
+    # 相対の sdk.dir は Gradle と同じく Android のプロジェクト（apps/v2/android）から辿る。
+    case "$sdk_dir" in
+      "") ;;
+      /*) sdk="$sdk_dir" ;;
+      *) sdk="$PWD/apps/v2/android/$sdk_dir" ;;
+    esac
+    [ -z "$sdk" ] || [ -d "$sdk" ] || sdk=""
   fi
-  [ -n "$sdk" ] || sdk="$HOME/Library/Android/sdk"
-  # macOS の sort には -V が無い版があるので、版の番号を数で並べる。
-  build_tools="$(ls "$sdk/build-tools" 2>/dev/null | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
+  [ -n "$sdk" ] || sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+  # macOS の sort には -V が無い版があるので、版の番号を数で並べる。build-tools が無い時は下の fail で理由を出す。
+  build_tools="$({ ls "$sdk/build-tools" 2>/dev/null || true; } | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
   apksigner="$sdk/build-tools/$build_tools/apksigner"
   [ -n "$build_tools" ] && [ -x "$apksigner" ] || fail "apksigner が無い（Android SDK の build-tools を入れる）: $sdk"
 

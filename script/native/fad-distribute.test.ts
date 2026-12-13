@@ -60,6 +60,13 @@ describe("fad-distribute.sh", () => {
     expect(r.stdout).toContain("--testers kouiso@ritmo.co.jp ");
   });
 
+  it("改行を挟んだ宛先は断る", () => {
+    const r = run({ ...base, FAD_TESTERS: "kouiso@ritmo.co.jp,\nsomeone@example.com" }, [dummyApk()]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("改行");
+    expect(r.stdout).not.toContain("dry-run");
+  });
+
   it("宛先が空なら止まる", () => {
     for (const testers of [",", " , "]) {
       const r = run({ ...base, FAD_TESTERS: testers }, [dummyApk()]);
