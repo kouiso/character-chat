@@ -2,18 +2,20 @@
 // そこでアプリは外のブラウザでこの道を開き、ブラウザが Cloudflare Access を通った後の
 // 印（Access の JWT）を、本人の確認を挟んでアプリへ渡してもらう（#462）。アプリ自身は認証を持たん。
 
-export const NATIVE_HANDOFF_PATH = "/native/handoff";
+import {
+  APP_CALLBACK,
+  deriveHandoffKey,
+  fromBase64Url,
+  importPublicKey,
+  IV_BYTES,
+  NATIVE_HANDOFF_PATH,
+  PUBLIC_KEY_TEXT_LENGTH,
+  STATE_PATTERN,
+  toBase64Url,
+} from "../lib/native-handoff-protocol";
 
-// アプリの capacitor.config.ts の appId と同じ。端末が受け口のアプリを探す手掛かり。
-const APP_CALLBACK = "com.kouiso.characterchat://handoff";
-
-// 独自 URL スキームは他のアプリも名乗れるので、横取りされても読めんよう印を暗号化して返す。
-// アプリが渡す使い捨ての公開鍵と、ここで作る使い捨ての鍵で共有鍵を作り、AES-GCM で包む。
-const KEY_INFO = new TextEncoder().encode("character-chat native handoff v1");
-// P-256 の非圧縮公開鍵（0x04 + X + Y）は 65 バイト。
-const PUBLIC_KEY_BYTES = 65;
-// state はアプリが自分で出した依頼かを照合するだけの乱数。短すぎると当てずっぽうが通る。
-const STATE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;
+// 押下の本文は state と key だけで 300 文字に届かん。読み込みの上限は、それより十分大きく取る。
+const MAX_FORM_BYTES = 1024;
 
 const noStoreHeaders = {
   "cache-control": "private, no-store",
@@ -25,63 +27,16 @@ const noStoreHeaders = {
 const refuse = (status: 400 | 403): Response =>
   new Response(null, { status, headers: noStoreHeaders });
 
-const toBase64Url = (bytes: Uint8Array): string => {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-};
-
-const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> | undefined => {
-  if (!/^[A-Za-z0-9_-]*$/.test(text)) return undefined;
-  const padded = text.replaceAll("-", "+").replaceAll("_", "/");
-  let binary: string;
-  try {
-    binary = atob(padded + "=".repeat((4 - (padded.length % 4)) % 4));
-  } catch {
-    return undefined;
-  }
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return bytes;
-};
-
-const importAppKey = async (bytes: Uint8Array<ArrayBuffer>): Promise<CryptoKey | undefined> => {
-  try {
-    return await crypto.subtle.importKey(
-      "raw",
-      bytes,
-      { name: "ECDH", namedCurve: "P-256" },
-      false,
-      [],
-    );
-  } catch {
-    // 曲線上に無い点など、鍵として読めん値はアプリ側の不具合として断る。
-    return undefined;
-  }
-};
-
+// 独自 URL スキームは他のアプリも名乗れるので、横取りされても読めんよう印を暗号化して返す。
+// アプリが渡す使い捨ての公開鍵と、ここで作る使い捨ての鍵で共有鍵を作り、AES-GCM で包む。
 const sealToken = async (token: string, appKey: CryptoKey, state: string) => {
   const ephemeral = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
     "deriveBits",
   ])) as CryptoKeyPair;
-  const shared = await crypto.subtle.deriveBits(
-    { name: "ECDH", public: appKey },
-    ephemeral.privateKey,
-    256,
-  );
-  const hkdfKey = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
-  const stateBytes = new TextEncoder().encode(state);
-  // state を塩と AAD の両方に入れ、別の依頼の state へ付け替えた暗号文は解けんようにする。
-  const aesKey = await crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: stateBytes, info: KEY_INFO },
-    hkdfKey,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt"],
-  );
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const aesKey = await deriveHandoffKey(ephemeral.privateKey, appKey, state, "encrypt");
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const sealed = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData: stateBytes },
+    { name: "AES-GCM", iv, additionalData: new TextEncoder().encode(state) },
     aesKey,
     new TextEncoder().encode(token),
   );
@@ -91,13 +46,35 @@ const sealToken = async (token: string, appKey: CryptoKey, state: string) => {
   return { epk: ephemeralPublic, iv, ct: new Uint8Array(sealed) };
 };
 
-const readRequestParams = async (request: Request): Promise<URLSearchParams> => {
-  if (request.method === "POST") {
-    const type = request.headers.get("content-type") ?? "";
-    if (!type.startsWith("application/x-www-form-urlencoded")) return new URLSearchParams();
-    return new URLSearchParams(await request.text());
+// 長さの申告が無い・偽る本文もあるので、申告に頼らず読みながら数え、上限を超えたら読むのを止める。
+const readLimitedText = async (request: Request): Promise<string | undefined> => {
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_FORM_BYTES) return undefined;
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    size += read.value.byteLength;
+    if (size > MAX_FORM_BYTES) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(read.value);
   }
-  return new URL(request.url).searchParams;
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+};
+
+const readRequestParams = async (request: Request): Promise<URLSearchParams> => {
+  if (request.method !== "POST") return new URL(request.url).searchParams;
+  const type = request.headers.get("content-type") ?? "";
+  if (!type.startsWith("application/x-www-form-urlencoded")) return new URLSearchParams();
+  return new URLSearchParams((await readLimitedText(request)) ?? "");
 };
 
 // 確認ページは自分の外へ何も読み込まず、他のページへ埋め込ません（押させる罠を防ぐ）。
@@ -138,9 +115,10 @@ const readHandoffRequest = async (request: Request): Promise<HandoffRequest | un
   const params = await readRequestParams(request);
   const state = params.get("state") ?? "";
   const key = params.get("key") ?? "";
+  // 長さを先に見て、桁外れの値を解読に回さん。
+  if (!STATE_PATTERN.test(state) || key.length !== PUBLIC_KEY_TEXT_LENGTH) return undefined;
   const appKeyBytes = fromBase64Url(key);
-  if (!STATE_PATTERN.test(state) || appKeyBytes?.length !== PUBLIC_KEY_BYTES) return undefined;
-  const appKey = await importAppKey(appKeyBytes);
+  const appKey = appKeyBytes && (await importPublicKey(appKeyBytes));
   return appKey ? { state, key, appKey } : undefined;
 };
 

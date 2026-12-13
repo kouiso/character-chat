@@ -64,6 +64,18 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<!-- ログインの受け渡しの戻り先（com.kouiso.characterchat://handoff、#462）。外のブラウザがここへ返す。 -->
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.kouiso.characterchat.handoff</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.kouiso.characterchat</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>

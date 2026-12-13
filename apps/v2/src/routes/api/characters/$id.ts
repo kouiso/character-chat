@@ -7,6 +7,7 @@ export const Route = createFileRoute("/api/characters/$id")({
     handlers: {
       GET: ({ request, params }) => handleCharacterRequest(params.id, request),
       PUT: ({ request, params }) => handleCharacterRequest(params.id, request),
+      DELETE: ({ request, params }) => handleCharacterRequest(params.id, request),
     },
   },
 });

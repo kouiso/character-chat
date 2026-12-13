@@ -66,7 +66,8 @@ else
   done
   [ -f "$ANDROID_KEYSTORE_FILE" ] || fail "署名鍵が無い: $ANDROID_KEYSTORE_FILE"
 
-  pnpm --filter @v2/app exec cap sync android
+  # 最初の画面（native-shell/dist）を作ってから cap sync する（apps/v2 の cap:sync と同じ）。
+  pnpm --filter @v2/app run cap:sync android
 
   # なぜ versionCode を秒単位の時刻にするか: 前の版より大きくないと端末で上書き更新できない。
   # 時刻なら採番の置き場が要らず、ビルドに数分かかるので配るたびに増える。2036 年まで Android の上限に収まる。

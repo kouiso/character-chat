@@ -5,5 +5,12 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["vite/client", "node", "@cloudflare/workers-types"]
   },
-  "include": ["src", "script", "vite.config.ts", "vitest.config.ts", "capacitor.config.ts"]
+  "include": [
+    "src",
+    "script",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "native-shell/vite.config.ts",
+    "capacitor.config.ts"
+  ]
 }

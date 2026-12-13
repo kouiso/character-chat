@@ -8,6 +8,7 @@ export * from "./turn-store";
 export * from "./v2-schema";
 export * from "./character-version";
 export * from "./character-version-store";
+export * from "./delete-cascade";
 export * from "./chunk-schedule";
 export * from "./summary-store";
 export * from "./legacy-import-store";
