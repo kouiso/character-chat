@@ -19,6 +19,7 @@ import { Route as DesignKitRouteImport } from './routes/design-kit'
 import { Route as MyRouteImport } from './routes/my'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as ApiAccountRouteImport } from './routes/api/account'
 import { Route as ApiBoardRouteImport } from './routes/api/board'
 import { Route as ApiCatalogRouteImport } from './routes/api/catalog'
 import { Route as ApiCharactersRouteImport } from './routes/api/characters'
@@ -157,6 +158,11 @@ const NotificationsRoute = NotificationsRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+})
+const ApiAccountRoute = ApiAccountRouteImport.update({
+  id: '/api/account',
+  path: '/api/account',
   getParentRoute: () => rootRouteImport,
 })
 const ApiBoardRoute = ApiBoardRouteImport.update({
@@ -628,6 +634,7 @@ export interface FileRoutesByFullPath {
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/settings': typeof SettingsRoute
+  '/api/account': typeof ApiAccountRoute
   '/api/board': typeof ApiBoardRouteWithChildren
   '/api/catalog': typeof ApiCatalogRouteWithChildren
   '/api/characters': typeof ApiCharactersRouteWithChildren
@@ -729,6 +736,7 @@ export interface FileRoutesByTo {
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/settings': typeof SettingsRoute
+  '/api/account': typeof ApiAccountRoute
   '/api/board': typeof ApiBoardRouteWithChildren
   '/api/catalog': typeof ApiCatalogRouteWithChildren
   '/api/characters': typeof ApiCharactersRouteWithChildren
@@ -831,6 +839,7 @@ export interface FileRoutesById {
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/settings': typeof SettingsRoute
+  '/api/account': typeof ApiAccountRoute
   '/api/board': typeof ApiBoardRouteWithChildren
   '/api/catalog': typeof ApiCatalogRouteWithChildren
   '/api/characters': typeof ApiCharactersRouteWithChildren
@@ -934,6 +943,7 @@ export interface FileRouteTypes {
     | '/my'
     | '/notifications'
     | '/settings'
+    | '/api/account'
     | '/api/board'
     | '/api/catalog'
     | '/api/characters'
@@ -1035,6 +1045,7 @@ export interface FileRouteTypes {
     | '/my'
     | '/notifications'
     | '/settings'
+    | '/api/account'
     | '/api/board'
     | '/api/catalog'
     | '/api/characters'
@@ -1136,6 +1147,7 @@ export interface FileRouteTypes {
     | '/my'
     | '/notifications'
     | '/settings'
+    | '/api/account'
     | '/api/board'
     | '/api/catalog'
     | '/api/characters'
@@ -1238,6 +1250,7 @@ export interface RootRouteChildren {
   MyRoute: typeof MyRoute
   NotificationsRoute: typeof NotificationsRoute
   SettingsRoute: typeof SettingsRoute
+  ApiAccountRoute: typeof ApiAccountRoute
   ApiBoardRoute: typeof ApiBoardRouteWithChildren
   ApiCatalogRoute: typeof ApiCatalogRouteWithChildren
   ApiCharactersRoute: typeof ApiCharactersRouteWithChildren
@@ -1361,6 +1374,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/account': {
+      id: '/api/account'
+      path: '/api/account'
+      fullPath: '/api/account'
+      preLoaderRoute: typeof ApiAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/board': {
@@ -2224,6 +2244,7 @@ const rootRouteChildren: RootRouteChildren = {
   MyRoute: MyRoute,
   NotificationsRoute: NotificationsRoute,
   SettingsRoute: SettingsRoute,
+  ApiAccountRoute: ApiAccountRoute,
   ApiBoardRoute: ApiBoardRouteWithChildren,
   ApiCatalogRoute: ApiCatalogRouteWithChildren,
   ApiCharactersRoute: ApiCharactersRouteWithChildren,

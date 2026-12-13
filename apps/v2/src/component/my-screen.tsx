@@ -1,5 +1,6 @@
 // マイ画面（板 My）。つくった子の一覧・並べ替え・行き先の束。
 // 値は design-token.css の変数だけ。文言は板どおり。
+import { AccountDeleteSection } from "./account-delete-section";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
@@ -119,6 +120,8 @@ const CheckIcon = () => (
   </svg>
 );
 
+import { CharacterDeleteButton } from "./character-delete-button";
+
 export type MyCharacter = CharacterListItem & { lastTalkedAt: number | null };
 
 // 会話の updatedAt からキャラごとの「最後に話した」時刻を畳む
@@ -134,7 +137,15 @@ export const lastTalkedMap = (
   return map;
 };
 
-const CharRow = ({ character, index }: { character: MyCharacter; index: number }) => (
+const CharRow = ({
+  character,
+  index,
+  onDeleted,
+}: {
+  character: MyCharacter;
+  index: number;
+  onDeleted: (id: string) => void;
+}) => (
   <div className="v2-my-char-row">
     <Link
       to="/characters/$id"
@@ -170,6 +181,16 @@ const CharRow = ({ character, index }: { character: MyCharacter; index: number }
       >
         編集
       </Link>
+    )}
+    {character.canEdit && (
+      <span className="v2-my-char-delete">
+        <CharacterDeleteButton
+          characterId={character.id}
+          name={character.name}
+          label="解除"
+          onDeleted={() => onDeleted(character.id)}
+        />
+      </span>
     )}
   </div>
 );
@@ -265,16 +286,19 @@ export const MyScreen = ({ characters }: { characters: MyCharacter[] }) => {
   const [sort, setSort] = useState<SortKey>("talked");
   const [expanded, setExpanded] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  // 解除した子は行ごと消す。再取得を待つと、消えたはずの子が残って見える
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set());
+  const onDeleted = (id: string) => setRemovedIds((current) => new Set(current).add(id));
 
   const sorted = useMemo(() => {
-    const rows = [...characters];
+    const rows = characters.filter((character) => !removedIds.has(character.id));
     if (sort === "name") {
       rows.sort((a, b) => a.name.localeCompare(b.name, "ja"));
     } else if (sort === "talked") {
       rows.sort((a, b) => (b.lastTalkedAt ?? 0) - (a.lastTalkedAt ?? 0));
     }
     return rows;
-  }, [characters, sort]);
+  }, [characters, sort, removedIds]);
 
   const shown = expanded ? sorted : sorted.slice(0, COLLAPSED_ROWS);
   const sortLabel = SORT_OPTIONS.find((option) => option.key === sort)?.label ?? "";
@@ -311,7 +335,12 @@ export const MyScreen = ({ characters }: { characters: MyCharacter[] }) => {
         ) : (
           <>
             {shown.map((character, index) => (
-              <CharRow key={character.id} character={character} index={index} />
+              <CharRow
+                key={character.id}
+                character={character}
+                index={index}
+                onDeleted={onDeleted}
+              />
             ))}
             {sorted.length > shown.length && (
               <button type="button" className="v2-my-ghost" onClick={() => setExpanded(true)}>
@@ -349,6 +378,9 @@ export const MyScreen = ({ characters }: { characters: MyCharacter[] }) => {
             <NavRow label="通知の設定" to="/notifications" />
           </div>
         </nav>
+
+        <div className="v2-my-spacer" aria-hidden="true" />
+        <AccountDeleteSection />
       </div>
 
       {sortOpen && <SortSheet sort={sort} onPick={setSort} onClose={() => setSortOpen(false)} />}

@@ -1,0 +1,244 @@
+// #354: キャラ単位の解除とアカウント単位の削除のカスケード。
+// D1 は外部キーの連鎖削除に頼れない（enforce されない場面がある）ので、
+// キャラに紐づく行を、ほかの行から参照されている側を後にする順で明示的に消す。
+//
+// 件数に依存しない形にするため、id の配列をアプリ側で集めて inArray へ渡す形は
+// 取らない。D1 は 1 文あたりの束縛変数が 100 個までで、メッセージが 100 件を
+// 超えるキャラは消せなくなる（#198・#199・#201 で経験済み）。すべての文は
+// `IN (SELECT ...)` の入れ子でキャラ id 1 つだけを束縛し、件数が増えても
+// 変数の数は変わらない。
+//
+// 削除はキャラ 1 件あたり db.batch の 1 回にまとめる。D1 の batch は原子なので、
+// 途中で失敗しても行は半分消えた状態にならず、やり直しが効く。R2 の実体キーは
+// 行を消す前に集めて返し、呼び出し側（server）がオブジェクトを消す。
+// db 層は D1 だけを触る設計。
+type D1PreparedStatement = ReturnType<D1Database["prepare"]>;
+
+export type CharacterCascadeDeleteResult =
+  | { ok: true; r2Keys: string[] }
+  | { ok: false; reason: "not-found" | "not-owner" };
+
+// キャラ id だけを束縛する入れ子の副問合せ。削除とキー収集の両方がここにぶら下がる
+const CONV_SUB = "SELECT id FROM v2_conversation WHERE character_id = ?";
+const MSG_SUB = `SELECT id FROM v2_message WHERE conversation_id IN (${CONV_SUB})`;
+const GEN_SUB = `SELECT id FROM v2_generation WHERE conversation_id IN (${CONV_SUB})`;
+const MEM_SUB = `SELECT id FROM v2_memory WHERE conversation_id IN (${CONV_SUB})`;
+const STORY_SUB = "SELECT id FROM v2_story WHERE character_id = ?";
+const DOC_SUB = "SELECT id FROM v2_character_document WHERE character_id = ?";
+const LEGACY_CONV_SUB = "SELECT id FROM conversation WHERE character_id = ?";
+
+// `?` の数だけ同じ値を束縛する。副問合せを入れ子にすると同じ `?` が文の中に
+// 複数回現れるので、個数を数えて機械的に束縛し、数え間違いを入り込ませない
+const bindForEachMark = (d1: D1Database, sql: string, value: string): D1PreparedStatement => {
+  const count = (sql.match(/\?/g) ?? []).length;
+  return d1.prepare(sql).bind(...new Array<string>(count).fill(value));
+};
+
+const bindValues = (d1: D1Database, sql: string, values: string[]): D1PreparedStatement =>
+  d1.prepare(sql).bind(...values);
+
+// 削除する全文の並び。上が先に実行される。参照されている側を後にする順:
+// 会話木の葉（chunk・generation・記憶の連結）→ 会話 → キャラ直結 → 版管理 → キャラ本体
+const characterDeleteStatements = (d1: D1Database, characterId: string): D1PreparedStatement[] => {
+  const sqls = [
+    `DELETE FROM v2_chunk WHERE message_id IN (${MSG_SUB})`,
+    `DELETE FROM v2_generation_memory WHERE generation_id IN (${GEN_SUB}) OR memory_id IN (${MEM_SUB})`,
+    `DELETE FROM v2_memory_source WHERE memory_id IN (${MEM_SUB})`,
+    `DELETE FROM v2_memory_use WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_memory_tombstone WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_foreshadow_unlock WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_message_mark WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_summary WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_ledger WHERE conversation_id IN (${CONV_SUB})`,
+    // 画像・動画の生成は message・conversation を参照する子なので、メッセージより先に消す
+    `DELETE FROM v2_image_generation WHERE character_id = ?`,
+    `DELETE FROM v2_video_generation WHERE character_id = ?`,
+    // memory_job は source_message_id で message を参照する子なので、メッセージより先に消す
+    `DELETE FROM v2_memory_job WHERE character_id = ?`,
+    `DELETE FROM v2_message WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_generation WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_memory WHERE conversation_id IN (${CONV_SUB})`,
+    `DELETE FROM v2_character_document_chunk WHERE document_id IN (${DOC_SUB})`,
+    `DELETE FROM v2_character_document WHERE character_id = ?`,
+    `DELETE FROM v2_chapter WHERE story_id IN (${STORY_SUB})`,
+    `DELETE FROM v2_foreshadow WHERE story_id IN (${STORY_SUB})`,
+    `DELETE FROM v2_story WHERE character_id = ?`,
+    `DELETE FROM v2_lore_entry WHERE character_id = ?`,
+    `DELETE FROM v2_clip WHERE character_id = ?`,
+    `DELETE FROM v2_character_voice WHERE character_id = ?`,
+    `DELETE FROM v2_character_keep WHERE character_id = ?`,
+    `DELETE FROM v2_character_publish WHERE character_id = ?`,
+    `DELETE FROM v2_catalog_like WHERE character_id = ?`,
+    `DELETE FROM v2_catalog_comment WHERE character_id = ?`,
+    `DELETE FROM v2_group_memory WHERE character_id = ?`,
+    `DELETE FROM v2_group_member WHERE character_id = ?`,
+    `DELETE FROM v2_conversation WHERE character_id = ?`,
+    `DELETE FROM message WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+    `DELETE FROM conversation WHERE character_id = ?`,
+    `DELETE FROM character_revision WHERE character_id = ?`,
+    `DELETE FROM character_version WHERE character_id = ?`,
+    `DELETE FROM character WHERE id = ?`,
+  ];
+  return sqls.map((sql) => bindForEachMark(d1, sql, characterId));
+};
+
+const pushIf = (keys: string[], ...candidates: (string | null | undefined)[]): void => {
+  for (const key of candidates) if (key) keys.push(key);
+};
+
+const parseComicKeys = (comicKeys: string | null): string[] => {
+  if (!comicKeys) return [];
+  try {
+    return (JSON.parse(comicKeys) as unknown[]).filter(
+      (key): key is string => typeof key === "string",
+    );
+  } catch {
+    // 壊れた JSON で消し残しを出すより、消せるものを優先する
+    return [];
+  }
+};
+
+const selectAll = async <T>(statement: D1PreparedStatement): Promise<T[]> => {
+  const result = await statement.all<T>();
+  return result.results ?? [];
+};
+
+// R2 の実体キーを行の削除より先に全部集める。どの SELECT もキャラ id だけを束縛する
+const collectR2Keys = async (d1: D1Database, characterId: string): Promise<string[]> => {
+  const keys: string[] = [];
+  const messageRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(
+      d1,
+      `SELECT image_key FROM v2_message WHERE conversation_id IN (${CONV_SUB})`,
+      characterId,
+    ),
+  );
+  for (const row of messageRows) pushIf(keys, row.image_key);
+  const imageRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(
+      d1,
+      "SELECT image_key FROM v2_image_generation WHERE character_id = ?",
+      characterId,
+    ),
+  );
+  for (const row of imageRows) pushIf(keys, row.image_key);
+  const videoRows = await selectAll<{ video_key: string | null }>(
+    bindForEachMark(
+      d1,
+      "SELECT video_key FROM v2_video_generation WHERE character_id = ?",
+      characterId,
+    ),
+  );
+  for (const row of videoRows) pushIf(keys, row.video_key);
+  const clipRows = await selectAll<{ video_key: string | null }>(
+    bindForEachMark(d1, "SELECT video_key FROM v2_clip WHERE character_id = ?", characterId),
+  );
+  for (const row of clipRows) pushIf(keys, row.video_key);
+  const docRows = await selectAll<{ r2_key: string | null }>(
+    bindForEachMark(
+      d1,
+      "SELECT r2_key FROM v2_character_document WHERE character_id = ?",
+      characterId,
+    ),
+  );
+  for (const row of docRows) pushIf(keys, row.r2_key);
+  const chapterRows = await selectAll<{
+    image_key: string | null;
+    comic_keys: string | null;
+    video_key: string | null;
+  }>(
+    bindForEachMark(
+      d1,
+      `SELECT image_key, comic_keys, video_key FROM v2_chapter WHERE story_id IN (${STORY_SUB})`,
+      characterId,
+    ),
+  );
+  for (const row of chapterRows) {
+    pushIf(keys, row.image_key, row.video_key, ...parseComicKeys(row.comic_keys));
+  }
+  const legacyRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(
+      d1,
+      `SELECT image_key FROM message WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+      characterId,
+    ),
+  );
+  for (const row of legacyRows) pushIf(keys, row.image_key);
+  return [...new Set(keys)];
+};
+
+// キャラに紐づく行を全部消す。会話・記憶・画像はもちろん、版管理・カタログ・
+// グループの所属など片付けられるものは全部片付ける。残すもの:
+// - グループの会話そのもの（他のキャラとの共有の履歴なので、キャラの解除で消えない）
+// - v2_legacy_import の台帳（スキーマに「消す側も台帳は残す約束」と明記されている）
+// - アカウントの設定などキャラに紐づかないもの
+//
+// 削除は db.batch 1 回で原子的に行う。途中失敗で行が半分消えることはなく、
+// 失敗した場合は行も R2 キーも残ったままなので、そのまま再実行できる。
+export const deleteCharacterCascade = async (
+  d1: D1Database,
+  characterId: string,
+  userId: string,
+): Promise<CharacterCascadeDeleteResult> => {
+  const character = await d1
+    .prepare("SELECT id, user_id FROM character WHERE id = ?")
+    .bind(characterId)
+    .first<{ id: string; user_id: string }>();
+  if (!character) return { ok: false, reason: "not-found" };
+  if (character.user_id !== userId) return { ok: false, reason: "not-owner" };
+
+  const r2Keys = await collectR2Keys(d1, characterId);
+  await d1.batch(characterDeleteStatements(d1, characterId));
+  return { ok: true, r2Keys };
+};
+
+// アカウント単位の削除。userIds には本人の名義の全部（local と旧名義）を渡す。
+// 旧名義のキャラもマイ画面に本人の物として並ぶ以上、消えずに残ると
+// 「アカウント削除後に再ログインしても残らない」を満たさない。
+export const deleteAccountCascade = async (
+  d1: D1Database,
+  userIds: string[],
+): Promise<{ r2Keys: string[] }> => {
+  if (!userIds.length) return { r2Keys: [] };
+  const marks = userIds.map(() => "?").join(",");
+
+  const characterRows = await selectAll<{ id: string }>(
+    bindValues(d1, `SELECT id FROM character WHERE user_id IN (${marks})`, userIds),
+  );
+
+  const r2Keys: string[] = [];
+  for (const row of characterRows) {
+    // 名義ごとにオーナー判定が変わるので、行の user_id をそのまま渡す
+    const owner = await d1
+      .prepare("SELECT user_id FROM character WHERE id = ?")
+      .bind(row.id)
+      .first<{ user_id: string }>();
+    if (!owner) continue;
+    const result = await deleteCharacterCascade(d1, row.id, owner.user_id);
+    if (result.ok) r2Keys.push(...result.r2Keys);
+  }
+
+  // ユーザーに直接紐づく行を消す。グループの中身（所属・発言・記憶）は
+  // FK の連鎖に頼らず、グループ本体より先に明示的に消す
+  const groupSub = `SELECT id FROM v2_group WHERE user_id IN (${marks})`;
+  const perUserSqls = [
+    `DELETE FROM v2_group_message WHERE group_id IN (${groupSub})`,
+    `DELETE FROM v2_group_memory WHERE group_id IN (${groupSub})`,
+    `DELETE FROM v2_group_member WHERE group_id IN (${groupSub})`,
+    `DELETE FROM v2_group WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_user_settings WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_push_subscription WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_follow WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_board_post WHERE user_id IN (${marks})`,
+  ];
+  const statements = perUserSqls.map((sql) => {
+    const count = (sql.match(/\?/g) ?? []).length;
+    // `?` は userIds の並びの繰り返し。副問合せの中でも同じ並びで束縛する
+    const values: string[] = [];
+    for (let i = 0; i < count; i += 1) values.push(userIds[i % userIds.length]);
+    return bindValues(d1, sql, values);
+  });
+  await d1.batch(statements);
+
+  return { r2Keys: [...new Set(r2Keys)] };
+};
