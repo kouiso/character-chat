@@ -17,6 +17,7 @@ import {
   type CharacterSheet,
   type V2Db,
 } from "@v2/db";
+import type { AiRun } from "@v2/judge";
 import {
   contextBudgetFromEnv,
   createModelChain,
@@ -48,6 +49,14 @@ import {
 } from "./user-settings";
 
 export { LOCAL_USER_ID } from "./identity";
+
+// workers-types の Ai["run"] は inputs が unknown 型で、judge の AiRun（Record 必須）とは
+// 型の上でそのままでは繋がらん。型アサーションは規約で禁じられとるので、呼び出し側で
+// 形を写す関数を噛ませる。実害は無い（引数は同じものをそのまま渡すだけ）。
+const wrapAiRun =
+  (ai: Pick<Ai, "run">): AiRun =>
+  async (model, inputs) =>
+    ai.run(model, inputs);
 
 const MEMORY_TOP_K = 50;
 
@@ -281,6 +290,9 @@ export const startTurn = async (
     models,
     // 画面は token を使わず塊の確定イベントだけで描くので、途中で切れた試行は次の候補へ回す。
     streamsToCaller: false,
+    // #459: 規則を通った塊の口調を clef-2 に聞く。束ねが無い環境（ローカル模擬）では
+    // undefined のままで、judge は規則だけの判定へ倒れる。
+    ai: env.AI === undefined ? undefined : wrapAiRun(env.AI),
     charScale: CHAT_MODE_CHAR_SCALE[chatMode],
     style: chatStyle === "balanced" ? undefined : chatStyle,
     pov: narrationPov === "first" ? undefined : narrationPov,
