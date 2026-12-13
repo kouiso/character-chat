@@ -110,7 +110,18 @@ describe("POST /api/characters/draft", () => {
       post({ keywords: "星空", template: "unknown" }),
     );
     expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      message: "会話の型を確認してください。画面を読み込み直してください。",
+    });
     expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("型もキーワードも誤っている時は、キーワードの文言を返す", async () => {
+    const response = await handleCharacterDraftRequest(post({ keywords: "", template: "unknown" }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      message: "キーワードを1〜200字で入力してください。",
+    });
   });
 
   it("型の一覧は名前も説明も口調も空でなく、ID が重ならない", () => {

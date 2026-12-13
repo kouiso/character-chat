@@ -1,5 +1,8 @@
 // おまかせの入口に載せる会話の型（#353）。名前・説明・口調の既定値は自作の文で、他社の文言は写していない。
 // 画面（選択欄）とサーバ（下書きの指示）の両方がこの一覧を読み、型の ID と中身がずれないようにする。
+export const CONVERSATION_TEMPLATE_IDS = ["romance", "friendship", "study", "work"] as const;
+export type ConversationTemplateId = (typeof CONVERSATION_TEMPLATE_IDS)[number];
+
 export const CONVERSATION_TEMPLATES = [
   {
     id: "romance",
@@ -29,12 +32,12 @@ export const CONVERSATION_TEMPLATES = [
     direction: "仕事や職場の悩みを聞く、頼れる先輩や同僚になるキャラにする。",
     defaultTone: "落ち着いた敬語で、結論を急がずに聞く。助言は一度に1つまで。",
   },
-] as const;
+] as const satisfies readonly {
+  id: ConversationTemplateId;
+  label: string;
+  description: string;
+  direction: string;
+  defaultTone: string;
+}[];
 
 export type ConversationTemplate = (typeof CONVERSATION_TEMPLATES)[number];
-export type ConversationTemplateId = ConversationTemplate["id"];
-
-export const CONVERSATION_TEMPLATE_IDS = CONVERSATION_TEMPLATES.map((template) => template.id) as [
-  ConversationTemplateId,
-  ...ConversationTemplateId[],
-];

@@ -181,9 +181,19 @@ const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
     };
   }
   const parsed = bodySchema.safeParse(body.value);
-  return parsed.success
-    ? { ok: true, keywords: parsed.data.keywords, template: parsed.data.template }
-    : { ok: false, response: json(400, { message: "キーワードを1〜200字で入力してください。" }) };
+  if (parsed.success) {
+    return { ok: true, keywords: parsed.data.keywords, template: parsed.data.template };
+  }
+  // 古い画面が知らない型を送った時に、キーワードの直しと誤解されないよう文言を分ける。
+  const templateOnly = parsed.error.issues.every((issue) => issue.path[0] === "template");
+  return {
+    ok: false,
+    response: json(400, {
+      message: templateOnly
+        ? "会話の型を確認してください。画面を読み込み直してください。"
+        : "キーワードを1〜200字で入力してください。",
+    }),
+  };
 };
 
 export const handleCharacterDraftRequest = async (request: Request): Promise<Response> => {
