@@ -141,8 +141,26 @@ type CachedResponse = {
   error?: string;
 };
 
+// 型アサーションは規約で禁じられとるので、読んだ JSON は型述語で段階に絞ってから
+// 1件ずつ組み直す（judge の asClefRunResult と同じ形）。形の合わん行は落とす。
+// cache は手で作る生成物で、壊れた行を黙って信用すると比較の結果そのものが歪む。
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const toCachedResponse = (value: unknown): CachedResponse | undefined => {
+  if (!isRecord(value) || typeof value.id !== "string") return undefined;
+  return {
+    id: value.id,
+    ...("result" in value ? { result: value.result } : {}),
+    ...(typeof value.latencyMs === "number" ? { latencyMs: value.latencyMs } : {}),
+    ...(typeof value.error === "string" ? { error: value.error } : {}),
+  };
+};
+
 const readCache = (path: string): Map<string, CachedResponse> => {
-  const rows = JSON.parse(readFileSync(path, "utf8")) as CachedResponse[];
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  if (!Array.isArray(parsed)) return new Map();
+  const rows = parsed.map(toCachedResponse).filter((r): r is CachedResponse => r !== undefined);
   return new Map(rows.map((r) => [r.id, r]));
 };
 

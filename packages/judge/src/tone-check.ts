@@ -17,7 +17,7 @@ import type { Voice } from "./voice-check";
 // 以上から、この会話の本文を clef-2 の判定にかけてよいと判断した。
 
 // judge パッケージは workers-types に依存せんので、Ai["run"] と同じ形だけをここで宣言する。
-// 本番は束ね（env.AI）、ローカルの比較は REST 包み（bench の createRestAi）がこの形を満たす。
+// 本番は束ね（env.AI）、ローカルの比較は cache に保存した応答を返す包み（bench の cacheAi）がこの形を満たす。
 export type AiRun = (model: string, inputs: Record<string, unknown>) => Promise<unknown>;
 
 export type ToneResult = {
@@ -87,6 +87,28 @@ const voiceLines = (voice: Voice, selfName?: string): string => {
   return lines.join("\n");
 };
 
+// clef-2 の呼び出しの締切。書き直しは min(30秒, 残り) で締切を守っとるのに判定だけ締切が
+// 無いと、Workers AI が詰まった時にターンの締切を過ぎても待ち続ける。実測 200〜400ms 台の
+// 応答に対して 2 秒は十分な余裕で、超えた時は throw して規則だけの判定へ落ちる。
+const TONE_CHECK_DEADLINE_MS = 2000;
+
+const withDeadline = <T>(promise: Promise<T>): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`clef-2 の応答が ${TONE_CHECK_DEADLINE_MS}ms を超えた`));
+    }, TONE_CHECK_DEADLINE_MS);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+  });
+
 export const toneCheck = async (
   text: string,
   sheet: string,
@@ -107,25 +129,33 @@ export const toneCheck = async (
     "【判定する本文】",
     text,
   ].join("\n");
-  const raw = await ai("@cf/cloudflare/clef-2", {
-    model: "clef-2",
-    state,
-    questions: {
-      toneFit: {
-        type: "score",
-        instructions:
-          // 態度のずれを明示せんと、語尾が丁寧なだけの高飛車な台詞を「合っとる」と返す
-          // 取りこぼしが出た（#459 のローカル比較・2026-12-12）。
-          "【判定する本文】は、【キャラの口調の設定】と【キャラシート】が示す話し方・語尾・一人称に加えて、キャラの性格・態度（内気・受け身・丁寧など）にどれだけ合っているか。意味の繰り返しや文章の良し悪しではなく口調と態度の合い方だけを見る。語尾が丁寧でも、内容がキャラの性格と逆（高飛車・命令調・相手を突き放す等）なら合っていないとする。",
-        // score 型の段は criteria の配列で渡す（clef-2 の入力契約。levels ではない）。
-        criteria: ["合っていない", "一部合っている", "合っている"],
+  const raw = await withDeadline(
+    ai("@cf/cloudflare/clef-2", {
+      model: "clef-2",
+      state,
+      questions: {
+        toneFit: {
+          type: "score",
+          instructions:
+            // 態度のずれを明示せんと、語尾が丁寧なだけの高飛車な台詞を「合っとる」と返す
+            // 取りこぼしが出た（#459 のローカル比較・2026-12-12）。
+            "【判定する本文】は、【キャラの口調の設定】と【キャラシート】が示す話し方・語尾・一人称に加えて、キャラの性格・態度（内気・受け身・丁寧など）にどれだけ合っているか。意味の繰り返しや文章の良し悪しではなく口調と態度の合い方だけを見る。語尾が丁寧でも、内容がキャラの性格と逆（高飛車・命令調・相手を突き放す等）なら合っていないとする。",
+          // score 型の段は criteria の配列で渡す（clef-2 の入力契約。levels ではない）。
+          criteria: ["合っていない", "一部合っている", "合っている"],
+        },
       },
-    },
-  });
+    }),
+  );
   const result = asClefRunResult(raw);
   const answer = result.answers?.toneFit;
-  const score = typeof answer?.score === "number" ? answer.score : 0;
-  const confidence = typeof answer?.confidence === "number" ? answer.confidence : 0;
+  // 成人向けの本文を clef-2 が拒否して answers を返さん時や、応答の形が変わった時に
+  // score=0 で落とすと、再生成の予算（1ターン3回）を使い切って本文の塊が消える。
+  // 例外と同じ扱いにして judgeChunk の warning 経路（規則だけの判定）へ落とす。
+  if (typeof answer?.score !== "number") {
+    throw new Error("clef-2 の応答に toneFit の score が無い（拒否か形の変化）");
+  }
+  const score = answer.score;
+  const confidence = typeof answer.confidence === "number" ? answer.confidence : 0;
   const inputTokens = result.usage?.input_tokens ?? 0;
   const ok = score >= threshold;
   return {

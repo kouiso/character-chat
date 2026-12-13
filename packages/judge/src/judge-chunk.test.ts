@@ -222,6 +222,19 @@ describe("judgeChunk: 口調ゲート（clef-2）の配線", () => {
     expect(result.ok).toBe(true);
     expect(result.checks.tone).toBeUndefined();
   });
+
+  it("clef-2 が answers を返さん（拒否・形の変化）時も tone で落ちず規則だけの判定になり warning が1件残る", async () => {
+    // 成人向け本文を clef-2 が拒否した時や応答の形が変わった時に、score=0 で tone 落ちすると
+    // 再生成の予算を使い切って本文の塊が消える。例外と同じく規則だけの判定へ落ちる固定。
+    const noAnswers = (): Promise<unknown> => Promise.resolve({ usage: { input_tokens: 100 } });
+    const result = await judgeChunk(passingText, { previousChunks: [], voice }, { ai: noAnswers });
+    expect(result.ok).toBe(true);
+    expect(result.reasons).not.toContain("tone");
+    expect(result.checks.tone).toBeUndefined();
+    const toneWarnings = result.warnings.filter((w) => w.includes("clef-2"));
+    expect(toneWarnings).toHaveLength(1);
+    expect(toneWarnings[0]).toContain("score が無い");
+  });
 });
 
 // RIT-70 NFR-2: 判定そのもの（judgeChunk）は 1 塊 50 ミリ秒以内。比較相手は FR-5 の上限どおり

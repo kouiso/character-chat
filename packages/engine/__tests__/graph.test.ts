@@ -924,6 +924,65 @@ describe("createTurnGraph", () => {
     expect(burst.events.filter((event) => event.type === "done")).toHaveLength(1);
   });
 
+  test("judge_chunk は deps.ai の clef-2 へキャラシートと口調の設定を渡す (#459)", async () => {
+    const store = createMemoryTurnStore();
+    const seen: Record<string, unknown>[] = [];
+    const recordingAi = async (
+      _model: string,
+      inputs: Record<string, unknown>,
+    ): Promise<unknown> => {
+      seen.push(inputs);
+      return {
+        answers: { toneFit: { type: "score", score: 1.9, confidence: 0.9 } },
+        usage: { input_tokens: 100, output_tokens: 0 },
+      };
+    };
+    const graph = createTurnGraph({
+      model: new FakeListChatModel({ responses: [VALID_XML, VALID_XML_SECOND] }),
+      store,
+      extendBelowRatio: 0,
+      ai: recordingAi,
+    });
+    await drain(
+      runTurn(
+        graph,
+        { conversationId: "conv-tone", userText: "こんにちは", character },
+        "conv-tone",
+      ),
+    );
+    // 規則を通った塊の数だけ聞かれる。1 回も呼ばれんなら配線が死んどる。
+    expect(seen.length).toBeGreaterThan(0);
+    const state = seen[0]?.state;
+    expect(typeof state).toBe("string");
+    if (typeof state === "string") {
+      // voice の抽出結果（一人称）とキャラシート本文の両方が乗る。sheet を渡し忘れると
+      // シートの節が消えるので、配線の固定はこの2点で見る。
+      expect(state).toContain("一人称: わたし");
+      expect(state).toContain("【キャラシート（抜粋）】");
+      expect(state).toContain(character.systemPrompt.split("\n")[0] ?? "");
+    }
+    const questions = seen[0]?.questions;
+    expect(typeof questions).toBe("object");
+  });
+
+  test("judge_chunk は deps.ai が無ければ規則だけの判定で塊は配られる (#459)", async () => {
+    const store = createMemoryTurnStore();
+    const graph = createTurnGraph({
+      model: new FakeListChatModel({ responses: [VALID_XML, VALID_XML_SECOND] }),
+      store,
+      extendBelowRatio: 0,
+    });
+    await drain(
+      runTurn(
+        graph,
+        { conversationId: "conv-no-tone", userText: "こんにちは", character },
+        "conv-no-tone",
+      ),
+    );
+    const saved = store.turns.get("conv-no-tone") ?? [];
+    expect(saved).toHaveLength(1);
+  });
+
   describe("連続の吹き出しの上限（#360）", () => {
     const dialogue = (n: number) => `<dialogue>台詞その${n}です</dialogue>`;
     const dialogues = (count: number) => Array.from({ length: count }, (_, i) => dialogue(i + 1));
@@ -2092,6 +2151,28 @@ describe("createTurnGraph", () => {
       expect(regenReasonLines(judge, voice, "テスト子").join("\n")).toContain(
         "相手の呼び方は「太郎君」を使う。「君」は「太郎君」の中以外では使わん。",
       );
+    });
+
+    test("G-11d: tone の書き直しの頼み方は性格・態度にも触れる (#459)", () => {
+      const voice = { firstPerson: ["わたし"], secondPerson: ["あなた"], endings: [], tics: [] };
+      const judge: JudgeResult = {
+        ok: false,
+        reasons: ["tone"],
+        warnings: [],
+        checks: {
+          ngram: { ok: true, ratio: 0, matchedPhrases: [], exactRepeat: false },
+          nearDuplicate: { ok: true, matches: [] },
+          voice: { ok: true },
+          format: { ok: true },
+          empty: { ok: true },
+          tone: { ok: false, score: 0.3, confidence: 0.9, inputTokens: 200 },
+        },
+      };
+      const lines = regenReasonLines(judge, voice, "テスト子").join("\n");
+      // clef-2 が落とすのは態度のずれ（内気なキャラの高飛車な台詞など）が中心なので、
+      // 語尾・一人称だけでなく性格・態度へ触れる行でないと書き直しが当たらん。
+      expect(lines).toContain("性格・態度");
+      expect(lines).toContain("語尾・一人称");
     });
 
     test("G-12: 記録（console）に塊の本文が出ない", async () => {

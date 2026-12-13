@@ -881,7 +881,9 @@ export const regenReasonLines = (judge: JudgeResult, voice: Voice, selfName: str
     );
   if (judge.reasons.includes("tone"))
     lines.push(
-      "口調がキャラのシートと合っとらん。シートの語尾・一人称・話し方のまま書け。キャラに無い喋り方をさせるな。",
+      // clef-2 が落とすのは態度のずれ（内気なキャラの高飛車な台詞など）が中心なので、
+      // 語尾だけでなく性格・態度にも触れる。触れんと書き直しが語尾の修正に止まって外れる。
+      "口調がキャラのシートと合っとらん。シートの語尾・一人称・話し方と、キャラの性格・態度（内気・受け身・丁寧など）のまま書け。キャラに無い喋り方や、性格と逆の態度（高飛車・命令調など）を取らせるな。",
     );
   if (judge.reasons.includes("empty")) lines.push("空にせず、この段落を書く。");
   return lines;
