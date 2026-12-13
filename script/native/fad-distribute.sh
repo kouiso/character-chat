@@ -68,9 +68,9 @@ else
 
   pnpm --filter @v2/app exec cap sync android
 
-  # なぜ versionCode を分単位の時刻にするか: 前の版より大きくないと端末で上書き更新できない。
-  # 時刻なら採番の置き場が要らず、配るたびに必ず増える。
-  version_code=$(( $(date +%s) / 60 ))
+  # なぜ versionCode を秒単位の時刻にするか: 前の版より大きくないと端末で上書き更新できない。
+  # 時刻なら採番の置き場が要らず、ビルドに数分かかるので配るたびに増える。2036 年まで Android の上限に収まる。
+  version_code="$(date +%s)"
 
   (
     cd apps/v2/android
@@ -83,7 +83,8 @@ else
   # apksigner は環境変数からパスワードを読める。Capacitor の生成物の build.gradle に署名の設定を書かずにも済む。
   sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
   if [ -z "$sdk" ] && [ -f apps/v2/android/local.properties ]; then
-    sdk="$(sed -n 's/^sdk\.dir=//p' apps/v2/android/local.properties)"
+    # Android Studio は空白やコロンを \ で逃がして書くので、Properties と同じく \ を外して読む。
+    sdk="$(sed -n 's/^sdk\.dir=//p' apps/v2/android/local.properties | sed 's/\\\(.\)/\1/g')"
   fi
   [ -n "$sdk" ] || sdk="$HOME/Library/Android/sdk"
   # macOS の sort には -V が無い版があるので、版の番号を数で並べる。

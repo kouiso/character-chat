@@ -47,14 +47,40 @@ describe("fad-distribute.sh", () => {
     expect(r.stderr).toContain("someone@example.com");
   });
 
+  it("許可外の宛先が先頭に来ても断る", () => {
+    const r = run({ ...base, FAD_TESTERS: "someone@example.com,kouiso@ritmo.co.jp" }, [dummyApk()]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("someone@example.com");
+    expect(r.stdout).not.toContain("dry-run");
+  });
+
+  it("宛先の大文字と空白は整えてから照らす", () => {
+    const r = run({ ...base, FAD_TESTERS: " Kouiso@Ritmo.co.jp " }, [dummyApk()]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("--testers kouiso@ritmo.co.jp ");
+  });
+
+  it("宛先が空なら止まる", () => {
+    for (const testers of [",", " , "]) {
+      const r = run({ ...base, FAD_TESTERS: testers }, [dummyApk()]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("宛先が空");
+    }
+  });
+
   it("グループでの配布は断る", () => {
     const r = run({ ...base, FAD_GROUPS: "testers" }, [dummyApk()]);
     expect(r.status).toBe(1);
+    expect(r.stderr).toContain("FAD_GROUPS");
   });
 
   it("アプリの ID が無い・形が違う時は止まる", () => {
-    expect(run({ ...base, FAD_APP_ID: "" }, [dummyApk()]).status).toBe(1);
-    expect(run({ ...base, FAD_APP_ID: "1:1:ios:abc" }, [dummyApk()]).status).toBe(1);
+    const missing = run({ ...base, FAD_APP_ID: "" }, [dummyApk()]);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain("FAD_APP_ID が無い");
+    const ios = run({ ...base, FAD_APP_ID: "1:1:ios:abc" }, [dummyApk()]);
+    expect(ios.status).toBe(1);
+    expect(ios.stderr).toContain("Android アプリの ID の形でない");
   });
 
   it("認証が無い時は止まる", () => {
