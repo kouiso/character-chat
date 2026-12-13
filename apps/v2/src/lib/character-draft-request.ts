@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { ConversationTemplateId } from "./conversation-template";
+
 // POST /api/characters/draft — キーワードからの下書き（#362）。何も保存しない。
 const responseSchema = z.object({
   draft: z.object({
@@ -21,12 +23,13 @@ const FALLBACK = "下書きを作れませんでした。キーワードはそ�
 export const requestCharacterDraft = async (
   keywords: string,
   signal?: AbortSignal,
+  template?: ConversationTemplateId,
 ): Promise<CharacterDraftResult> => {
   try {
     const res = await fetch("/api/characters/draft", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ keywords }),
+      body: JSON.stringify(template ? { keywords, template } : { keywords }),
       signal: signal ?? null,
     });
     const body: unknown = await res.json().catch(() => null);

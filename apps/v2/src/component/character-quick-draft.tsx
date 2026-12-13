@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { characterDraftKey, writeGeneratedCharacterDraft } from "../lib/character-draft";
 import { requestCharacterDraft } from "../lib/character-draft-request";
+import { CONVERSATION_TEMPLATES, type ConversationTemplateId } from "../lib/conversation-template";
 
 import { ArrowIcon } from "./make-screen";
 
@@ -27,6 +28,7 @@ export const CharacterQuickDraft = ({
 }) => {
   const inputId = useId();
   const [keywords, setKeywords] = useState("");
+  const [template, setTemplate] = useState<ConversationTemplateId | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const empty = keywords.trim() === "";
@@ -50,7 +52,11 @@ export const CharacterQuickDraft = ({
     setError(null);
     const current = new AbortController();
     controller.current = current;
-    const result = await requestCharacterDraft(keywords.trim(), current.signal);
+    const result = await requestCharacterDraft(
+      keywords.trim(),
+      current.signal,
+      template ?? undefined,
+    );
     if (current.signal.aborted) return;
     if (!result.ok) {
       setError(result.message);
@@ -103,6 +109,28 @@ export const CharacterQuickDraft = ({
         disabled={busy}
         onChange={(event) => setKeywords(event.target.value)}
       />
+      <span className="v2-make-label" id={`${inputId}-template`}>
+        会話の型（なくてもよい）
+      </span>
+      <div role="group" aria-labelledby={`${inputId}-template`} className="v2-make-template">
+        {CONVERSATION_TEMPLATES.map((candidate) => (
+          <button
+            key={candidate.id}
+            type="button"
+            className="v2-make-chip"
+            aria-pressed={template === candidate.id}
+            disabled={busy}
+            onClick={() => setTemplate((prev) => (prev === candidate.id ? null : candidate.id))}
+          >
+            <span>{candidate.label}</span>
+          </button>
+        ))}
+      </div>
+      {template !== null && (
+        <p className="v2-make-note">
+          {CONVERSATION_TEMPLATES.find((candidate) => candidate.id === template)?.description}
+        </p>
+      )}
       {hasDraft && <p className="v2-make-note">つくりかけの下書きは、この子で置き換わります。</p>}
       {error !== null && (
         <p className="v2-make-note" role="alert">

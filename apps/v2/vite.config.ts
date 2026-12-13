@@ -25,4 +25,15 @@ export default defineConfig({
     }),
     viteReact(),
   ],
+  environments: {
+    ssr: {
+      build: {
+        rollupOptions: {
+          // Worker を 1 本にまとめる。分けると turn-store と @v2/db の塊が互いを読み合い、
+          // summary-store の v2MessageTable が未定義のまま評価されて Worker が起動時に落ちる。
+          output: { codeSplitting: false },
+        },
+      },
+    },
+  },
 });

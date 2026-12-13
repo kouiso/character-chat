@@ -690,6 +690,39 @@ body:has(.v2-tabbar) .v2-make-body {
   letter-spacing: var(--text-tracking-strong);
 }
 
+/* 型の選択欄。携帯幅でも折り返して全部見える */
+.v2-make-template {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.v2-make-chip {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+  cursor: pointer;
+}
+
+.v2-make-chip[aria-pressed="true"] {
+  background: var(--gradient-selected);
+  box-shadow: var(--edge-selected);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-make-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .v2-make-note {
   margin: 0;
   color: var(--color-text-sub);
