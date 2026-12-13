@@ -14,7 +14,9 @@
 | 文体（`style`） | balanced | そのまま | 指定なし（既定） | `v2_user_settings.style` |
 | | prose | 地の文重め | 地の文を台詞より厚く書かせる | 同上 |
 | | dialogue | 会話重め | 台詞中心・地の文を短く | 同上 |
-| 語りの視点 | 一人称・二人称・三人称 | 語りの視点 | 語りの人称を指示文で切り替える（#347） | `v2_user_settings.narration_pov` |
+| 語りの視点（`narrationPov`） | first | 一人称 | キャラ本人の一人称で語る（既定） | `v2_user_settings.narration_pov` |
+| | second | 二人称 | 相手を「あなた」と呼ぶ語りにする（#347） | 同上 |
+| | third | 三人称 | キャラを外から三人称で描く（#347） | 同上 |
 | 返答スタイル（`replyStyle`） | normal | ふつう | 従来どおり（既定） | `v2_user_settings.reply_style` |
 | | choices | 選択肢 | 返事のあとに物語の分かれ道を並べる（#359） | 同上 |
 | | burst | 連続 | 短い吹き出しを複数続けて返す。通数は上限5通で切る（#360 #457） | 同上 |
