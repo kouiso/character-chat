@@ -40,3 +40,28 @@ pnpm --filter @v2/app exec cap open ios       # Xcode が開く
 ```
 
 ストアへの提出と、有料の開発者アカウントの作成はしない（持ち主が決める）。
+
+## 持ち主の端末へ配る（Firebase App Distribution）
+
+Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配る。ステージングと本番には分けない（アプリは本番の Worker の画面を読むだけなので、分ける物が無い）。
+
+| 所 | 中身 |
+|---|---|
+| Firebase | プロジェクト 1 つに Android アプリ（`com.kouiso.characterchat`）を 1 つ登録する |
+| 宛先 | `script/native/fad-distribute.sh` の `ALLOWED_TESTERS` だけ（持ち主 1 人）。グループは使わない。人を足す時は持ち主の言葉を受けて、スクリプトとテスト（`fad-distribute.test.ts`）を同じ PR で直す |
+| 署名 | 配布専用の鍵 1 つ。毎回同じ鍵で署名しないと、端末で上書き更新できない。鍵とパスワードは 1Password に置き、リポジトリには入れない |
+| 版の番号 | `versionCode` はスクリプトが分単位の時刻を渡す。配るたびに必ず増える |
+| CI | 使わない。手元の Mac から配る |
+
+iOS は配らない。FAD で iPhone に配るには有料の Apple 開発者アカウントが要り、その作成は持ち主が決める（#462）。
+
+手元の Mac で、リポジトリの直下から:
+
+```sh
+pnpm install
+# FAD_APP_ID・FIREBASE_TOKEN（か GOOGLE_APPLICATION_CREDENTIALS）・ANDROID_KEYSTORE_FILE・
+# ANDROID_KEYSTORE_PASSWORD・ANDROID_KEY_ALIAS・ANDROID_KEY_PASSWORD を 1Password から環境へ入れる
+script/native/fad-distribute.sh
+```
+
+`cap sync`・署名付きの release ビルド・アップロードまで 1 本で通る。できている APK を送るだけなら、引数に APK のパスを渡す。持ち主には Firebase からメールが届き、App Tester アプリかメールのリンクから入れる。

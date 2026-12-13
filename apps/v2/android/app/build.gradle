@@ -7,7 +7,8 @@ android {
         applicationId "com.kouiso.characterchat"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        // 配布のたびに上書き更新できるよう、script/native/fad-distribute.sh が増える値を渡す。渡されない時（Android Studio など）は 1。
+        versionCode((project.findProperty('versionCode') ?: '1').toString().toInteger())
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
