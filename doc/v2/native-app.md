@@ -66,9 +66,10 @@ Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配�
 
 | 所 | 中身 |
 |---|---|
-| Firebase | プロジェクト 1 つに Android アプリ（`com.kouiso.characterchat`）を 1 つ登録する |
+| Firebase | プロジェクト `character-chat-kouiso`（課金なしの Spark）に Android アプリ（`com.kouiso.characterchat`）を 1 つ登録した。`FAD_APP_ID` は `1:641462547947:android:aeafcabaf55128a3bdd5ae` |
+| 認証 | アップロードはサービスアカウント `fad-uploader@character-chat-kouiso.iam.gserviceaccount.com`（役割は App Distribution の管理者だけ）の鍵を `GOOGLE_APPLICATION_CREDENTIALS` で渡す。鍵は 1Password の「character-chat FAD uploader service account key」 |
 | 宛先 | `script/native/fad-distribute.sh` の `ALLOWED_TESTERS` だけ（持ち主 1 人）。グループは使わない。人を足す時は持ち主の言葉を受けて、スクリプトとテスト（`fad-distribute.test.ts`）を同じ PR で直す |
-| 署名 | 配布専用の鍵 1 つ。毎回同じ鍵で署名しないと、端末で上書き更新できない。鍵とパスワードは 1Password に置き、リポジトリには入れない |
+| 署名 | 配布専用の鍵 1 つ。毎回同じ鍵で署名しないと、端末で上書き更新できない。鍵とパスワードは 1Password に置き、リポジトリには入れない（項目「character-chat Android FAD signing key」と、鍵のファイル「character-chat Android FAD signing keystore file」。alias は `characterchat`） |
 | 版の番号 | `versionCode` はスクリプトが秒単位の時刻を渡す。配るたびに増える |
 | CI | 使わない。手元の Mac から配る |
 
