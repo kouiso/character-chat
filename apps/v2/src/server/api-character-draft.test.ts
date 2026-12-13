@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CONVERSATION_TEMPLATES } from "../lib/conversation-template";
+import { CONVERSATION_TEMPLATE_IDS, CONVERSATION_TEMPLATES } from "../lib/conversation-template";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -118,6 +118,20 @@ describe("POST /api/characters/draft", () => {
 
   it("型もキーワードも誤っている時は、キーワードの文言を返す", async () => {
     const response = await handleCharacterDraftRequest(post({ keywords: "", template: "unknown" }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      message: "キーワードを1〜200字で入力してください。",
+    });
+  });
+
+  it("ID の配列と型の一覧の id が、過不足なく同じ", () => {
+    expect(CONVERSATION_TEMPLATES.map((template) => template.id).toSorted()).toEqual(
+      [...CONVERSATION_TEMPLATE_IDS].toSorted(),
+    );
+  });
+
+  it("型は正しくキーワードだけ誤っている時は、キーワードの文言を返す", async () => {
+    const response = await handleCharacterDraftRequest(post({ keywords: " ", template: "work" }));
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
       message: "キーワードを1〜200字で入力してください。",
