@@ -4,6 +4,8 @@ import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { createModelChain } from "@v2/engine";
 import { z } from "zod";
 
+import { CONVERSATION_TEMPLATES, CONVERSATION_TEMPLATE_IDS } from "../lib/conversation-template";
+
 import { LOCAL_USER_ID } from "./identity";
 import { getPlatform } from "./platform";
 import { readChatMode, readSafeMode } from "./user-settings";
@@ -11,7 +13,10 @@ import { readChatMode, readSafeMode } from "./user-settings";
 const json = (status: number, body: Record<string, unknown>): Response =>
   Response.json(body, { status });
 
-const bodySchema = z.object({ keywords: z.string().trim().min(1).max(200) });
+const bodySchema = z.object({
+  keywords: z.string().trim().min(1).max(200),
+  template: z.enum(CONVERSATION_TEMPLATE_IDS).optional(),
+});
 
 // 上限は character-form.tsx の FIELDS と同じ。超えた分は切らずに失敗として扱う。
 const draftSchema = z.object({
@@ -29,6 +34,17 @@ const DRAFT_SYSTEM = [
   "次の JSON オブジェクト1つだけを返す。説明やコードブロックは付けない。",
   '{"name":"名前(80字以内)","bio":"紹介(200字以内)","personality":"人格(600字以内)","speechStyle":"口調・話し方(300字以内)","greeting":"初回のひとこと(200字以内)"}',
 ].join("\n");
+
+// 型を選んだ時だけ、方向と口調の既定値を足す。キーワードが口調を決めていればそちらを優先させる。
+const buildDraftSystem = (templateId: string | undefined): string => {
+  const template = CONVERSATION_TEMPLATES.find((candidate) => candidate.id === templateId);
+  if (!template) return DRAFT_SYSTEM;
+  return [
+    DRAFT_SYSTEM,
+    `会話の型: ${template.label}。${template.direction}`,
+    `口調の既定値: ${template.defaultTone}キーワードに口調の指定があれば、そちらを優先する。`,
+  ].join("\n");
+};
 
 // モデル出力は JSON だけとは限らんので、最初の { から最後の } までを取り出して読む。
 export const parseDraft = (text: string): GeneratedCharacterDraft | null => {
@@ -62,11 +78,13 @@ const contentToText = (content: unknown): string => {
 const generateFirstDraft = async (
   candidates: ReturnType<typeof createModelChain>,
   keywords: string,
+  templateId: string | undefined,
 ): Promise<GeneratedCharacterDraft | null> => {
+  const system = buildDraftSystem(templateId);
   for (const candidate of candidates) {
     try {
       const result = await candidate.model.invoke(
-        [new SystemMessage(DRAFT_SYSTEM), new HumanMessage(`【キーワード】\n${keywords}`)],
+        [new SystemMessage(system), new HumanMessage(`【キーワード】\n${keywords}`)],
         { maxTokens: 1500 },
       );
       const draft = parseDraft(contentToText(result.content));
@@ -144,7 +162,9 @@ const readJsonBodyLimited = async (request: Request, maxBytes: number): Promise<
   }
 };
 
-type KeywordsBody = { ok: true; keywords: string } | { ok: false; response: Response };
+type KeywordsBody =
+  | { ok: true; keywords: string; template: string | undefined }
+  | { ok: false; response: Response };
 
 const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
   const declared = Number(request.headers.get("content-length") ?? 0);
@@ -162,7 +182,7 @@ const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
   }
   const parsed = bodySchema.safeParse(body.value);
   return parsed.success
-    ? { ok: true, keywords: parsed.data.keywords }
+    ? { ok: true, keywords: parsed.data.keywords, template: parsed.data.template }
     : { ok: false, response: json(400, { message: "キーワードを1〜200字で入力してください。" }) };
 };
 
@@ -206,7 +226,7 @@ export const handleCharacterDraftRequest = async (request: Request): Promise<Res
   } catch {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }
-  const draft = await generateFirstDraft(candidates, body.keywords);
+  const draft = await generateFirstDraft(candidates, body.keywords, body.template);
   if (!draft) {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }
