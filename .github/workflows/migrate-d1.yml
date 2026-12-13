@@ -12,6 +12,10 @@ on:
       - "drizzle/**.sql"
   workflow_dispatch:
 
+# migration に GitHub への書き込み権限は要らない。token を読み取りだけに絞る。
+permissions:
+  contents: read
+
 concurrency:
   group: migrate-d1-${{ github.ref }}
   cancel-in-progress: false
@@ -38,6 +42,17 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Record D1 Time Travel bookmark
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is not set."
+            exit 1
+          fi
+          echo "D1 Time Travel bookmark before migrations:"
+          # time-travel は remote 専用の命令なので --remote は付けない。失敗した時は
+          # この step で止め、戻す地点の無い apply を進めない。
+          pnpm exec wrangler d1 time-travel info adult-ai-db
 
       - name: Apply D1 migrations (remote)
         run: |

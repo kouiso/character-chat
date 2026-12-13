@@ -185,3 +185,42 @@ test("full prepares Chromium before either browser check and stops on setup fail
     "pnpm exec playwright install --with-deps chromium",
   );
 });
+
+test("d1 migration workflow keeps the GitHub token read-only", () => {
+  const workflow = readFileSync(join(root, ".github/workflows/migrate-d1.yml"), "utf8");
+  assert.match(workflow, /^permissions:\n  contents: read$/m);
+});
+
+test("d1 migration workflow records a restorable bookmark before apply", () => {
+  const workflow = readFileSync(join(root, ".github/workflows/migrate-d1.yml"), "utf8");
+  const bookmarkStep = workflow.indexOf("- name: Record D1 Time Travel bookmark");
+  const applyStep = workflow.indexOf("- name: Apply D1 migrations (remote)");
+  assert.ok(bookmarkStep >= 0);
+  assert.ok(applyStep > bookmarkStep);
+  const bookmarkBlock = workflow.slice(bookmarkStep, applyStep);
+  const commandLine = bookmarkBlock
+    .split("\n")
+    .find((line) => line.trim().startsWith("pnpm exec wrangler d1 time-travel info"));
+  assert.equal(commandLine?.trim(), "pnpm exec wrangler d1 time-travel info adult-ai-db");
+  assert.doesNotMatch(bookmarkBlock, /continue-on-error:\s*true|\|\|\s*true/);
+  assert.doesNotMatch(workflow, /continue-on-error:\s*true/);
+  const applyBlock = workflow.slice(applyStep);
+  assert.doesNotMatch(applyBlock, /^\s+if:\s*(always\(\)|failure\(\))/m);
+});
+
+test("d1 restore runbook exports current data before time travel restore", () => {
+  const doc = readFileSync(join(root, "doc/backup-restore.md"), "utf8");
+  const section = doc.indexOf("## D1 Time Travel での復旧");
+  assert.ok(section >= 0);
+  const body = doc.slice(section);
+  const exportAt = body.indexOf("wrangler d1 export adult-ai-db --remote");
+  const restoreAt = body.indexOf("wrangler d1 time-travel restore adult-ai-db --bookmark");
+  assert.ok(exportAt >= 0);
+  assert.ok(restoreAt > exportAt);
+  assert.match(body, /bookmark/);
+  assert.match(body, /消えた会話/);
+  assert.match(body, /\.work\/backups\//);
+  assert.doesNotMatch(body, /mkdir -p \.backups/);
+  const gitignore = readFileSync(join(root, ".gitignore"), "utf8");
+  assert.match(gitignore, /^\.work\/$/m);
+});

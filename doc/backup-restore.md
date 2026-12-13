@@ -53,6 +53,30 @@ pnpm exec wrangler d1 execute DB --remote --file ./backup-YYYYMMDD.sql --yes
 pnpm exec wrangler d1 import DB --remote ./backup-YYYYMMDD.sql
 ```
 
+## D1 Time Travel での復旧
+
+migration の apply ワークフローは apply の直前に `wrangler d1 time-travel info adult-ai-db` を実行する。この命令は現在の bookmark をログへ残す。GitHub Actions の shell は失敗した命令で step を止めるので bookmark を取れない時は apply へ進まない。Time Travel の bookmark は Free plan で 7 日、Paid plan で 30 日の範囲だけ使える（[Cloudflare D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)）。
+
+migration で壊れた時に bookmark へ戻す手順:
+
+1. 先に今のデータを export する。Time Travel で戻すと bookmark より後に入った会話も消えるため戻す前の状態を必ず残す。export には本番の会話が入るので git へ入らない `.work/backups/` へ置く。
+
+   ```bash
+   mkdir -p .work/backups
+   pnpm exec wrangler d1 export adult-ai-db --remote --output ".work/backups/d1-before-time-travel-$(date +%Y%m%d-%H%M%S).sql"
+   ```
+
+2. migration workflow のログに出た bookmark へ戻す。対象の DB を上書きする破壊的操作である。bookmark が apply 前の物であることと直前の export ができたことを確かめてから進める。
+
+   ```bash
+   BOOKMARK="<apply前のbookmark>"
+   pnpm exec wrangler d1 time-travel restore adult-ai-db --bookmark="$BOOKMARK"
+   ```
+
+   restore は確認の入力を求める。出力には undo に使える bookmark も出る。誤って戻した時はその bookmark を残して復旧の判断へ使う。
+
+3. 消えた会話は原則として自動で戻さない。直前の export から bookmark 以後に入った行だけを切り出して戻すかを判断する。export 全体をそのまま restore 後の DB へ流し込んではいけない。壊れた migration 後の schema/data まで戻してしまい Time Travel で戻した意味が無くなるためだ。会話の再適用が要る時は export を読み会話と関連行だけを別 SQL へ切り出して本番適用前に内容を確認する。
+
 ## R2 Lifecycle Policy
 
 `adult-ai-images` bucket currently has no lifecycle policy. Images are stored at `images/{uuid}.{ext}`.
