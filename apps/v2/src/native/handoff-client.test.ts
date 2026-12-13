@@ -106,11 +106,18 @@ describe("アプリ側の受け取り", () => {
     expect(pendingHandoffSchema.safeParse(pending).success).toBe(true);
   });
 
+  it("何も無い保存の値は、依頼として使わん", () => {
+    expect(pendingHandoffSchema.safeParse(undefined).success).toBe(false);
+  });
+
+  // 正しい依頼から1か所だけ崩し、その項目の確かめだけで落ちることを見る。
   it.each([
-    ["何も無い", undefined],
-    ["秘密鍵が鍵でない", { state: "a".repeat(43), privateKey: "key", createdAt: 0, url: "u" }],
-    ["作った時刻が無い", { state: "a".repeat(43), url: "u" }],
-  ])("%s保存の値は、依頼として使わん", (_label, stored) => {
-    expect(pendingHandoffSchema.safeParse(stored).success).toBe(false);
+    ["秘密鍵が鍵でない", { privateKey: "key" }],
+    ["作った時刻が無い", { createdAt: undefined }],
+    ["state の形が違う", { state: "short" }],
+    ["url が無い", { url: undefined }],
+  ])("%s保存の値は、依頼として使わん", async (_label, broken) => {
+    const { pending } = await createHandoff("https://example.com", 0);
+    expect(pendingHandoffSchema.safeParse({ ...pending, ...broken }).success).toBe(false);
   });
 });
