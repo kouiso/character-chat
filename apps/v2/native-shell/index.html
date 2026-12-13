@@ -4,9 +4,24 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>character-chat</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 2rem auto;
+        max-width: 28rem;
+        padding: 0 1rem;
+        line-height: 1.6;
+      }
+      button {
+        font-size: 1rem;
+        padding: 0.75rem 1.5rem;
+      }
+    </style>
   </head>
   <body>
-    <!-- アプリは capacitor.config.ts の server.url（本番の画面）を読む。ここは Capacitor が webDir を必須にするための置き場で、普段は表示されない。 -->
-    <p>読み込み中…</p>
+    <!-- アプリを開いた時の最初の画面。ログインの受け渡しを済ませてから本番の画面へ進む（doc/v2/native-app.md）。 -->
+    <p id="status">読み込み中…</p>
+    <button id="retry" type="button" hidden>ログインする</button>
+    <script type="module" src="../src/native/main.ts"></script>
   </body>
 </html>
