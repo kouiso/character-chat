@@ -253,4 +253,46 @@ describe("CharacterQuickDraft", () => {
     await waitFor(() => expect(onGenerated).toHaveBeenCalledTimes(1));
     expect(localStorage.getItem(characterDraftKey("u"))).toContain("ミナト");
   });
+
+  it("型を選んで送ると、型の ID が本文に入る。もう一度押すと外れる", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ draft: generated }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={vi.fn()} />);
+    type("先輩");
+    const work = screen.getByRole("button", { name: "職場相談" });
+    expect(work).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(work);
+    expect(work).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/仕事の悩みを落ち着いて聞く先輩/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      keywords: "先輩",
+      template: "work",
+    });
+  });
+
+  it("型を外すと本文に template を入れない", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ draft: generated }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={vi.fn()} />);
+    type("先輩");
+    const romance = screen.getByRole("button", { name: "恋愛" });
+    fireEvent.click(romance);
+    fireEvent.click(romance);
+    expect(romance).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: /おまかせでつくる/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ keywords: "先輩" });
+  });
+
+  it("別の型を選ぶと選択が移り、4つの型が並ぶ", () => {
+    render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={vi.fn()} />);
+    const labels = ["恋愛", "友情", "学習", "職場相談"];
+    for (const label of labels) expect(screen.getByRole("button", { name: label })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "恋愛" }));
+    fireEvent.click(screen.getByRole("button", { name: "学習" }));
+    expect(screen.getByRole("button", { name: "恋愛" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "学習" })).toHaveAttribute("aria-pressed", "true");
+  });
 });

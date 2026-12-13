@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CONVERSATION_TEMPLATE_IDS, CONVERSATION_TEMPLATES } from "../lib/conversation-template";
+
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   createModelChain: vi.fn(),
@@ -79,6 +81,72 @@ describe("POST /api/characters/draft", () => {
     expect(await response.json()).toEqual({ draft: validDraft });
     const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
     expect(messages[1]?.content).toContain("星空 のんびり");
+  });
+
+  it("型を選ぶと、その型の方向と口調の既定値が system の指示へ入る", async () => {
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    for (const template of CONVERSATION_TEMPLATES) {
+      mocks.invoke.mockClear();
+      const response = await handleCharacterDraftRequest(
+        post({ keywords: "星空", template: template.id }),
+      );
+      expect(response.status).toBe(200);
+      const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
+      expect(messages[0]?.content).toContain(`会話の型: ${template.label}`);
+      expect(messages[0]?.content).toContain(template.defaultTone);
+    }
+  });
+
+  it("型を選ばなければ、型の指示は system へ入らない", async () => {
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
+    expect(messages[0]?.content).not.toContain("会話の型");
+    expect(messages[0]?.content).not.toContain("口調の既定値");
+  });
+
+  it("知らない型は 400 を返し、モデルを呼ばない", async () => {
+    const response = await handleCharacterDraftRequest(
+      post({ keywords: "星空", template: "unknown" }),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      message: "会話の型を確認してください。画面を読み込み直してください。",
+    });
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("型もキーワードも誤っている時は、キーワードの文言を返す", async () => {
+    const response = await handleCharacterDraftRequest(post({ keywords: "", template: "unknown" }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      message: "キーワードを1〜200字で入力してください。",
+    });
+  });
+
+  it("ID の配列と型の一覧の id が、過不足なく同じ", () => {
+    expect(CONVERSATION_TEMPLATES.map((template) => template.id).toSorted()).toEqual(
+      [...CONVERSATION_TEMPLATE_IDS].toSorted(),
+    );
+  });
+
+  it("型は正しくキーワードだけ誤っている時は、キーワードの文言を返す", async () => {
+    const response = await handleCharacterDraftRequest(post({ keywords: " ", template: "work" }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      message: "キーワードを1〜200字で入力してください。",
+    });
+  });
+
+  it("型の一覧は名前も説明も口調も空でなく、ID が重ならない", () => {
+    const ids = CONVERSATION_TEMPLATES.map((template) => template.id);
+    expect(new Set(ids).size).toBe(4);
+    for (const template of CONVERSATION_TEMPLATES) {
+      expect(template.label).not.toBe("");
+      expect(template.description).not.toBe("");
+      expect(template.direction).not.toBe("");
+      expect(template.defaultTone).not.toBe("");
+    }
   });
 
   it("セーフモードと会話モードの設定を createModelChain へ渡す", async () => {
