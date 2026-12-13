@@ -96,9 +96,10 @@ const bucketOf = () => {
 
 // 課金は外したので通貨の表は無い。生成が通貨の表へ SQL を出せば、この実 D1 では表なしで落ちる。
 // その意図を、表が無いことの確認として成功経路に固定する。
+// 表だけを見るのは、退けた表（bak_20261213_）の索引が元の名前のまま残るため。
 const expectNoCurrencyTables = async (d1: D1Database): Promise<void> => {
   const { results } = await d1
-    .prepare("SELECT name FROM sqlite_master WHERE name LIKE 'v2_currency%'")
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'v2_currency%'")
     .all();
   expect(results).toEqual([]);
 };
