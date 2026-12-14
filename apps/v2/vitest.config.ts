@@ -17,7 +17,7 @@ export default defineConfig({
     // packages/db と同じだけ hook を延ばす。
     globalSetup: ["../../packages/db/src/test/global-setup.ts"],
     fileParallelism: true,
-    maxWorkers: 4,
+    maxWorkers: 2,
     hookTimeout: FRESH_LOCAL_D1_TIMEOUT_MS,
     testTimeout: 60_000,
   },
