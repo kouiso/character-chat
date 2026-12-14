@@ -9,6 +9,15 @@ describe("ChatWaiting", () => {
     vi.useRealTimers();
   });
 
+  it.each(["sending", "writing", "slow", "arriving"] as const)(
+    "待ちの段階 %s を検証用の印へ残す",
+    (phase) => {
+      render(<ChatWaiting phase={phase} />);
+
+      expect(screen.getByRole("status")).toHaveAttribute("data-phase", phase);
+    },
+  );
+
   it("返信を待っている間は「作成中」と経過秒数を出し、60秒を超えても崩れない", () => {
     vi.useFakeTimers();
     render(<ChatWaiting phase="writing" />);

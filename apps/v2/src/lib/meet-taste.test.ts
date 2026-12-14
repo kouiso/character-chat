@@ -2,11 +2,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readMeetTaste, sortByTaste, writeMeetTaste } from "./meet-taste";
 
-let setItemSpy: ReturnType<typeof vi.spyOn> | undefined;
+let restoreDeniedSetItem: (() => void) | undefined;
+
+// Node 版と jsdom の組合せで、実体へ効くのが instance 側か prototype 側か変わる。
+// 片方だけ刺すと CI と手元で結果が分かれるので、壊す試験では両方へ同じ失敗を入れる。
+const denySetItem = (): (() => void) => {
+  const spies = [localStorage, Storage.prototype].map((target) =>
+    vi.spyOn(target, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    }),
+  );
+  return () => spies.forEach((spy) => spy.mockRestore());
+};
 
 afterEach(() => {
-  setItemSpy?.mockRestore();
-  setItemSpy = undefined;
+  restoreDeniedSetItem?.();
+  restoreDeniedSetItem = undefined;
   localStorage.clear();
 });
 
@@ -56,9 +67,7 @@ describe("readMeetTaste / writeMeetTaste", () => {
   });
 
   it("端末へ書けない時は false を返す", () => {
-    setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("denied");
-    });
+    restoreDeniedSetItem = denySetItem();
     expect(writeMeetTaste(["職場"])).toBe(false);
   });
 });
