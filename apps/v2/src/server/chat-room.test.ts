@@ -354,6 +354,33 @@ describe("ChatRoom", () => {
     expect(history.history.some((message) => message.content.includes("おかえり"))).toBe(true);
   });
 
+  it("完了した受付を掃除した後、同じ受付番号で再度 submit しても返信を作り直さない", async () => {
+    // 端末に受付番号が残ったまま再接続すると、同じ番号の submit が届く。
+    // 掃除で本文を消した後も受付番号とハッシュが残っていれば再生成にならない。
+    // 再生成は課金と二重返信になるので、created が偽で LLM を呼ばないことを守る。
+    const room = newRoom({ V2_CHAT_ROOM_RETENTION_MS: "1000" });
+    const conversationId = newConversation();
+    const requestId = `req-reconnect-${crypto.randomUUID()}`;
+    replies.queue.push([VALID_REPLY]);
+
+    const first = await submitAndRun(room, { requestId, conversationId, text: "ただいま帰った" });
+    expect(first.status).toBe("succeeded");
+    expect(replies.calls).toBe(1);
+
+    // 掃除の対象にするため仕上げ時刻を保持期限より前へ送る
+    state.sqlite.prepare("UPDATE jobs SET finished_at = ? WHERE id = ?").run(Date.now() - 2000, requestId);
+
+    // 再接続。submit の頭で掃除が走り、同じ受付番号の行は本文だけ消えて残る
+    const receipt = await room.submit({ requestId, conversationId, characterId, text: "ただいま帰った" });
+    expect(receipt.status).toBe("accepted");
+    expect(receipt.created).toBe(false);
+    expect(replies.calls).toBe(1);
+
+    // 表示は履歴の読み直しで出来る（D1 の message が残っている）
+    const history = await loadHistory({ characterId, conversationId });
+    expect(history.history.some((message) => message.content.includes("ただいま帰った"))).toBe(true);
+  });
+
   it("finished_at の無い古い完了受付は作成時刻で掃除する", async () => {
     const room = newRoom({ V2_CHAT_ROOM_RETENTION_MS: "1000" });
     const conversationId = newConversation();
