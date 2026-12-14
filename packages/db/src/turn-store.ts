@@ -175,11 +175,7 @@ export type TurnEvent =
     }
   | { type: "error"; message: string };
 
-export type TurnStoreLoaded = {
-  history: HistoryMessage[];
-  ledger: SceneLedger;
-  turn: number;
-};
+export type TurnStoreLoaded = { history: HistoryMessage[]; ledger: SceneLedger; turn: number };
 
 export type SaveTurnInput = {
   conversationId: string;
@@ -1137,6 +1133,26 @@ const readWindowTurnState = async (
   return readConversationTurnState(db, opts, conversationId);
 };
 
+const selectMessagesForLoad = (
+  db: V2Db,
+  opts: D1TurnStoreOptions,
+  conversationId: string,
+  turnState: ConversationTurnState | null,
+) => {
+  if (!turnState) return selectAllActiveMessages(db, opts, conversationId);
+  return selectMessageWindow(db, opts, conversationId, opts.historyMessageLimit ?? 0);
+};
+
+const orderMessagesForHistory = <T>(rows: T[], turnState: ConversationTurnState | null): T[] => {
+  if (!turnState) return rows;
+  return [...rows].reverse();
+};
+
+const nextTurnOf = (
+  turnState: ConversationTurnState | null,
+  split: { nextTurn: number },
+): number => turnState?.turn ?? split.nextTurn;
+
 const selectRecentLedgerRows = (db: V2Db, opts: D1TurnStoreOptions, conversationId: string) =>
   db
     .select({ turn: v2LedgerTable.turn, ledgerJson: v2LedgerTable.ledgerJson })
@@ -1150,32 +1166,6 @@ const selectRecentLedgerRows = (db: V2Db, opts: D1TurnStoreOptions, conversation
     .orderBy(desc(v2LedgerTable.turn))
     // 先頭が壊れとった時に一個前へ遡れるよう直近3件まで取る（それでも駄目なら初期台帳）。
     .limit(3);
-
-const selectMessagesForLoad = (
-  db: V2Db,
-  opts: D1TurnStoreOptions,
-  conversationId: string,
-  turnStats: ConversationTurnState | null,
-) => {
-  if (turnStats)
-    return selectMessageWindow(db, opts, conversationId, opts.historyMessageLimit ?? 0);
-  return selectAllActiveMessages(db, opts, conversationId);
-};
-
-const orderMessagesForHistory = <T>(rows: T[], turnStats: ConversationTurnState | null): T[] => {
-  if (!turnStats) return rows;
-  return rows.reverse();
-};
-
-const turnNumbersOf = (
-  turnStats: ConversationTurnState | null,
-  split: { lastLiveTurn: number; nextTurn: number },
-): { lastLiveTurn: number; nextTurn: number } => {
-  if (!turnStats) return split;
-  // 窓では死んだターンを SQL 側で外すので、読んだ行の末尾が lastLiveTurn。
-  // 次の番号だけは窓の外にある末尾の失敗ターンも見る必要があるため専用の状態を使う。
-  return { lastLiveTurn: split.lastLiveTurn, nextTurn: turnStats.turn };
-};
 
 const resolveLedgerRows = async (
   db: V2Db,
@@ -1195,20 +1185,15 @@ const resolveLedgerRows = async (
     .limit(3);
 };
 
-const resultTurnOf = (opts: D1TurnStoreOptions, turnNumbers: { nextTurn: number }): number => {
-  if (opts.beforeTurn !== undefined) return opts.beforeTurn;
-  return turnNumbers.nextTurn;
-};
-
 // 件数 0 の窓では本文行を1行も読めず、split だけでは末尾の生きたターンを失う。
 // 台帳は履歴が空でも生成へ残すので、失敗ターンの metadata だけを遡って末尾を決める。
 // 通常は最初の候補で止まり、本文は読まない。連続した失敗ターンが多い旧データだけ遡る。
 const readLastLiveTurnForEmptyWindow = async (
   db: V2Db,
   conversationId: string,
-  turnStats: ConversationTurnState,
+  turnState: ConversationTurnState,
 ): Promise<number> => {
-  let candidate = turnStats.turn - 1;
+  let candidate = turnState.turn - 1;
   while (candidate >= 1) {
     const rows = await db
       .select({
@@ -1240,37 +1225,53 @@ const readLastLiveTurnForEmptyWindow = async (
   return 0;
 };
 
+const lastLiveTurnForLedgerOf = async (
+  db: V2Db,
+  opts: D1TurnStoreOptions,
+  conversationId: string,
+  turnState: ConversationTurnState | null,
+  split: { lastLiveTurn: number },
+): Promise<number> => {
+  if (!turnState || opts.historyMessageLimit !== 0) return split.lastLiveTurn;
+  return readLastLiveTurnForEmptyWindow(db, conversationId, turnState);
+};
+
+const resultTurnOf = (opts: D1TurnStoreOptions, nextTurn: number): number =>
+  opts.beforeTurn ?? nextTurn;
+
 export const createD1TurnStore = (db: V2Db, opts: D1TurnStoreOptions): TurnStore => ({
   load: async (conversationId) => {
     // 窓つきの読込は、本文を返す行と次の番号の判定を分ける。全履歴の集計は読まず、
     // 番号は末尾の active 行だけ、本文は窓に入る行だけを読む。
-    const turnStats = await readWindowTurnState(db, opts, conversationId);
-    if (turnStats && !turnStats.exists) return emptyTurnLoad();
-    if (!turnStats) await assertConversationOwner(db, opts, conversationId);
+    const turnState = await readWindowTurnState(db, opts, conversationId);
+    if (turnState && !turnState.exists) return emptyTurnLoad();
+    if (!turnState) await assertConversationOwner(db, opts, conversationId);
     const [conversationRows, fetchedMessageRows, ledgerRows] = await db.batch([
       db
         .select({ id: v2ConversationTable.id })
         .from(v2ConversationTable)
         .where(eq(v2ConversationTable.id, conversationId)),
-      selectMessagesForLoad(db, opts, conversationId, turnStats),
+      selectMessagesForLoad(db, opts, conversationId, turnState),
       selectRecentLedgerRows(db, opts, conversationId),
     ]);
-    const messageRows = orderMessagesForHistory(fetchedMessageRows, turnStats);
+    const messageRows = orderMessagesForHistory(fetchedMessageRows, turnState);
     if (conversationRows.length === 0) return emptyTurnLoad();
     const split = splitDeadTurns(messageRows);
-    const turnNumbers = turnNumbersOf(turnStats, {
-      lastLiveTurn: split.lastLiveTurn,
-      nextTurn: split.nextTurn,
-    });
+    // 窓では死んだターンを SQL 側で外すので、読んだ行の末尾が lastLiveTurn。
+    // 次の番号だけは窓の外にある末尾の失敗ターンも見る必要があるため専用の状態を使う。
+    const nextTurn = nextTurnOf(turnState, split);
     const history = split.live.map((row): HistoryMessage => ({
       role: row.role,
       content: row.content,
       turn: row.turn,
     }));
-    const lastLiveTurnForLedger =
-      turnStats && opts.historyMessageLimit === 0
-        ? await readLastLiveTurnForEmptyWindow(db, conversationId, turnStats)
-        : turnNumbers.lastLiveTurn;
+    const lastLiveTurnForLedger = await lastLiveTurnForLedgerOf(
+      db,
+      opts,
+      conversationId,
+      turnState,
+      split,
+    );
     const ledgerRowsResolved = await resolveLedgerRows(
       db,
       conversationId,
@@ -1283,7 +1284,7 @@ export const createD1TurnStore = (db: V2Db, opts: D1TurnStoreOptions): TurnStore
     return {
       history,
       ledger,
-      turn: resultTurnOf(opts, turnNumbers),
+      turn: resultTurnOf(opts, nextTurn),
     };
   },
 
