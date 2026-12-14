@@ -692,3 +692,40 @@
     display: none;
   }
 }
+
+/* 会話削除の確認（板 DeleteConfirm）。やめるを主、削除するを危険色の脇に置く。 */
+.v2-talk-delete-confirm {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid var(--color-danger, #c95c4d);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+}
+.v2-talk-delete-confirm p {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+.v2-talk-delete-actions {
+  display: flex;
+  gap: 10px;
+}
+.v2-talk-delete-actions button {
+  min-height: 44px;
+  border-radius: var(--radius-control);
+}
+.v2-talk-delete-actions button:first-child {
+  flex: 1;
+  border: 0;
+  background: var(--gradient-peach);
+  color: var(--color-on-peach);
+}
+.v2-talk-delete-run {
+  padding: 0 14px;
+  border: 1px solid var(--color-danger, #c95c4d);
+  background: transparent;
+  color: var(--color-danger, #c95c4d);
+}

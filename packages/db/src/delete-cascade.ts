@@ -18,6 +18,10 @@ export type CharacterCascadeDeleteResult =
   | { ok: true; r2Keys: string[] }
   | { ok: false; reason: "not-found" | "not-owner" };
 
+export type ConversationCascadeDeleteResult =
+  | { ok: true; r2Keys: string[]; memories: { id: string; content: string }[] }
+  | { ok: false; reason: "not-found" | "not-owner" };
+
 // キャラ id だけを束縛する入れ子の副問合せ。削除とキー収集の両方がここにぶら下がる
 const CONV_SUB = "SELECT id FROM v2_conversation WHERE character_id = ?";
 const MSG_SUB = `SELECT id FROM v2_message WHERE conversation_id IN (${CONV_SUB})`;
@@ -80,6 +84,98 @@ const characterDeleteStatements = (d1: D1Database, characterId: string): D1Prepa
     `DELETE FROM character WHERE id = ?`,
   ];
   return sqls.map((sql) => bindForEachMark(d1, sql, characterId));
+};
+
+// 会話 1 件の削除。会話 id だけを束縛し、件数で束縛変数が増えない形はキャラ削除と同じ。
+const ONE_MSG_SUB = "SELECT id FROM v2_message WHERE conversation_id = ?";
+const ONE_GEN_SUB = "SELECT id FROM v2_generation WHERE conversation_id = ?";
+const ONE_MEM_SUB = "SELECT id FROM v2_memory WHERE conversation_id = ?";
+
+// 削除は会話木の葉から本体へ。story・foreshadow・clip は会話の所有物ではないので残す。
+const conversationDeleteStatements = (
+  d1: D1Database,
+  conversationId: string,
+): D1PreparedStatement[] => {
+  const sqls = [
+    `DELETE FROM v2_chunk WHERE message_id IN (${ONE_MSG_SUB})`,
+    `DELETE FROM v2_generation_memory WHERE generation_id IN (${ONE_GEN_SUB}) OR memory_id IN (${ONE_MEM_SUB})`,
+    `DELETE FROM v2_memory_source WHERE memory_id IN (${ONE_MEM_SUB})`,
+    `DELETE FROM v2_memory_use WHERE conversation_id = ?`,
+    `DELETE FROM v2_memory_tombstone WHERE conversation_id = ?`,
+    `DELETE FROM v2_foreshadow_unlock WHERE conversation_id = ?`,
+    `DELETE FROM v2_message_mark WHERE conversation_id = ?`,
+    `DELETE FROM v2_summary WHERE conversation_id = ?`,
+    `DELETE FROM v2_ledger WHERE conversation_id = ?`,
+    `DELETE FROM v2_image_generation WHERE conversation_id = ?`,
+    `DELETE FROM v2_video_generation WHERE conversation_id = ?`,
+    `DELETE FROM v2_memory_job WHERE conversation_id = ?`,
+    `DELETE FROM v2_message WHERE conversation_id = ?`,
+    `DELETE FROM v2_generation WHERE conversation_id = ?`,
+    `DELETE FROM v2_memory WHERE conversation_id = ?`,
+    `DELETE FROM v2_conversation WHERE id = ?`,
+  ];
+  return sqls.map((sql) => bindForEachMark(d1, sql, conversationId));
+};
+
+const collectConversationR2Keys = async (
+  d1: D1Database,
+  conversationId: string,
+): Promise<string[]> => {
+  const keys: string[] = [];
+  const messageRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(
+      d1,
+      "SELECT image_key FROM v2_message WHERE conversation_id = ?",
+      conversationId,
+    ),
+  );
+  for (const row of messageRows) pushIf(keys, row.image_key);
+  const imageRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(
+      d1,
+      "SELECT image_key FROM v2_image_generation WHERE conversation_id = ?",
+      conversationId,
+    ),
+  );
+  for (const row of imageRows) pushIf(keys, row.image_key);
+  const videoRows = await selectAll<{ video_key: string | null }>(
+    bindForEachMark(
+      d1,
+      "SELECT video_key FROM v2_video_generation WHERE conversation_id = ?",
+      conversationId,
+    ),
+  );
+  for (const row of videoRows) pushIf(keys, row.video_key);
+  return [...new Set(keys)];
+};
+
+// 会話 1 件を D1 から原子的に消す。Vectorize の id 計算に本文が要るので、
+// 記憶行も R2 キーと同じく削除前に返す。実体の削除は server 側の仕事。
+export const deleteConversationCascade = async (
+  d1: D1Database,
+  conversationId: string,
+  characterId: string,
+  userId: string,
+): Promise<ConversationCascadeDeleteResult> => {
+  const conversation = await d1
+    .prepare("SELECT id, user_id, character_id FROM v2_conversation WHERE id = ?")
+    .bind(conversationId)
+    .first<{ id: string; user_id: string; character_id: string }>();
+  if (!conversation) return { ok: false, reason: "not-found" };
+  if (conversation.character_id !== characterId || conversation.user_id !== userId) {
+    return { ok: false, reason: "not-owner" };
+  }
+
+  const memoryRows = await selectAll<{ id: string; content: string }>(
+    bindForEachMark(
+      d1,
+      "SELECT id, content FROM v2_memory WHERE conversation_id = ?",
+      conversationId,
+    ),
+  );
+  const r2Keys = await collectConversationR2Keys(d1, conversationId);
+  await d1.batch(conversationDeleteStatements(d1, conversationId));
+  return { ok: true, r2Keys, memories: memoryRows };
 };
 
 const pushIf = (keys: string[], ...candidates: (string | null | undefined)[]): void => {

@@ -109,11 +109,16 @@ export type SubmitTurn = {
 };
 
 export type TurnReceipt = {
-  status: "accepted" | "conflict" | "busy";
+  status: "accepted" | "conflict" | "busy" | "deleted";
   requestId: string;
   // この呼び出しで jobs に新しい行を入れた時だけ真。再接続の重複確かめに使う。
   created: boolean;
 };
+export type DeleteBeginOutcome = "ready" | "busy" | "already";
+export type DeleteFinishOutcome = "deleted" | "missing";
+export type RoomDeletionState =
+  | { state: "idle" }
+  | { state: "deleting"; characterId: string; userId: string };
 export type StoredEvent = { id: number; event: ChatSseEvent };
 export type EventPage = {
   events: StoredEvent[];
@@ -194,6 +199,11 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     // 取り下げ・止めた受付番号の印。後から届いた同じ番号の submit を生成させない。
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS withdrawn (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL)",
+    );
+    // 会話削除の墓標。受付と出来事は消すが、この印だけは残す。印まで消すと、
+    // 削除と並走した submit が空の部屋へ新しい受付を作り直す。
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS deletion (id INTEGER PRIMARY KEY CHECK (id = 1), character_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL)",
     );
     // 既存の部屋へ列を足す。ALTER は冪等でないので、無い列だけ足す。
     const columns = new Set(
@@ -287,6 +297,78 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     );
   }
 
+  private deletionRow(): { character_id: string; user_id: string } | undefined {
+    return this.ctx.storage.sql
+      .exec<{ character_id: string; user_id: string }>(
+        "SELECT character_id, user_id FROM deletion WHERE id = 1",
+      )
+      .toArray()[0];
+  }
+
+  deletionState(): RoomDeletionState {
+    const row = this.deletionRow();
+    return row
+      ? { state: "deleting", characterId: row.character_id, userId: row.user_id }
+      : { state: "idle" };
+  }
+
+  // 削除の前半。作成中の受付がある時は墓標を立てず拒否する。墓標を先に立てるので、
+  // D1 の削除と並走した submit は空の部屋へ受付を作り直せない。
+  async beginDelete(characterId: string, userId: string): Promise<DeleteBeginOutcome> {
+    const outcome = this.ctx.storage.transactionSync(() => {
+      if (this.deletionRow()) return "already" as const;
+      const active = this.ctx.storage.sql
+        .exec(`SELECT id FROM jobs WHERE ${ACTIVE_STATUS_SQL} LIMIT 1`)
+        .toArray()[0];
+      if (active) return "busy" as const;
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO deletion (id, character_id, user_id, created_at) VALUES (1, ?, ?, ?)",
+        characterId,
+        userId,
+        Date.now(),
+      );
+      this.bumpVersion();
+      return "ready" as const;
+    });
+    if (outcome !== "busy") {
+      // 要約は保存直前の中断検査を通り過ぎているかもしれないので、D1 を消す前に
+      // 走っている係の終わりまで待つ。待たないと削除後の要約行が蘇る。
+      this.summaryPending = false;
+      this.summaryAbort?.abort();
+      await this.summaryTask;
+    }
+    return outcome;
+  }
+
+  // D1 側の削除が失敗した時だけ戻す。finishDelete 後に呼ぶと墓標が消えて
+  // 遅れた受付を止められないので、API は D1 削除より後では呼ばない。
+  cancelDelete(): void {
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec("DELETE FROM deletion WHERE id = 1");
+      this.bumpVersion();
+    });
+  }
+
+  // 削除の後半。墓標だけ残し、受付・出来事・取り下げ印を消す。D1 の削除が済んだ後で
+  // 失敗しても墓標が残るので、同じ呼び出しをやり直せば完了できる。
+  async finishDelete(): Promise<DeleteFinishOutcome> {
+    const outcome = this.ctx.storage.transactionSync(() => {
+      if (!this.deletionRow()) return "missing" as const;
+      this.ctx.storage.sql.exec("DELETE FROM events");
+      this.ctx.storage.sql.exec("DELETE FROM jobs");
+      this.ctx.storage.sql.exec("DELETE FROM withdrawn");
+      this.bumpVersion();
+      return "deleted" as const;
+    });
+    if (outcome === "deleted") {
+      this.summaryPending = false;
+      this.summaryAbort?.abort();
+      await this.ctx.storage.deleteAlarm();
+      this.notifyEventWrite();
+    }
+    return outcome;
+  }
+
   private markWithdrawn(id: string): void {
     this.ctx.storage.sql.exec(
       "INSERT OR IGNORE INTO withdrawn (id, created_at) VALUES (?, ?)",
@@ -329,6 +411,8 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     turn: number,
     version: number,
   ): TurnReceipt | null {
+    if (this.deletionRow())
+      return { status: "deleted", requestId: input.requestId, created: false };
     const existing = this.job(input.requestId);
     if (existing) return this.resubmit(existing, input, digest);
     if (this.isWithdrawn(input.requestId)) return this.admitWithdrawn(input, digest, turn);
