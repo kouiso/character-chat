@@ -1634,6 +1634,40 @@ describe("createD1TurnStore", () => {
     expect(Math.max(...contentReads)).toBeLessThanOrEqual(5);
   });
 
+  it("履歴件数が 0 でも、台帳は直近の生きたターンのまま返す", async () => {
+    const conversationId = newConversationId();
+    await store.saveTurn({
+      conversationId,
+      turn: 1,
+      userText: "user 1",
+      events: chunkEvents(1),
+      ledger: ledgerAt(1),
+    });
+    const emptyWindowStore = createD1TurnStore(local.db, {
+      ...storeOpts(),
+      historyMessageLimit: 0,
+    });
+
+    const liveOnly = await emptyWindowStore.load(conversationId);
+    expect(liveOnly.history).toEqual([]);
+    expect(liveOnly.turn).toBe(2);
+    expect(liveOnly.ledger).toEqual(ledgerAt(1));
+
+    for (const turn of [2, 3]) {
+      await store.saveTurn({
+        conversationId,
+        turn,
+        userText: `失敗した質問 ${turn}`,
+        events: deadTurnEvents(turn, null),
+        ledger: ledgerAt(turn),
+      });
+    }
+    const afterFailure = await emptyWindowStore.load(conversationId);
+    expect(afterFailure.history).toEqual([]);
+    expect(afterFailure.turn).toBe(3);
+    expect(afterFailure.ledger).toEqual(ledgerAt(1));
+  });
+
   it("再生成用の読込も beforeTurn の中で同じ窓だけを返す", async () => {
     const conversationId = newConversationId();
     for (const turn of [1, 2, 3, 4]) {

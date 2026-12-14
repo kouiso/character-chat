@@ -1200,6 +1200,46 @@ const resultTurnOf = (opts: D1TurnStoreOptions, turnNumbers: { nextTurn: number 
   return turnNumbers.nextTurn;
 };
 
+// 件数 0 の窓では本文行を1行も読めず、split だけでは末尾の生きたターンを失う。
+// 台帳は履歴が空でも生成へ残すので、失敗ターンの metadata だけを遡って末尾を決める。
+// 通常は最初の候補で止まり、本文は読まない。連続した失敗ターンが多い旧データだけ遡る。
+const readLastLiveTurnForEmptyWindow = async (
+  db: V2Db,
+  conversationId: string,
+  turnStats: ConversationTurnState,
+): Promise<number> => {
+  let candidate = turnStats.turn - 1;
+  while (candidate >= 1) {
+    const rows = await db
+      .select({
+        role: v2MessageTable.role,
+        emptyAssistant:
+          sql<number>`case when ${v2MessageTable.role} = 'assistant' and trim(${v2MessageTable.content}, ${sql.raw(JS_TRIM_CODEPOINTS)}) = '' then 1 else 0 end`.mapWith(
+            Number,
+          ),
+      })
+      .from(v2MessageTable)
+      .where(
+        and(
+          eq(v2MessageTable.conversationId, conversationId),
+          eq(v2MessageTable.active, 1),
+          eq(v2MessageTable.turn, candidate),
+        ),
+      )
+      .limit(2);
+    if (rows.length > 0) {
+      const assistants = rows.filter((row) => row.role === "assistant");
+      const isDead =
+        rows.some((row) => row.role === "user") &&
+        assistants.length > 0 &&
+        assistants.every((row) => row.emptyAssistant === 1);
+      if (!isDead) return candidate;
+    }
+    candidate -= 1;
+  }
+  return 0;
+};
+
 export const createD1TurnStore = (db: V2Db, opts: D1TurnStoreOptions): TurnStore => ({
   load: async (conversationId) => {
     // 窓つきの読込は、本文を返す行と次の番号の判定を分ける。全履歴の集計は読まず、
@@ -1227,11 +1267,15 @@ export const createD1TurnStore = (db: V2Db, opts: D1TurnStoreOptions): TurnStore
       content: row.content,
       turn: row.turn,
     }));
+    const lastLiveTurnForLedger =
+      turnStats && opts.historyMessageLimit === 0
+        ? await readLastLiveTurnForEmptyWindow(db, conversationId, turnStats)
+        : turnNumbers.lastLiveTurn;
     const ledgerRowsResolved = await resolveLedgerRows(
       db,
       conversationId,
       ledgerRows,
-      turnNumbers.lastLiveTurn,
+      lastLiveTurnForLedger,
     );
     const ledger = pickLedger(ledgerRowsResolved, conversationId);
     // beforeTurn は呼び出し側（ChatRoom の job）が演じる番号を決めた後の読込。窓の中の末尾が
