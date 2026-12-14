@@ -5,6 +5,7 @@ import {
   ensureProactiveConversation,
   loadRecentMemories,
   readDisplayHistory,
+  readSafeMode,
   saveProactiveMessage,
 } from "@v2/db";
 import { createOpenRouterModel, visibleSummaries } from "@v2/engine";
@@ -175,6 +176,7 @@ export const createEnvProactiveSink = async (env: {
   OPENROUTER_API_KEY?: string;
   V2_MODEL?: string;
   V2_OPENROUTER_BASE_URL?: string;
+  V2_SAFE_MODEL_CHAIN?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
@@ -187,11 +189,15 @@ export const createEnvProactiveSink = async (env: {
     env,
     db,
     d1: env.DB,
-    model: createOpenRouterModel({
-      OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
-      V2_MODEL: env.V2_MODEL,
-      V2_OPENROUTER_BASE_URL: env.V2_OPENROUTER_BASE_URL,
-    }),
+    model: createOpenRouterModel(
+      {
+        OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
+        V2_MODEL: env.V2_MODEL,
+        V2_OPENROUTER_BASE_URL: env.V2_OPENROUTER_BASE_URL,
+        V2_SAFE_MODEL_CHAIN: env.V2_SAFE_MODEL_CHAIN,
+      },
+      { safeMode: await readSafeMode(env.DB, LOCAL_USER_ID) },
+    ),
     providerLookup: (upstreamId) => retryProviderLookup(lookup, upstreamId),
     push: async ({ characterId, characterName, text, conversationId }) => {
       // 「通知の設定」の正本は v2_user_settings。受け取る・話しかけが切れている時は

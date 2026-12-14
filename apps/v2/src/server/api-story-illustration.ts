@@ -1,5 +1,7 @@
 // 章挿絵の生成（RIT-215）。会話画像と同じ Novita txt2img 経路を使うが、
 // 紐付け先は v2_message ではなく v2_chapter.image_key。
+import { readSafeMode } from "@v2/db";
+
 import { LOCAL_USER_ID } from "./identity";
 import {
   fetchImageBytes,
@@ -97,6 +99,7 @@ export const generateChapterIllustration = async (input: {
     return { ok: false, status: 404, message: "章が見つかりません。" };
   }
   const visual = await readCharacterVisual(env.DB, chapter.characterId);
+  const safeMode = await readSafeMode(env.DB, LOCAL_USER_ID);
   // 章の場面はナレーション＋本文の先頭を assistant 発言として擬制し、会話画像の
   // プロンプト組み立て（anchor・guardrail・quality tail）をそのまま通す。
   const scene = [chapter.narration, chapter.body].filter(Boolean).join("\n").slice(0, 600);
@@ -106,6 +109,7 @@ export const generateChapterIllustration = async (input: {
     "conversation",
     1,
     undefined,
+    { safeMode },
   );
   if (!prompt) {
     return {
