@@ -74,7 +74,7 @@ const beginRoomDeletion = async (
   const begin = await room.beginDelete(ids.characterId, LOCAL_USER_ID);
   if (begin === "busy") {
     return privateJson(
-      { code: "busy", message: "この会話の返信を作成中です。終わってから削除してください。" },
+      { code: "busy", message: "この会話の処理を実行中です。終わってから削除してください。" },
       409,
     );
   }

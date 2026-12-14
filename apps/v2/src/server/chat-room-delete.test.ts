@@ -8,6 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const engine = vi.hoisted(() => ({
   loadHistory: vi.fn(async () => ({ conversationId: "conv-delete", turn: 1, history: [] })),
 }));
+const queue = vi.hoisted(() => ({
+  publishMemoryJobs: vi.fn(async () => false),
+}));
+const summary = vi.hoisted(() => ({
+  summarizeConversation: vi.fn(async () => "idle"),
+}));
 
 vi.mock("cloudflare:workers", () => ({
   DurableObject: class {
@@ -24,10 +30,10 @@ vi.mock("./engine", () => ({
 }));
 vi.mock("./log", () => ({ reportFailure: vi.fn() }));
 vi.mock("./memory-queue", () => ({
-  publishMemoryJobs: vi.fn(async () => false),
+  publishMemoryJobs: queue.publishMemoryJobs,
   MEMORY_RETRY_DELAY_MS: 30_000,
 }));
-vi.mock("./summary-runner", () => ({ summarizeConversation: vi.fn(async () => "idle") }));
+vi.mock("./summary-runner", () => ({ summarizeConversation: summary.summarizeConversation }));
 
 const { ChatRoom } = await import("./chat-room");
 
@@ -75,6 +81,8 @@ describe("ChatRoom の会話削除", () => {
   let room: InstanceType<typeof ChatRoom>;
 
   beforeEach(() => {
+    queue.publishMemoryJobs.mockClear();
+    summary.summarizeConversation.mockClear();
     state = createState();
     room = new ChatRoom(state.ctx as unknown as DurableObjectState, {} as Cloudflare.Env);
   });
@@ -118,6 +126,43 @@ describe("ChatRoom の会話削除", () => {
     });
     expect(late.status).toBe("deleted");
     expect(state.sqlite.prepare("SELECT COUNT(*) AS n FROM jobs").get()?.n).toBe(0);
+  });
+
+  it("alarm の後片付け中は削除を始めず、墓標のある部屋では alarm が記憶配送へ進まない", async () => {
+    const internals = room as unknown as { running: boolean };
+    internals.running = true;
+    expect(await room.beginDelete("char-delete", "local")).toBe("busy");
+    expect(room.deletionState().state).toBe("idle");
+    internals.running = false;
+
+    const queuedRoom = new ChatRoom(
+      state.ctx as unknown as DurableObjectState,
+      {
+        MEMORY_QUEUE: {},
+      } as unknown as Cloudflare.Env,
+    );
+    const receipt = await queuedRoom.submit({
+      requestId: "req-before-delete",
+      characterId: "char-delete",
+      conversationId: "conv-delete",
+      text: "先の発言",
+    });
+    expect(receipt.status).toBe("accepted");
+    state.sqlite
+      .prepare(
+        "UPDATE jobs SET status = 'succeeded', finished_at = 1 WHERE id = 'req-before-delete'",
+      )
+      .run();
+    expect(await queuedRoom.beginDelete("char-delete", "local")).toBe("ready");
+    queue.publishMemoryJobs.mockClear();
+
+    await queuedRoom.alarm();
+
+    expect(queue.publishMemoryJobs).not.toHaveBeenCalled();
+    expect(summary.summarizeConversation).not.toHaveBeenCalled();
+
+    await queuedRoom.cancelDelete();
+    expect(await state.ctx.storage.getAlarm()).not.toBeNull();
   });
 
   it("削除の取り消し後は受付へ戻れる", async () => {

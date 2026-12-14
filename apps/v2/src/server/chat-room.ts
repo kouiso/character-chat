@@ -317,6 +317,9 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
   async beginDelete(characterId: string, userId: string): Promise<DeleteBeginOutcome> {
     const outcome = this.ctx.storage.transactionSync(() => {
       if (this.deletionRow()) return "already" as const;
+      // alarm は job 完了後も記憶配送・要約の後片付けをすることがある。status だけを見ると
+      // その途中を空きと誤認し、D1 の削除と後片付けが並走する。終わるまでは busy として拒否する。
+      if (this.running) return "busy" as const;
       const active = this.ctx.storage.sql
         .exec(`SELECT id FROM jobs WHERE ${ACTIVE_STATUS_SQL} LIMIT 1`)
         .toArray()[0];
@@ -342,11 +345,17 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
 
   // D1 側の削除が失敗した時だけ戻す。finishDelete 後に呼ぶと墓標が消えて
   // 遅れた受付を止められないので、API は D1 削除より後では呼ばない。
-  cancelDelete(): void {
-    this.ctx.storage.transactionSync(() => {
+  async cancelDelete(): Promise<void> {
+    const resume = this.ctx.storage.transactionSync(() => {
+      const existed = Boolean(this.deletionRow());
       this.ctx.storage.sql.exec("DELETE FROM deletion WHERE id = 1");
       this.bumpVersion();
+      if (!existed) return false;
+      return Boolean(this.ctx.storage.sql.exec("SELECT id FROM jobs LIMIT 1").toArray()[0]);
     });
+    // 墓標の間に止まった alarm を戻す。D1 側の削除が失敗して会話が残る時、
+    // 記憶配送と要約だけが止まったままにしない。
+    if (resume) await this.ctx.storage.setAlarm(Date.now() + 50);
   }
 
   // 削除の後半。墓標だけ残し、受付・出来事・取り下げ印を消す。D1 の削除が済んだ後で
@@ -607,6 +616,12 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
 
   async alarm(): Promise<void> {
     if (this.running) return;
+    // 削除の墓標がある部屋では、受付の後片付け（記憶配送・要約）も D1 へ書き込まない。
+    // D1 の削除と並走すると、消したはずの要約や記憶が後から蘇る。
+    if (this.deletionRow()) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
     this.running = true;
     this.abandonedByFault = false;
     try {
