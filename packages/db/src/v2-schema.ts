@@ -48,6 +48,21 @@ export const v2ConversationTable = sqliteTable(
   ],
 );
 
+// 削除を始めた会話の墓標。本文や所有者を残さず、遅れて届く生成結果だけを止める。
+// D1 の FK 連鎖に頼れないため、削除済み会話への再插入は migration の trigger が拒否する。
+export const v2ConversationTombstoneTable = sqliteTable("v2_conversation_tombstone", {
+  id: text("id").primaryKey(),
+  createdAt: integer("created_at").notNull(),
+});
+
+// R2 へ置く前に予約するキー。DB 保存まで終わった行は消し、途中で失敗した分だけ
+// 削除処理が拾えるように残す。本文ではなくランダムなキーだけを置く。
+export const v2R2ObjectReservationTable = sqliteTable("v2_r2_object_reservation", {
+  objectKey: text("object_key").primaryKey(),
+  conversationId: text("conversation_id").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
 // キャラの版。content_json が正で、character 表の同名列は互換ミラー。
 // 版は不変（INSERT専用）で、現在版は character.current_version_id の参照切替。
 export const characterVersionTable = sqliteTable(
@@ -633,6 +648,20 @@ export const v2ClipTable = sqliteTable(
     index("v2_clip_user_idx").on(table.userId, table.createdAt),
     check("v2_clip_status_check", sql`${table.status} in ('queued','processing','ok','failed')`),
   ],
+);
+
+// 会話を消したあとに遅れて書かれる記憶 vector を回収するための台帳。
+// 本文は残さず、vector id の計算に必要な記憶 id と内容ハッシュだけを置く。
+// 会話・記憶の行を消したあとに使うので FK は付けない。
+export const v2MemoryVectorCleanupTable = sqliteTable(
+  "v2_memory_vector_cleanup",
+  {
+    memoryId: text("memory_id").primaryKey(),
+    conversationId: text("conversation_id").notNull(),
+    contentHash: text("content_hash").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [index("v2_memory_vector_cleanup_conv_idx").on(table.conversationId)],
 );
 
 // 手で消した記憶の内容ハッシュ。抽出の再実行で同じ内容が蘇らんようにする（RIT-94）。

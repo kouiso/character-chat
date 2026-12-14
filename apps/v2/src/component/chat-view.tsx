@@ -42,6 +42,7 @@ import { playVoiceText, readVoiceAutoplay, type VoicePlayback } from "../lib/tts
 
 import { BranchControls } from "./branch-controls";
 import { BookmarkPanel } from "./bookmark-panel";
+import { ConversationDeleteButton } from "./conversation-delete-button";
 import { ConversationForeshadowPanel } from "./chat-foreshadow";
 import { ChatHeaderControls } from "./chat-header-controls";
 import { ChatImage } from "./chat-image";
@@ -820,13 +821,15 @@ const AssistantAvatar = ({ name, avatar }: { name: string; avatar?: string | nul
   </span>
 );
 
-// ≡ メニューのシート（TalkMenu の入口分）。中身の板合わせは別 PR。
+// ≡ メニューのシート（TalkMenu の入口分）。会話の削除だけここで完結させ、
+// 題の変更など残りの板合わせは別 PR。
 const TalkMenuSheet = ({
   characterId,
   characterName,
   getConversationId,
   onJumpToMessage,
   onChanged,
+  onDeleted,
   onClose,
 }: {
   characterId: string;
@@ -834,6 +837,7 @@ const TalkMenuSheet = ({
   getConversationId: () => string | null;
   onJumpToMessage: (messageId: string) => void;
   onChanged: () => void;
+  onDeleted: () => void;
   onClose: () => void;
 }) => (
   <TalkSheet title="メニュー" onClose={onClose}>
@@ -856,6 +860,12 @@ const TalkMenuSheet = ({
       getConversationId={getConversationId}
       onJumpToMessage={onJumpToMessage}
       onChanged={onChanged}
+    />
+    <ConversationDeleteButton
+      characterId={characterId}
+      characterName={characterName}
+      conversationId={getConversationId()}
+      onDeleted={onDeleted}
     />
   </TalkSheet>
 );
@@ -1931,6 +1941,12 @@ const ChatViewInner = ({
           getConversationId={() => conversationId.current}
           onJumpToMessage={jumpToMessage}
           onChanged={() => void reloadAfterGalleryChange()}
+          onDeleted={() => {
+            // 消した会話の画面へ残ると、履歴の読み直しや送信が 404/409 を追いかける。
+            // 成功の板どおり一覧へ戻す。履歴を書き換える router 遷移より、保存済み状態を
+            // 読み直す完全な遷移の方が確実なので location を使う。
+            window.location.assign("/");
+          }}
           onClose={() => setMenuOpen(false)}
         />
       )}

@@ -6,6 +6,8 @@ const state = vi.hoisted(() => ({
   cascade: vi.fn(),
   deletedKeys: [] as string[],
   failKeys: new Set<string>(),
+  deletedVectorIds: [] as string[],
+  failVectors: false,
   editorUserId: "local",
 }));
 
@@ -26,6 +28,14 @@ vi.mock("./platform", () => ({
           state.deletedKeys.push(key);
         },
       },
+      V2_RAG_ENABLED: "1",
+      AI: {},
+      MEMORY_INDEX: {
+        deleteByIds: async (ids: string[]) => {
+          if (state.failVectors) throw new Error("vector failure");
+          state.deletedVectorIds.push(...ids);
+        },
+      },
     },
   })),
   runAfterResponse: vi.fn(),
@@ -43,22 +53,52 @@ vi.mock("./avatar-cleanup", () => ({
 
 import { handleCharacterRequest } from "./api-characters";
 
+type CascadePayload = {
+  r2Keys: string[];
+  memories: { id: string; content: string }[];
+};
+
+// 本物の cascade は外部削除 callback を D1 の batch より先に待つ。
+// API 側の失敗応答を試すため、mock でも同じ順で callback を実行する。
+const cascadeSuccess = (r2Keys: string[], memories: CascadePayload["memories"] = []) => {
+  state.cascade.mockImplementation(
+    async (
+      _d1: unknown,
+      _id: string,
+      _userId: string,
+      beforeDelete: (payload: CascadePayload) => Promise<void>,
+    ) => {
+      const payload = { r2Keys, memories };
+      await beforeDelete(payload);
+      return { ok: true, ...payload };
+    },
+  );
+};
+
 describe("handleCharacterRequest DELETE", () => {
   beforeEach(() => {
     state.cascade.mockReset();
     state.deletedKeys = [];
+    state.deletedVectorIds = [];
     state.failKeys.clear();
+    state.failVectors = false;
   });
 
   it("解除するとカスケードを呼んで R2 のキーを消す", async () => {
-    state.cascade.mockResolvedValue({ ok: true, r2Keys: ["images/x.png"] });
+    cascadeSuccess(["images/x.png"], [{ id: "mem-1", content: "記憶" }]);
     const res = await handleCharacterRequest(
       "char-1",
       new Request("https://local.test/api/characters/char-1", { method: "DELETE" }),
     );
     expect(res.status).toBe(200);
-    expect(state.cascade).toHaveBeenCalledWith(expect.anything(), "char-1", "local");
+    expect(state.cascade).toHaveBeenCalledWith(
+      expect.anything(),
+      "char-1",
+      "local",
+      expect.any(Function),
+    );
     expect(state.deletedKeys).toEqual(["images/x.png"]);
+    expect(state.deletedVectorIds).toHaveLength(1);
   });
 
   it("所有者でないなら 403 で消さない", async () => {
@@ -126,17 +166,25 @@ describe("handleCharacterRequest DELETE", () => {
     expect(state.cascade).not.toHaveBeenCalled();
   });
 
-  it("R2 の削除に失敗したキーは数だけ返す", async () => {
-    state.cascade.mockResolvedValue({ ok: true, r2Keys: ["images/x.png", "images/y.png"] });
+  it("R2 の削除に失敗した時は 503 で D1 削除へ進ませず retry させる", async () => {
+    cascadeSuccess(["images/x.png", "images/y.png"]);
     state.failKeys.add("images/y.png");
     const res = await handleCharacterRequest(
       "char-1",
       new Request("https://local.test/api/characters/char-1", { method: "DELETE" }),
     );
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { r2Keys: number; r2Failures: number };
-    expect(body.r2Keys).toBe(2);
-    expect(body.r2Failures).toBe(1);
+    expect(res.status).toBe(503);
     expect(state.deletedKeys).toEqual(["images/x.png"]);
+  });
+
+  it("Vectorize の削除に失敗した時も 503 で retry させる", async () => {
+    cascadeSuccess([], [{ id: "mem-1", content: "記憶" }]);
+    state.failVectors = true;
+    const res = await handleCharacterRequest(
+      "char-1",
+      new Request("https://local.test/api/characters/char-1", { method: "DELETE" }),
+    );
+    expect(res.status).toBe(503);
+    expect(state.deletedVectorIds).toEqual([]);
   });
 });

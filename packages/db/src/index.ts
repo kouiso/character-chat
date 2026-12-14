@@ -25,6 +25,7 @@ export * from "./memory-use-store";
 export * from "./branch-store";
 export * from "./proactive-store";
 export * from "./push-subscription-store";
+export * from "./r2-object-reservation-store";
 export * from "./group-store";
 export * from "./usage-store";
 export * from "./document-store";

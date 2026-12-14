@@ -11,11 +11,23 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { characterTable } from "../../../src/schema/character";
 import { conversationTable } from "../../../src/schema/conversation";
+import { memoryNoteTable } from "../../../src/schema/memory-note";
 import { messageTable } from "../../../src/schema/message";
+import { messageFeedbackTable } from "../../../src/schema/message-feedback";
+import { sceneBookmarkTable } from "../../../src/schema/scene-bookmark";
+import {
+  conversationSceneBodyFluidTable,
+  conversationSceneStateTable,
+} from "../../../src/schema/scene-state";
+import { conversationShareTable } from "../../../src/schema/conversation-share";
 import { userTable } from "../../../src/schema/user";
 
 import { createCharacterWithVersion } from "./character-version-store";
-import { deleteAccountCascade, deleteCharacterCascade } from "./delete-cascade";
+import {
+  deleteAccountCascade,
+  deleteCharacterCascade,
+  type CascadeDeletePayload,
+} from "./delete-cascade";
 import { ensureLocalUser } from "./local-user";
 import { FRESH_LOCAL_D1_TIMEOUT_MS, openLocalD1, type LocalD1 } from "./test/local-d1";
 import {
@@ -149,6 +161,27 @@ const remainingForCharacter = async (
       "legacy_message",
       "SELECT COUNT(*) n FROM message WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
     ],
+    [
+      "legacy_message_feedback",
+      "SELECT COUNT(*) n FROM message_feedback WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
+    ],
+    [
+      "legacy_scene_state",
+      "SELECT COUNT(*) n FROM conversation_scene_state WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
+    ],
+    [
+      "legacy_scene_body_fluid",
+      "SELECT COUNT(*) n FROM conversation_scene_body_fluid WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
+    ],
+    [
+      "legacy_scene_bookmark",
+      "SELECT COUNT(*) n FROM scene_bookmark WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
+    ],
+    [
+      "legacy_share",
+      "SELECT COUNT(*) n FROM conversation_share WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
+    ],
+    ["legacy_memory_note", "SELECT COUNT(*) n FROM memory_note WHERE character_id = ?"],
   ];
   for (const [label, sql] of queries) {
     // `?` はすべてキャラ id（会話 id は後続の個別確認で使う）
@@ -455,6 +488,49 @@ describe("deleteCharacterCascade", () => {
       imageKey: `images/${characterId}-legacy.png`,
       createdAt: now,
     });
+    await local.db.insert(messageFeedbackTable).values({
+      messageId: `legacy-msg-${characterId}`,
+      userId: "local",
+      conversationId: `legacy-conv-${characterId}`,
+      characterId,
+      rating: "good",
+      messageContent: "旧評価本文",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await local.db.insert(conversationSceneStateTable).values({
+      conversationId: `legacy-conv-${characterId}`,
+      updatedAt: now,
+    });
+    await local.db.insert(conversationSceneBodyFluidTable).values({
+      conversationId: `legacy-conv-${characterId}`,
+      tag: "scene-tag",
+    });
+    await local.db.insert(sceneBookmarkTable).values({
+      id: `legacy-bookmark-${characterId}`,
+      userId: "local",
+      conversationId: `legacy-conv-${characterId}`,
+      messageId: `legacy-msg-${characterId}`,
+      title: "旧ブックマーク",
+      snippet: "旧抜粋",
+      characterName: "キャラ",
+      createdAt: now,
+    });
+    await local.db.insert(conversationShareTable).values({
+      id: `legacy-share-${characterId}`,
+      conversationId: `legacy-conv-${characterId}`,
+      userId: "local",
+      payload: '{"messages":[]}',
+      createdAt: now,
+    });
+    await local.db.insert(memoryNoteTable).values({
+      id: `legacy-note-${characterId}`,
+      userId: "local",
+      characterId,
+      content: "旧記憶",
+      sourceMessageId: `legacy-msg-${characterId}`,
+      createdAt: now,
+    });
   };
 
   it("会話・記憶・画像・物語の木が全部消え、無関係なキャラは残る", async () => {
@@ -628,6 +704,38 @@ describe("deleteCharacterCascade", () => {
     }
   });
 
+  it("外部実体の削除に失敗した時は D1 を残し、再実行できる", async () => {
+    const target = await createCharacterWithVersion(local.db, "local", content("外部失敗キャラ"));
+    await seedCharacterTree(target.id, `conv-${target.id}`);
+
+    const payloads: CascadeDeletePayload[] = [];
+    await expect(
+      deleteCharacterCascade(local.d1, target.id, "local", async (payload) => {
+        payloads.push(payload);
+        throw new Error("forced external failure");
+      }),
+    ).rejects.toThrow("forced external failure");
+
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0]?.r2Keys).toContain(`images/${target.id}-msg.png`);
+    expect(payloads[0]?.memories).toEqual([
+      expect.objectContaining({ id: `mem-conv-${target.id}`, content: "記憶" }),
+    ]);
+
+    // 外部削除で止まった時は D1 の batch へ進まない。鍵と記憶本文が残るので retry できる。
+    const remaining = await remainingForCharacter(local, target.id);
+    for (const [label, n] of Object.entries(remaining)) {
+      expect(n, `${label} が途中で消えている`).toBeGreaterThan(0);
+    }
+
+    const retry = await deleteCharacterCascade(local.d1, target.id, "local");
+    expect(retry.ok).toBe(true);
+    const after = await remainingForCharacter(local, target.id);
+    for (const [label, n] of Object.entries(after)) {
+      expect(n, `${label} が残っている`).toBe(0);
+    }
+  });
+
   it("持ち主でないユーザーの削除は拒否する", async () => {
     const created = await createCharacterWithVersion(local.db, "local", content("他人のキャラ"));
     const result = await deleteCharacterCascade(local.d1, created.id, "someone-else");
@@ -676,6 +784,11 @@ describe("deleteCharacterCascade", () => {
 
     const result = await deleteAccountCascade(local.d1, ["local"]);
     expect(result.r2Keys.length).toBeGreaterThan(0);
+    expect(result.memories).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: `mem-conv-${created.id}`, content: "記憶" }),
+      ]),
+    );
     expect(
       await local.db.select().from(characterTable).where(eq(characterTable.id, created.id)).all(),
     ).toHaveLength(0);
@@ -729,6 +842,24 @@ describe("deleteCharacterCascade", () => {
         "local",
       ),
     ).toBe(0);
+  });
+
+  it("deleteAccountCascade も外部削除の失敗ではキャラを消さない", async () => {
+    const created = await createCharacterWithVersion(
+      local.db,
+      "local",
+      content("外部失敗アカウント"),
+    );
+    await seedCharacterTree(created.id, `conv-${created.id}`);
+
+    await expect(
+      deleteAccountCascade(local.d1, ["local"], async () => {
+        throw new Error("forced account external failure");
+      }),
+    ).rejects.toThrow("forced account external failure");
+    expect(
+      await local.db.select().from(characterTable).where(eq(characterTable.id, created.id)).all(),
+    ).toHaveLength(1);
   });
 
   it("deleteAccountCascade は旧名義のキャラと行も全部消す", async () => {

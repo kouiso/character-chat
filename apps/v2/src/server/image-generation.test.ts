@@ -44,21 +44,35 @@ const novitaFetch = (taskStatus: string, includeImages = true): typeof fetch => 
 
 const bucketOf = (objects?: Map<string, Uint8Array>) => {
   const stored = new Map<string, Uint8Array>();
+  const deleted: string[] = [];
+  const puts: string[] = [];
   const source = objects ?? new Map<string, Uint8Array>();
   return {
     stored,
+    deleted,
+    puts,
     put: (async (key: string, value: ArrayBuffer | Uint8Array) => {
+      puts.push(key);
       stored.set(key, value instanceof Uint8Array ? value : new Uint8Array(value));
       return { key };
     }) as unknown as R2Bucket["put"],
+    delete: (async (key: string) => {
+      deleted.push(key);
+      stored.delete(key);
+      source.delete(key);
+    }) as unknown as R2Bucket["delete"],
     get: (async (key: string) => {
       const value = source.get(key);
       return value ? { arrayBuffer: async () => value.buffer } : null;
     }) as unknown as R2Bucket["get"],
-  } as { stored: Map<string, Uint8Array>; put: R2Bucket["put"]; get: R2Bucket["get"] } & Pick<
-    R2Bucket,
-    "put" | "get"
-  >;
+  } as {
+    stored: Map<string, Uint8Array>;
+    deleted: string[];
+    puts: string[];
+    put: R2Bucket["put"];
+    delete: R2Bucket["delete"];
+    get: R2Bucket["get"];
+  } & Pick<R2Bucket, "put" | "delete" | "get">;
 };
 
 // 課金は外したので通貨の表は無い。生成が通貨の表へ SQL を出せば、この実 D1 では表なしで落ちる。
@@ -196,6 +210,36 @@ describe("generateConversationImage", () => {
     expect(rows[0].message_id).toBe(messages[0].id);
     // 画像はターンを1つ消費する（次の会話ターンが重ならんよう）。
     expect(messages[0].turn).toBe(2);
+    const reservation = await local.d1
+      .prepare("SELECT COUNT(*) n FROM v2_r2_object_reservation WHERE object_key = ?")
+      .bind(messages[0].image_key)
+      .first<{ n: number }>();
+    expect(Number(reservation?.n ?? 0)).toBe(0);
+  });
+
+  it("削除と並走した時は DB 保存に失敗した画像を R2 へ残さない", async () => {
+    await local.d1
+      .prepare("INSERT OR IGNORE INTO v2_conversation_tombstone (id, created_at) VALUES (?, ?)")
+      .bind("rit182-conv", NOW)
+      .run();
+    try {
+      const bucket = bucketOf();
+      const result = await generateConversationImage({
+        env: env(bucket),
+        characterId: charId,
+        conversationId: "rit182-conv",
+        fetchImpl: novitaFetch("TASK_STATUS_SUCCEED"),
+      });
+      expect(result.ok).toBe(false);
+      expect(bucket.puts).toHaveLength(0);
+      expect(bucket.stored.size).toBe(0);
+      expect((await imageMessages()).results).toHaveLength(0);
+    } finally {
+      await local.d1
+        .prepare("DELETE FROM v2_conversation_tombstone WHERE id = ?")
+        .bind("rit182-conv")
+        .run();
+    }
   });
 
   it("失敗: 理由つき記録だけ残り、メッセージは出さん", async () => {

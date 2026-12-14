@@ -35,16 +35,23 @@ const resolveConversations = async (
 
 // Vectorize 側のベクトルを消す。バインド無し・deleteByIds 未対応なら何もしない。
 // 「止める」の切り詰めで消えたターンの記憶にも同じ手順を使う（RIT-65）。
+export type MemoryVectorDeleteTarget =
+  | { id: string; content: string }
+  | { id: string; contentHash: string };
+
 export const deleteMemoryVectors = async (
   env: MemoryVectorBindings,
-  memories: { id: string; content: string }[],
+  memories: MemoryVectorDeleteTarget[],
 ): Promise<number> => {
   if (memories.length === 0 || !memoryVectorReady(env) || !env.MEMORY_INDEX.deleteByIds) {
     return 0;
   }
   const vectorIds = await Promise.all(
     memories.map(async (memory) =>
-      memoryVectorId(memory.id, await hashMemorySource(memory.content)),
+      memoryVectorId(
+        memory.id,
+        "contentHash" in memory ? memory.contentHash : await hashMemorySource(memory.content),
+      ),
     ),
   );
   await env.MEMORY_INDEX.deleteByIds(vectorIds);

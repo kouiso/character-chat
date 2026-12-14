@@ -2,7 +2,14 @@
 // 渡し、出来た mp4 を R2 へ保存して v2_message + v2_video_generation に記録する。
 // 動画は数分掛かるので POST は依頼の登録だけを済ませ、GET で getResponse を逐次ポーリングして
 // 完了・失敗へ終端化する。失敗行は理由を残す。
-import { createDb, loadCharacter, readDisplayHistory, v2VideoGenerationTable } from "@v2/db";
+import {
+  createDb,
+  describeError,
+  loadCharacter,
+  logEvent,
+  readDisplayHistory,
+  v2VideoGenerationTable,
+} from "@v2/db";
 import { PROMPT_VERSION } from "@v2/prompt";
 
 import { listOwnerIds } from "./identity";
@@ -257,31 +264,86 @@ const finishVideo = async (input: {
   if (!response.ok) throw new ImageGenerationError("動画の取得に失敗しました。", 502);
   const bytes = await response.arrayBuffer();
   const videoKey = `videos/${crypto.randomUUID()}.mp4`;
-  await env.BUCKET.put(videoKey, bytes, { httpMetadata: { contentType: "video/mp4" } });
+  // R2 へ置く前に予約する。削除と並走した時は trigger がここで止めるので、
+  // 回収できない実体を先に作らない。
+  await env.DB.prepare(
+    "INSERT INTO v2_r2_object_reservation (object_key, conversation_id, created_at) VALUES (?,?,?)",
+  )
+    .bind(videoKey, row.conversationId, Date.now())
+    .run();
+  try {
+    await env.BUCKET.put(videoKey, bytes, { httpMetadata: { contentType: "video/mp4" } });
+  } catch (error) {
+    try {
+      await env.DB.prepare("DELETE FROM v2_r2_object_reservation WHERE object_key = ?")
+        .bind(videoKey)
+        .run();
+    } catch (deleteError) {
+      logEvent({
+        event: "video_generation_error",
+        level: "error",
+        reason: describeError(deleteError),
+        generationId: row.id,
+      });
+    }
+    throw error;
+  }
   const display = await readDisplayHistory(
     db,
     { userId: "local", characterId: row.characterId, promptVersion: PROMPT_VERSION },
     row.conversationId,
   );
   const messageId = crypto.randomUUID();
-  await env.DB.batch([
-    env.DB.prepare(
-      "INSERT INTO v2_message (id, conversation_id, turn, role, content, image_key, created_at) " +
-        "VALUES (?,?,?,?,?,?,?)",
-    ).bind(
-      messageId,
-      row.conversationId,
-      display.turn,
-      "assistant",
-      "（動画を生成した）",
-      videoKey,
-      Date.now(),
-    ),
-    env.DB.prepare(
-      "UPDATE v2_video_generation SET status = 'ok', message_id = ?, video_key = ?, " +
-        "cost_usd = ?, finished_at = ? WHERE id = ?",
-    ).bind(messageId, videoKey, input.costUsd, Date.now(), row.id),
-  ]);
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO v2_message (id, conversation_id, turn, role, content, image_key, created_at) " +
+          "VALUES (?,?,?,?,?,?,?)",
+      ).bind(
+        messageId,
+        row.conversationId,
+        display.turn,
+        "assistant",
+        "（動画を生成した）",
+        videoKey,
+        Date.now(),
+      ),
+      env.DB.prepare(
+        "UPDATE v2_video_generation SET status = 'ok', message_id = ?, video_key = ?, " +
+          "cost_usd = ?, finished_at = ? WHERE id = ?",
+      ).bind(messageId, videoKey, input.costUsd, Date.now(), row.id),
+      env.DB.prepare("DELETE FROM v2_r2_object_reservation WHERE object_key = ?").bind(videoKey),
+    ]);
+  } catch {
+    let discarded = false;
+    try {
+      await env.BUCKET.delete(videoKey);
+      discarded = true;
+    } catch (deleteError) {
+      logEvent({
+        event: "video_generation_error",
+        level: "error",
+        reason: describeError(deleteError),
+        generationId: row.id,
+      });
+    }
+    if (discarded) {
+      try {
+        await env.DB.prepare("DELETE FROM v2_r2_object_reservation WHERE object_key = ?")
+          .bind(videoKey)
+          .run();
+      } catch (deleteError) {
+        logEvent({
+          event: "video_generation_error",
+          level: "error",
+          reason: describeError(deleteError),
+          generationId: row.id,
+        });
+      }
+    }
+    // D1 の例外文には SQL の束縛値が混ざるので、保存失敗の原因は画面上の文言へ寄せる。
+    throw new Error("video persistence failed");
+  }
 };
 
 const toVideoUrl = (messageId: string | null): string | undefined =>
