@@ -1,3 +1,5 @@
+import { hashMemorySource } from "./memory-extraction-store";
+
 // #354: キャラ単位の解除とアカウント単位の削除のカスケード。
 // D1 は外部キーの連鎖削除に頼れない（enforce されない場面がある）ので、
 // キャラに紐づく行を、ほかの行から参照されている側を後にする順で明示的に消す。
@@ -14,8 +16,21 @@
 // db 層は D1 だけを触る設計。
 type D1PreparedStatement = ReturnType<D1Database["prepare"]>;
 
+export type CascadeMemoryDeleteTarget =
+  | { id: string; content: string }
+  | { id: string; contentHash: string };
+
+export type CascadeDeletePayload = {
+  r2Keys: string[];
+  memories: CascadeMemoryDeleteTarget[];
+};
+
 export type CharacterCascadeDeleteResult =
-  | { ok: true; r2Keys: string[] }
+  | ({ ok: true } & CascadeDeletePayload)
+  | { ok: false; reason: "not-found" | "not-owner" };
+
+export type ConversationCascadeDeleteResult =
+  | ({ ok: true } & CascadeDeletePayload)
   | { ok: false; reason: "not-found" | "not-owner" };
 
 // キャラ id だけを束縛する入れ子の副問合せ。削除とキー収集の両方がここにぶら下がる
@@ -36,6 +51,88 @@ const bindForEachMark = (d1: D1Database, sql: string, value: string): D1Prepared
 
 const bindValues = (d1: D1Database, sql: string, values: string[]): D1PreparedStatement =>
   d1.prepare(sql).bind(...values);
+
+type CollectedMemoryRow = {
+  id: string;
+  content: string;
+  conversation_id?: string;
+  needs_cleanup?: number;
+};
+
+type MemoryVectorCleanupRow = {
+  memory_id: string;
+  content_hash: string;
+};
+
+const MEMORY_VECTOR_CLEANUP_CHUNK = 20;
+
+// 未索引の記憶だけを残す。索引済みは最初の外部削除で消せ、後から書き戻る経路が無い。
+// 未索引は upsert が削除と並走すると後から生えることがあるので、vector id の計算に
+// 必要なハッシュだけを台帳へ残す。本文は残さない。
+const storeMemoryVectorCleanup = async (
+  d1: D1Database,
+  rows: CollectedMemoryRow[],
+  fallbackConversationId?: string,
+): Promise<void> => {
+  const pending = rows.filter((row) => Number(row.needs_cleanup ?? 0) === 1);
+  if (pending.length === 0) return;
+  const createdAt = Date.now();
+  const withConversation = pending.flatMap((row) => {
+    const conversationId = row.conversation_id ?? fallbackConversationId;
+    return conversationId ? [{ row, conversationId }] : [];
+  });
+  const entries = await Promise.all(
+    withConversation.map(async ({ row, conversationId }) => ({
+      memoryId: row.id,
+      conversationId,
+      contentHash: await hashMemorySource(row.content),
+    })),
+  );
+  for (let offset = 0; offset < entries.length; offset += MEMORY_VECTOR_CLEANUP_CHUNK) {
+    const chunk = entries.slice(offset, offset + MEMORY_VECTOR_CLEANUP_CHUNK);
+    const marks = chunk.map(() => "(?, ?, ?, ?)").join(", ");
+    await d1
+      .prepare(
+        `INSERT OR IGNORE INTO v2_memory_vector_cleanup (memory_id, conversation_id, content_hash, created_at) VALUES ${marks}`,
+      )
+      .bind(
+        ...chunk.flatMap((entry) => [
+          entry.memoryId,
+          entry.conversationId,
+          entry.contentHash,
+          createdAt,
+        ]),
+      )
+      .run();
+  }
+};
+
+const loadMemoryVectorCleanup = async (
+  d1: D1Database,
+  conversationId: string,
+): Promise<MemoryVectorCleanupRow[]> =>
+  selectAll<MemoryVectorCleanupRow>(
+    bindForEachMark(
+      d1,
+      "SELECT memory_id, content_hash FROM v2_memory_vector_cleanup WHERE conversation_id = ?",
+      conversationId,
+    ),
+  );
+
+const mergeMemoryCleanupRows = async (
+  d1: D1Database,
+  conversationId: string,
+  memories: { id: string; content: string }[],
+): Promise<CascadeMemoryDeleteTarget[]> => {
+  const merged: CascadeMemoryDeleteTarget[] = memories.map(({ id, content }) => ({ id, content }));
+  const liveIds = new Set(memories.map((memory) => memory.id));
+  for (const row of await loadMemoryVectorCleanup(d1, conversationId)) {
+    if (!liveIds.has(row.memory_id)) {
+      merged.push({ id: row.memory_id, contentHash: row.content_hash });
+    }
+  }
+  return merged;
+};
 
 // 削除する全文の並び。上が先に実行される。参照されている側を後にする順:
 // 会話木の葉（chunk・generation・記憶の連結）→ 会話 → キャラ直結 → 版管理 → キャラ本体
@@ -73,6 +170,13 @@ const characterDeleteStatements = (d1: D1Database, characterId: string): D1Prepa
     `DELETE FROM v2_group_memory WHERE character_id = ?`,
     `DELETE FROM v2_group_member WHERE character_id = ?`,
     `DELETE FROM v2_conversation WHERE character_id = ?`,
+    // v1 の旧会話木。本文を写した付帯行も FK 連鎖に頼らず先に消す。
+    `DELETE FROM memory_note WHERE character_id = ?`,
+    `DELETE FROM message_feedback WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+    `DELETE FROM conversation_scene_body_fluid WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+    `DELETE FROM conversation_scene_state WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+    `DELETE FROM scene_bookmark WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+    `DELETE FROM conversation_share WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
     `DELETE FROM message WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
     `DELETE FROM conversation WHERE character_id = ?`,
     `DELETE FROM character_revision WHERE character_id = ?`,
@@ -80,6 +184,163 @@ const characterDeleteStatements = (d1: D1Database, characterId: string): D1Prepa
     `DELETE FROM character WHERE id = ?`,
   ];
   return sqls.map((sql) => bindForEachMark(d1, sql, characterId));
+};
+
+// 会話 1 件の削除。会話 id だけを束縛し、件数で束縛変数が増えない形はキャラ削除と同じ。
+const ONE_MSG_SUB = "SELECT id FROM v2_message WHERE conversation_id = ?";
+const ONE_GEN_SUB = "SELECT id FROM v2_generation WHERE conversation_id = ?";
+const ONE_MEM_SUB = "SELECT id FROM v2_memory WHERE conversation_id = ?";
+
+// 削除は会話木の葉から本体へ。story・foreshadow・clip は会話の所有物ではないので残す。
+const conversationDeleteStatements = (
+  d1: D1Database,
+  conversationId: string,
+): D1PreparedStatement[] => {
+  const sqls = [
+    `DELETE FROM v2_chunk WHERE message_id IN (${ONE_MSG_SUB})`,
+    `DELETE FROM v2_generation_memory WHERE generation_id IN (${ONE_GEN_SUB}) OR memory_id IN (${ONE_MEM_SUB})`,
+    `DELETE FROM v2_memory_source WHERE memory_id IN (${ONE_MEM_SUB})`,
+    `DELETE FROM v2_memory_use WHERE conversation_id = ?`,
+    `DELETE FROM v2_memory_tombstone WHERE conversation_id = ?`,
+    `DELETE FROM v2_foreshadow_unlock WHERE conversation_id = ?`,
+    `DELETE FROM v2_message_mark WHERE conversation_id = ?`,
+    `DELETE FROM v2_summary WHERE conversation_id = ?`,
+    `DELETE FROM v2_ledger WHERE conversation_id = ?`,
+    `DELETE FROM v2_image_generation WHERE conversation_id = ?`,
+    `DELETE FROM v2_video_generation WHERE conversation_id = ?`,
+    `DELETE FROM v2_memory_job WHERE conversation_id = ?`,
+    `DELETE FROM v2_message WHERE conversation_id = ?`,
+    `DELETE FROM v2_generation WHERE conversation_id = ?`,
+    `DELETE FROM v2_memory WHERE conversation_id = ?`,
+    // 移行済み会話の旧表は監査用に残る設計だが、利用者がその会話を消した時まで
+    // 原本の本文を残すと削除にならない。台帳 v2_legacy_import だけは残し、
+    // 同じ id の旧本文・旧会話と、本文を写した旧い付帯行は消す。D1 の FK 連鎖に
+    // 頼らず明示するのは、enforce されない場面があるため。
+    `DELETE FROM memory_note WHERE source_message_id IN (SELECT id FROM message WHERE conversation_id = ?)`,
+    `DELETE FROM message_feedback WHERE conversation_id = ?`,
+    `DELETE FROM conversation_scene_body_fluid WHERE conversation_id = ?`,
+    `DELETE FROM conversation_scene_state WHERE conversation_id = ?`,
+    `DELETE FROM scene_bookmark WHERE conversation_id = ?`,
+    `DELETE FROM conversation_share WHERE conversation_id = ?`,
+    `DELETE FROM message WHERE conversation_id = ?`,
+    `DELETE FROM conversation WHERE id = ?`,
+    `DELETE FROM v2_conversation WHERE id = ?`,
+  ];
+  return sqls.map((sql) => bindForEachMark(d1, sql, conversationId));
+};
+
+const collectConversationR2Keys = async (
+  d1: D1Database,
+  conversationId: string,
+): Promise<string[]> => {
+  const keys: string[] = [];
+  const messageRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(
+      d1,
+      "SELECT image_key FROM v2_message WHERE conversation_id = ?",
+      conversationId,
+    ),
+  );
+  for (const row of messageRows) pushIf(keys, row.image_key);
+  const legacyRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(d1, "SELECT image_key FROM message WHERE conversation_id = ?", conversationId),
+  );
+  for (const row of legacyRows) pushIf(keys, row.image_key);
+  const imageRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(
+      d1,
+      "SELECT image_key FROM v2_image_generation WHERE conversation_id = ?",
+      conversationId,
+    ),
+  );
+  for (const row of imageRows) pushIf(keys, row.image_key);
+  const videoRows = await selectAll<{ video_key: string | null }>(
+    bindForEachMark(
+      d1,
+      "SELECT video_key FROM v2_video_generation WHERE conversation_id = ?",
+      conversationId,
+    ),
+  );
+  for (const row of videoRows) pushIf(keys, row.video_key);
+  const reservationRows = await selectAll<{ object_key: string }>(
+    bindForEachMark(
+      d1,
+      "SELECT object_key FROM v2_r2_object_reservation WHERE conversation_id = ?",
+      conversationId,
+    ),
+  );
+  for (const row of reservationRows) pushIf(keys, row.object_key);
+  return [...new Set(keys)];
+};
+
+// 会話 1 件を D1 から原子的に消す。Vectorize の id 計算に本文が要るので、
+// 記憶行も R2 キーと同じく削除前に集める。beforeDelete は R2・Vectorize の実体を
+// 消す仕掛けで、失敗した時は D1 の batch へ進まない。D1 が残れば同じ鍵を再収集して
+// やり直せる。墓標は鍵を集める前に置く。生成の完了が収集と削除の隙間へ割り込むと、
+// D1 の行だけ消えて R2 の実体が残るため。
+export const deleteConversationCascade = async (
+  d1: D1Database,
+  conversationId: string,
+  characterId: string,
+  userId: string,
+  beforeDelete?: (payload: CascadeDeletePayload) => Promise<void>,
+): Promise<ConversationCascadeDeleteResult> => {
+  const conversation = await d1
+    .prepare("SELECT id, user_id, character_id FROM v2_conversation WHERE id = ?")
+    .bind(conversationId)
+    .first<{ id: string; user_id: string; character_id: string }>();
+  if (!conversation) {
+    const tombstone = await d1
+      .prepare("SELECT id FROM v2_conversation_tombstone WHERE id = ?")
+      .bind(conversationId)
+      .first<{ id: string }>();
+    if (!tombstone) return { ok: false, reason: "not-found" };
+    // D1 は消えたあとも、途中生成を追う予約行は残す。やり直しではその行から
+    // 遅れてできた R2 の実体を回収する。所有の確認は API 側が部屋の墓標で済ませる。
+    const r2Keys = await collectConversationR2Keys(d1, conversationId);
+    const memories = (await loadMemoryVectorCleanup(d1, conversationId)).map((row) => ({
+      id: row.memory_id,
+      contentHash: row.content_hash,
+    }));
+    const payload = { r2Keys, memories };
+    if (beforeDelete) await beforeDelete(payload);
+    return { ok: true, ...payload };
+  }
+  if (conversation.character_id !== characterId || conversation.user_id !== userId) {
+    return { ok: false, reason: "not-owner" };
+  }
+
+  await d1
+    .prepare("INSERT OR IGNORE INTO v2_conversation_tombstone (id, created_at) VALUES (?, ?)")
+    .bind(conversationId, Date.now())
+    .run();
+
+  const memoryRows = await selectAll<CollectedMemoryRow>(
+    bindForEachMark(
+      d1,
+      "SELECT id, content, embedding IS NULL AS needs_cleanup FROM v2_memory WHERE conversation_id = ?",
+      conversationId,
+    ),
+  );
+  await storeMemoryVectorCleanup(d1, memoryRows, conversationId);
+  const r2Keys = await collectConversationR2Keys(d1, conversationId);
+  const payload = {
+    r2Keys,
+    memories: await mergeMemoryCleanupRows(d1, conversationId, memoryRows),
+  };
+  try {
+    if (beforeDelete) await beforeDelete(payload);
+  } catch (error) {
+    // 外部削除で止まった時は会話が残るので、墓標だけ残して書込を塞がない。
+    // retry は同じ DELETE で墓標を立て直す。
+    await d1
+      .prepare("DELETE FROM v2_conversation_tombstone WHERE id = ?")
+      .bind(conversationId)
+      .run();
+    throw error;
+  }
+  await d1.batch(conversationDeleteStatements(d1, conversationId));
+  return { ok: true, ...payload };
 };
 
 const pushIf = (keys: string[], ...candidates: (string | null | undefined)[]): void => {
@@ -130,6 +391,14 @@ const collectR2Keys = async (d1: D1Database, characterId: string): Promise<strin
     ),
   );
   for (const row of videoRows) pushIf(keys, row.video_key);
+  const reservationRows = await selectAll<{ object_key: string }>(
+    bindForEachMark(
+      d1,
+      `SELECT object_key FROM v2_r2_object_reservation WHERE conversation_id IN (${CONV_SUB})`,
+      characterId,
+    ),
+  );
+  for (const row of reservationRows) pushIf(keys, row.object_key);
   const clipRows = await selectAll<{ video_key: string | null }>(
     bindForEachMark(d1, "SELECT video_key FROM v2_clip WHERE character_id = ?", characterId),
   );
@@ -167,18 +436,32 @@ const collectR2Keys = async (d1: D1Database, characterId: string): Promise<strin
   return [...new Set(keys)];
 };
 
+const collectCharacterMemoryRows = async (
+  d1: D1Database,
+  characterId: string,
+): Promise<CollectedMemoryRow[]> =>
+  selectAll<CollectedMemoryRow>(
+    bindForEachMark(
+      d1,
+      `SELECT id, content, conversation_id, embedding IS NULL AS needs_cleanup FROM v2_memory WHERE conversation_id IN (${CONV_SUB})`,
+      characterId,
+    ),
+  );
+
 // キャラに紐づく行を全部消す。会話・記憶・画像はもちろん、版管理・カタログ・
 // グループの所属など片付けられるものは全部片付ける。残すもの:
 // - グループの会話そのもの（他のキャラとの共有の履歴なので、キャラの解除で消えない）
 // - v2_legacy_import の台帳（スキーマに「消す側も台帳は残す約束」と明記されている）
 // - アカウントの設定などキャラに紐づかないもの
 //
-// 削除は db.batch 1 回で原子的に行う。途中失敗で行が半分消えることはなく、
-// 失敗した場合は行も R2 キーも残ったままなので、そのまま再実行できる。
+// 削除は db.batch 1 回で原子的に行う。beforeDelete は R2・Vectorize の実体を消す
+// 仕掛けで、失敗した時は batch へ進まない。D1 が残れば同じ鍵と記憶本文を再収集して
+// やり直せる。
 export const deleteCharacterCascade = async (
   d1: D1Database,
   characterId: string,
   userId: string,
+  beforeDelete?: (payload: CascadeDeletePayload) => Promise<void>,
 ): Promise<CharacterCascadeDeleteResult> => {
   const character = await d1
     .prepare("SELECT id, user_id FROM character WHERE id = ?")
@@ -187,9 +470,36 @@ export const deleteCharacterCascade = async (
   if (!character) return { ok: false, reason: "not-found" };
   if (character.user_id !== userId) return { ok: false, reason: "not-owner" };
 
+  // 会話ごとの墓標を先に置き、収集中に完了した生成が会話へ戻る隙間を塞ぐ。
+  await d1
+    .prepare(
+      "INSERT OR IGNORE INTO v2_conversation_tombstone (id, created_at) " +
+        "SELECT id, ? FROM v2_conversation WHERE character_id = ?",
+    )
+    .bind(Date.now(), characterId)
+    .run();
+
   const r2Keys = await collectR2Keys(d1, characterId);
+  const memoryRows = await collectCharacterMemoryRows(d1, characterId);
+  await storeMemoryVectorCleanup(d1, memoryRows);
+  const payload = {
+    r2Keys,
+    memories: memoryRows.map(({ id, content }) => ({ id, content })),
+  };
+  try {
+    if (beforeDelete) await beforeDelete(payload);
+  } catch (error) {
+    // 会話削除と同じく、外部削除で止まった時は残った会話へ書ける状態へ戻す。
+    await d1
+      .prepare(
+        "DELETE FROM v2_conversation_tombstone WHERE id IN (SELECT id FROM v2_conversation WHERE character_id = ?)",
+      )
+      .bind(characterId)
+      .run();
+    throw error;
+  }
   await d1.batch(characterDeleteStatements(d1, characterId));
-  return { ok: true, r2Keys };
+  return { ok: true, ...payload };
 };
 
 // アカウント単位の削除。userIds には本人の名義の全部（local と旧名義）を渡す。
@@ -198,8 +508,9 @@ export const deleteCharacterCascade = async (
 export const deleteAccountCascade = async (
   d1: D1Database,
   userIds: string[],
-): Promise<{ r2Keys: string[] }> => {
-  if (!userIds.length) return { r2Keys: [] };
+  beforeDelete?: (payload: CascadeDeletePayload) => Promise<void>,
+): Promise<CascadeDeletePayload> => {
+  if (!userIds.length) return { r2Keys: [], memories: [] };
   const marks = userIds.map(() => "?").join(",");
 
   const characterRows = await selectAll<{ id: string }>(
@@ -207,6 +518,7 @@ export const deleteAccountCascade = async (
   );
 
   const r2Keys: string[] = [];
+  const memories: CascadeMemoryDeleteTarget[] = [];
   for (const row of characterRows) {
     // 名義ごとにオーナー判定が変わるので、行の user_id をそのまま渡す
     const owner = await d1
@@ -214,8 +526,11 @@ export const deleteAccountCascade = async (
       .bind(row.id)
       .first<{ user_id: string }>();
     if (!owner) continue;
-    const result = await deleteCharacterCascade(d1, row.id, owner.user_id);
-    if (result.ok) r2Keys.push(...result.r2Keys);
+    const result = await deleteCharacterCascade(d1, row.id, owner.user_id, beforeDelete);
+    if (result.ok) {
+      r2Keys.push(...result.r2Keys);
+      memories.push(...result.memories);
+    }
   }
 
   // ユーザーに直接紐づく行を消す。グループの中身（所属・発言・記憶）は
@@ -240,5 +555,5 @@ export const deleteAccountCascade = async (
   });
   await d1.batch(statements);
 
-  return { r2Keys: [...new Set(r2Keys)] };
+  return { r2Keys: [...new Set(r2Keys)], memories };
 };

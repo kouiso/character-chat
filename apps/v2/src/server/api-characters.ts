@@ -5,6 +5,7 @@ import {
   createCharacterWithVersion,
   createDb,
   deleteCharacterCascade,
+  describeError,
   ensureLocalUser,
   listCharacterVersions,
   readCharacterDetail,
@@ -15,6 +16,8 @@ import {
 import { z } from "zod";
 import { cleanupUnreferencedAvatarObjects, isUploadedAvatarRef } from "./avatar-cleanup";
 import { crossOriginError, crossSiteError } from "./cross-origin";
+import { deleteExternalCopies, ExternalDeleteError } from "./external-delete";
+import { reportFailure } from "./log";
 import { LOCAL_USER_ID, resolveEditorUserId } from "./identity";
 import { getPlatform, runAfterResponse } from "./platform";
 
@@ -157,8 +160,9 @@ const updateCharacter = async (
     : message(404, "キャラクターまたは指定された版が見つかりません。");
 };
 
-// #354: キャラ単位の解除。会話・記憶・画像を含む木を全部消し、R2 の実体も消す。
-// R2 の削除で失敗したものがあっても行は消えている（戻せない）ので、失敗は数だけ返す。
+// #354: キャラ単位の解除。会話・記憶・画像を含む木を全部消し、R2・Vectorize の実体も消す。
+// 外部実体は D1 の batch より先に消す。失敗した時は D1 の鍵と記憶本文が残るので、
+// 同じ DELETE の retry で外部削除からやり直せる。
 const deleteCharacter = async (
   id: string,
   request: Request,
@@ -167,7 +171,23 @@ const deleteCharacter = async (
   const requestError = mutationRequestError(request);
   if (requestError) return requestError;
   const userId = await resolveEditorUserId(await d1(), database, id);
-  const result = await deleteCharacterCascade(await d1(), id, userId);
+  const { env } = await getPlatform();
+  let result: Awaited<ReturnType<typeof deleteCharacterCascade>>;
+  try {
+    result = await deleteCharacterCascade(await d1(), id, userId, async (payload) => {
+      await deleteExternalCopies(env, payload);
+    });
+  } catch (error) {
+    if (error instanceof ExternalDeleteError) {
+      reportFailure(env, {
+        event: "character_delete_external_failed",
+        level: "error",
+        reason: describeError(error),
+      });
+      return message(503, "キャラクターを削除できませんでした。もう一度試してください。");
+    }
+    throw error;
+  }
   if (!result.ok) {
     return message(
       result.reason === "not-owner" ? 403 : 404,
@@ -176,20 +196,7 @@ const deleteCharacter = async (
         : "キャラクターが見つかりません。",
     );
   }
-  let r2Failures = 0;
-  const { env } = await getPlatform();
-  const bucket = env.BUCKET as R2Bucket | undefined;
-  if (result.r2Keys.length > 0) {
-    if (!bucket) {
-      // 束縛が外れているのに成功と同じ応答を返すと、消えていない実体が残ったまま
-      // 利用者には全部消えたように見える。消せなかった数として正直に数える
-      r2Failures = result.r2Keys.length;
-    } else {
-      const settled = await Promise.allSettled(result.r2Keys.map((key) => bucket.delete(key)));
-      r2Failures = settled.filter((item) => item.status === "rejected").length;
-    }
-  }
-  return privateJson({ id, deleted: true, r2Keys: result.r2Keys.length, r2Failures });
+  return privateJson({ id, deleted: true, r2Keys: result.r2Keys.length, r2Failures: 0 });
 };
 
 export const handleCharacterRequest = async (id: string, request: Request): Promise<Response> => {

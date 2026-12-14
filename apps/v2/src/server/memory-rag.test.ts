@@ -61,13 +61,18 @@ const bindings = () => {
     })),
   }));
   const query = queryMock as unknown as VectorizeIndex["query"];
+  const deleteByIdsMock = vi.fn().mockImplementation(async (ids: string[]) => {
+    for (const id of ids) stored.delete(id);
+  });
+  const deleteByIds = deleteByIdsMock as unknown as NonNullable<VectorizeIndex["deleteByIds"]>;
   return {
     V2_RAG_ENABLED: "1",
     AI: { run },
-    MEMORY_INDEX: { upsert, query },
+    MEMORY_INDEX: { upsert, query, deleteByIds },
     runMock,
     upsertMock,
     queryMock,
+    deleteByIdsMock,
     stored,
   };
 };
@@ -578,6 +583,72 @@ describe("memory RAG with local D1", () => {
     expect(await retrieveMemories(local.db, env, fixture.scope, "好きな飲み物", now)).toMatchObject(
       { status: "ok", entries: [] },
     );
+  });
+
+  it("削除と並走した index は、書き戻した vector を自分で消す", async () => {
+    const fixture = await seed();
+    const env = bindings();
+    env.upsertMock.mockImplementationOnce(async (vectors: VectorizeVector[]) => {
+      for (const item of vectors) env.stored.set(item.id, item);
+      await local.d1
+        .prepare("INSERT INTO v2_conversation_tombstone (id, created_at) VALUES (?, ?)")
+        .bind(fixture.scope.conversationId, now)
+        .run();
+      await local.d1.prepare("DELETE FROM v2_memory WHERE id = ?").bind(fixture.memoryId).run();
+      return { ids: vectors.map((item) => item.id), count: vectors.length };
+    });
+
+    await indexMemoryJob(local.db, env, fixture.jobId);
+
+    const vectorId = await memoryVectorId(
+      fixture.memoryId,
+      await hashMemorySource(preference.content),
+    );
+    expect(env.deleteByIdsMock).toHaveBeenCalledWith([vectorId]);
+    expect(env.stored.has(vectorId)).toBe(false);
+  });
+
+  it("削除失敗で墓標が戻る時は、並走した index を未索引へ戻して再送できる", async () => {
+    const fixture = await seed();
+    const env = bindings();
+    // embedding 保存の直後へ墓標を挟み、save 前の orphan 確認には間に合わず
+    // save 後の確認では見える境界を作る。
+    await local.d1
+      .prepare(
+        `CREATE TRIGGER memory_embedding_delete_race AFTER UPDATE OF embedding ON v2_memory
+         WHEN NEW.id = '${fixture.memoryId}'
+         BEGIN
+           INSERT OR IGNORE INTO v2_conversation_tombstone (id, created_at)
+           VALUES ('${fixture.scope.conversationId}', ${now});
+         END`,
+      )
+      .run();
+
+    await indexMemoryJob(local.db, env, fixture.jobId);
+    await local.d1.prepare("DROP TRIGGER memory_embedding_delete_race").run();
+
+    const memoryAfterRace = await local.d1
+      .prepare("SELECT embedding FROM v2_memory WHERE id = ?")
+      .bind(fixture.memoryId)
+      .first<{ embedding: unknown | null }>();
+    expect(memoryAfterRace).toMatchObject({ embedding: null });
+
+    await local.d1
+      .prepare("DELETE FROM v2_conversation_tombstone WHERE id = ?")
+      .bind(fixture.scope.conversationId)
+      .run();
+    await indexMemoryJob(local.db, env, fixture.jobId);
+
+    const memory = await local.d1
+      .prepare("SELECT length(embedding) AS bytes FROM v2_memory WHERE id = ?")
+      .bind(fixture.memoryId)
+      .first<{ bytes: number | null }>();
+    expect(memory?.bytes).toBe(4096);
+    const vectorId = await memoryVectorId(
+      fixture.memoryId,
+      await hashMemorySource(preference.content),
+    );
+    expect(env.stored.has(vectorId)).toBe(true);
   });
 
   it("検索の失敗でも固定だけで返事を作れる（印 pinned_only、RIT-84 FR-8）", async () => {

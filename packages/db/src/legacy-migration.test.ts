@@ -18,6 +18,7 @@ import { openLocalD1, type LocalD1 } from "./test/local-d1";
 import {
   createD1TurnStore,
   ensureConversationVersion,
+  readConversationTurnState,
   readDisplayHistory,
   readOwnedImageKey,
 } from "./turn-store";
@@ -743,6 +744,12 @@ describe("legacy migration（台帳つき取り込み）", () => {
       conversationId,
     );
     expect(display.history[3]?.imageKey).toBe("preserved-image.png");
+    const state = await readConversationTurnState(
+      local.db,
+      { userId: TARGET, characterId, promptVersion: "test" },
+      conversationId,
+    );
+    expect(state).toEqual({ exists: true, turn: loaded.turn });
     // 旧表は触らない。
     const [original] = await local.db
       .select()

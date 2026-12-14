@@ -9,6 +9,7 @@ import {
   ensureConversationVersion,
   ensureCurrentVersion,
   loadVersionedCharacter,
+  readConversationTurnState,
   readDisplayHistory,
   readD1StoredTurn,
   readForeshadowPromptContext,
@@ -394,6 +395,24 @@ export const startTurn = async (
     conversationId,
   );
   return { conversationId, events };
+};
+
+// 受付と復旧に必要なのは次の番号と所有境界だけ。画面履歴を全部読むと、
+// 長い会話ほど送信の入口が重くなる。
+export const loadConversationTurnState = async (input: {
+  characterId: string;
+  conversationId: string;
+}): Promise<{ exists: boolean; turn: number }> => {
+  await loadValidCharacter(input.characterId);
+  return readConversationTurnState(
+    await getDb(),
+    {
+      userId: LOCAL_USER_ID,
+      characterId: input.characterId,
+      promptVersion: PROMPT_VERSION,
+    },
+    input.conversationId,
+  );
 };
 
 export type ConversationHistory = {

@@ -3,6 +3,10 @@
 // までを1回の POST で同期的に済ませる。失敗は記録に理由を残して画面へ返す。
 import {
   createDb,
+  deleteR2ObjectReservation,
+  deleteR2ObjectReservationStatement,
+  describeError,
+  insertR2ObjectReservation,
   loadCharacter,
   loadLatestLedger,
   logEvent,
@@ -551,6 +555,43 @@ export const fetchImageBytes = async (
   return new Uint8Array(await response.arrayBuffer());
 };
 
+const discardR2Object = async (input: {
+  bucket: R2Bucket;
+  key: string;
+  generationId: string;
+}): Promise<boolean> => {
+  try {
+    await input.bucket.delete(input.key);
+    return true;
+  } catch (error) {
+    // 消せなかった時だけ監査へ残す。key 自体に利用者の入力は入らない。
+    logEvent({
+      event: "image_generation_error",
+      level: "error",
+      reason: describeError(error),
+      generationId: input.generationId,
+    });
+    return false;
+  }
+};
+
+const releaseR2ObjectReservation = async (input: {
+  db: ReturnType<typeof createDb>;
+  key: string;
+  generationId: string;
+}): Promise<void> => {
+  try {
+    await deleteR2ObjectReservation(input.db, input.key);
+  } catch (error) {
+    logEvent({
+      event: "image_generation_error",
+      level: "error",
+      reason: describeError(error),
+      generationId: input.generationId,
+    });
+  }
+};
+
 // 成功時: R2 へ画像を置き、image_key 付きの v2_message と生成記録を1バッチで書く。
 const persistSuccess = async (input: {
   db: ReturnType<typeof createDb>;
@@ -564,30 +605,65 @@ const persistSuccess = async (input: {
 }): Promise<ConversationImageResult> => {
   const bytes = await fetchImageBytes(input.fetchImpl, input.image.imageUrl);
   const imageKey = `images/${crypto.randomUUID()}.png`;
-  await input.env.BUCKET.put(imageKey, bytes, { httpMetadata: { contentType: "image/png" } });
+  // R2 へ置く前に予約する。削除と並走した時は trigger がここで止めるので、
+  // 回収できない実体を先に作らない。
+  await insertR2ObjectReservation(input.db, {
+    objectKey: imageKey,
+    conversationId: input.base.conversationId,
+  });
+  try {
+    await input.env.BUCKET.put(imageKey, bytes, { httpMetadata: { contentType: "image/png" } });
+  } catch (error) {
+    // 実体ができなかった予約は追跡の必要がないので外す。
+    await releaseR2ObjectReservation({
+      db: input.db,
+      key: imageKey,
+      generationId: input.base.id,
+    });
+    throw error;
+  }
   const messageId = crypto.randomUUID();
-  await input.db.batch([
-    input.db.insert(v2MessageTable).values({
-      id: messageId,
-      conversationId: input.base.conversationId,
-      turn: input.turn,
-      role: "assistant",
-      content: input.content ?? "（画像を生成した）",
-      imageKey,
-      createdAt: Date.now(),
-    }),
-    input.db.insert(v2ImageGenerationTable).values({
-      ...input.base,
-      messageId,
-      taskId: input.taskId,
-      model: IMAGE_MODEL,
-      // 上流が返した実績 seed を優先する（指定 seed を送った場合は同じ値が返る）。
-      seed: input.image.seed ?? input.base.seed ?? null,
-      status: "ok",
-      imageKey,
-      createdAt: Date.now(),
-    }),
-  ]);
+  try {
+    await input.db.batch([
+      input.db.insert(v2MessageTable).values({
+        id: messageId,
+        conversationId: input.base.conversationId,
+        turn: input.turn,
+        role: "assistant",
+        content: input.content ?? "（画像を生成した）",
+        imageKey,
+        createdAt: Date.now(),
+      }),
+      input.db.insert(v2ImageGenerationTable).values({
+        ...input.base,
+        messageId,
+        taskId: input.taskId,
+        model: IMAGE_MODEL,
+        // 上流が返した実績 seed を優先する（指定 seed を送った場合は同じ値が返る）。
+        seed: input.image.seed ?? input.base.seed ?? null,
+        status: "ok",
+        imageKey,
+        createdAt: Date.now(),
+      }),
+      deleteR2ObjectReservationStatement(input.db, imageKey),
+    ]);
+  } catch {
+    // DB へ乗らなかった画像は一覧からも削除対象からも外れるので、実体だけ残さない。
+    const discarded = await discardR2Object({
+      bucket: input.env.BUCKET,
+      key: imageKey,
+      generationId: input.base.id,
+    });
+    if (discarded) {
+      await releaseR2ObjectReservation({
+        db: input.db,
+        key: imageKey,
+        generationId: input.base.id,
+      });
+    }
+    // D1/drizzle の例外文には SQL の束縛値（プロンプト等）が混ざるので、原因をそのまま返さない。
+    throw new Error("image persistence failed");
+  }
   return {
     ok: true,
     messageId,
@@ -683,7 +759,18 @@ const runGeneration = async (deps: {
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    await fail(reason, taskId);
+    try {
+      await fail(reason, taskId);
+    } catch (recordError) {
+      // 会話削除と並走した時は失敗行そのものも trigger に止められる。会話は消えているので、
+      // 記録を再插入せず応答だけ落とす。
+      logEvent({
+        event: "image_generation_error",
+        level: "error",
+        reason: describeError(recordError),
+        generationId: base.id,
+      });
+    }
     if (error instanceof ImageGenerationError) throw error;
     return {
       ok: false,

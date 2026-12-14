@@ -17,6 +17,7 @@ import {
   v2CharacterKeepTable,
   v2ChunkTable,
   v2ConversationTable,
+  v2ConversationTombstoneTable,
   v2GenerationTable,
   v2GenerationMemoryTable,
   v2LedgerTable,
@@ -29,6 +30,7 @@ import {
   v2MemorySourceTable,
   v2MemoryUseTable,
   v2MessageTable,
+  v2R2ObjectReservationTable,
 } from "./v2-schema";
 
 describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
@@ -48,7 +50,9 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
 
   const drizzleTables = [
     v2ConversationTable,
+    v2ConversationTombstoneTable,
     v2MessageTable,
+    v2R2ObjectReservationTable,
     v2ChunkTable,
     v2LedgerTable,
     v2GenerationTable,
@@ -84,6 +88,7 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         "v2_chunk",
         "v2_clip",
         "v2_conversation",
+        "v2_conversation_tombstone",
         "v2_follow",
         "v2_foreshadow",
         "v2_foreshadow_unlock",
@@ -102,9 +107,11 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         "v2_memory_source",
         "v2_memory_tombstone",
         "v2_memory_use",
+        "v2_memory_vector_cleanup",
         "v2_message",
         "v2_message_mark",
         "v2_push_subscription",
+        "v2_r2_object_reservation",
         "v2_story",
         "v2_summary",
         "v2_user_settings",

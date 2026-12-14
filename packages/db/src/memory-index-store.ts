@@ -4,6 +4,7 @@ import { MEMORY_INDEX_ATTEMPTS } from "./memory-extraction-contract";
 import { memoryReadConditions } from "./memory-scope";
 import {
   v2ConversationTable,
+  v2ConversationTombstoneTable,
   v2MemoryJobTable,
   v2MemorySourceTable,
   v2MemoryTable,
@@ -74,6 +75,32 @@ export const loadUnindexedMemoryJob = async (db: V2Db, jobId: string) => {
 
 export type IndexableMemory = Awaited<ReturnType<typeof loadUnindexedMemoryJob>>[number];
 
+// Vectorize へ書いた直後に、D1 側でその記憶がもう不要になっていないか確かめる。
+// 会話削除と並走した時は、upsert が削除より後でもここで自分の書込を消せる。
+export const memoryIndexWriteIsOrphaned = async (
+  db: V2Db,
+  memory: IndexableMemory,
+): Promise<boolean> => {
+  const [surviving] = await db
+    .select({ id: v2MemoryTable.id })
+    .from(v2MemoryTable)
+    .where(
+      and(
+        eq(v2MemoryTable.id, memory.id),
+        eq(v2MemoryTable.conversationId, memory.conversationId),
+        eq(v2MemoryTable.content, memory.content),
+      ),
+    )
+    .limit(1);
+  if (!surviving) return true;
+  const [tombstone] = await db
+    .select({ id: v2ConversationTombstoneTable.id })
+    .from(v2ConversationTombstoneTable)
+    .where(eq(v2ConversationTombstoneTable.id, memory.conversationId))
+    .limit(1);
+  return Boolean(tombstone);
+};
+
 export const loadMemoryCandidates = async (
   db: V2Db,
   scope: ExtractionScope & { beforeTurn?: number; kinds?: ("fact" | "preference" | "summary")[] },
@@ -119,6 +146,21 @@ export const saveMemoryEmbedding = async (db: V2Db, memory: IndexableMemory, vec
           and s.source_content_hash = ${memory.sourceContentHash} and m.content = ${memory.sourceContent}
           and c.id = ${memory.conversationId} and c.user_id = ${memory.userId}
           and c.character_id = ${memory.characterId})`,
+      ),
+    );
+};
+
+// 削除との並走で vector だけ消す時は D1 側も未索引へ戻す。戻さないと
+// 削除失敗後に embedding だけ残り、同じ記憶が二度と索引へ乗らない。
+export const clearMemoryEmbedding = async (db: V2Db, memory: IndexableMemory) => {
+  await db
+    .update(v2MemoryTable)
+    .set({ embedding: null })
+    .where(
+      and(
+        eq(v2MemoryTable.id, memory.id),
+        eq(v2MemoryTable.content, memory.content),
+        eq(v2MemoryTable.conversationId, memory.conversationId),
       ),
     );
 };

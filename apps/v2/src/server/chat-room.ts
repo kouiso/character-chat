@@ -4,7 +4,7 @@ import { DurableObject } from "cloudflare:workers";
 
 import { parseChatSseEvent, type ChatSseEvent } from "../lib/sse-events";
 
-import { loadHistory, loadStoredTurn, startTurn } from "./engine";
+import { loadConversationTurnState, loadStoredTurn, startTurn } from "./engine";
 import { LOCAL_USER_ID } from "./identity";
 import { reportFailure } from "./log";
 import { MEMORY_RETRY_DELAY_MS, publishMemoryJobs } from "./memory-queue";
@@ -109,11 +109,16 @@ export type SubmitTurn = {
 };
 
 export type TurnReceipt = {
-  status: "accepted" | "conflict" | "busy";
+  status: "accepted" | "conflict" | "busy" | "deleted";
   requestId: string;
   // この呼び出しで jobs に新しい行を入れた時だけ真。再接続の重複確かめに使う。
   created: boolean;
 };
+export type DeleteBeginOutcome = "ready" | "busy" | "already";
+export type DeleteFinishOutcome = "deleted" | "missing";
+export type RoomDeletionState =
+  | { state: "idle" }
+  | { state: "deleting"; characterId: string; userId: string };
 export type StoredEvent = { id: number; event: ChatSseEvent };
 export type EventPage = {
   events: StoredEvent[];
@@ -195,6 +200,11 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS withdrawn (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL)",
     );
+    // 会話削除の墓標。受付と出来事は消すが、この印だけは残す。印まで消すと、
+    // 削除と並走した submit が空の部屋へ新しい受付を作り直す。
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS deletion (id INTEGER PRIMARY KEY CHECK (id = 1), character_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL)",
+    );
     // 既存の部屋へ列を足す。ALTER は冪等でないので、無い列だけ足す。
     const columns = new Set(
       this.ctx.storage.sql
@@ -232,9 +242,9 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     const digest = await hashInput(input);
     for (let read = 0; read < HISTORY_READ_LIMIT; read++) {
       const version = this.version();
-      const history = await loadHistory(input);
+      const state = await loadConversationTurnState(input);
       const receipt = this.ctx.storage.transactionSync(() =>
-        this.admit(input, digest, history.turn, version),
+        this.admit(input, digest, state.turn, version),
       );
       if (!receipt) continue;
       if (receipt.status === "accepted") {
@@ -287,6 +297,87 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     );
   }
 
+  private deletionRow(): { character_id: string; user_id: string } | undefined {
+    return this.ctx.storage.sql
+      .exec<{ character_id: string; user_id: string }>(
+        "SELECT character_id, user_id FROM deletion WHERE id = 1",
+      )
+      .toArray()[0];
+  }
+
+  deletionState(): RoomDeletionState {
+    const row = this.deletionRow();
+    return row
+      ? { state: "deleting", characterId: row.character_id, userId: row.user_id }
+      : { state: "idle" };
+  }
+
+  // 削除の前半。作成中の受付がある時は墓標を立てず拒否する。墓標を先に立てるので、
+  // D1 の削除と並走した submit は空の部屋へ受付を作り直せない。
+  async beginDelete(characterId: string, userId: string): Promise<DeleteBeginOutcome> {
+    const outcome = this.ctx.storage.transactionSync(() => {
+      if (this.deletionRow()) return "already" as const;
+      // alarm は job 完了後も記憶配送・要約の後片付けをすることがある。status だけを見ると
+      // その途中を空きと誤認し、D1 の削除と後片付けが並走する。終わるまでは busy として拒否する。
+      if (this.running) return "busy" as const;
+      const active = this.ctx.storage.sql
+        .exec(`SELECT id FROM jobs WHERE ${ACTIVE_STATUS_SQL} LIMIT 1`)
+        .toArray()[0];
+      if (active) return "busy" as const;
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO deletion (id, character_id, user_id, created_at) VALUES (1, ?, ?, ?)",
+        characterId,
+        userId,
+        Date.now(),
+      );
+      this.bumpVersion();
+      return "ready" as const;
+    });
+    if (outcome !== "busy") {
+      // 要約は保存直前の中断検査を通り過ぎているかもしれないので、D1 を消す前に
+      // 走っている係の終わりまで待つ。待たないと削除後の要約行が蘇る。
+      this.summaryPending = false;
+      this.summaryAbort?.abort();
+      await this.summaryTask;
+    }
+    return outcome;
+  }
+
+  // D1 側の削除が失敗した時だけ戻す。finishDelete 後に呼ぶと墓標が消えて
+  // 遅れた受付を止められないので、API は D1 削除より後では呼ばない。
+  async cancelDelete(): Promise<void> {
+    const resume = this.ctx.storage.transactionSync(() => {
+      const existed = Boolean(this.deletionRow());
+      this.ctx.storage.sql.exec("DELETE FROM deletion WHERE id = 1");
+      this.bumpVersion();
+      if (!existed) return false;
+      return Boolean(this.ctx.storage.sql.exec("SELECT id FROM jobs LIMIT 1").toArray()[0]);
+    });
+    // 墓標の間に止まった alarm を戻す。D1 側の削除が失敗して会話が残る時、
+    // 記憶配送と要約だけが止まったままにしない。
+    if (resume) await this.ctx.storage.setAlarm(Date.now() + 50);
+  }
+
+  // 削除の後半。墓標だけ残し、受付・出来事・取り下げ印を消す。D1 の削除が済んだ後で
+  // 失敗しても墓標が残るので、同じ呼び出しをやり直せば完了できる。
+  async finishDelete(): Promise<DeleteFinishOutcome> {
+    const outcome = this.ctx.storage.transactionSync(() => {
+      if (!this.deletionRow()) return "missing" as const;
+      this.ctx.storage.sql.exec("DELETE FROM events");
+      this.ctx.storage.sql.exec("DELETE FROM jobs");
+      this.ctx.storage.sql.exec("DELETE FROM withdrawn");
+      this.bumpVersion();
+      return "deleted" as const;
+    });
+    if (outcome === "deleted") {
+      this.summaryPending = false;
+      this.summaryAbort?.abort();
+      await this.ctx.storage.deleteAlarm();
+      this.notifyEventWrite();
+    }
+    return outcome;
+  }
+
   private markWithdrawn(id: string): void {
     this.ctx.storage.sql.exec(
       "INSERT OR IGNORE INTO withdrawn (id, created_at) VALUES (?, ?)",
@@ -329,6 +420,8 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     turn: number,
     version: number,
   ): TurnReceipt | null {
+    if (this.deletionRow())
+      return { status: "deleted", requestId: input.requestId, created: false };
     const existing = this.job(input.requestId);
     if (existing) return this.resubmit(existing, input, digest);
     if (this.isWithdrawn(input.requestId)) return this.admitWithdrawn(input, digest, turn);
@@ -523,6 +616,12 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
 
   async alarm(): Promise<void> {
     if (this.running) return;
+    // 削除の墓標がある部屋では、受付の後片付け（記憶配送・要約）も D1 へ書き込まない。
+    // D1 の削除と並走すると、消したはずの要約や記憶が後から蘇る。
+    if (this.deletionRow()) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
     this.running = true;
     this.abandonedByFault = false;
     try {
@@ -719,12 +818,12 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
   }
 
   private async recover(job: Job): Promise<boolean> {
-    const history = await loadHistory({
+    const state = await loadConversationTurnState({
       characterId: job.character_id,
       conversationId: job.conversation_id,
     });
-    if (history.turn < job.turn) throw new TurnFailure("conversation_rewound");
-    return job.kind === "regenerate" ? this.recoverRegenerate(job) : this.recoverSend(job, history);
+    if (state.turn < job.turn) throw new TurnFailure("conversation_rewound");
+    return job.kind === "regenerate" ? this.recoverRegenerate(job) : this.recoverSend(job, state);
   }
 
   // 再生成はターンが進まんので履歴では分からん。そのターンに保存済みの assistant が
