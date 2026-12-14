@@ -113,15 +113,24 @@ const prependOlderBubbles = (current: ChatBubble[], older: ChatBubble[]): ChatBu
 };
 
 // 返信後の差分読み込みを、画面に載っている古いページへつなぐ。未確定の仮バブルは
-// サーバーへ保存された同じターンへ置き換わるので残さない。
+// サーバーへ保存された同じターンへ置き換わるので残さない。応答が境界をまたいでも
+// 同じ行を2枚にすると key が重なり、開いた操作欄が壊れるので id の重複は新しい側へ寄せる。
 const replaceTailBubbles = (
   current: ChatBubble[],
   tail: ChatBubble[],
   fromTurn: number,
-): ChatBubble[] => [
-  ...current.filter((bubble) => bubble.turn !== undefined && bubble.turn < fromTurn),
-  ...tail,
-];
+): ChatBubble[] => {
+  const tailIds = new Set(tail.map((bubble) => bubble.id).filter(Boolean));
+  return [
+    ...current.filter(
+      (bubble) =>
+        bubble.turn !== undefined &&
+        bubble.turn < fromTurn &&
+        (bubble.id === undefined || !tailIds.has(bubble.id)),
+    ),
+    ...tail,
+  ];
+};
 
 // さかのぼり入口。本体の分岐を増やさないよう、出すかどうかはここへ閉じる。
 const OlderHistoryRow = ({
