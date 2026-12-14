@@ -160,14 +160,24 @@ describe("startTurn の履歴予算", () => {
     expect(() => buildConversationContext([], "今", captured.budget)).not.toThrow();
   });
 
-  it("履歴件数の窓を D1 の store へ渡す", async () => {
+  it("履歴件数の窓が組み立て用の最小件数より小さい時は最小件数だけ読む", async () => {
     platform.env = {
       APP_ENV: "test",
       V2_FAKE_MODEL: "1",
       V2_HISTORY_MESSAGES: 6,
     };
     await start();
-    expect(captured.storeOptions?.historyMessageLimit).toBe(6);
+    expect(captured.storeOptions?.historyMessageLimit).toBe(12);
+  });
+
+  it("履歴件数の窓が組み立て用の最小件数より大きい時はその件数だけ読む", async () => {
+    platform.env = {
+      APP_ENV: "test",
+      V2_FAKE_MODEL: "1",
+      V2_HISTORY_MESSAGES: 20,
+    };
+    await start();
+    expect(captured.storeOptions?.historyMessageLimit).toBe(20);
   });
 
   it("wrangler.jsonc の数値をそのまま使う", async () => {

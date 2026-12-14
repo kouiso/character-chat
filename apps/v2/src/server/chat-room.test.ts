@@ -736,9 +736,9 @@ describe("ChatRoom", () => {
 
     expect(historyInRequest).toEqual(storedContents.slice(-3));
     expect(historyInRequest).toHaveLength(3);
-    // 窓の外の全件数まで数えると読込が頭打ちにならんので、省略数は読んだ窓の内側で
-    // 文字数予算から外れた分だけを表す。ここでは件数窓と同じ3件だけ読み、全部入る。
-    expect(contextUsage.omittedHistoryMessages).toBe(0);
+    // 資料検索と反復判定のため直近 12 行までは読むが、model へ渡すのは件数窓の末尾 3 行。
+    // turn 4 の手前にある 6 行のうち、窓から外れた 3 行を省略数として記録する。
+    expect(contextUsage.omittedHistoryMessages).toBe(3);
     expect(request.some((message) => message.content === "質問 4")).toBe(true);
 
     replies.queue.push([replyFor(4)]);
@@ -764,6 +764,47 @@ describe("ChatRoom", () => {
       .filter((message) => storedSet.has(message.content))
       .map((message) => message.content);
     expect(regeneratedHistory).toEqual(historyInRequest);
+  });
+
+  it("履歴件数の窓が小さくても資料検索と反復判定に要る直近の履歴は残る", async () => {
+    const room = newRoom({ V2_HISTORY_MESSAGES: 3 });
+    const conversationId = newConversation();
+    const keyword = `窓資料${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`;
+    const now = Date.now();
+    await local.d1
+      .prepare(
+        "INSERT INTO v2_lore_entry (id, user_id, character_id, keyword, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .bind(
+        crypto.randomUUID(),
+        LOCAL_USER_ID,
+        characterId,
+        keyword,
+        "窓の外へ落ちない資料",
+        now,
+        now,
+      )
+      .run();
+
+    for (const [turn, text] of [
+      [1, `${keyword}へ着いた`],
+      [2, "途中の話"],
+      [3, "宿を探す"],
+    ] as const) {
+      replies.queue.push([replyFor(turn)]);
+      const result = await submitAndRun(room, {
+        requestId: `req-lore-window-${turn}-${crypto.randomUUID()}`,
+        conversationId,
+        text,
+      });
+      expect(result.status).toBe("succeeded");
+    }
+
+    const generation = await local.d1
+      .prepare("SELECT request_json FROM v2_generation WHERE conversation_id = ? AND turn = 3")
+      .bind(conversationId)
+      .first<{ request_json: string }>();
+    expect(generation?.request_json).toContain(`【${keyword}】窓の外へ落ちない資料`);
   });
 
   it("受付の次の番号確認は失敗ターンの空判定だけを読み、本文は取り出さない", async () => {

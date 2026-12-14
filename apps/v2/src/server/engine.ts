@@ -24,6 +24,7 @@ import {
   resolveContextBudget,
   createModelChain,
   createTurnGraph,
+  MIN_HISTORY_MESSAGES_FOR_CONTEXT_ASSEMBLY,
   runTurn,
   type HistoryMessage,
   type ModelCandidate,
@@ -369,7 +370,12 @@ export const startTurn = async (
         versionId ?? undefined,
         Boolean(env.MEMORY_QUEUE),
         input.branch === true,
-        resolveContextBudget(contextBudget).historyMessages,
+        // model へ渡す件数とは別に、資料検索と反復判定も同じ履歴配列を見る。
+        // そこだけ unlimited と変わると返答の組み立てまで変わるので、組み立てに要る最小行数までは読む。
+        Math.max(
+          resolveContextBudget(contextBudget).historyMessages,
+          MIN_HISTORY_MESSAGES_FOR_CONTEXT_ASSEMBLY,
+        ),
       ),
       input.signal,
     ),

@@ -18,6 +18,7 @@ export {
   EXTEND_BELOW_RATIO,
   maxTokensForTarget,
   MEMORY_QUERY_MAX_CHARS,
+  MIN_HISTORY_MESSAGES_FOR_CONTEXT_ASSEMBLY,
   runTurn,
   streamedCharCap,
   visibleSummaries,
