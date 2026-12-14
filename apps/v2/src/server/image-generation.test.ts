@@ -687,6 +687,18 @@ describe("generateConversationImage", () => {
       }
     });
 
+    it("セーフモードでは修飾語のある腹部の膨張指示を残さない", async () => {
+      const { setSafeMode } = await import("./user-settings");
+      await setPhase("conversation");
+      await setSafeMode(local.d1, "local", true, Date.now());
+      try {
+        const { prompt } = await upstreamFor("お腹を風船みたいにぱんぱんに膨らませて");
+        expect(prompt).not.toContain("お腹を風船みたいにぱんぱんに膨らませて");
+      } finally {
+        await setSafeMode(local.d1, "local", false, Date.now());
+      }
+    });
+
     it("セーフモードでは露出タグを依頼文から外す", async () => {
       const { setSafeMode } = await import("./user-settings");
       await setPhase("conversation");
