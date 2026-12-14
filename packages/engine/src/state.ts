@@ -41,6 +41,8 @@ export const TurnState = new StateSchema({
   turnStartedAt: z.number().nullable().default(null),
   character: z.custom<CharacterSheet>(),
   history: z.array(z.custom<HistoryMessage>()).default(() => []),
+  // store が窓で切って返した時の、切る前の履歴件数。null は store が数えとらん。
+  loadedHistoryMessageCount: z.number().nullable().default(null),
   ledger: z.custom<SceneLedger>(),
   retrieved: z.array(z.string()).default(() => []),
   // 指示文へ実際に入った記憶（入った順・via 付き）。persist が generation の記録へ移し、

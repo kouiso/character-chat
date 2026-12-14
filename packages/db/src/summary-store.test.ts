@@ -246,6 +246,36 @@ describe("v2_summary の読み書き（RIT-72）", () => {
     ]);
   });
 
+  it("loadRecentActiveMessages は失敗ターンを外して、要約の窓を表示中の履歴と揃える", async () => {
+    const conversationId = await newConversation();
+    const store = createD1TurnStore(local.db, OPTS(characterId));
+    for (let turn = 2; turn <= 4; turn += 1) {
+      await store.saveTurn({
+        conversationId,
+        turn,
+        userText: `user ${turn}`,
+        events: makeTurn(`assistant ${turn}`),
+        ledger: LEDGER,
+      });
+    }
+    // chunk が無い返信は空の assistant 行だけ残る失敗ターン。エンジンの履歴には入らん。
+    await store.saveTurn({
+      conversationId,
+      turn: 5,
+      userText: "user 5",
+      events: [makeTurn("assistant 5")[0]],
+      ledger: LEDGER,
+    });
+
+    const recent = await loadRecentActiveMessages(local.db, conversationId, 4);
+    expect(recent.map((row) => `${row.turn}:${row.role}`)).toEqual([
+      "3:user",
+      "3:assistant",
+      "4:user",
+      "4:assistant",
+    ]);
+  });
+
   it("saveTurn の置き換え経路で、置き換えたターン以降を覆う要約が無効になる（FR-7）", async () => {
     const conversationId = await newConversation();
     const store = createD1TurnStore(local.db, OPTS(characterId));

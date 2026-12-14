@@ -905,7 +905,12 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
     new StateGraph(TurnState)
       .addNode("intake", async (state) => {
         const loaded = await deps.store.load(state.conversationId);
-        return { history: loaded.history, ledger: loaded.ledger, turn: loaded.turn };
+        return {
+          history: loaded.history,
+          loadedHistoryMessageCount: loaded.historyMessageCount ?? null,
+          ledger: loaded.ledger,
+          turn: loaded.turn,
+        };
       })
       .addNode("ledger_update", (state) => {
         const label = state.userText.slice(0, 60);
@@ -957,10 +962,15 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           soloReaction: deps.soloReaction,
           foreshadowUnlock: (state.foreshadowContext?.candidates.length ?? 0) > 0,
         });
-        const { messages, omittedMessages, oldestIncludedTurn } = buildConversationContext(
+        const { messages, oldestIncludedTurn } = buildConversationContext(
           state.history,
           state.userText,
           deps.contextBudget,
+        );
+        const selectedHistoryMessages = messages.length - 1;
+        const omittedMessages = Math.max(
+          0,
+          (state.loadedHistoryMessageCount ?? state.history.length) - selectedHistoryMessages,
         );
         const budget = resolveContextBudget(deps.contextBudget);
         const { summaryBlock, memoryBlock, documentsBlock, foreshadowBlock, personaBlock } =

@@ -1535,6 +1535,101 @@ describe("createD1TurnStore", () => {
     ).resolves.toEqual({ exists: false, turn: 1 });
   });
 
+  it("エンジンへ渡す履歴は指定した窓の件数で頭打ちになり、死んだ末尾ターンを数えない", async () => {
+    const conversationId = newConversationId();
+    for (const turn of [1, 2, 3, 4]) {
+      await store.saveTurn({
+        conversationId,
+        turn,
+        userText: `user ${turn}`,
+        events: chunkEvents(turn),
+        ledger: ledgerAt(turn),
+      });
+    }
+    await store.saveTurn({
+      conversationId,
+      turn: 5,
+      userText: "失敗した質問",
+      events: deadTurnEvents(5, " "),
+      ledger: ledgerAt(5),
+    });
+    const unlimited = await store.load(conversationId);
+
+    const contentReads: number[] = [];
+    const spiedD1 = new Proxy(local.d1, {
+      get(target, property) {
+        if (property === "prepare") {
+          return (query: string) => {
+            const watch = (statement: D1PreparedStatement): D1PreparedStatement =>
+              new Proxy(statement, {
+                get(statementTarget, statementProperty) {
+                  const value = Reflect.get(statementTarget, statementProperty, statementTarget);
+                  if (statementProperty === "bind" && typeof value === "function") {
+                    return (...bindings: unknown[]) =>
+                      watch(value.apply(statementTarget, bindings));
+                  }
+                  if (
+                    (statementProperty === "all" || statementProperty === "raw") &&
+                    typeof value === "function"
+                  ) {
+                    return async (...args: unknown[]) => {
+                      const result = await value.apply(statementTarget, args);
+                      if (query.includes("v2_message") && query.includes("content")) {
+                        const rows = Array.isArray(result) ? result : result.results;
+                        contentReads.push(rows?.length ?? 0);
+                      }
+                      return result;
+                    };
+                  }
+                  return typeof value === "function" ? value.bind(statementTarget) : value;
+                },
+              });
+            return watch(target.prepare(query));
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const limitedStore = createD1TurnStore(createDb(spiedD1), {
+      ...storeOpts(),
+      historyMessageLimit: 5,
+    });
+    const limited = await limitedStore.load(conversationId);
+
+    expect(limited.history).toEqual(unlimited.history.slice(-5));
+    expect(limited.historyMessageCount).toBe(unlimited.history.length);
+    expect(limited.turn).toBe(unlimited.turn);
+    expect(limited.ledger).toEqual(unlimited.ledger);
+    expect(contentReads).not.toEqual([0]);
+    expect(Math.max(...contentReads)).toBeLessThanOrEqual(5);
+  });
+
+  it("再生成用の読込も beforeTurn の中で同じ窓だけを返す", async () => {
+    const conversationId = newConversationId();
+    for (const turn of [1, 2, 3, 4]) {
+      await store.saveTurn({
+        conversationId,
+        turn,
+        userText: `user ${turn}`,
+        events: chunkEvents(turn),
+        ledger: ledgerAt(turn),
+      });
+    }
+    const unlimitedRetry = createD1TurnStore(local.db, { ...storeOpts(), beforeTurn: 3 });
+    const limitedRetry = createD1TurnStore(local.db, {
+      ...storeOpts(),
+      beforeTurn: 3,
+      historyMessageLimit: 3,
+    });
+
+    const unlimited = await unlimitedRetry.load(conversationId);
+    const limited = await limitedRetry.load(conversationId);
+    expect(limited.history).toEqual(unlimited.history.slice(-3));
+    expect(limited.turn).toBe(unlimited.turn);
+    expect(limited.ledger).toEqual(unlimited.ledger);
+  });
+
   it("専用の問い合わせは別のキャラや利用者の会話を拒否する", async () => {
     const conversationId = newConversationId();
     await store.saveTurn({

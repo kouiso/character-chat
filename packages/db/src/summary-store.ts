@@ -6,6 +6,7 @@
 // redact_pending = 1 の間は指示文から外し、伏せ直しジョブが書き直してから戻す。
 import { and, asc, desc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
 
+import { deadTurnExclusionSql } from "./turn-dead-sql";
 import { v2MemoryTombstoneTable, v2MessageTable, v2SummaryTable } from "./v2-schema";
 
 import type { V2Db } from "./client";
@@ -84,7 +85,13 @@ export const loadRecentActiveMessages = async (
       content: v2MessageTable.content,
     })
     .from(v2MessageTable)
-    .where(and(eq(v2MessageTable.conversationId, conversationId), eq(v2MessageTable.active, 1)))
+    .where(
+      and(
+        eq(v2MessageTable.conversationId, conversationId),
+        eq(v2MessageTable.active, 1),
+        deadTurnExclusionSql({ conversationId }),
+      ),
+    )
     .orderBy(desc(v2MessageTable.turn), desc(userFirst))
     .limit(limit);
   return rows.reverse();

@@ -5,6 +5,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { FakeListChatModel } from "@langchain/core/utils/testing";
+import { fakeResponsesFromEnv } from "@v2/engine";
 import { PROMPT_VERSION } from "@v2/prompt";
 import { createDb, loadCharacter } from "@v2/db";
 import { judgeChunk, extractVoice } from "@v2/judge";
@@ -23,6 +24,8 @@ const SECOND_REPLY =
   "<response><action>マフラーをほどいて、隣の椅子をそっと引いた。</action><dialogue>座って。今日あったこと、全部聞かせてよ。</dialogue><inner>帰ってきてくれて、ほんまに嬉しい。</inner></response>";
 const THIRD_REPLY =
   "<response><action>湯呑みを両手で包んで、柔らかく目を細めた。</action><dialogue>慌てんでいいよ。順番に話してくれたら、ちゃんと聞くから。</dialogue><inner>ここでは急がせんでいい。そう伝えたい。</inner></response>";
+
+const replyFor = (turn: number) => fakeResponsesFromEnv({}, turn)[0] ?? VALID_REPLY;
 
 const unlockReply = (candidateId: string) =>
   `<response><action>窓辺から振り向いて、湯気の立つ湯呑みを差し出す。</action><dialogue>おかえり。約束の話、覚えててくれたんやね。</dialogue><inner>ずっと隠してたことを話す覚悟がようやくできた。</inner><unlock id="${candidateId}"/><unlock id="unknown"/><unlock id="already"/></response>`;
@@ -88,6 +91,7 @@ const { LOCAL_USER_ID } = await import("./identity");
 const { loadHistory } = await import("./engine");
 const { handleChatRequest, handleHistoryRequest, handleWithdrawRequest } =
   await import("./api-chat");
+const { handleBranchAction } = await import("./api-branch");
 
 const HistoryBodySchema = z
   .object({ turn: z.number(), storedTurn: z.unknown().optional() })
@@ -562,6 +566,74 @@ describe("ChatRoom", () => {
       content: "ただいま",
     });
     expect(saved.history[1]?.content).toContain("おかえり");
+  });
+
+  it("長い会話では履歴窓の件数だけを読み、要約の無い会話でもモデルへ渡る履歴は同じ窓になる", async () => {
+    const room = newRoom({ V2_HISTORY_MESSAGES: 3 });
+    const conversationId = newConversation();
+    for (const turn of [1, 2, 3, 4]) {
+      replies.queue.push([replyFor(turn)]);
+      const result = await submitAndRun(room, {
+        requestId: `req-window-${turn}-${crypto.randomUUID()}`,
+        conversationId,
+        text: `質問 ${turn}`,
+      });
+      expect(result.status).toBe("succeeded");
+    }
+
+    const stored = await local.d1
+      .prepare(
+        "SELECT content FROM v2_message WHERE conversation_id = ? AND active = 1 AND turn < 4 ORDER BY turn, case when role = 'user' then 0 else 1 end",
+      )
+      .bind(conversationId)
+      .all<{ content: string }>();
+    const storedContents = (stored.results ?? []).map((row) => row.content);
+    const generation = await local.d1
+      .prepare(
+        "SELECT request_json, context_usage_json FROM v2_generation WHERE conversation_id = ? AND turn = 4",
+      )
+      .bind(conversationId)
+      .first<{ request_json: string; context_usage_json: string }>();
+    const contextUsage = JSON.parse(generation?.context_usage_json ?? "{}") as {
+      omittedHistoryMessages?: number;
+    };
+    const request = JSON.parse(generation?.request_json ?? "[]") as {
+      role: string;
+      content: string;
+    }[];
+    const storedSet = new Set(storedContents);
+    const historyInRequest = request
+      .filter((message) => storedSet.has(message.content))
+      .map((message) => message.content);
+
+    expect(historyInRequest).toEqual(storedContents.slice(-3));
+    expect(historyInRequest).toHaveLength(3);
+    expect(contextUsage.omittedHistoryMessages).toBe(3);
+    expect(request.some((message) => message.content === "質問 4")).toBe(true);
+
+    replies.queue.push([replyFor(4)]);
+    const regenerated = await handleBranchAction(
+      characterId,
+      new Request("https://example.com/api/chat/c/branch", {
+        method: "POST",
+        body: JSON.stringify({ action: "regenerate", conversationId, turn: 4 }),
+      }),
+    );
+    expect(regenerated.status).toBe(200);
+    const regeneratedGeneration = await local.d1
+      .prepare(
+        "SELECT request_json FROM v2_generation WHERE conversation_id = ? AND turn = 4 ORDER BY created_at DESC, rowid DESC LIMIT 1",
+      )
+      .bind(conversationId)
+      .first<{ request_json: string }>();
+    const regeneratedRequest = JSON.parse(regeneratedGeneration?.request_json ?? "[]") as {
+      role: string;
+      content: string;
+    }[];
+    const regeneratedHistory = regeneratedRequest
+      .filter((message) => storedSet.has(message.content))
+      .map((message) => message.content);
+    expect(regeneratedHistory).toEqual(historyInRequest);
   });
 
   it("受付の次の番号確認は失敗ターンの空判定だけを読み、本文は取り出さない", async () => {

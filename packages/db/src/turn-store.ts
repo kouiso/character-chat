@@ -13,6 +13,7 @@ import { recomputeSupersessionStatements } from "./memory-supersession";
 import { generationMemoryStatements } from "./memory-use-store";
 import { invalidateSummariesFromStatement } from "./summary-store";
 import { splitDeadTurns } from "./turn-dead-split";
+import { deadTurnExclusionSql, JS_TRIM_CODEPOINTS } from "./turn-dead-sql";
 import {
   v2ChunkTable,
   v2ConversationTable,
@@ -174,7 +175,13 @@ export type TurnEvent =
     }
   | { type: "error"; message: string };
 
-export type TurnStoreLoaded = { history: HistoryMessage[]; ledger: SceneLedger; turn: number };
+export type TurnStoreLoaded = {
+  history: HistoryMessage[];
+  ledger: SceneLedger;
+  turn: number;
+  // 読込を窓で切った時も、窓の外に出た件数の記録を正しく保つための全件数。
+  historyMessageCount?: number;
+};
 
 export type SaveTurnInput = {
   conversationId: string;
@@ -204,6 +211,8 @@ export type D1TurnStoreOptions = {
   characterVersionId?: string;
   promptVersion: string;
   beforeTurn?: number;
+  // engine が使う履歴件数の上限。省略した従来の読込は全件返す（画面や検証用のstoreと混ざらんように）。
+  historyMessageLimit?: number;
   extractMemory?: boolean;
   // RIT-202: true の時 saveTurn は assistant 行だけを同じ (conv,turn,role) の新しい枝
   // （branch_no+1・active=1）として保存し、既存枝は眠らせる。user 行と同一ターンの
@@ -521,54 +530,87 @@ export const loadLatestLedger = async (
 
 export type ConversationTurnState = { exists: boolean; turn: number };
 
+type TurnAggregateRow = {
+  turn: number;
+  hasUser: number;
+  assistants: number;
+  emptyAssistants: number;
+  rowCount: number;
+};
+
+type ConversationTurnStats = ConversationTurnState & {
+  lastLiveTurn: number;
+  liveMessageCount: number;
+};
+
 // 受付と復旧で必要なのは会話の有無と次の番号だけ。本文まで読むと長い会話ほど
 // 受付が重くなるので、空かどうかの判定だけを SQL へ寄せて本文そのものは返さない。
-// SQLite の trim() 既定は半角空白だけなので、JS の trim と同じ空白を明示する。
-const JS_TRIM_CODEPOINTS =
-  "char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279)";
+const isDeadTurnAggregate = (row: TurnAggregateRow): boolean =>
+  row.hasUser === 1 && row.assistants > 0 && row.emptyAssistants === row.assistants;
+
+const readConversationTurnStats = async (
+  db: V2Db,
+  opts: D1TurnStoreOptions,
+  conversationId: string,
+): Promise<ConversationTurnStats> => {
+  const [conversation] = await db
+    .select({ userId: v2ConversationTable.userId, characterId: v2ConversationTable.characterId })
+    .from(v2ConversationTable)
+    .where(eq(v2ConversationTable.id, conversationId));
+  if (!conversation) {
+    return { exists: false, turn: 1, lastLiveTurn: 0, liveMessageCount: 0 };
+  }
+  if (conversation.userId !== opts.userId || conversation.characterId !== opts.characterId) {
+    throw new ConversationAccessError();
+  }
+  const rows = (
+    await db
+      .select({
+        turn: v2MessageTable.turn,
+        hasUser:
+          sql<number>`max(case when ${v2MessageTable.role} = 'user' then 1 else 0 end)`.mapWith(
+            Number,
+          ),
+        assistants:
+          sql<number>`count(case when ${v2MessageTable.role} = 'assistant' then 1 end)`.mapWith(
+            Number,
+          ),
+        emptyAssistants:
+          sql<number>`count(case when ${v2MessageTable.role} = 'assistant' and trim(${v2MessageTable.content}, ${sql.raw(JS_TRIM_CODEPOINTS)}) = '' then 1 end)`.mapWith(
+            Number,
+          ),
+        rowCount: sql<number>`count(*)`.mapWith(Number),
+      })
+      .from(v2MessageTable)
+      .where(
+        and(
+          eq(v2MessageTable.conversationId, conversationId),
+          eq(v2MessageTable.active, 1),
+          opts.beforeTurn === undefined ? undefined : lt(v2MessageTable.turn, opts.beforeTurn),
+        ),
+      )
+      .groupBy(v2MessageTable.turn)
+  ).sort((a, b) => a.turn - b.turn);
+
+  const maxTurn = Math.max(0, ...rows.map((row) => row.turn));
+  const latest = rows.find((row) => row.turn === maxTurn);
+  const maxIsDead = Boolean(latest && isDeadTurnAggregate(latest));
+  const liveRows = rows.filter((row) => !isDeadTurnAggregate(row));
+  return {
+    exists: true,
+    turn: maxIsDead ? maxTurn : maxTurn + 1,
+    lastLiveTurn: Math.max(0, ...liveRows.map((row) => row.turn)),
+    liveMessageCount: liveRows.reduce((total, row) => total + row.rowCount, 0),
+  };
+};
 
 export const readConversationTurnState = async (
   db: V2Db,
   opts: D1TurnStoreOptions,
   conversationId: string,
 ): Promise<ConversationTurnState> => {
-  const [conversation] = await db
-    .select({ userId: v2ConversationTable.userId, characterId: v2ConversationTable.characterId })
-    .from(v2ConversationTable)
-    .where(eq(v2ConversationTable.id, conversationId));
-  if (!conversation) return { exists: false, turn: 1 };
-  if (conversation.userId !== opts.userId || conversation.characterId !== opts.characterId) {
-    throw new ConversationAccessError();
-  }
-  const rows = await db
-    .select({
-      turn: v2MessageTable.turn,
-      hasUser:
-        sql<number>`max(case when ${v2MessageTable.role} = 'user' then 1 else 0 end)`.mapWith(
-          Number,
-        ),
-      assistants:
-        sql<number>`count(case when ${v2MessageTable.role} = 'assistant' then 1 end)`.mapWith(
-          Number,
-        ),
-      emptyAssistants:
-        sql<number>`count(case when ${v2MessageTable.role} = 'assistant' and trim(${v2MessageTable.content}, ${sql.raw(JS_TRIM_CODEPOINTS)}) = '' then 1 end)`.mapWith(
-          Number,
-        ),
-    })
-    .from(v2MessageTable)
-    .where(and(eq(v2MessageTable.conversationId, conversationId), eq(v2MessageTable.active, 1)))
-    .groupBy(v2MessageTable.turn);
-
-  const maxTurn = Math.max(0, ...rows.map((row) => row.turn));
-  const latest = rows.find((row) => row.turn === maxTurn);
-  const maxIsDead = Boolean(
-    latest &&
-    latest.hasUser === 1 &&
-    latest.assistants > 0 &&
-    latest.emptyAssistants === latest.assistants,
-  );
-  return { exists: true, turn: maxIsDead ? maxTurn : maxTurn + 1 };
+  const stats = await readConversationTurnStats(db, opts, conversationId);
+  return { exists: stats.exists, turn: stats.turn };
 };
 
 export type DisplayHistoryRow = {
@@ -1077,69 +1119,166 @@ const saveTurnMainLine = async (args: {
   return { chunkSendAt: sendTimes };
 };
 
+const selectMessageWindow = (
+  db: V2Db,
+  opts: D1TurnStoreOptions,
+  conversationId: string,
+  limit: number,
+) =>
+  db
+    .select({
+      turn: v2MessageTable.turn,
+      role: v2MessageTable.role,
+      content: v2MessageTable.content,
+    })
+    .from(v2MessageTable)
+    .where(
+      and(
+        eq(v2MessageTable.conversationId, conversationId),
+        eq(v2MessageTable.active, 1),
+        opts.beforeTurn === undefined ? undefined : lt(v2MessageTable.turn, opts.beforeTurn),
+        deadTurnExclusionSql({ conversationId, beforeTurn: opts.beforeTurn }),
+      ),
+    )
+    .orderBy(desc(v2MessageTable.turn), desc(userFirst))
+    .limit(limit);
+
+const selectAllActiveMessages = (db: V2Db, opts: D1TurnStoreOptions, conversationId: string) =>
+  db
+    .select({
+      turn: v2MessageTable.turn,
+      role: v2MessageTable.role,
+      content: v2MessageTable.content,
+    })
+    .from(v2MessageTable)
+    .where(
+      and(
+        eq(v2MessageTable.conversationId, conversationId),
+        eq(v2MessageTable.active, 1),
+        opts.beforeTurn === undefined ? undefined : lt(v2MessageTable.turn, opts.beforeTurn),
+      ),
+    )
+    .orderBy(asc(v2MessageTable.turn), userFirst);
+
+const emptyTurnLoad = (withCount: boolean): TurnStoreLoaded => ({
+  history: [],
+  ledger: emptyLedger(),
+  turn: 1,
+  ...(withCount ? { historyMessageCount: 0 } : {}),
+});
+
+const readWindowTurnStats = async (
+  db: V2Db,
+  opts: D1TurnStoreOptions,
+  conversationId: string,
+): Promise<ConversationTurnStats | null> => {
+  if (opts.historyMessageLimit === undefined) return null;
+  return readConversationTurnStats(db, opts, conversationId);
+};
+
+const selectRecentLedgerRows = (db: V2Db, opts: D1TurnStoreOptions, conversationId: string) =>
+  db
+    .select({ turn: v2LedgerTable.turn, ledgerJson: v2LedgerTable.ledgerJson })
+    .from(v2LedgerTable)
+    .where(
+      and(
+        eq(v2LedgerTable.conversationId, conversationId),
+        opts.beforeTurn === undefined ? undefined : lt(v2LedgerTable.turn, opts.beforeTurn),
+      ),
+    )
+    .orderBy(desc(v2LedgerTable.turn))
+    // 先頭が壊れとった時に一個前へ遡れるよう直近3件まで取る（それでも駄目なら初期台帳）。
+    .limit(3);
+
+const selectMessagesForLoad = (
+  db: V2Db,
+  opts: D1TurnStoreOptions,
+  conversationId: string,
+  turnStats: ConversationTurnStats | null,
+) => {
+  if (turnStats)
+    return selectMessageWindow(db, opts, conversationId, opts.historyMessageLimit ?? 0);
+  return selectAllActiveMessages(db, opts, conversationId);
+};
+
+const orderMessagesForHistory = <T>(rows: T[], turnStats: ConversationTurnStats | null): T[] => {
+  if (!turnStats) return rows;
+  return rows.reverse();
+};
+
+const turnNumbersOf = (
+  turnStats: ConversationTurnStats | null,
+  split: { lastLiveTurn: number; nextTurn: number },
+): { lastLiveTurn: number; nextTurn: number } => {
+  if (!turnStats) return split;
+  return { lastLiveTurn: turnStats.lastLiveTurn, nextTurn: turnStats.turn };
+};
+
+const resolveLedgerRows = async (
+  db: V2Db,
+  conversationId: string,
+  ledgerRows: { turn: number; ledgerJson: string }[],
+  lastLiveTurn: number,
+): Promise<{ turn: number; ledgerJson: string }[]> => {
+  const latest = ledgerRows[0];
+  if (!latest || latest.turn <= lastLiveTurn) return ledgerRows;
+  return db
+    .select({ turn: v2LedgerTable.turn, ledgerJson: v2LedgerTable.ledgerJson })
+    .from(v2LedgerTable)
+    .where(
+      and(eq(v2LedgerTable.conversationId, conversationId), lte(v2LedgerTable.turn, lastLiveTurn)),
+    )
+    .orderBy(desc(v2LedgerTable.turn))
+    .limit(3);
+};
+
+const resultTurnOf = (opts: D1TurnStoreOptions, turnNumbers: { nextTurn: number }): number => {
+  if (opts.beforeTurn !== undefined) return opts.beforeTurn;
+  return turnNumbers.nextTurn;
+};
+
 export const createD1TurnStore = (db: V2Db, opts: D1TurnStoreOptions): TurnStore => ({
   load: async (conversationId) => {
-    await assertConversationOwner(db, opts, conversationId);
-    const [conversationRows, messageRows, ledgerRows] = await db.batch([
+    // 窓つきの読込でも、次の番号・末尾の失敗ターン・台帳の基準は全履歴の metadata から決める。
+    // 本文を返すのは窓に入る行だけに限り、metadata は turn ごとの件数と空判定へ畳む。
+    const turnStats = await readWindowTurnStats(db, opts, conversationId);
+    if (turnStats && !turnStats.exists) return emptyTurnLoad(Boolean(turnStats));
+    if (!turnStats) await assertConversationOwner(db, opts, conversationId);
+    const [conversationRows, fetchedMessageRows, ledgerRows] = await db.batch([
       db
         .select({ id: v2ConversationTable.id })
         .from(v2ConversationTable)
         .where(eq(v2ConversationTable.id, conversationId)),
-      db
-        .select({
-          turn: v2MessageTable.turn,
-          role: v2MessageTable.role,
-          content: v2MessageTable.content,
-        })
-        .from(v2MessageTable)
-        .where(
-          and(
-            eq(v2MessageTable.conversationId, conversationId),
-            eq(v2MessageTable.active, 1),
-            opts.beforeTurn === undefined ? undefined : lt(v2MessageTable.turn, opts.beforeTurn),
-          ),
-        )
-        .orderBy(asc(v2MessageTable.turn), userFirst),
-      db
-        .select({ turn: v2LedgerTable.turn, ledgerJson: v2LedgerTable.ledgerJson })
-        .from(v2LedgerTable)
-        .where(
-          and(
-            eq(v2LedgerTable.conversationId, conversationId),
-            opts.beforeTurn === undefined ? undefined : lt(v2LedgerTable.turn, opts.beforeTurn),
-          ),
-        )
-        .orderBy(desc(v2LedgerTable.turn))
-        // 先頭が壊れとった時に一個前へ遡れるよう直近3件まで取る（それでも駄目なら初期台帳）。
-        .limit(3),
+      selectMessagesForLoad(db, opts, conversationId, turnStats),
+      selectRecentLedgerRows(db, opts, conversationId),
     ]);
-    if (conversationRows.length === 0) {
-      return { history: [], ledger: emptyLedger(), turn: 1 };
-    }
-    const { live, lastLiveTurn, nextTurn } = splitDeadTurns(messageRows);
-    const history = live.map((row): HistoryMessage => ({
+    const messageRows = orderMessagesForHistory(fetchedMessageRows, turnStats);
+    if (conversationRows.length === 0) return emptyTurnLoad(Boolean(turnStats));
+    const split = splitDeadTurns(messageRows);
+    const turnNumbers = turnNumbersOf(turnStats, {
+      lastLiveTurn: split.lastLiveTurn,
+      nextTurn: split.nextTurn,
+    });
+    const history = split.live.map((row): HistoryMessage => ({
       role: row.role,
       content: row.content,
       turn: row.turn,
     }));
-    const ledgerRowsResolved =
-      ledgerRows[0] && ledgerRows[0].turn > lastLiveTurn
-        ? await db
-            .select({ turn: v2LedgerTable.turn, ledgerJson: v2LedgerTable.ledgerJson })
-            .from(v2LedgerTable)
-            .where(
-              and(
-                eq(v2LedgerTable.conversationId, conversationId),
-                lte(v2LedgerTable.turn, lastLiveTurn),
-              ),
-            )
-            .orderBy(desc(v2LedgerTable.turn))
-            .limit(3)
-        : ledgerRows;
+    const ledgerRowsResolved = await resolveLedgerRows(
+      db,
+      conversationId,
+      ledgerRows,
+      turnNumbers.lastLiveTurn,
+    );
     const ledger = pickLedger(ledgerRowsResolved, conversationId);
     // beforeTurn は呼び出し側（ChatRoom の job）が演じる番号を決めた後の読込。窓の中の末尾が
     // 失敗ターンでも番号を下げると、job と別の turn へ保存してしまう。
-    return { history, ledger, turn: opts.beforeTurn ?? nextTurn };
+    return {
+      history,
+      ledger,
+      turn: resultTurnOf(opts, turnNumbers),
+      ...(turnStats ? { historyMessageCount: turnStats.liveMessageCount } : {}),
+    };
   },
 
   saveTurn: async (input) => {
