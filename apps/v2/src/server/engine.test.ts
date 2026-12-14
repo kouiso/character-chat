@@ -15,6 +15,7 @@ const captured = vi.hoisted(() => ({
     | ((conversationId: string, query: string) => Promise<unknown>)
     | undefined,
   memoryScopes: [] as { topK?: number }[],
+  storeOptions: undefined as { historyMessageLimit?: number } | undefined,
 }));
 const loreState = vi.hoisted(() => ({
   scopes: [] as { userId: string; characterId: string }[],
@@ -45,7 +46,10 @@ vi.mock("./character-data.server", () => ({
 vi.mock("@v2/db", async (importOriginal) => ({
   ...(await importOriginal<typeof V2Db>()),
   createDb: () => ({}),
-  createD1TurnStore: () => ({}),
+  createD1TurnStore: (_db: unknown, opts: { historyMessageLimit?: number }) => {
+    captured.storeOptions = opts;
+    return {};
+  },
   listLegacySourceUserIds: async () => [],
   listLoreEntries: async (_db: unknown, scope: { userId: string; characterId: string }) => {
     loreState.scopes.push(scope);
@@ -116,6 +120,7 @@ beforeEach(() => {
   captured.retrieveLoreEntries = undefined;
   captured.retrieveMemories = undefined;
   captured.memoryScopes = [];
+  captured.storeOptions = undefined;
   loreState.scopes = [];
   loreState.entries = [];
   loreState.error = undefined;
@@ -153,6 +158,26 @@ describe("startTurn の履歴予算", () => {
     await start();
     expect({ ...DEFAULT_CONTEXT_BUDGET, ...captured.budget }).toEqual(DEFAULT_CONTEXT_BUDGET);
     expect(() => buildConversationContext([], "今", captured.budget)).not.toThrow();
+  });
+
+  it("履歴件数の窓が組み立て用の最小件数より小さい時は最小件数だけ読む", async () => {
+    platform.env = {
+      APP_ENV: "test",
+      V2_FAKE_MODEL: "1",
+      V2_HISTORY_MESSAGES: 6,
+    };
+    await start();
+    expect(captured.storeOptions?.historyMessageLimit).toBe(12);
+  });
+
+  it("履歴件数の窓が組み立て用の最小件数より大きい時はその件数だけ読む", async () => {
+    platform.env = {
+      APP_ENV: "test",
+      V2_FAKE_MODEL: "1",
+      V2_HISTORY_MESSAGES: 20,
+    };
+    await start();
+    expect(captured.storeOptions?.historyMessageLimit).toBe(20);
   });
 
   it("wrangler.jsonc の数値をそのまま使う", async () => {

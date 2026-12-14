@@ -183,6 +183,11 @@ export const samplingForPhase = (phase: ScenePhase): SamplingOptions => ({
 // chunks を毎ターン空に戻す）。
 export const HISTORY_TURNS_FOR_REPETITION = 6;
 
+// 返答の組み立ては model へ渡す履歴以外にも、反復判定（直前 6 ターンの assistant）と
+// 資料検索（直近 4 行）へ同じ履歴を使う。保存は user/assistant を 1 batch で書くので、
+// 生きた履歴 12 行あれば件数窓を小さく設定しても unlimited と同じ部品へ渡せる。
+export const MIN_HISTORY_MESSAGES_FOR_CONTEXT_ASSEMBLY = HISTORY_TURNS_FOR_REPETITION * 2;
+
 const previousTurnChunks = (history: HistoryMessage[]): string[] =>
   history
     .filter((message) => message.role === "assistant")

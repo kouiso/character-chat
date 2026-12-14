@@ -21,8 +21,10 @@ import {
 import type { AiRun } from "@v2/judge";
 import {
   contextBudgetFromEnv,
+  resolveContextBudget,
   createModelChain,
   createTurnGraph,
+  MIN_HISTORY_MESSAGES_FOR_CONTEXT_ASSEMBLY,
   runTurn,
   type HistoryMessage,
   type ModelCandidate,
@@ -137,6 +139,7 @@ const createStore = (
   characterVersionId?: string,
   extractMemory = false,
   branch = false,
+  historyMessageLimit?: number,
 ): TurnStore =>
   createD1TurnStore(db, {
     userId: LOCAL_USER_ID,
@@ -146,6 +149,7 @@ const createStore = (
     characterVersionId,
     extractMemory,
     branch,
+    historyMessageLimit,
   });
 
 export type StartTurnInput = {
@@ -286,6 +290,7 @@ export const startTurn = async (
   // graph はターンごとに組む。前ターンの状態は intake が D1 から読み直すので checkpointer に
   // 残す必要が無く、character ごとの store を持つ graph をプロセスに溜め込まん方が単純。
   const { env } = await getPlatform();
+  const contextBudget = contextBudgetFromEnv(env);
   const graph = createTurnGraph({
     model: models[0].model,
     models,
@@ -299,7 +304,7 @@ export const startTurn = async (
     pov: narrationPov === "first" ? undefined : narrationPov,
     burst: replyStyle === "burst" ? true : undefined,
     userPersona,
-    contextBudget: contextBudgetFromEnv(env),
+    contextBudget,
     // 固定の記憶は vector が無い環境でも指示文へ入れるため、常に渡す（RIT-92）。
     // 中の retrieveMemories が検索箱の部分だけ memoryVectorReady で分ける。
     retrieveMemories: (targetConversationId, query) =>
@@ -365,6 +370,12 @@ export const startTurn = async (
         versionId ?? undefined,
         Boolean(env.MEMORY_QUEUE),
         input.branch === true,
+        // model へ渡す件数とは別に、資料検索と反復判定も同じ履歴配列を見る。
+        // そこだけ unlimited と変わると返答の組み立てまで変わるので、組み立てに要る最小行数までは読む。
+        Math.max(
+          resolveContextBudget(contextBudget).historyMessages,
+          MIN_HISTORY_MESSAGES_FOR_CONTEXT_ASSEMBLY,
+        ),
       ),
       input.signal,
     ),
