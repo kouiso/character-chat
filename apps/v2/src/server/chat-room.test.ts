@@ -368,17 +368,26 @@ describe("ChatRoom", () => {
     expect(replies.calls).toBe(1);
 
     // 掃除の対象にするため仕上げ時刻を保持期限より前へ送る
-    state.sqlite.prepare("UPDATE jobs SET finished_at = ? WHERE id = ?").run(Date.now() - 2000, requestId);
+    state.sqlite
+      .prepare("UPDATE jobs SET finished_at = ? WHERE id = ?")
+      .run(Date.now() - 2000, requestId);
 
     // 再接続。submit の頭で掃除が走り、同じ受付番号の行は本文だけ消えて残る
-    const receipt = await room.submit({ requestId, conversationId, characterId, text: "ただいま帰った" });
+    const receipt = await room.submit({
+      requestId,
+      conversationId,
+      characterId,
+      text: "ただいま帰った",
+    });
     expect(receipt.status).toBe("accepted");
     expect(receipt.created).toBe(false);
     expect(replies.calls).toBe(1);
 
     // 表示は履歴の読み直しで出来る（D1 の message が残っている）
     const history = await loadHistory({ characterId, conversationId });
-    expect(history.history.some((message) => message.content.includes("ただいま帰った"))).toBe(true);
+    expect(history.history.some((message) => message.content.includes("ただいま帰った"))).toBe(
+      true,
+    );
   });
 
   it("finished_at の無い古い完了受付は作成時刻で掃除する", async () => {
