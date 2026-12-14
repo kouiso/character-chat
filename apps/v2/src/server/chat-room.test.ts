@@ -21,6 +21,8 @@ const VALID_REPLY =
 
 const SECOND_REPLY =
   "<response><action>マフラーをほどいて、隣の椅子をそっと引いた。</action><dialogue>座って。今日あったこと、全部聞かせてよ。</dialogue><inner>帰ってきてくれて、ほんまに嬉しい。</inner></response>";
+const THIRD_REPLY =
+  "<response><action>湯呑みを両手で包んで、柔らかく目を細めた。</action><dialogue>慌てんでいいよ。順番に話してくれたら、ちゃんと聞くから。</dialogue><inner>ここでは急がせんでいい。そう伝えたい。</inner></response>";
 
 const unlockReply = (candidateId: string) =>
   `<response><action>窓辺から振り向いて、湯気の立つ湯呑みを差し出す。</action><dialogue>おかえり。約束の話、覚えててくれたんやね。</dialogue><inner>ずっと隠してたことを話す覚悟がようやくできた。</inner><unlock id="${candidateId}"/><unlock id="unknown"/><unlock id="already"/></response>`;
@@ -947,7 +949,16 @@ describe("ChatRoom", () => {
   it("履歴を読む間に別の job が終わっても、古いターン番号で受け付けず読み直す", async () => {
     const room = newRoom();
     const conversationId = newConversation();
-    replies.queue.push([VALID_REPLY], [SECOND_REPLY]);
+    // 会話が無い受付は履歴表まで読まないので、競り合いを作る前に 1 ターン保存する。
+    replies.queue.push([VALID_REPLY]);
+    const first = await submitAndRun(room, {
+      requestId: "req-9-pre",
+      conversationId,
+      text: "最初の送信",
+      characterId,
+    });
+    expect(first.status).toBe("succeeded");
+    replies.queue.push([SECOND_REPLY], [THIRD_REPLY]);
     expect(
       (
         await room.submit({
@@ -976,7 +987,7 @@ describe("ChatRoom", () => {
     platform.env = { ...platform.env, DB: d1 };
     expect(race.armed).toBe(false);
     expect(state.sqlite.prepare("SELECT turn FROM jobs WHERE id = ?").get("req-9b")).toEqual({
-      turn: 2,
+      turn: 3,
     });
     expect(room.readEvents("req-9a", 0).status).toBe("succeeded");
     expect(late.status).toBe("accepted");
@@ -984,17 +995,27 @@ describe("ChatRoom", () => {
     await room.alarm();
     const done = room.readEvents("req-9b", 0);
     expect(done.status).toBe("succeeded");
-    expect(done.events.at(-1)?.event).toMatchObject({ type: "done", turn: 2 });
+    expect(done.events.at(-1)?.event).toMatchObject({ type: "done", turn: 3 });
     const history = await loadHistory({ characterId, conversationId });
     expect(history.history.filter((message) => message.role === "user")).toMatchObject([
-      { turn: 1, role: "user", content: "先の送信" },
-      { turn: 2, role: "user", content: "後の送信" },
+      { turn: 1, role: "user", content: "最初の送信" },
+      { turn: 2, role: "user", content: "先の送信" },
+      { turn: 3, role: "user", content: "後の送信" },
     ]);
   });
 
   it("履歴を読む間に alarm が空振りしても、受け付けた job には次の alarm が残る", async () => {
     const room = newRoom();
     const conversationId = newConversation();
+    // 上と同じく、履歴表を読む状態を先に作る。
+    replies.queue.push([VALID_REPLY]);
+    const first = await submitAndRun(room, {
+      requestId: "req-11-pre",
+      conversationId,
+      text: "最初の送信",
+      characterId,
+    });
+    expect(first.status).toBe("succeeded");
     const d1 = local.d1;
     // 履歴の読み込みが済んだ所で、先に予約された alarm が走り切った状態を作る。
     const { db, state: race } = interruptAfterHistoryRead(d1, async () => {
