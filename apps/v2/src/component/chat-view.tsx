@@ -1053,8 +1053,12 @@ const ChatViewInner = ({
   const [hasOlderHistory, setHasOlderHistory] = useState(false);
   const [loadingOlderHistory, setLoadingOlderHistory] = useState(false);
   const nextBeforeTurnRef = useRef<number | null>(null);
+  // 履歴全体の読み直しごとに進める。遅れて届いた古いページが、新しいページ状態を
+  // 上書きするのを防ぐ。
+  const historyPageGeneration = useRef(0);
 
   const applyLatestHistory = useCallback((history: LoadedChatHistory) => {
+    historyPageGeneration.current += 1;
     nextTurn.current = history.nextTurn;
     bubblesRef.current = history.bubbles;
     setBubbles(history.bubbles);
@@ -1426,6 +1430,7 @@ const ChatViewInner = ({
     const targetConversationId = conversationId.current;
     const beforeTurn = nextBeforeTurnRef.current;
     if (!targetConversationId || beforeTurn === null || loadingOlderHistory) return;
+    const pageGeneration = historyPageGeneration.current;
     setLoadingOlderHistory(true);
     try {
       const older = await loadChatHistory(
@@ -1434,6 +1439,12 @@ const ChatViewInner = ({
         new AbortController().signal,
         { beforeTurn },
       );
+      if (
+        conversationId.current !== targetConversationId ||
+        historyPageGeneration.current !== pageGeneration
+      ) {
+        return;
+      }
       setBubbles((previous) => {
         const merged = prependOlderBubbles(previous, older.bubbles);
         bubblesRef.current = merged;
@@ -1740,6 +1751,7 @@ const ChatViewInner = ({
       setVisibleConversationId(saved.conversationId);
       setPending(saved.pending);
       if (!saved.conversationId) {
+        historyPageGeneration.current += 1;
         setHasOlderHistory(false);
         nextBeforeTurnRef.current = null;
         return;
