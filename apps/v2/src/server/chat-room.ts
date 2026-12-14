@@ -4,7 +4,7 @@ import { DurableObject } from "cloudflare:workers";
 
 import { parseChatSseEvent, type ChatSseEvent } from "../lib/sse-events";
 
-import { loadHistory, loadStoredTurn, startTurn } from "./engine";
+import { loadConversationTurnState, loadStoredTurn, startTurn } from "./engine";
 import { LOCAL_USER_ID } from "./identity";
 import { reportFailure } from "./log";
 import { MEMORY_RETRY_DELAY_MS, publishMemoryJobs } from "./memory-queue";
@@ -232,9 +232,9 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     const digest = await hashInput(input);
     for (let read = 0; read < HISTORY_READ_LIMIT; read++) {
       const version = this.version();
-      const history = await loadHistory(input);
+      const state = await loadConversationTurnState(input);
       const receipt = this.ctx.storage.transactionSync(() =>
-        this.admit(input, digest, history.turn, version),
+        this.admit(input, digest, state.turn, version),
       );
       if (!receipt) continue;
       if (receipt.status === "accepted") {
@@ -719,12 +719,12 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
   }
 
   private async recover(job: Job): Promise<boolean> {
-    const history = await loadHistory({
+    const state = await loadConversationTurnState({
       characterId: job.character_id,
       conversationId: job.conversation_id,
     });
-    if (history.turn < job.turn) throw new TurnFailure("conversation_rewound");
-    return job.kind === "regenerate" ? this.recoverRegenerate(job) : this.recoverSend(job, history);
+    if (state.turn < job.turn) throw new TurnFailure("conversation_rewound");
+    return job.kind === "regenerate" ? this.recoverRegenerate(job) : this.recoverSend(job, state);
   }
 
   // 再生成はターンが進まんので履歴では分からん。そのターンに保存済みの assistant が

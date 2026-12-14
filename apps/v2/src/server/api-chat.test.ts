@@ -21,6 +21,7 @@ const deleteVectors = vi.hoisted(() => vi.fn(async () => undefined));
 const loadHistory = vi.hoisted(() =>
   vi.fn(async () => ({ conversationId: "conv", turn: 1, history: [] })),
 );
+const loadTurnState = vi.hoisted(() => vi.fn(async () => ({ exists: true, turn: 1 })));
 
 vi.mock("./platform", () => ({ getPlatform: async () => platform }));
 vi.mock("./usage-limit", () => ({ checkDailyTurnLimit: usageLimit }));
@@ -32,6 +33,7 @@ vi.mock("@v2/db", async (importOriginal) => ({
 }));
 vi.mock("./engine", async (importOriginal) => ({
   ...(await importOriginal<typeof Engine>()),
+  loadConversationTurnState: loadTurnState,
   loadHistory,
 }));
 
@@ -68,6 +70,8 @@ beforeEach(() => {
   deleteVectors.mockClear();
   loadHistory.mockClear();
   loadHistory.mockResolvedValue({ conversationId: "conv", turn: 1, history: [] });
+  loadTurnState.mockClear();
+  loadTurnState.mockResolvedValue({ exists: true, turn: 1 });
 });
 
 const envWith = (vars: Record<string, unknown>) => ({
@@ -389,7 +393,7 @@ describe("POST /api/chat/:id/stop の保存済みの後片付け（T-2）", () =
 describe("POST /api/chat/:id/stop の境界と入力（T-3）", () => {
   it("URL のキャラと会話が噛み合わんなら 404 で、部屋も D1 も呼ばん", async () => {
     const { ConversationAccessError } = await import("@v2/db");
-    loadHistory.mockRejectedValue(new ConversationAccessError());
+    loadTurnState.mockRejectedValue(new ConversationAccessError());
     platform.env = envWith({});
     const response = await stop();
     expect(response.status).toBe(404);
