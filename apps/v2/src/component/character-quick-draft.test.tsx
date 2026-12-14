@@ -110,7 +110,7 @@ describe("CharacterQuickDraft", () => {
 
   it("端末へ書けない時は理由を見せ、入力を残して移動しない", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ draft: generated })));
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new DOMException("quota", "QuotaExceededError");
     });
     const onGenerated = vi.fn();
@@ -230,7 +230,7 @@ describe("CharacterQuickDraft", () => {
       "fetch",
       vi.fn().mockImplementation(async () => Response.json({ draft: generated })),
     );
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    vi.spyOn(localStorage, "getItem").mockImplementation(() => {
       throw new DOMException("denied", "SecurityError");
     });
     const onGenerated = vi.fn();
