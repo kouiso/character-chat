@@ -56,7 +56,7 @@ describe("readMeetTaste / writeMeetTaste", () => {
   });
 
   it("端末へ書けない時は false を返す", () => {
-    setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    setItemSpy = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new Error("denied");
     });
     expect(writeMeetTaste(["職場"])).toBe(false);
