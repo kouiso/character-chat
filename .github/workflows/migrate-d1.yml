@@ -16,6 +16,9 @@ concurrency:
   group: migrate-d1-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   migrate:
     name: Apply D1 migrations (remote, manual approval)
@@ -38,6 +41,14 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Record D1 Time Travel bookmark
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is not set."
+            exit 1
+          fi
+          pnpm exec wrangler d1 time-travel info adult-ai-db
 
       - name: Apply D1 migrations (remote)
         run: |

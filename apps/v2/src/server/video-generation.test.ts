@@ -6,7 +6,12 @@ import { v2ConversationTable, v2MessageTable } from "@v2/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
-import { characterTable } from "../../../../src/schema/character";
+import {
+  createCharacterWithVersion,
+  deleteCharacterWithVersions,
+} from "../../../../packages/db/src/character-version-store";
+import { characterContentSchema } from "../../../../packages/db/src/character-version";
+import { ensureLocalUser } from "../../../../packages/db/src/local-user";
 
 import { pollVideoGeneration, startVideoGeneration } from "./video-generation";
 
@@ -144,8 +149,21 @@ describe("画像→動画変換", () => {
 
   beforeAll(async () => {
     local = await openLocalD1();
-    const chars = await local.db.select({ id: characterTable.id }).from(characterTable).limit(1);
-    charId = chars[0].id;
+    await ensureLocalUser(local.db);
+    // 既存の seed キャラは移行元名義なので、空の store では ownerIds に入らない。
+    // 実行順や seed の有無へ寄らず、このテストだけの local 所有キャラを作る。
+    const character = await createCharacterWithVersion(
+      local.db,
+      "local",
+      characterContentSchema.parse({
+        name: "動画変換テストキャラ",
+        personality: "穏やか。",
+        speechStyle: "簡潔な日本語。",
+        greeting: "こんにちは。",
+        privateNotes: "メモ。",
+      }),
+    );
+    charId = character.id;
     await local.db.insert(v2ConversationTable).values({
       id: "rit190-conv",
       userId: "local",
@@ -205,6 +223,9 @@ describe("画像→動画変換", () => {
       local.d1.prepare("DELETE FROM v2_message WHERE conversation_id = ?").bind("rit190-conv"),
       local.d1.prepare("DELETE FROM v2_conversation WHERE id = ?").bind("rit190-conv"),
     ]);
+    expect(await deleteCharacterWithVersions(local.db, { id: charId, userId: "local" })).toBe(
+      "deleted",
+    );
     await local.dispose();
   });
 
