@@ -618,7 +618,13 @@ describe("ChatView", () => {
 
   it("未読み込みの古い発言のしおりを選ぶと、対象のページを読んでから移動する", async () => {
     writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
-    const scrollSpy = vi.fn();
+    const scrollSpy = vi.fn(function (this: HTMLElement) {
+      const log = this.closest(".v2-chat-log");
+      if (log instanceof HTMLElement) {
+        log.scrollTop = 100;
+        fireEvent.scroll(log);
+      }
+    });
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
       configurable: true,
       value: scrollSpy,
@@ -662,6 +668,11 @@ describe("ChatView", () => {
     );
     render(<ChatView characterId="a" characterName="案内役" />);
     await screen.findByText("新しい返事");
+    const log = document.querySelector<HTMLElement>(".v2-chat-log");
+    if (!log) throw new Error("会話ログがない");
+    Object.defineProperty(log, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(log, "clientHeight", { configurable: true, value: 200 });
+    Object.defineProperty(log, "scrollTop", { configurable: true, writable: true, value: 800 });
 
     fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
     fireEvent.click(screen.getByRole("button", { name: /しおり/ }));
@@ -671,6 +682,7 @@ describe("ChatView", () => {
       expect(document.querySelector('[data-message-id="m-old-assistant"]')).not.toBeNull(),
     );
     expect(scrollSpy).toHaveBeenCalled();
+    expect(log.scrollTop).toBe(100);
   });
 
   it("未読み込みの古い画像を画像履歴から選ぶと、対象のページを読んでから移動する", async () => {

@@ -47,7 +47,7 @@ import { ConversationForeshadowPanel } from "./chat-foreshadow";
 import { ChatHeaderControls } from "./chat-header-controls";
 import { ChatImage } from "./chat-image";
 import { ChatMessage, ChatMessageText } from "./chat-message";
-import { ChatMessageLog } from "./chat-message-log";
+import { ChatMessageLog, type ChatMessageLogHandle } from "./chat-message-log";
 import { LearnedMemoryLink } from "./learned-memory-link";
 import { GalleryPanel } from "./gallery-panel";
 import { LedgerPanel } from "./ledger-panel";
@@ -1066,6 +1066,7 @@ const ChatViewInner = ({
   const revealTexts = useRef<string[] | null>(null);
   const revealCancel = useRef<(() => void) | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const chatLogRef = useRef<ChatMessageLogHandle>(null);
   // RIT-211/212: 音声再生。レイヤ連続再生のハンドルを持ち、再生中キーでボタンを切替える。
   const playbackRef = useRef<VoicePlayback | null>(null);
   const callEndRef = useRef<() => void>(() => {});
@@ -2014,6 +2015,7 @@ const ChatViewInner = ({
   const scrollAfterRender = async (target: () => HTMLElement | undefined) => {
     // 古いページを足した直後は描画がまだなので、1 回イベントループを返してから探す。
     await new Promise((resolve) => setTimeout(resolve, 0));
+    chatLogRef.current?.suspendFollowLatest();
     target()?.scrollIntoView({ block: "center" });
   };
 
@@ -2149,7 +2151,7 @@ const ChatViewInner = ({
         reloadSignal={sceneReload}
         onMoodChanged={() => setSceneReload((count) => count + 1)}
       />
-      <ChatMessageLog key={characterId} busy={busy}>
+      <ChatMessageLog key={characterId} busy={busy} ref={chatLogRef}>
         <OlderHistoryRow
           visible={hasOlderHistory}
           loading={loadingOlderHistory}
