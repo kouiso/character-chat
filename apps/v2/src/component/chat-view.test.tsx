@@ -1681,6 +1681,93 @@ describe("ChatView", () => {
     expect(readChatSession("a").pending).toBeNull();
   });
 
+  it("さかのぼった履歴を残したまま入力へ戻し、取り下げは読み込み済みの先頭ターンを送る", async () => {
+    writeChatSession("a", {
+      version: 1,
+      conversationId: "conversation-a",
+      pending: {
+        characterId: "a",
+        conversationId: "conversation-a",
+        requestId: "request-old",
+        text: "失敗した質問",
+        baseTurn: 5,
+      },
+    });
+    const withdrawBodies: Record<string, unknown>[] = [];
+    const allRows = [
+      { id: "u1", turn: 1, role: "user", content: "一番古い質問" },
+      { id: "a1", turn: 1, role: "assistant", content: "一番古い返事" },
+      { id: "u2", turn: 2, role: "user", content: "古い質問" },
+      { id: "a2", turn: 2, role: "assistant", content: "古い返事" },
+      { id: "u3", turn: 3, role: "user", content: "新しい質問" },
+      { id: "a3", turn: 3, role: "assistant", content: "新しい返事" },
+      { id: "u4", turn: 4, role: "user", content: "最新の質問" },
+      { id: "a4", turn: 4, role: "assistant", content: "最新の返事" },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.endsWith("/withdraw")) {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          withdrawBodies.push(body);
+          const fromTurn = typeof body.fromTurn === "number" ? body.fromTurn : 3;
+          return Response.json({
+            turn: 5,
+            hasMore: fromTurn > 1,
+            nextBeforeTurn: fromTurn > 1 ? fromTurn : null,
+            history: allRows.filter((row) => row.turn >= fromTurn),
+            storedTurn: { turn: 5, user: "失敗した質問", answered: false },
+          });
+        }
+        if (path.includes("/turn?")) {
+          return Response.json({
+            active: null,
+            request: {
+              requestId: "request-old",
+              status: "failed",
+              turn: 5,
+              kind: "send",
+              failureCode: "conflict",
+            },
+          });
+        }
+        if (path.includes("/marks")) return Response.json({ marks: [] });
+        if (!path.includes("/history?")) return Response.json({ turn: 5, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") {
+          return Response.json({
+            turn: 5,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: allRows.filter((row) => row.turn < 3),
+          });
+        }
+        return Response.json({
+          turn: 5,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: allRows.filter((row) => row.turn >= 3),
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("最新の返事");
+    fireEvent.click(screen.getByRole("button", { name: "前の発言を読む" }));
+    await screen.findByText("一番古い返事");
+
+    fireEvent.click(await screen.findByRole("button", { name: "入力に戻す" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "メッセージ" })).toHaveValue("失敗した質問"),
+    );
+    expect(withdrawBodies).toEqual([
+      { conversationId: "conversation-a", requestId: "request-old", fromTurn: 1 },
+    ]);
+    expect(screen.getByText("一番古い返事")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "前の発言を読む" })).toBeNull();
+  });
+
   it("番号が進んでいても、そのターンに残ったのが別の発言なら入力へ戻す", async () => {
     renderTerminalFailure(() =>
       Response.json({
@@ -1703,7 +1790,7 @@ describe("ChatView", () => {
       .filter(([url]) => String(url).endsWith("/withdraw"))
       .map(([, init]) => JSON.parse(String(init?.body)) as { requestId?: string });
     expect(withdrawBodies).toEqual([
-      { conversationId: "conversation-a", requestId: "request-old" },
+      { conversationId: "conversation-a", requestId: "request-old", fromTurn: 1 },
     ]);
     expect(screen.getByText("別のタブへの応答")).toBeInTheDocument();
     expect(readChatSession("a").pending).toBeNull();

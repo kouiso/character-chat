@@ -32,6 +32,7 @@ const BodySchema = z.object({
 const WithdrawSchema = z.object({
   conversationId: z.string().min(1).max(120),
   requestId: z.string().min(1).max(120),
+  fromTurn: z.number().int().positive().optional(),
 });
 
 const StopSchema = z.object({
@@ -349,6 +350,7 @@ export const handleWithdrawRequest = async (id: string, request: Request): Promi
     const history = await loadHistory({
       characterId: id,
       conversationId: parsed.data.conversationId,
+      fromTurn: parsed.data.fromTurn,
     });
     return json(200, {
       ...history,

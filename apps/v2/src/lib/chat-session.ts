@@ -660,13 +660,20 @@ export const withdrawChatTurn = async (
   conversationId: string,
   requestId: string,
   signal: AbortSignal,
-): Promise<{ bubbles: ChatBubble[]; nextTurn: number; storedTurn: StoredTurn | null }> => {
+  fromTurn?: number,
+): Promise<{
+  bubbles: ChatBubble[];
+  nextTurn: number;
+  storedTurn: StoredTurn | null;
+  hasMore: boolean;
+  nextBeforeTurn: number | null;
+}> => {
   const response = await throughNetwork(() =>
     fetch(`/api/chat/${encodeURIComponent(characterId)}/withdraw`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       signal,
-      body: JSON.stringify({ conversationId, requestId }),
+      body: JSON.stringify({ conversationId, requestId, ...(fromTurn ? { fromTurn } : {}) }),
     }),
   );
   if (response.status === 409) throw new ChatTurnActiveError();
@@ -684,6 +691,8 @@ export const withdrawChatTurn = async (
     })),
     nextTurn: body.turn,
     storedTurn: body.storedTurn ?? null,
+    hasMore: body.hasMore ?? false,
+    nextBeforeTurn: body.nextBeforeTurn ?? null,
   };
 };
 

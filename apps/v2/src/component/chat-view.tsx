@@ -1598,7 +1598,15 @@ const ChatViewInner = ({
       bubbles: ChatBubble[];
       nextTurn: number;
       storedTurn: StoredTurn | null;
+      hasMore: boolean;
+      nextBeforeTurn: number | null;
     }) => {
+      // 取り下げの応答はページング済みの履歴の置き換え。古いページを読んだままでも、
+      // 先頭ターンをサーバへ送って同じ範囲を受け取る。
+      historyPageGeneration.current += 1;
+      bubblesRef.current = result.bubbles;
+      setHasOlderHistory(result.hasMore);
+      nextBeforeTurnRef.current = result.nextBeforeTurn;
       if (isPendingSaved(turn, result.storedTurn)) {
         clearPendingTurn(turn.characterId, turn);
         setPending(null);
@@ -1614,11 +1622,15 @@ const ChatViewInner = ({
     void (async () => {
       setBusy(true);
       try {
+        const firstVisibleTurn = bubblesRef.current.find(
+          (bubble) => bubble.turn !== undefined,
+        )?.turn;
         const result = await withdrawChatTurn(
           turn.characterId,
           turn.conversationId,
           turn.requestId,
           abort.signal,
+          firstVisibleTurn,
         );
         if (abort.signal.aborted) return;
         finishWithdraw(result);
