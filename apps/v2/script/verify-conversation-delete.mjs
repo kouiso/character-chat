@@ -2,10 +2,12 @@
 // メニュー → 確認 → 削除 → 一覧退避 → 旧会話 id の送信拒否までを Playwright で通す。
 // 結果は stdout の JSON、画面証拠は .work/rit171/browser。
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readdirSync } from "node:fs";
 import { createConnection } from "node:net";
+import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -150,6 +152,37 @@ const captureSubmit = (page) => {
   return captured;
 };
 
+const roomStorageCounts = (conversationId) => {
+  // workerd の実 storage を直接読む。DO の id ではなく __miniflare_do_name の名前で照合するので、
+  // 他の会話の部屋と取り違えない。
+  const dir = path.join(root, ".wrangler/state/v3/do/character-chat-ChatRoom");
+  const roomName = `local:${conversationId}`;
+  for (const fileName of readdirSync(dir)) {
+    if (!fileName.endsWith(".sqlite")) continue;
+    const db = new DatabaseSync(path.join(dir, fileName), { readOnly: true });
+    try {
+      let row;
+      try {
+        row = db.prepare("SELECT name FROM __miniflare_do_name WHERE id = 1").get();
+      } catch {
+        // 古い workerd のファイルには名前表が無いことがある。対象の部屋ではないので読み飛ばす。
+        continue;
+      }
+      if (row?.name !== roomName) continue;
+      const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+      return {
+        jobs: count("jobs"),
+        events: count("events"),
+        withdrawn: count("withdrawn"),
+        deletion: count("deletion"),
+      };
+    } finally {
+      db.close();
+    }
+  }
+  throw new Error(`workerd の部屋 storage が見つかりません: ${roomName}`);
+};
+
 const waitStoredTurn = async (conversationId) => {
   const deadline = Date.now() + UI_WAIT_MS;
   while (Date.now() < deadline) {
@@ -246,7 +279,19 @@ try {
   });
   assert.equal(lateSubmit.status, 404, "削除後の旧受付は使えない");
   assert.equal((await lateSubmit.json()).code, "deleted", "旧受付は deleted として拒否される");
-  result.checks.push("発言の読み出し 0 件", "旧受付 deleted", "一覧へ退避");
+  const roomCounts = roomStorageCounts(conversationId);
+  assert.deepEqual(
+    { jobs: roomCounts.jobs, events: roomCounts.events, withdrawn: roomCounts.withdrawn },
+    { jobs: 0, events: 0, withdrawn: 0 },
+    "workerd の部屋に受付・出来事・取り下げ印が残らない",
+  );
+  assert.equal(roomCounts.deletion, 1, "遅れた送信を止める墓標だけ残る");
+  result.checks.push(
+    "発言の読み出し 0 件",
+    "旧受付 deleted",
+    "一覧へ退避",
+    "workerd の部屋 storage 0 件",
+  );
   console.log(JSON.stringify({ ok: true, ...result }, null, 2));
 } finally {
   await browser?.close().catch(() => {});
