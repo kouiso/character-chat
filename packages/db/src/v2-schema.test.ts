@@ -50,9 +50,9 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
 
   const drizzleTables = [
     v2ConversationTable,
-  v2ConversationTombstoneTable,
+    v2ConversationTombstoneTable,
     v2MessageTable,
-  v2R2ObjectReservationTable,
+    v2R2ObjectReservationTable,
     v2ChunkTable,
     v2LedgerTable,
     v2GenerationTable,
