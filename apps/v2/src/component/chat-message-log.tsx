@@ -34,9 +34,11 @@ export const ChatMessageLog = forwardRef<ChatMessageLogHandle, ChatMessageLogPro
     const pauseFollowLatest = useCallback(() => {
       if (logRef.current && logRef.current.scrollTop > 0) followLatestRef.current = false;
     }, []);
-    // しおりや画像履歴からの移動は利用者が選んだ明示的な移動なので、
-    // 先頭（scrollTop 0）へ向かう時も末尾追従を必ず止める。
+    // 全体が収まる短い会話では移動が起きないため、追従を止めると次の返信だけが
+    // 見えにくくなる。動ける長さがある時だけ、利用者が選んだ移動として追従を止める。
     const suspendFollowLatest = useCallback(() => {
+      const log = logRef.current;
+      if (!log || log.scrollHeight <= log.clientHeight) return;
       followLatestRef.current = false;
     }, []);
     useImperativeHandle(ref, () => ({ suspendFollowLatest }), [suspendFollowLatest]);

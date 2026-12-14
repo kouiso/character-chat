@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ChatMessageLog } from "./chat-message-log";
+import { ChatMessageLog, type ChatMessageLogHandle } from "./chat-message-log";
 
 afterEach(() => {
   cleanup();
@@ -111,6 +112,30 @@ describe("ChatMessageLog", () => {
     expect(log.scrollTop).toBe(100);
     unmount();
     expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("短い会話での移動では末尾追従を止めない", () => {
+    const ref = createRef<ChatMessageLogHandle>();
+    const { rerender } = render(
+      <ChatMessageLog busy={false} ref={ref}>
+        合成の短い履歴
+      </ChatMessageLog>,
+    );
+    const log = screen.getByRole("log", { name: "会話のメッセージ" });
+    Object.defineProperties(log, {
+      scrollHeight: { configurable: true, value: 400 },
+      clientHeight: { value: 400 },
+    });
+
+    ref.current?.suspendFollowLatest();
+    Object.defineProperty(log, "scrollHeight", { value: 1200 });
+    rerender(
+      <ChatMessageLog busy={false} ref={ref}>
+        合成の短い履歴に続きが届く
+      </ChatMessageLog>,
+    );
+
+    expect(log.scrollTop).toBe(800);
   });
 
   it("末尾を読んでいる間は追加の返信とストリームの伸長へ追従する", () => {
