@@ -85,7 +85,11 @@ export const generateChapterComic = async (input: {
         "conversation",
         1,
         undefined,
-        { safeMode },
+        {
+          safeMode,
+          // 本文の場面は safe mode では落とすが、構図指示はこちらが用意した安全な語なので残す。
+          safeScene: COMIC_PANEL_FRAMING[panelIndex],
+        },
       ),
     };
   });

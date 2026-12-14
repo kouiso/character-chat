@@ -240,6 +240,11 @@ describe("generateChapterComic", () => {
     });
     expect(result.ok).toBe(true);
     expect(prompts).toHaveLength(4);
+    const joinedPrompts = prompts.join("\n");
+    expect(joinedPrompts).toContain("wide shot");
+    expect(joinedPrompts).toContain("close-up");
+    expect(joinedPrompts).toContain("medium shot");
+    expect(joinedPrompts).toContain("emotional expression");
     for (const prompt of prompts) {
       expect(prompt).toContain("fully clothed");
       expect(prompt).not.toContain("nude");

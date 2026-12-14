@@ -278,8 +278,10 @@ const effectiveImagePhase = (phase: ImagePhase, safeMode: boolean): ImagePhase =
 const sceneSignalsForMode = (
   history: { role: string; content: string }[],
   safeMode: boolean,
+  safeScene?: string,
 ): { scene: string | null; explicit: { detected: boolean; tags: string[] } } => {
-  if (safeMode) return { scene: null, explicit: { detected: false, tags: [] } };
+  if (safeMode)
+    return { scene: safeScene?.trim() ? safeScene : null, explicit: { detected: false, tags: [] } };
   const scene = sceneHint(history);
   return { scene, explicit: detectExplicitContent(scene ?? "") };
 };
@@ -313,7 +315,7 @@ export const buildImagePrompt = (
   phase: ImagePhase,
   turn: number,
   extraNegative?: string,
-  options: { safeMode?: boolean } = {},
+  options: { safeMode?: boolean; safeScene?: string } = {},
 ): { prompt: string; negativePrompt: string; loraActive: boolean } => {
   const meta = visual.imageMeta;
   // セーフモードは利用者が明示した縛りなので、進行中の場面や強い親密度へ
@@ -321,7 +323,7 @@ export const buildImagePrompt = (
   const safeMode = options.safeMode === true;
   const effectivePhase = effectiveImagePhase(phase, safeMode);
   const guardrail = PHASE_GUARDRAILS[effectivePhase];
-  const { scene, explicit } = sceneSignalsForMode(history, safeMode);
+  const { scene, explicit } = sceneSignalsForMode(history, safeMode, options.safeScene);
 
   const resolved = resolvePromptAnchor(visual, effectivePhase);
   if (!resolved) {
@@ -366,7 +368,7 @@ export const prepareImageJob = (
   phase: ImagePhase,
   turn: number,
   overrides: ImageParamOverrides | undefined,
-  options: { safeMode?: boolean } = {},
+  options: { safeMode?: boolean; safeScene?: string } = {},
 ): { params: ResolvedImageParams; prompt: string; negativePrompt: string } => {
   const built = buildImagePrompt(visual, history, phase, turn, overrides?.negativePrompt, options);
   const params = resolveImageParams(overrides);
@@ -1010,7 +1012,11 @@ export const generateConversationComic = async (input: {
     ];
     return {
       panelIndex,
-      ...prepareImageJob(visual, panelHistory, phase, display.turn, undefined, { safeMode }),
+      ...prepareImageJob(visual, panelHistory, phase, display.turn, undefined, {
+        safeMode,
+        // 本文の場面は safe mode では落とすが、構図指示はこちらが用意した安全な語なので残す。
+        safeScene: COMIC_PANEL_FRAMING[panelIndex],
+      }),
     };
   });
   if (jobs.some((job) => !job.prompt)) {

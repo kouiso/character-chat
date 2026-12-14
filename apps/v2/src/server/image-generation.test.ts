@@ -1003,6 +1003,10 @@ describe("generateConversationComic", () => {
       expect(result.ok).toBe(true);
       const rows = (await generationRows()).results;
       expect(rows).toHaveLength(4);
+      expect(rows[0].prompt).toContain("wide shot");
+      expect(rows[1].prompt).toContain("close-up");
+      expect(rows[2].prompt).toContain("medium shot");
+      expect(rows[3].prompt).toContain("emotional expression");
       for (const row of rows) {
         expect(row.prompt).toContain("fully clothed");
         expect(row.prompt).not.toContain("nude");
