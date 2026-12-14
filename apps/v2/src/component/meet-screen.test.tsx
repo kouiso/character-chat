@@ -86,7 +86,18 @@ beforeAll(() => {
   Element.prototype.releasePointerCapture = () => {};
 });
 
-let setItemSpy: ReturnType<typeof vi.spyOn> | undefined;
+let restoreDeniedSetItem: (() => void) | undefined;
+
+// Node 版と jsdom の組合せで、実体へ効くのが instance 側か prototype 側か変わる。
+// 片方だけ刺すと CI と手元で結果が分かれるので、壊す試験では両方へ同じ失敗を入れる。
+const denySetItem = (): (() => void) => {
+  const spies = [localStorage, Storage.prototype].map((target) =>
+    vi.spyOn(target, "setItem").mockImplementation(() => {
+      throw new Error("denied");
+    }),
+  );
+  return () => spies.forEach((spy) => spy.mockRestore());
+};
 
 const firePointer = (el: Element, type: string, clientX: number) => {
   act(() => {
@@ -95,8 +106,8 @@ const firePointer = (el: Element, type: string, clientX: number) => {
 };
 
 afterEach(() => {
-  setItemSpy?.mockRestore();
-  setItemSpy = undefined;
+  restoreDeniedSetItem?.();
+  restoreDeniedSetItem = undefined;
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -687,9 +698,7 @@ describe("出会う（初回の好み選び）", () => {
       { firstVisit: true },
     );
     const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
-    setItemSpy = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
-      throw new Error("denied");
-    });
+    restoreDeniedSetItem = denySetItem();
     fireEvent.click(within(dialog).getByRole("button", { name: "職場" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "この好みで会う" }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent("端末へ残せませんでした");
@@ -783,14 +792,12 @@ describe("出会う（初回の好み選び）", () => {
   it("保存に失敗したあと再試行で保存できたら、次に開いた時に古い理由を出さない", async () => {
     await renderScreen([meet({ name: "鈴", tags: ["甘々"] })], { firstVisit: true });
     const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
-    setItemSpy = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
-      throw new Error("denied");
-    });
+    restoreDeniedSetItem = denySetItem();
     fireEvent.click(within(dialog).getByRole("button", { name: "甘々" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "この好みで会う" }));
     expect(within(dialog).getByRole("alert")).toBeInTheDocument();
-    setItemSpy.mockRestore();
-    setItemSpy = undefined;
+    restoreDeniedSetItem?.();
+    restoreDeniedSetItem = undefined;
     fireEvent.click(within(dialog).getByRole("button", { name: "この好みで会う" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "鈴を飛ばす" }));
