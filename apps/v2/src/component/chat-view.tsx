@@ -987,6 +987,20 @@ const writeShowInner = (on: boolean): void => {
   }
 };
 
+const ShowWhen = ({ when, children }: { when: boolean; children: React.ReactNode }) =>
+  when ? <>{children}</> : null;
+
+const TurnWaitingSlot = ({
+  phase,
+  currentReplyVisible,
+}: {
+  phase: TurnPhase;
+  currentReplyVisible: boolean;
+}) => {
+  if (!isCreationNoticePhase(phase) || currentReplyVisible) return null;
+  return <ChatWaiting phase={phase} />;
+};
+
 const ChatViewInner = ({
   backSlot,
   characterId,
@@ -2111,7 +2125,7 @@ const ChatViewInner = ({
           </button>
         </div>
       </header>
-      {menuOpen && (
+      <ShowWhen when={menuOpen}>
         <TalkMenuSheet
           characterId={characterId}
           characterName={characterName}
@@ -2126,7 +2140,7 @@ const ChatViewInner = ({
           }}
           onClose={() => setMenuOpen(false)}
         />
-      )}
+      </ShowWhen>
       <TalkSceneBar
         characterId={characterId}
         conversationId={conversationId.current}
@@ -2180,9 +2194,13 @@ const ChatViewInner = ({
             </div>
           </div>
         ))}
-        {marker !== null && <TurnMarker text={marker} icon={phase !== "resending"} />}
-        {isCreationNoticePhase(phase) && !currentReplyVisible && <ChatWaiting phase={phase} />}
-        {stoppedNotice && <StoppedMarker />}
+        <ShowWhen when={marker !== null}>
+          <TurnMarker text={marker ?? ""} icon={phase !== "resending"} />
+        </ShowWhen>
+        <TurnWaitingSlot phase={phase} currentReplyVisible={currentReplyVisible} />
+        <ShowWhen when={stoppedNotice}>
+          <StoppedMarker />
+        </ShowWhen>
       </ChatMessageLog>
       <ChatFooter
         trayContent={
