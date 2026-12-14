@@ -637,14 +637,16 @@ describe("createTurnGraph", () => {
     }
   });
 
-  test("store が数えた全履歴件数を使って、窓の外に出た件数を記録する", async () => {
+  test("読み込んだ履歴のうち窓の外に出た件数を記録する", async () => {
     const memoryStore = createMemoryTurnStore();
     const store = {
       load: async () => ({
-        history: [{ role: "assistant" as const, content: "直近の返事", turn: 2 }],
+        history: [
+          { role: "assistant" as const, content: "ひとつ前の返事", turn: 1 },
+          { role: "assistant" as const, content: "直近の返事", turn: 2 },
+        ],
         ledger: emptyLedger(),
         turn: 3,
-        historyMessageCount: 4,
       }),
       saveTurn: memoryStore.saveTurn,
     };
@@ -662,7 +664,7 @@ describe("createTurnGraph", () => {
       ),
     );
     const usage = contextUsageAt(generationAt(memoryStore, 0));
-    expect(usage.omittedHistoryMessages).toBe(3);
+    expect(usage.omittedHistoryMessages).toBe(1);
   });
 
   test("userPersona 未設定ではペルソナ塊のメッセージ自体を出さない", async () => {

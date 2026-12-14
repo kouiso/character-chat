@@ -907,7 +907,6 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
         const loaded = await deps.store.load(state.conversationId);
         return {
           history: loaded.history,
-          loadedHistoryMessageCount: loaded.historyMessageCount ?? null,
           ledger: loaded.ledger,
           turn: loaded.turn,
         };
@@ -968,10 +967,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           deps.contextBudget,
         );
         const selectedHistoryMessages = messages.length - 1;
-        const omittedMessages = Math.max(
-          0,
-          (state.loadedHistoryMessageCount ?? state.history.length) - selectedHistoryMessages,
-        );
+        const omittedMessages = Math.max(0, state.history.length - selectedHistoryMessages);
         const budget = resolveContextBudget(deps.contextBudget);
         const { summaryBlock, memoryBlock, documentsBlock, foreshadowBlock, personaBlock } =
           await buildContextBlocks(state, deps, budget);
