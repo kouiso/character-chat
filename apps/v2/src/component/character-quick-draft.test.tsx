@@ -23,6 +23,16 @@ afterEach(() => {
 const type = (value: string) =>
   fireEvent.change(screen.getByLabelText("どんな子？"), { target: { value } });
 
+// Node 版と jsdom の組合せで、実体へ効くのが instance 側か prototype 側か変わる。
+// 片方だけ刺すと CI と手元で結果が分かれるので、壊す試験では両方へ同じ失敗を入れる。
+const denyStorageMethod = (method: "setItem" | "getItem", error: Error): void => {
+  for (const target of [localStorage, Storage.prototype]) {
+    vi.spyOn(target, method).mockImplementation(() => {
+      throw error;
+    });
+  }
+};
+
 describe("CharacterQuickDraft", () => {
   it("キーワードが空の間は押せない", () => {
     render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={vi.fn()} />);
@@ -110,9 +120,7 @@ describe("CharacterQuickDraft", () => {
 
   it("端末へ書けない時は理由を見せ、入力を残して移動しない", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ draft: generated })));
-    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
-      throw new DOMException("quota", "QuotaExceededError");
-    });
+    denyStorageMethod("setItem", new DOMException("quota", "QuotaExceededError"));
     const onGenerated = vi.fn();
     render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={onGenerated} />);
     type("猫好き");
@@ -230,9 +238,7 @@ describe("CharacterQuickDraft", () => {
       "fetch",
       vi.fn().mockImplementation(async () => Response.json({ draft: generated })),
     );
-    vi.spyOn(localStorage, "getItem").mockImplementation(() => {
-      throw new DOMException("denied", "SecurityError");
-    });
+    denyStorageMethod("getItem", new DOMException("denied", "SecurityError"));
     const onGenerated = vi.fn();
     render(<CharacterQuickDraft ownerUserId="u" hasDraft={false} onGenerated={onGenerated} />);
     type("猫");
