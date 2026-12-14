@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
     }),
   ),
   cleanupUnreferencedAvatarObjects: vi.fn(async () => undefined),
+  reportFailure: vi.fn(),
   runAfterResponse: vi.fn(),
 }));
 
@@ -63,6 +64,10 @@ vi.mock("./identity", async (importOriginal) => ({
 vi.mock("./avatar-cleanup", () => ({
   cleanupUnreferencedAvatarObjects: mocks.cleanupUnreferencedAvatarObjects,
   isUploadedAvatarRef: (ref: string) => /^local\/[0-9a-f-]+\.(?:png|jpg|webp|gif)$/.test(ref),
+}));
+
+vi.mock("./log", () => ({
+  reportFailure: mocks.reportFailure,
 }));
 
 vi.mock("./platform", () => ({

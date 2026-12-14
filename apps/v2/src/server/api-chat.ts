@@ -127,6 +127,9 @@ const rejectedReceiptResponse = async (
   room: DurableObjectStub<ChatRoom>,
   receipt: TurnReceipt,
 ): Promise<Response> => {
+  if (receipt.status === "deleted") {
+    return json(404, { code: "deleted", message: "この会話は削除されています。" });
+  }
   const active = receipt.status === "busy" ? await room.current() : null;
   return json(409, {
     code: receipt.status,

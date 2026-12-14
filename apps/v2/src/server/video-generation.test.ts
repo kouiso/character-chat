@@ -76,11 +76,20 @@ const runwareFetch = (mode: RunwareMode): typeof fetch => {
 
 const bucketOf = () => {
   const stored = new Map<string, Uint8Array>([["images/rit190-src.png", PNG_HEAD]]);
+  const deleted: string[] = [];
+  const puts: string[] = [];
   return {
     stored,
+    deleted,
+    puts,
     put: vi.fn(async (key: string, value: ArrayBuffer | Uint8Array) => {
+      puts.push(key);
       stored.set(key, new Uint8Array(value instanceof ArrayBuffer ? value : value));
       return { key } as unknown as R2Object;
+    }),
+    delete: vi.fn(async (key: string) => {
+      deleted.push(key);
+      stored.delete(key);
     }),
     get: vi.fn(async (key: string) => {
       const bytes = stored.get(key);
@@ -96,7 +105,10 @@ const bucketOf = () => {
         httpMetadata: { contentType: key.endsWith(".mp4") ? "video/mp4" : "image/png" },
       } as unknown as R2Object;
     }),
-  } as { stored: Map<string, Uint8Array> } & Pick<R2Bucket, "put" | "get">;
+  } as { stored: Map<string, Uint8Array>; deleted: string[]; puts: string[] } & Pick<
+    R2Bucket,
+    "put" | "delete" | "get"
+  >;
 };
 
 // 課金は外したので通貨の表は無い。生成が通貨の表へ SQL を出せば、この実 D1 では表なしで落ちる。
@@ -267,6 +279,43 @@ describe("画像→動画変換", () => {
     expect(messages).toHaveLength(1);
     expect(messages[0].content).toBe("（動画を生成した）");
     expect(bucket.stored.has(rows[0].video_key as string)).toBe(true);
+    const reservation = await local.d1
+      .prepare("SELECT COUNT(*) n FROM v2_r2_object_reservation WHERE object_key = ?")
+      .bind(rows[0].video_key)
+      .first<{ n: number }>();
+    expect(Number(reservation?.n ?? 0)).toBe(0);
+  });
+
+  it("削除と並走した時は完了した mp4 を R2 へ残さない", async () => {
+    const bucket = bucketOf();
+    const started = await startVideoGeneration({
+      env: env(bucket),
+      characterId: charId,
+      conversationId: "rit190-conv",
+      sourceMessageId: "rit190-src",
+      fetchImpl: runwareFetch("succeed"),
+    });
+    await local.d1
+      .prepare("INSERT OR IGNORE INTO v2_conversation_tombstone (id, created_at) VALUES (?, ?)")
+      .bind("rit190-conv", NOW)
+      .run();
+    try {
+      const finished = await pollVideoGeneration({
+        env: env(bucket),
+        characterId: charId,
+        generationId: started.generationId,
+        fetchImpl: runwareFetch("succeed"),
+      });
+      expect(finished.status).toBe("failed");
+      expect(bucket.puts).toHaveLength(0);
+      expect([...bucket.stored.keys()].filter((key) => key.startsWith("videos/"))).toEqual([]);
+      expect((await videoMessages()).results).toHaveLength(0);
+    } finally {
+      await local.d1
+        .prepare("DELETE FROM v2_conversation_tombstone WHERE id = ?")
+        .bind("rit190-conv")
+        .run();
+    }
   });
 
   it("生成中のポーリングは processing を返し、行もそのまま", async () => {
