@@ -955,7 +955,6 @@ describe("ChatRoom", () => {
       requestId: "req-9-pre",
       conversationId,
       text: "最初の送信",
-      characterId,
     });
     expect(first.status).toBe("succeeded");
     replies.queue.push([SECOND_REPLY], [THIRD_REPLY]);
@@ -1013,7 +1012,6 @@ describe("ChatRoom", () => {
       requestId: "req-11-pre",
       conversationId,
       text: "最初の送信",
-      characterId,
     });
     expect(first.status).toBe("succeeded");
     const d1 = local.d1;
