@@ -273,6 +273,38 @@ describe("generateConversationImage", () => {
     expect(last?.seed).toBe(321);
   });
 
+  it("セーフモードではアダルトな場面を生成 prompt へ乗せない", async () => {
+    const { setSafeMode } = await import("./user-settings");
+    await local.db.insert(v2MessageTable).values({
+      id: "rit182-msg-explicit",
+      conversationId: "rit182-conv",
+      turn: 2,
+      role: "assistant",
+      content: "nude",
+      createdAt: NOW + 1,
+    });
+    try {
+      await setSafeMode(local.d1, "local", true, Date.now());
+      const result = await generateConversationImage({
+        env: env(bucketOf()),
+        characterId: charId,
+        conversationId: "rit182-conv",
+        fetchImpl: novitaFetch("TASK_STATUS_SUCCEED"),
+      });
+      expect(result.ok).toBe(true);
+      const rows = (await generationRows()).results;
+      const last = rows.at(-1);
+      expect(last?.prompt).toContain("fully clothed");
+      expect(last?.prompt).not.toContain("nude");
+    } finally {
+      await setSafeMode(local.d1, "local", false, Date.now());
+      await local.d1
+        .prepare("DELETE FROM v2_message WHERE id = ?")
+        .bind("rit182-msg-explicit")
+        .run();
+    }
+  });
+
   it("他人の会話は弾く", async () => {
     await local.db.insert(v2ConversationTable).values({
       id: "rit182-foreign",
@@ -571,6 +603,19 @@ describe("generateConversationImage", () => {
         .run();
     });
 
+    it("セーフモードではアダルトな依頼文を生成 prompt へ乗せない", async () => {
+      const { setSafeMode } = await import("./user-settings");
+      await setPhase("climax");
+      await setSafeMode(local.d1, "local", true, Date.now());
+      try {
+        const { prompt } = await upstreamFor("nude");
+        expect(prompt).toContain("fully clothed");
+        expect(prompt).not.toContain("nude");
+      } finally {
+        await setSafeMode(local.d1, "local", false, Date.now());
+      }
+    });
+
     it("afterglow の依頼文から体液付着タグを除き、ほかの語は残す", async () => {
       await setPhase("afterglow");
       const { prompt, negativePrompt } = await upstreamFor("cum, window light");
@@ -864,6 +909,40 @@ describe("generateConversationComic", () => {
     await local.dispose();
   });
 
+  it("セーフモードでは4コマへアダルトな場面を乗せない", async () => {
+    const { setSafeMode } = await import("./user-settings");
+    await local.db.insert(v2MessageTable).values({
+      id: "rit189-msg-explicit",
+      conversationId: "rit189-conv",
+      turn: 2,
+      role: "assistant",
+      content: "nude",
+      createdAt: NOW + 1,
+    });
+    try {
+      await setSafeMode(local.d1, "local", true, Date.now());
+      const result = await generateConversationComic({
+        env: env(bucketOf()),
+        characterId: charId,
+        conversationId: "rit189-conv",
+        fetchImpl: novitaFetch("TASK_STATUS_SUCCEED"),
+      });
+      expect(result.ok).toBe(true);
+      const rows = (await generationRows()).results;
+      expect(rows).toHaveLength(4);
+      for (const row of rows) {
+        expect(row.prompt).toContain("fully clothed");
+        expect(row.prompt).not.toContain("nude");
+      }
+    } finally {
+      await setSafeMode(local.d1, "local", false, Date.now());
+      await local.d1
+        .prepare("DELETE FROM v2_message WHERE id = ?")
+        .bind("rit189-msg-explicit")
+        .run();
+    }
+  });
+
   it("成功: 4コマが同じ group_id・panel_index 0-3・別構図で記録され、メッセージも4行", async () => {
     const bucket = bucketOf();
     const result = await generateConversationComic({
@@ -1119,6 +1198,42 @@ describe("buildImagePrompt", () => {
     expect(conversation.prompt).not.toContain("nude");
   });
 
+  it("セーフモードではアダルトな場面とフェーズを外し、着衣の会話絵へ倒す", () => {
+    const { prompt, negativePrompt } = buildImagePrompt(
+      visual,
+      [{ role: "assistant", content: "nude" }],
+      "climax",
+      1,
+      undefined,
+      { safeMode: true },
+    );
+    expect(prompt).toContain("fully clothed");
+    expect(prompt).not.toContain("nude");
+    expect(prompt).not.toContain("completely_nude");
+    expect(negativePrompt).toContain("nsfw");
+  });
+
+  it("セーフモードではキャラ外見・衣装へ混ざった露出タグも載せない", () => {
+    const adultVisual = {
+      visualPrompt: "soft lighting, nipples",
+      imageMeta: {
+        appearance: "silver hair, nude",
+        artStyle: "anime",
+        outfit: "covered_in_cum, white dress",
+      },
+      loraModel: null,
+      loraWeight: null,
+      loraTriggerPrompt: null,
+    };
+    const { prompt } = buildImagePrompt(adultVisual, [], "climax", 1, undefined, {
+      safeMode: true,
+    });
+    expect(prompt).toContain("white dress");
+    expect(prompt).not.toContain("nude");
+    expect(prompt).not.toContain("nipples");
+    expect(prompt).not.toContain("covered_in_cum");
+  });
+
   it("既知の失敗タグは常に negative 側へ入る", () => {
     const { negativePrompt } = buildImagePrompt(visual, [], "erotic", 1);
     expect(negativePrompt).toContain("impregnation");
@@ -1139,6 +1254,26 @@ describe("buildImagePrompt", () => {
     expect(prompt).not.toContain("silver hair:1.6");
     expect(negativePrompt).toContain("huge breasts");
     expect(negativePrompt).not.toContain("cum_on_face");
+  });
+
+  it("セーフモードのLoRA経路も negative に nsfw 抑制を残す", () => {
+    const loraVisual = {
+      visualPrompt: null,
+      imageMeta: null,
+      loraModel: "aiadultapp:testlora@1",
+      loraWeight: 0.85,
+      loraTriggerPrompt: "testlora, 1girl",
+    };
+    const { negativePrompt, loraActive } = buildImagePrompt(
+      loraVisual,
+      [],
+      "climax",
+      1,
+      undefined,
+      { safeMode: true },
+    );
+    expect(loraActive).toBe(true);
+    expect(negativePrompt).toContain("nsfw");
   });
 
   it("loraWeight 0 は無効扱いで通常経路へ倒す", () => {

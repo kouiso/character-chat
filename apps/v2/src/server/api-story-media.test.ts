@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   chapters: new Map<string, Record<string, unknown>>(),
   stories: new Map<string, Record<string, unknown>>(),
   characters: new Map<string, Record<string, unknown>>(),
+  safeMode: false,
   // 課金を外した（#355）ことの確認用に、発行した SQL を全部残す。
   sqls: [] as string[],
   bucket: new Map<string, Uint8Array>(),
@@ -59,6 +60,7 @@ const firstRow = (sql: string, args: unknown[]): unknown => {
   if (sql.includes("comic_keys AS keys")) return firstKeys(sql, args);
   if (sql.includes("JOIN v2_story")) return firstOwnedChapter(args);
   if (sql.includes("FROM character")) return state.characters.get(`${args[0]}`) ?? null;
+  if (sql.includes("FROM v2_user_settings")) return { safe_mode: state.safeMode ? 1 : 0 };
   return null;
 };
 
@@ -186,6 +188,7 @@ describe("generateChapterComic", () => {
     state.characters.clear();
     state.sqls.length = 0;
     state.bucket.clear();
+    state.safeMode = false;
   });
 
   it("章から4コマを生成して comic_keys を保存する", async () => {
@@ -203,6 +206,44 @@ describe("generateChapterComic", () => {
     const stored = JSON.parse(`${state.chapters.get("c1")?.comic_keys}`) as string[];
     expect(stored).toHaveLength(4);
     expect(currencySqls()).toEqual([]);
+  });
+
+  it("セーフモードでは章のアダルトな場面を4コマ prompt へ乗せない", async () => {
+    seed();
+    state.safeMode = true;
+    state.chapters.set("c1", {
+      ...state.chapters.get("c1"),
+      body: "nude",
+    });
+    const prompts: string[] = [];
+    const captureFetch = vi.fn(
+      async (url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const u = String(url);
+        if (u.includes("txt2img")) {
+          prompts.push(`${JSON.parse(String(init?.body)).request.prompt}`);
+          return Response.json({ task_id: `t${prompts.length}` });
+        }
+        if (u.includes("task-result"))
+          return Response.json({
+            task: { task_id: "t1", status: "TASK_STATUS_SUCCEED" },
+            images: [{ image_url: "http://img.test/x.png", seed: 42 }],
+          });
+        return new Response(PNG, { status: 200, headers: { "content-type": "image/png" } });
+      },
+    );
+    const { env } = await getPlatform();
+    const result = await generateChapterComic({
+      env,
+      storyId: "s1",
+      chapterId: "c1",
+      fetchImpl: captureFetch as unknown as typeof fetch,
+    });
+    expect(result.ok).toBe(true);
+    expect(prompts).toHaveLength(4);
+    for (const prompt of prompts) {
+      expect(prompt).toContain("fully clothed");
+      expect(prompt).not.toContain("nude");
+    }
   });
 
   it("コマ失敗はそのコマだけ null になる", async () => {

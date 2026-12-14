@@ -481,6 +481,19 @@ export const detectExplicitContent = (text: string): { detected: boolean; tags: 
   return { detected: tagSet.size > 0, tags: [...tagSet] };
 };
 
+// セーフモードでは浮遊タグの見栄え調整ではなく、射精・絶頂そのものを positive から外す。
+// 語の正本は既存の EXPLICIT_TAG_RULES に寄せ、公開 repo へ成人向けの語を増やさない。
+const SAFE_MODE_EXPLICIT_TAGS = new Set([
+  ...FLOATING_CUM_TAGS,
+  ...EXPLICIT_TAG_RULES.flatMap((rule) => rule.tags),
+  "orgasm",
+  "sexual",
+]);
+const SAFE_MODE_EXPLICIT_TAG_KEYS = new Set([...SAFE_MODE_EXPLICIT_TAGS].map(tagKey));
+
+export const stripSafeModeExplicitTagsDetailed = (prompt: string): StrippedTags =>
+  stripForbiddenTagsDetailed(prompt, (tag) => SAFE_MODE_EXPLICIT_TAG_KEYS.has(tagKey(tag)));
+
 // --- フェーズ別の被写体・表情 ---
 // conversation は女性キャラ単独。intimate 以降は相手との場面として描く（v1 仕様）。
 export const subjectTagsForPhase = (phase: ImagePhase): string =>

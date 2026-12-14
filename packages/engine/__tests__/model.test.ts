@@ -14,6 +14,13 @@ const fieldOf = (model: object, key: string): unknown => Reflect.get(model, key)
 const providerOf = (candidate: { model: unknown }) =>
   fieldOf(candidate.model as object, "provider") as Record<string, unknown> | undefined;
 
+describe("createOpenRouterModel のセーフモード", () => {
+  test("safeMode=true はセーフ側チェーンの先頭を使う", () => {
+    const model = createOpenRouterModel({ OPENROUTER_API_KEY: "test-key" }, { safeMode: true });
+    expect(fieldOf(model, "model")).toBe("openai/gpt-4.1-mini");
+  });
+});
+
 describe("createOpenRouterModel の provider ポリシー", () => {
   test("DeepSeek 本家を除外し data_collection は deny", () => {
     const model = createOpenRouterModel({ OPENROUTER_API_KEY: "test-key" });

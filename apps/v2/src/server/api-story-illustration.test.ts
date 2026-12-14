@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   chapters: new Map<string, Record<string, unknown>>(),
   stories: new Map<string, Record<string, unknown>>(),
   characters: new Map<string, Record<string, unknown>>(),
+  safeMode: false,
   // 課金を外した（#355）ことの確認用に、発行した SQL を全部残す。
   sqls: [] as string[],
   bucket: new Map<string, Uint8Array>(),
@@ -36,6 +37,7 @@ const firstRow = (sql: string, args: unknown[]): unknown => {
   if (sql.includes("image_key AS imageKey")) return firstChapterImage(args);
   if (sql.includes("JOIN v2_story")) return firstOwnedChapter(args);
   if (sql.includes("FROM character")) return state.characters.get(`${args[0]}`) ?? null;
+  if (sql.includes("FROM v2_user_settings")) return { safe_mode: state.safeMode ? 1 : 0 };
   return null;
 };
 
@@ -130,6 +132,7 @@ describe("generateChapterIllustration", () => {
     state.characters.clear();
     state.sqls.length = 0;
     state.bucket.clear();
+    state.safeMode = false;
     okFetch.mockClear();
   });
 
@@ -145,6 +148,41 @@ describe("generateChapterIllustration", () => {
     expect(result).toMatchObject({ ok: true, imageUrl: "/api/chapter-media/c1" });
     expect(state.chapters.get("c1")?.image_key).toMatch(/^images\//);
     expect(currencySqls()).toEqual([]);
+  });
+
+  it("セーフモードでは章のアダルトな場面を挿絵 prompt へ乗せない", async () => {
+    seed();
+    state.safeMode = true;
+    state.chapters.set("c1", {
+      ...state.chapters.get("c1"),
+      body: "nude",
+    });
+    let prompt = "";
+    const captureFetch = vi.fn(
+      async (url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const u = String(url);
+        if (u.includes("txt2img")) {
+          prompt = `${JSON.parse(String(init?.body)).request.prompt}`;
+          return Response.json({ task_id: "t1" });
+        }
+        if (u.includes("task-result"))
+          return Response.json({
+            task: { task_id: "t1", status: "TASK_STATUS_SUCCEED" },
+            images: [{ image_url: "http://img.test/x.png", seed: 42 }],
+          });
+        return new Response(PNG, { status: 200, headers: { "content-type": "image/png" } });
+      },
+    );
+    const { env } = await getPlatform();
+    const result = await generateChapterIllustration({
+      env,
+      storyId: "s1",
+      chapterId: "c1",
+      fetchImpl: captureFetch as unknown as typeof fetch,
+    });
+    expect(result.ok).toBe(true);
+    expect(prompt).toContain("fully clothed");
+    expect(prompt).not.toContain("nude");
   });
 
   it("生成失敗は 502 を返す", async () => {

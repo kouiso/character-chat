@@ -197,12 +197,18 @@ export const createModelChain = (
 };
 
 // 単モデル経路（後方互換: deps.model だけ使う呼び出し側向け）。チェーンの先頭と同じモデル。
-export const createOpenRouterModel = (env: ModelEnv): ChatOpenRouter => {
+export const createOpenRouterModel = (
+  env: ModelEnv,
+  options: { safeMode?: boolean; chatMode?: ChatMode } = {},
+): ChatOpenRouter => {
   const ready = requireKey(env);
   // ChatOpenRouter に streaming フラグは無い。.stream() を呼ぶ側が逐次取得を選ぶ
   // （engine/src/graph.ts の generate ノードが .stream() を使う）。
   // maxTokens もここでは固定せん。インスタンスはターンをまたいで共有されるので、段ごとの上限は
   // generate ノードが .stream(messages, { maxTokens, signal }) の呼び出しオプションで渡す
   // （ChatOpenRouterCallOptions.maxTokens → request の max_tokens。signal で締切・字数上限の abort）。
-  return buildModel(ready, chainSpecFromEnv(ready, false, "standard")[0]);
+  return buildModel(
+    ready,
+    chainSpecFromEnv(ready, options.safeMode === true, options.chatMode ?? "standard")[0],
+  );
 };

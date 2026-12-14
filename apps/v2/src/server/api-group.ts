@@ -5,6 +5,7 @@ import {
   listGroupHistory,
   listGroupMembers,
   listGroups,
+  readSafeMode,
   updateGroupMessageProvider,
   type GroupMessage,
 } from "@v2/db";
@@ -147,7 +148,9 @@ export const handleGroupMessages = async (request: Request, groupId: string): Pr
 
   const deps = {
     db,
-    model: createOpenRouterModel(env),
+    model: createOpenRouterModel(env, {
+      safeMode: await readSafeMode(env.DB, LOCAL_USER_ID),
+    }),
     loadCharacter: loadGroupCharacter,
     providerLookup: createProviderLookup(env),
   };

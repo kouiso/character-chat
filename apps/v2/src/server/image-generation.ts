@@ -7,6 +7,7 @@ import {
   loadLatestLedger,
   logEvent,
   readDisplayHistory,
+  readSafeMode,
   v2ImageGenerationTable,
   v2MessageTable,
 } from "@v2/db";
@@ -34,8 +35,10 @@ import {
   phaseExpressionForPhase,
   resolveVisualAnchorWeight,
   sanitizeImageTagsForPhase,
+  sanitizeImageTagsForPhaseDetailed,
   splitInstructionForPhase,
   stripFloatingCumTagsDetailed,
+  stripSafeModeExplicitTagsDetailed,
   subjectTagsForPhase,
   type ImagePhase,
 } from "./image-phase";
@@ -235,8 +238,18 @@ const buildNegativePrompt = (
   phase: ImagePhase,
   lora: ReturnType<typeof resolveLoraGate>,
   extraNegative?: string,
+  safeMode = false,
 ): string => {
-  if (lora) return LORA_PINNED_RECIPE.negativePrompt;
+  if (lora) {
+    return dedupePromptTags(
+      [
+        LORA_PINNED_RECIPE.negativePrompt,
+        safeMode ? PHASE_GUARDRAILS.conversation.negativeExtra : "",
+      ]
+        .filter(Boolean)
+        .join(", "),
+    );
+  }
   const meta = visual.imageMeta;
   const guardrail = PHASE_GUARDRAILS[phase];
   return dedupePromptTags(
@@ -255,6 +268,38 @@ const buildNegativePrompt = (
   );
 };
 
+const effectiveImagePhase = (phase: ImagePhase, safeMode: boolean): ImagePhase =>
+  safeMode ? "conversation" : phase;
+
+const sceneSignalsForMode = (
+  history: { role: string; content: string }[],
+  safeMode: boolean,
+): { scene: string | null; explicit: { detected: boolean; tags: string[] } } => {
+  if (safeMode) return { scene: null, explicit: { detected: false, tags: [] } };
+  const scene = sceneHint(history);
+  return { scene, explicit: detectExplicitContent(scene ?? "") };
+};
+
+const stripPromptTagsForMode = (
+  assembled: string,
+  effectivePhase: ImagePhase,
+  safeMode: boolean,
+): { cleaned: string; removed: string[] } => {
+  const safetyStripped = safeMode
+    ? stripSafeModeExplicitTagsDetailed(
+        sanitizeImageTagsForPhaseDetailed("conversation", assembled).cleaned,
+      )
+    : { cleaned: assembled, removed: [] };
+  const phaseStripped =
+    effectivePhase === "climax" || effectivePhase === "afterglow"
+      ? stripFloatingCumTagsDetailed(safetyStripped.cleaned)
+      : { cleaned: safetyStripped.cleaned, removed: [] };
+  return {
+    cleaned: phaseStripped.cleaned,
+    removed: [...safetyStripped.removed, ...phaseStripped.removed],
+  };
+};
+
 // v1 `[[route]].ts` の組み立てを v2 の台帳フェーズから動かす移植版（RIT-186）。
 // 順序: [身元anchor(or LoRA trigger), 被写体, フェーズ positiveHint, 画風/服装,
 //        明示タグ, シーン文, 表情, 品質語尾] → dedupe → climax/afterglow だけ浮遊cum除去。
@@ -264,13 +309,17 @@ export const buildImagePrompt = (
   phase: ImagePhase,
   turn: number,
   extraNegative?: string,
+  options: { safeMode?: boolean } = {},
 ): { prompt: string; negativePrompt: string; loraActive: boolean } => {
   const meta = visual.imageMeta;
-  const guardrail = PHASE_GUARDRAILS[phase];
-  const scene = sceneHint(history);
-  const explicit = detectExplicitContent(scene ?? "");
+  // セーフモードは利用者が明示した縛りなので、進行中の場面や強い親密度へ
+  // 寄らず、必ず着衣の会話絵へ倒す。
+  const safeMode = options.safeMode === true;
+  const effectivePhase = effectiveImagePhase(phase, safeMode);
+  const guardrail = PHASE_GUARDRAILS[effectivePhase];
+  const { scene, explicit } = sceneSignalsForMode(history, safeMode);
 
-  const resolved = resolvePromptAnchor(visual, phase);
+  const resolved = resolvePromptAnchor(visual, effectivePhase);
   if (!resolved) {
     return { prompt: "", negativePrompt: "", loraActive: false };
   }
@@ -278,29 +327,26 @@ export const buildImagePrompt = (
 
   const explicitTags = explicit.detected ? explicit.tags.join(", ") : "";
   const sceneTags = sanitizeImageTagsForPhase(
-    phase,
+    effectivePhase,
     [explicitTags, scene].filter(Boolean).join(", "),
   );
 
   const assembled = dedupePromptTags(
     [
       anchor,
-      subjectTagsForPhase(phase),
+      subjectTagsForPhase(effectivePhase),
       guardrail.positiveHint,
       meta?.artStyle,
       meta?.outfit,
       sceneTags,
-      phaseExpressionForPhase(phase, turn),
+      phaseExpressionForPhase(effectivePhase, turn),
       QUALITY_TAIL,
     ]
       .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
       .join(", "),
   );
-  const stripped =
-    phase === "climax" || phase === "afterglow"
-      ? stripFloatingCumTagsDetailed(assembled)
-      : { cleaned: assembled, removed: [] };
-  const negativePrompt = buildNegativePrompt(visual, phase, lora, extraNegative);
+  const stripped = stripPromptTagsForMode(assembled, effectivePhase, safeMode);
+  const negativePrompt = buildNegativePrompt(visual, effectivePhase, lora, extraNegative, safeMode);
 
   return {
     prompt: stripped.cleaned,
@@ -316,8 +362,9 @@ export const prepareImageJob = (
   phase: ImagePhase,
   turn: number,
   overrides: ImageParamOverrides | undefined,
+  options: { safeMode?: boolean } = {},
 ): { params: ResolvedImageParams; prompt: string; negativePrompt: string } => {
-  const built = buildImagePrompt(visual, history, phase, turn, overrides?.negativePrompt);
+  const built = buildImagePrompt(visual, history, phase, turn, overrides?.negativePrompt, options);
   const params = resolveImageParams(overrides);
   return {
     params: built.loraActive
@@ -395,6 +442,7 @@ const prepareI2i = async (
   phase: ImagePhase,
   negativePrompt: string,
   uploadedBase64?: string,
+  safeMode = false,
 ): Promise<{
   base64: string;
   sourceGenerationId: string | null;
@@ -406,7 +454,9 @@ const prepareI2i = async (
     ? { base64: uploadedBase64, sourceGenerationId: null }
     : await readStoredSource(env, conversationId, sourceMessageId ?? "");
   const { base64 } = source;
-  const { positive, removed } = splitInstructionForPhase(phase, instruction ?? "");
+  const explicitInstruction = safeMode && detectExplicitContent(instruction ?? "").detected;
+  const usableInstruction = explicitInstruction ? "" : (instruction ?? "");
+  const { positive, removed } = splitInstructionForPhase(phase, usableInstruction);
   const finalPrompt = positive ? `${positive}, ${prompt}` : prompt;
   return {
     base64,
@@ -656,6 +706,7 @@ const prepareI2iIfRequested = async (
   params: ResolvedImageParams,
   phase: ImagePhase,
   negativePrompt: string,
+  safeMode = false,
 ): Promise<Awaited<ReturnType<typeof prepareI2i>> | null> => {
   if (!input.sourceMessageId && !input.referenceImageBase64) return null;
   return prepareI2i(
@@ -668,6 +719,7 @@ const prepareI2iIfRequested = async (
     phase,
     negativePrompt,
     input.referenceImageBase64,
+    safeMode,
   );
 };
 
@@ -703,19 +755,30 @@ export const generateConversationImage = async (input: {
     input.conversationId,
   );
   const phase: ImagePhase = ledger?.phase ?? "conversation";
+  const safeMode = await readSafeMode(env.DB, "local");
+  const effectivePhase = effectiveImagePhase(phase, safeMode);
   const { params, prompt, negativePrompt } = prepareImageJob(
     visual,
     display.history,
     phase,
     display.turn,
     input.params,
+    { safeMode },
   );
   if (!prompt) {
     throw new ImageGenerationError("キャラクターの外見設定がないため画像を生成できません。", 422);
   }
 
   // i2i: 指定時だけ参照元を解決。確定したプロンプトと実効 strength は記録へ残す。
-  const i2i = await prepareI2iIfRequested(env, input, prompt, params, phase, negativePrompt);
+  const i2i = await prepareI2iIfRequested(
+    env,
+    input,
+    prompt,
+    params,
+    effectivePhase,
+    negativePrompt,
+    safeMode,
+  );
   const resolved: ResolvedImageParams = i2i ? { ...params, strength: i2i.strength } : params;
 
   const base: GenerationBase = {
@@ -833,6 +896,7 @@ export const generateConversationComic = async (input: {
   const visual = await readCharacterVisual(env.DB, input.characterId);
   const ledger = await loadLatestLedger(db, opts, input.conversationId);
   const phase: ImagePhase = ledger?.phase ?? "conversation";
+  const safeMode = await readSafeMode(env.DB, "local");
 
   const lastScene = [...display.history]
     .reverse()
@@ -850,7 +914,10 @@ export const generateConversationComic = async (input: {
       ...display.history,
       { id: "", turn: display.turn, role: "assistant" as const, content: scene, imageKey: null },
     ];
-    return { panelIndex, ...prepareImageJob(visual, panelHistory, phase, display.turn, undefined) };
+    return {
+      panelIndex,
+      ...prepareImageJob(visual, panelHistory, phase, display.turn, undefined, { safeMode }),
+    };
   });
   if (jobs.some((job) => !job.prompt)) {
     throw new ImageGenerationError("キャラクターの外見設定がないため画像を生成できません。", 422);
