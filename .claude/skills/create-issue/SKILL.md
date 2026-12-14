@@ -11,11 +11,11 @@ description: GitHub の Issue（バグ報告・機能要望・作業依頼・PBI
 
 1. **対象を固定する**: `gh` には `-R kouiso/character-chat` を必ず付ける。
 2. **小さく分ける**: 1 つの Issue は、独立して届けられる最小の変更にする。独立した依頼が混ざっていれば分けて起票する。計画する人は親の issue だけを立て、分け方の案は親の本文に書く。子の issue は実装する人が手を付ける時に立てる（2026-12-14）。
-3. **同じ件を探す**: 起票の前に `gh issue list -R kouiso/character-chat --state all --search "<語>"` と関連する PR を探す。既存があれば新しく作らず、既存を指すか、そこにコメントする。開いている既存が無ければ、使い回せる閉じた issue を `--state closed` で探し、題と本文を書き直し、親子を付け直して開け直して使う。使い回してよいのは、書き換えても、何がなぜ起きたかの跡が何も失われない閉じた issue だけ。閉じた後にその issue の上で作業・判断・議論（コメント）がされておらず、ほかの issue や PR からも参照されていない物を指す。立てた時の本文は書き換えてよい。跡が1つでもあれば記録なので書き換えない。確かめ方は、`gh api repos/<owner>/<repo>/issues/<番号>/timeline` にコメント・参照（cross-referenced・referenced・connected）・親子が1件も無いこと。新しい番号は、それも無い時だけ取る（2026-12-14）。
+3. **同じ件を探す**: 起票の前に `gh issue list -R kouiso/character-chat --state all --search "<語>"` と関連する PR を探す。既存があれば新しく作らず、既存を指すか、そこにコメントする。開いている既存が無ければ、使い回せる閉じた issue を `--state closed` で探して候補にする（書き直すのは手順7で、新しく作る代わりに行う）。使い回してよいのは、書き換えても、何がなぜ起きたかの跡が何も失われない閉じた issue だけ。閉じた後にその issue の上で作業・判断・議論（コメント）がされておらず、ほかの issue や PR からも参照されていない物を指す。立てた時の本文は書き換えてよい。跡が1つでもあれば記録なので書き換えない。確かめ方は、`gh api --paginate repos/<owner>/<repo>/issues/<番号>/timeline`（全ページを読む。読み切れない時は使い回さない） にコメント・参照（cross-referenced・referenced・connected）・親子が1件も無いこと。新しい番号は、それも無い時だけ取る（2026-12-14）。
 4. **Form を読む**: `.github/ISSUE_TEMPLATE/` に `bug_report.yml`・`feature_request.yml`・`infrastructure.yml`・`refactoring.yml` がある。 起票先の Form を全部読み、見出しをそのまま使う。Form が聞く物だけを書き、勝手な見出しを足さない。書くことが無い欄は「なし」と書く。
 5. **本文を書く**: 結論を先に、1 行に 1 つ。事実と推測を分ける。バグは再現手順・現状・期待を書く。既存の画面や流れを変える Issue は Before と After を並べる。完了の定義・受け入れ基準は、あとで動かして確かめられる形で書く。動かしていない物を「確認済み」と書かない。
 6. **親に繋ぐ**: 親の Issue があれば `gh issue create --parent <番号>` で sub-issue として繋ぐ。親が無ければ繋がない。子を閉じた人（その子を閉じる PR をマージした人も含む）は、兄弟の子が全部閉じていれば、親が本質的に完了していることを確かめてから、手で閉じる。自動の仕組みにはしない（2026-12-14）。
-7. **起票する**: 本文は一時ファイルに書き、`gh issue create -R kouiso/character-chat --title ... --body-file <ファイル>` で渡す。ファイルは作業ツリーの外に置く。
+7. **起票する**: 3 で使い回す候補があれば、新しく作らずその issue の題と本文を書き直し、親子を付け直して開け直す。候補が無ければ新しく作る。本文は一時ファイルに書き、`gh issue create -R kouiso/character-chat --title ... --body-file <ファイル>` で渡す。ファイルは作業ツリーの外に置く。
 8. **読み直す**: `gh issue view <番号> -R kouiso/character-chat` で本文・ラベル・親子を読み直し、依頼と食い違う所を直す。URL を返す。
 
 アダルト内容や秘匿情報を含む課題は GitHub Issue に書かず、Linear（RIT-）に書く（`AGENTS.md`）。
