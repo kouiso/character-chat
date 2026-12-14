@@ -15,6 +15,7 @@ interface __BaseEnv_Env {
   V2_QUALITY_MODEL_CHAIN: string;
   V2_LIGHT_MODEL_CHAIN: string;
   V2_TURN_TIMEOUT_MS: string;
+  V2_CHAT_ROOM_RETENTION_MS: string;
   V2_TEST_FAULT: string;
   V2_TEST_FAULT_MS?: string;
   V2_FAKE_RESPONSE: string;
@@ -56,6 +57,7 @@ declare namespace Cloudflare {
     V2_QUALITY_MODEL_CHAIN: string;
     V2_LIGHT_MODEL_CHAIN: string;
     V2_TURN_TIMEOUT_MS: string;
+    V2_CHAT_ROOM_RETENTION_MS: string;
     V2_TEST_FAULT: string;
   V2_FAKE_RESPONSE: string;
     V2_HISTORY_CHARACTERS: number;
@@ -91,6 +93,7 @@ declare namespace Cloudflare {
     V2_QUALITY_MODEL_CHAIN: string;
     V2_LIGHT_MODEL_CHAIN: string;
     V2_TURN_TIMEOUT_MS: string;
+    V2_CHAT_ROOM_RETENTION_MS: string;
     V2_TEST_FAULT: string;
   V2_FAKE_RESPONSE: string;
     V2_HISTORY_CHARACTERS: number;
@@ -129,6 +132,7 @@ declare namespace NodeJS {
       | "V2_QUALITY_MODEL_CHAIN"
       | "V2_LIGHT_MODEL_CHAIN"
       | "V2_TURN_TIMEOUT_MS"
+      | "V2_CHAT_ROOM_RETENTION_MS"
       | "V2_FAKE_RESPONSE" | "V2_TEST_FAULT"
       | "V2_HISTORY_CHARACTERS"
       | "V2_HISTORY_MESSAGES"
