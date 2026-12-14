@@ -10,7 +10,7 @@ import {
   ensureCurrentVersion,
   loadVersionedCharacter,
   readConversationTurnState,
-  readDisplayHistory,
+  readDisplayHistoryPage,
   readD1StoredTurn,
   readForeshadowPromptContext,
   updateGenerationProvider,
@@ -436,17 +436,21 @@ export type ConversationHistory = {
     imageUrl?: string;
     mediaKind?: "image" | "video";
   })[];
+  hasMore: boolean;
+  nextBeforeTurn: number | null;
 };
 
 // GET /api/chat/:id/history と ChatRoom の job.turn の両方がここを読む。履歴と次の番号は
-// readDisplayHistory の 1 回の読込から作り、失敗ターンの扱いを engine の load と揃える。
+// readDisplayHistoryPage の 1 回の読込から作り、失敗ターンの扱いを engine の load と揃える。
 export const loadHistory = async (input: {
   characterId: string;
   conversationId: string;
+  beforeTurn?: number;
+  fromTurn?: number;
 }): Promise<ConversationHistory> => {
   await loadValidCharacter(input.characterId);
   const db = await getDb();
-  const display = await readDisplayHistory(
+  const display = await readDisplayHistoryPage(
     db,
     {
       userId: LOCAL_USER_ID,
@@ -454,6 +458,7 @@ export const loadHistory = async (input: {
       promptVersion: PROMPT_VERSION,
     },
     input.conversationId,
+    { beforeTurn: input.beforeTurn, fromTurn: input.fromTurn },
   );
   return {
     conversationId: input.conversationId,
@@ -471,6 +476,8 @@ export const loadHistory = async (input: {
           }
         : {}),
     })),
+    hasMore: display.hasMore,
+    nextBeforeTurn: display.nextBeforeTurn,
   };
 };
 

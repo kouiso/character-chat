@@ -37,7 +37,7 @@ vi.mock("./engine", async (importOriginal) => ({
   loadHistory,
 }));
 
-const { handleChatRequest, handleStopRequest } = await import("./api-chat");
+const { handleChatRequest, handleHistoryRequest, handleStopRequest } = await import("./api-chat");
 
 const post = (extra: Record<string, unknown> = {}) =>
   handleChatRequest(
@@ -87,6 +87,47 @@ const envWith = (vars: Record<string, unknown>) => ({
     }),
   },
   ...vars,
+});
+
+describe("GET /api/chat/:id/history のページ指定", () => {
+  it("beforeTurn と fromTurn を履歴の読込へ渡す", async () => {
+    platform.env = envWith({});
+
+    const before = await handleHistoryRequest(
+      "c",
+      new Request("https://example.com/api/chat/c/history?conversationId=conv&beforeTurn=3"),
+    );
+    expect(before.status).toBe(200);
+    expect(loadHistory).toHaveBeenLastCalledWith({
+      characterId: "c",
+      conversationId: "conv",
+      beforeTurn: 3,
+    });
+
+    const from = await handleHistoryRequest(
+      "c",
+      new Request("https://example.com/api/chat/c/history?conversationId=conv&fromTurn=2"),
+    );
+    expect(from.status).toBe(200);
+    expect(loadHistory).toHaveBeenLastCalledWith({
+      characterId: "c",
+      conversationId: "conv",
+      fromTurn: 2,
+    });
+  });
+
+  it("ページ指定は正の整数だけを受け、beforeTurn と fromTurn の同時指定は拒否する", async () => {
+    platform.env = envWith({});
+
+    for (const query of ["beforeTurn=0", "fromTurn=abc", "beforeTurn=3&fromTurn=2"]) {
+      const response = await handleHistoryRequest(
+        "c",
+        new Request(`https://example.com/api/chat/c/history?conversationId=conv&${query}`),
+      );
+      expect(response.status).toBe(400);
+    }
+    expect(loadHistory).not.toHaveBeenCalled();
+  });
 });
 
 describe("POST /api/chat の履歴予算設定", () => {

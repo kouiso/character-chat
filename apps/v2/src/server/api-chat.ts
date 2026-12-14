@@ -32,6 +32,7 @@ const BodySchema = z.object({
 const WithdrawSchema = z.object({
   conversationId: z.string().min(1).max(120),
   requestId: z.string().min(1).max(120),
+  fromTurn: z.number().int().positive().optional(),
 });
 
 const StopSchema = z.object({
@@ -301,8 +302,32 @@ export const handleHistoryRequest = async (id: string, request: Request): Promis
       message: "requestId は withdraw へ送ってください。",
     });
   }
+  const beforeTurnParam = params.get("beforeTurn");
+  const fromTurnParam = params.get("fromTurn");
+  const parseTurn = (value: string | null): number | null | undefined => {
+    if (value === null) return undefined;
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  };
+  const beforeTurn = parseTurn(beforeTurnParam);
+  const fromTurn = parseTurn(fromTurnParam);
+  if (
+    beforeTurn === null ||
+    fromTurn === null ||
+    (beforeTurn !== undefined && fromTurn !== undefined)
+  ) {
+    return json(400, { message: "ページ指定を確認してください。" });
+  }
   try {
-    return json(200, await loadHistory({ characterId: id, conversationId }));
+    return json(
+      200,
+      await loadHistory({
+        characterId: id,
+        conversationId,
+        ...(beforeTurn !== undefined ? { beforeTurn } : {}),
+        ...(fromTurn !== undefined ? { fromTurn } : {}),
+      }),
+    );
   } catch (error) {
     return toErrorResponse(error, undefined, "/api/chat/:id/history");
   }
@@ -325,6 +350,7 @@ export const handleWithdrawRequest = async (id: string, request: Request): Promi
     const history = await loadHistory({
       characterId: id,
       conversationId: parsed.data.conversationId,
+      fromTurn: parsed.data.fromTurn,
     });
     return json(200, {
       ...history,

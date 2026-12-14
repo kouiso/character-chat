@@ -7,7 +7,7 @@ import { TalkSheet } from "./talk-sheet";
 type BookmarkPanelProps = {
   characterId: string;
   getConversationId: () => string | null;
-  onJump: (messageId: string) => void;
+  onJump: (messageId: string, turn: number) => void;
 };
 
 export const BookmarkPanel = ({ characterId, getConversationId, onJump }: BookmarkPanelProps) => {
@@ -43,7 +43,7 @@ export const BookmarkPanel = ({ characterId, getConversationId, onJump }: Bookma
                   <button
                     type="button"
                     onClick={() => {
-                      onJump(item.messageId);
+                      onJump(item.messageId, item.turn);
                       setOpen(false);
                     }}
                   >

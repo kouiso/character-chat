@@ -237,6 +237,524 @@ describe("ChatView", () => {
     expect(screen.queryByText(/^\d+秒$/)).not.toBeInTheDocument();
   });
 
+  it("初回は直近の分だけ表示し、さかのぼる操作で古い分を前へ足す", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    const historyUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        const path = String(url);
+        if (!path.includes("/history?")) return Response.json({ turn: 3, history: [] });
+        historyUrls.push(path);
+        const beforeTurn = new URLSearchParams(path.split("?")[1]).get("beforeTurn");
+        if (beforeTurn === "3") {
+          return Response.json({
+            turn: 4,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+              { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+              { id: "m-older-user", turn: 2, role: "user", content: "次に古い質問" },
+              { id: "m-older-assistant", turn: 2, role: "assistant", content: "次に古い返事" },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+            { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+          ],
+        });
+      }),
+    );
+
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("新しい返事");
+    expect(screen.queryByText("古い返事")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "前の発言を読む" }));
+
+    await screen.findByText("古い返事");
+    expect(screen.queryByRole("button", { name: "前の発言を読む" })).toBeNull();
+    const older = screen.getByText("古い返事");
+    const newer = screen.getByText("新しい返事");
+    expect(older.compareDocumentPosition(newer) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(historyUrls.some((path) => path.includes("beforeTurn=3"))).toBe(true);
+  });
+
+  it("返信後の読み直しは届いたターンだけを取り、読み済みの古い分を残す", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    const historyUrls: string[] = [];
+    let sent = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST") {
+          sent = true;
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-a","turn":2,"generationId":null}\n\n',
+          );
+        }
+        if (!path.includes("/history?")) return Response.json({ turn: 2, history: [] });
+        historyUrls.push(path);
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("fromTurn") === "2") {
+          return Response.json({
+            turn: 3,
+            history: [
+              { id: "m-new-user", turn: 2, role: "user", content: "新しい質問" },
+              { id: "m-new-assistant", turn: 2, role: "assistant", content: "新しい返事" },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 2,
+          hasMore: false,
+          nextBeforeTurn: null,
+          history: [
+            { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+            { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+          ],
+        });
+      }),
+    );
+
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("古い返事");
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "新しい質問" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+
+    await screen.findByText("新しい返事");
+    expect(sent).toBe(true);
+    expect(screen.getByText("古い返事")).toBeInTheDocument();
+    const historiesAfterSend = historyUrls.slice(1);
+    expect(historiesAfterSend).toHaveLength(1);
+    expect(historiesAfterSend[0]).toContain("fromTurn=2");
+    const older = screen.getByText("古い返事");
+    const newer = screen.getByText("新しい返事");
+    expect(older.compareDocumentPosition(newer) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it("画像を作った後の読み直しでは、さかのぼりの入口の状態も現在のページへ合わせる", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    let imageCreated = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.endsWith("/images")) {
+          imageCreated = true;
+          return Response.json({ messageId: "img1", imageUrl: "/api/media/img1" });
+        }
+        if (!path.includes("/history?")) return Response.json({ turn: 4, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") {
+          return Response.json({
+            turn: 4,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+              { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+            ],
+          });
+        }
+        if (imageCreated) {
+          const fullRange = params.get("fromTurn") === "1";
+          return Response.json({
+            turn: 5,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              ...(fullRange
+                ? [
+                    { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+                    { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+                    { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+                    { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+                  ]
+                : []),
+              { id: "m-image", turn: 4, role: "assistant", content: "（画像を生成した）" },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+            { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+          ],
+        });
+      }),
+    );
+
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("新しい返事");
+    fireEvent.click(screen.getByRole("button", { name: "前の発言を読む" }));
+    await screen.findByText("古い返事");
+    expect(screen.queryByRole("button", { name: "前の発言を読む" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+
+    await screen.findByText("（画像を生成した）");
+    expect(screen.getByText("古い返事")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "前の発言を読む" })).toBeNull();
+  });
+
+  it("画像履歴から消した後の読み直しでも、さかのぼりの入口の状態を現在のページへ合わせる", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    let deleted = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (path.includes("/images?")) {
+          if (init?.method === "DELETE") {
+            deleted = true;
+            return Response.json({ ok: true });
+          }
+          return Response.json({
+            images: deleted
+              ? []
+              : [
+                  {
+                    messageId: "m-image",
+                    imageUrl: "/api/media/m-image",
+                    generationId: null,
+                    groupId: null,
+                    panelIndex: null,
+                    mediaKind: "image",
+                    turn: 3,
+                    createdAt: 1,
+                  },
+                ],
+          });
+        }
+        if (!path.includes("/history?")) return Response.json({ turn: 4, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") {
+          return Response.json({
+            turn: 4,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+              { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+            { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+          ],
+        });
+      }),
+    );
+
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("新しい返事");
+    fireEvent.click(screen.getByRole("button", { name: "前の発言を読む" }));
+    await screen.findByText("古い返事");
+    expect(screen.queryByRole("button", { name: "前の発言を読む" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+    fireEvent.click(screen.getByRole("button", { name: "画像履歴" }));
+    fireEvent.click(await screen.findByRole("button", { name: "消す" }));
+    fireEvent.click(screen.getByRole("button", { name: "本当に消す" }));
+
+    await screen.findByText("この会話で生成した画像はまだありません。");
+    expect(screen.getByRole("button", { name: "前の発言を読む" })).toBeInTheDocument();
+  });
+
+  it("古いページの応答より先に履歴全体が読み直された時は、遅れた古いページで入口を戻さない", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    let imageCreated = false;
+    let resolveOlder: ((response: Response) => void) | undefined;
+    const olderResponse = new Promise<Response>((resolve) => {
+      resolveOlder = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.endsWith("/images")) {
+          imageCreated = true;
+          return Response.json({ messageId: "img1", imageUrl: "/api/media/img1" });
+        }
+        if (!path.includes("/history?")) return Response.json({ turn: 4, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") return olderResponse;
+        if (imageCreated) {
+          return Response.json({
+            turn: 5,
+            hasMore: true,
+            nextBeforeTurn: 3,
+            history: [{ id: "m-image", turn: 4, role: "assistant", content: "（画像を生成した）" }],
+          });
+        }
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+            { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+          ],
+        });
+      }),
+    );
+
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("新しい返事");
+    fireEvent.click(screen.getByRole("button", { name: "前の発言を読む" }));
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+    await screen.findByText("（画像を生成した）");
+
+    resolveOlder?.(
+      Response.json({
+        turn: 4,
+        hasMore: false,
+        nextBeforeTurn: null,
+        history: [
+          { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+          { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+        ],
+      }),
+    );
+    await act(async () => {});
+
+    expect(screen.queryByText("古い返事")).toBeNull();
+    expect(screen.getByRole("button", { name: "前の発言を読む" })).toBeInTheDocument();
+  });
+
+  it("さかのぼりの途中に新しい返信が届いても、読み込んだ古い分と新しい分の並びを残す", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    let resolveOlder: ((response: Response) => void) | undefined;
+    let resolveTail: ((response: Response) => void) | undefined;
+    const olderResponse = new Promise<Response>((resolve) => {
+      resolveOlder = resolve;
+    });
+    const tailResponse = new Promise<Response>((resolve) => {
+      resolveTail = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST") {
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-a","turn":4,"generationId":null}\n\n',
+          );
+        }
+        if (!path.includes("/history?")) return Response.json({ turn: 4, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") return olderResponse;
+        if (params.get("fromTurn") === "4") return tailResponse;
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-newest-user", turn: 3, role: "user", content: "直近の質問" },
+            { id: "m-newest-assistant", turn: 3, role: "assistant", content: "直近の返事" },
+          ],
+        });
+      }),
+    );
+
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("直近の返事");
+    fireEvent.click(screen.getByRole("button", { name: "前の発言を読む" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "新しい質問" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await waitFor(() => expect(resolveTail).toBeDefined());
+
+    resolveOlder?.(
+      Response.json({
+        turn: 4,
+        hasMore: false,
+        nextBeforeTurn: null,
+        history: [
+          { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+          { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+          { id: "m-older-user", turn: 2, role: "user", content: "次に古い質問" },
+          { id: "m-older-assistant", turn: 2, role: "assistant", content: "次に古い返事" },
+        ],
+      }),
+    );
+    resolveTail?.(
+      Response.json({
+        turn: 5,
+        history: [
+          { id: "m-tail-user", turn: 4, role: "user", content: "新しい質問" },
+          { id: "m-tail-assistant", turn: 4, role: "assistant", content: "新しい返事" },
+        ],
+      }),
+    );
+
+    await screen.findByText("新しい返事");
+    await waitFor(() => expect(screen.getByText("古い返事")).toBeInTheDocument());
+    const older = screen.getByText("古い返事");
+    const newest = screen.getByText("新しい返事");
+    expect(older.compareDocumentPosition(newest) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it("未読み込みの古い発言のしおりを選ぶと、対象のページを読んでから移動する", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    const scrollSpy = vi.fn(function (this: HTMLElement) {
+      const log = this.closest(".v2-chat-log");
+      if (log instanceof HTMLElement) {
+        log.scrollTop = 100;
+        fireEvent.scroll(log);
+      }
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollSpy,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        const path = String(url);
+        if (path.includes("/marks")) {
+          if (path.includes("detail=bookmark")) {
+            return Response.json({
+              marks: [],
+              bookmarks: [{ messageId: "m-old-assistant", turn: 1, excerpt: "古い返事" }],
+            });
+          }
+          return Response.json({ marks: [] });
+        }
+        if (!path.includes("/history?")) return Response.json({ turn: 4, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") {
+          return Response.json({
+            turn: 4,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+              { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+            { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("新しい返事");
+    const log = document.querySelector<HTMLElement>(".v2-chat-log");
+    if (!log) throw new Error("会話ログがない");
+    Object.defineProperty(log, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(log, "clientHeight", { configurable: true, value: 200 });
+    Object.defineProperty(log, "scrollTop", { configurable: true, writable: true, value: 800 });
+
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    fireEvent.click(screen.getByRole("button", { name: /しおり/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "古い返事" }));
+
+    await waitFor(() =>
+      expect(document.querySelector('[data-message-id="m-old-assistant"]')).not.toBeNull(),
+    );
+    expect(scrollSpy).toHaveBeenCalled();
+    expect(log.scrollTop).toBe(100);
+  });
+
+  it("未読み込みの古い画像を画像履歴から選ぶと、対象のページを読んでから移動する", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    const scrollSpy = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollSpy,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        const path = String(url);
+        if (path.includes("/images?")) {
+          return Response.json({
+            images: [
+              {
+                messageId: "m-old-image",
+                imageUrl: "/api/media/m-old-image",
+                generationId: null,
+                groupId: null,
+                panelIndex: null,
+                mediaKind: "image",
+                turn: 1,
+                createdAt: 1,
+              },
+            ],
+          });
+        }
+        if (path.includes("/marks")) return Response.json({ marks: [] });
+        if (!path.includes("/history?")) return Response.json({ turn: 4, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") {
+          return Response.json({
+            turn: 4,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              {
+                id: "m-old-image",
+                turn: 1,
+                role: "assistant",
+                content: "（画像を生成した）",
+                imageUrl: "/api/media/m-old-image",
+              },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+            { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("新しい返事");
+
+    fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+    fireEvent.click(screen.getByRole("button", { name: "画像履歴" }));
+    fireEvent.click(await screen.findByRole("button", { name: "会話へ" }));
+
+    await waitFor(() =>
+      expect(document.querySelector('[data-image-src="/api/media/m-old-image"]')).not.toBeNull(),
+    );
+    expect(scrollSpy).toHaveBeenCalled();
+  });
+
   it("返答スタイルが選択肢なら候補の入切がオフでも返事のあとに分かれ道を出し、選んだ文を送る", async () => {
     writeChatSession("a", { version: 1, conversationId: null, pending: null });
     localStorage.setItem("v2-suggest:a", "0");
@@ -451,6 +969,58 @@ describe("ChatView", () => {
     render(<ChatView characterId="a" characterName="案内役" replyStyle="choices" />);
     expect(await screen.findByRole("button", { name: "静かな部屋へ移る" })).toBeInTheDocument();
     expect(branchCalls).toBe(1);
+  });
+
+  it("分かれ道を閉じてから履歴をさかのぼっても同じ返事の分かれ道を取り直さない", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    localStorage.setItem("v2-suggest:a", "0");
+    let branchCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        const path = String(url);
+        if (path.endsWith("/branch-options")) {
+          branchCalls += 1;
+          return Response.json({ options: ["静かな部屋へ移る"] });
+        }
+        if (path.includes("/marks")) return Response.json({ marks: [] });
+        if (!path.includes("/history?")) return Response.json({ turn: 4, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") {
+          return Response.json({
+            turn: 4,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+              { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+            { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" replyStyle="choices" />);
+
+    expect(await screen.findByRole("button", { name: "静かな部屋へ移る" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "分かれ道を閉じる" }));
+    expect(screen.queryByRole("button", { name: "静かな部屋へ移る" })).not.toBeInTheDocument();
+    expect(branchCalls).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "前の発言を読む" }));
+    await screen.findByText("古い返事");
+    await act(async () => {});
+
+    expect(branchCalls).toBe(1);
+    expect(screen.queryByRole("button", { name: "静かな部屋へ移る" })).not.toBeInTheDocument();
   });
 
   it("分かれ道の取得に失敗しても入力欄は塞がず、もう一度で取り直せる", async () => {
@@ -1123,6 +1693,93 @@ describe("ChatView", () => {
     expect(readChatSession("a").pending).toBeNull();
   });
 
+  it("さかのぼった履歴を残したまま入力へ戻し、取り下げは読み込み済みの先頭ターンを送る", async () => {
+    writeChatSession("a", {
+      version: 1,
+      conversationId: "conversation-a",
+      pending: {
+        characterId: "a",
+        conversationId: "conversation-a",
+        requestId: "request-old",
+        text: "失敗した質問",
+        baseTurn: 5,
+      },
+    });
+    const withdrawBodies: Record<string, unknown>[] = [];
+    const allRows = [
+      { id: "u1", turn: 1, role: "user", content: "一番古い質問" },
+      { id: "a1", turn: 1, role: "assistant", content: "一番古い返事" },
+      { id: "u2", turn: 2, role: "user", content: "古い質問" },
+      { id: "a2", turn: 2, role: "assistant", content: "古い返事" },
+      { id: "u3", turn: 3, role: "user", content: "新しい質問" },
+      { id: "a3", turn: 3, role: "assistant", content: "新しい返事" },
+      { id: "u4", turn: 4, role: "user", content: "最新の質問" },
+      { id: "a4", turn: 4, role: "assistant", content: "最新の返事" },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.endsWith("/withdraw")) {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          withdrawBodies.push(body);
+          const fromTurn = typeof body.fromTurn === "number" ? body.fromTurn : 3;
+          return Response.json({
+            turn: 5,
+            hasMore: fromTurn > 1,
+            nextBeforeTurn: fromTurn > 1 ? fromTurn : null,
+            history: allRows.filter((row) => row.turn >= fromTurn),
+            storedTurn: { turn: 5, user: "失敗した質問", answered: false },
+          });
+        }
+        if (path.includes("/turn?")) {
+          return Response.json({
+            active: null,
+            request: {
+              requestId: "request-old",
+              status: "failed",
+              turn: 5,
+              kind: "send",
+              failureCode: "conflict",
+            },
+          });
+        }
+        if (path.includes("/marks")) return Response.json({ marks: [] });
+        if (!path.includes("/history?")) return Response.json({ turn: 5, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") {
+          return Response.json({
+            turn: 5,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: allRows.filter((row) => row.turn < 3),
+          });
+        }
+        return Response.json({
+          turn: 5,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: allRows.filter((row) => row.turn >= 3),
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("最新の返事");
+    fireEvent.click(screen.getByRole("button", { name: "前の発言を読む" }));
+    await screen.findByText("一番古い返事");
+
+    fireEvent.click(await screen.findByRole("button", { name: "入力に戻す" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "メッセージ" })).toHaveValue("失敗した質問"),
+    );
+    expect(withdrawBodies).toEqual([
+      { conversationId: "conversation-a", requestId: "request-old", fromTurn: 1 },
+    ]);
+    expect(screen.getByText("一番古い返事")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "前の発言を読む" })).toBeNull();
+  });
+
   it("番号が進んでいても、そのターンに残ったのが別の発言なら入力へ戻す", async () => {
     renderTerminalFailure(() =>
       Response.json({
@@ -1145,7 +1802,7 @@ describe("ChatView", () => {
       .filter(([url]) => String(url).endsWith("/withdraw"))
       .map(([, init]) => JSON.parse(String(init?.body)) as { requestId?: string });
     expect(withdrawBodies).toEqual([
-      { conversationId: "conversation-a", requestId: "request-old" },
+      { conversationId: "conversation-a", requestId: "request-old", fromTurn: 1 },
     ]);
     expect(screen.getByText("別のタブへの応答")).toBeInTheDocument();
     expect(readChatSession("a").pending).toBeNull();
@@ -1594,6 +2251,64 @@ describe("ChatView", () => {
     expect(screen.queryByRole("button", { name: "もう一度" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "入力に戻す" })).toBeInTheDocument();
     expect(screen.getByText("まだ送れていません")).toBeInTheDocument();
+  });
+
+  it("止めて保存された時の読み直しは届いたターンだけで、読み込んだ古い発言を残す", async () => {
+    const historyQueries: string[] = [];
+    const encoder = new TextEncoder();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.endsWith("/stop")) {
+          return Response.json({ outcome: "saved", turn: 3 });
+        }
+        if (init?.method === "POST") {
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                encoder.encode('event: chunk\ndata: {"seq":0,"text":"途中の返事","attempt":1}\n\n'),
+              );
+            },
+          });
+          return new Response(stream);
+        }
+        const query = new URL(path, "http://localhost").search;
+        historyQueries.push(query);
+        if (query.includes("fromTurn=3")) {
+          return Response.json({
+            turn: 4,
+            history: [
+              { id: "m5", turn: 3, role: "user", content: "止める質問" },
+              { id: "m6", turn: 3, role: "assistant", content: "保存された返事" },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 3,
+          history: [
+            { id: "m1", turn: 1, role: "user", content: "前の質問1" },
+            { id: "m2", turn: 1, role: "assistant", content: "前の返事1" },
+            { id: "m3", turn: 2, role: "user", content: "前の質問2" },
+            { id: "m4", turn: 2, role: "assistant", content: "前の返事2" },
+          ],
+        });
+      }),
+    );
+    render(
+      <ChatView characterId="a" characterName="案内役" initialConversationId="conversation-a" />,
+    );
+    await screen.findByText("前の返事1");
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "止める質問" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    fireEvent.click(await screen.findByRole("button", { name: "返事を止める" }));
+
+    await screen.findByText("保存された返事");
+    expect(screen.getByText("前の返事1")).toBeInTheDocument();
+    expect(screen.getByText("前の返事2")).toBeInTheDocument();
+    expect(historyQueries.some((query) => query.includes("fromTurn=3"))).toBe(true);
   });
 
   it("小出しの途中で止めの POST が届かん時は、残りの塊を全部出して通常へ戻る", async () => {
@@ -2121,6 +2836,62 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
     expect(bubbleTexts()).toEqual(before);
     expect(screen.queryByText("前二")).not.toBeInTheDocument();
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
+  });
+
+  it("返信を2回読み終えて画像を作っても、最初のやり取りが残る", async () => {
+    stubReplies({
+      最初の発言: quickReply("最初の返事", 1),
+      次の発言: quickReply("次の返事", 2),
+    });
+    const base = globalThis.fetch;
+    let imageCreated = false;
+    const rowsFor = (firstTurn: number) => {
+      const rows = [
+        { id: "u1", turn: 1, role: "user", content: "最初の発言" },
+        { id: "a1", turn: 1, role: "assistant", content: "最初の返事" },
+        { id: "u2", turn: 2, role: "user", content: "次の発言" },
+        { id: "a2", turn: 2, role: "assistant", content: "次の返事" },
+      ];
+      return rows.filter((row) => row.turn >= firstTurn && row.turn <= posted.length);
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.endsWith("/images")) {
+          imageCreated = true;
+          return Response.json({ messageId: "img1", imageUrl: "/api/media/img1" });
+        }
+        if (path.includes("/history?")) {
+          const firstTurn = Number(new URLSearchParams(path.split("?")[1]).get("fromTurn") ?? "1");
+          return Response.json({
+            turn: imageCreated ? 4 : posted.length + 1,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              ...rowsFor(firstTurn),
+              ...(imageCreated
+                ? [{ id: "img1", turn: 3, role: "assistant", content: "（画像を生成した）" }]
+                : []),
+            ],
+          });
+        }
+        return base(url, init);
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    sendMessage("最初の発言");
+    await screen.findByText("最初の返事");
+    sendMessage("次の発言");
+    await screen.findByText("次の返事");
+
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+
+    await screen.findByText("（画像を生成した）");
+    expect(screen.getByText("最初の発言")).toBeInTheDocument();
+    expect(screen.getByText("最初の返事")).toBeInTheDocument();
+    expect(screen.getByText("次の返事")).toBeInTheDocument();
   });
 
   describe("参照画像から画像を作る", () => {

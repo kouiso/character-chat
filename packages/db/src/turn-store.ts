@@ -2,7 +2,7 @@
 // 契約をここ（@v2/db）に置くのは、@v2/engine が package.json で @v2/db に依存しとるため。
 // engine 側で定義すると db → engine → db の循環になる。engine は型を再 export して使う。
 import { emptyLedger, type SceneLedger, type ScenePhase } from "@v2/prompt";
-import { asc, desc, eq, and, gt, inArray, lt, lte, ne, sql, type SQL } from "drizzle-orm";
+import { asc, desc, eq, and, gt, gte, inArray, lt, lte, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { messageTable } from "../../../src/schema/message";
@@ -579,13 +579,98 @@ export type DisplayHistoryRow = {
   imageKey: string | null;
 };
 
-// 画面の履歴と次の番号を 1 回の読込から作る（GET history と ChatRoom の job.turn が同じ値を見る）。
-export const readDisplayHistory = async (
+export const DISPLAY_HISTORY_PAGE_TURNS = 10;
+
+export type DisplayHistoryPage = {
+  turn: number;
+  history: DisplayHistoryRow[];
+  hasMore: boolean;
+  nextBeforeTurn: number | null;
+};
+
+export type DisplayHistoryQuery = {
+  beforeTurn?: number;
+  fromTurn?: number;
+};
+
+type DisplayTurnAggregate = {
+  turn: number;
+  hasUser: number;
+  assistants: number;
+  emptyAssistants: number;
+};
+
+const deadDisplayTurn = (row: DisplayTurnAggregate): boolean =>
+  row.hasUser === 1 && row.assistants > 0 && row.emptyAssistants === row.assistants;
+
+const displayTurnAggregateSelection = {
+  turn: v2MessageTable.turn,
+  hasUser: sql<number>`max(case when ${v2MessageTable.role} = 'user' then 1 else 0 end)`.mapWith(
+    Number,
+  ),
+  assistants: sql<number>`count(case when ${v2MessageTable.role} = 'assistant' then 1 end)`.mapWith(
+    Number,
+  ),
+  emptyAssistants:
+    sql<number>`count(case when ${v2MessageTable.role} = 'assistant' and trim(${v2MessageTable.content}, ${sql.raw(JS_TRIM_CODEPOINTS)}) = '' then 1 end)`.mapWith(
+      Number,
+    ),
+};
+
+// 画面のページングは本文を全部読んでから JS で捨てると長い会話ほど重い。
+// turn ごとの存亡だけを新しい側から数え、選んだターンの本文だけを読む。
+const readDisplayTurnAggregates = async (
   db: V2Db,
-  opts: D1TurnStoreOptions,
   conversationId: string,
-): Promise<{ turn: number; history: DisplayHistoryRow[] }> => {
-  await assertConversationOwner(db, opts, conversationId);
+  input: { beforeTurn?: number; limit: number },
+): Promise<DisplayTurnAggregate[]> =>
+  db
+    .select(displayTurnAggregateSelection)
+    .from(v2MessageTable)
+    .where(
+      and(
+        eq(v2MessageTable.conversationId, conversationId),
+        eq(v2MessageTable.active, 1),
+        input.beforeTurn === undefined ? undefined : lt(v2MessageTable.turn, input.beforeTurn),
+      ),
+    )
+    .groupBy(v2MessageTable.turn)
+    .orderBy(desc(v2MessageTable.turn))
+    .limit(input.limit);
+
+const DISPLAY_TURN_BATCH = 32;
+
+const readLiveDisplayTurns = async (
+  db: V2Db,
+  conversationId: string,
+  input: { beforeTurn?: number; limit: number },
+): Promise<number[]> => {
+  const liveTurns: number[] = [];
+  let beforeTurn = input.beforeTurn;
+  while (liveTurns.length < input.limit) {
+    const batch = await readDisplayTurnAggregates(db, conversationId, {
+      beforeTurn,
+      limit: DISPLAY_TURN_BATCH,
+    });
+    if (batch.length === 0) break;
+    liveTurns.push(...batch.filter((row) => !deadDisplayTurn(row)).map((row) => row.turn));
+    beforeTurn = batch.at(-1)?.turn;
+    if (batch.length < DISPLAY_TURN_BATCH) break;
+  }
+  return liveTurns;
+};
+
+const readDisplayNextTurn = async (db: V2Db, conversationId: string): Promise<number> => {
+  const [latest] = await readDisplayTurnAggregates(db, conversationId, { limit: 1 });
+  if (!latest) return 1;
+  return deadDisplayTurn(latest) ? latest.turn : latest.turn + 1;
+};
+
+const readDisplayRows = async (
+  db: V2Db,
+  conversationId: string,
+  turnCondition: SQL | undefined,
+): Promise<DisplayHistoryRow[]> => {
   const rawRows = await db
     .select({
       id: v2MessageTable.id,
@@ -597,17 +682,80 @@ export const readDisplayHistory = async (
     })
     .from(v2MessageTable)
     .leftJoin(messageTable, eq(messageTable.id, v2MessageTable.id))
-    .where(and(eq(v2MessageTable.conversationId, conversationId), eq(v2MessageTable.active, 1)))
+    .where(
+      and(
+        eq(v2MessageTable.conversationId, conversationId),
+        eq(v2MessageTable.active, 1),
+        turnCondition,
+      ),
+    )
     .orderBy(asc(v2MessageTable.turn), userFirst);
-  const rows: DisplayHistoryRow[] = rawRows.map((row) => ({
+  return rawRows.map((row) => ({
     id: row.id,
     turn: row.turn,
     role: row.role,
     content: row.content,
     imageKey: row.imageKey ?? row.legacyImageKey,
   }));
+};
+
+// 生成や内部処理へ渡す表示履歴。画面のページングとは分けて、従来どおり会話全体を返す。
+// 画像だけのターンが続いても直前の本文を落とさないことが、画像・動画生成の前提になっている。
+export const readDisplayHistory = async (
+  db: V2Db,
+  opts: D1TurnStoreOptions,
+  conversationId: string,
+): Promise<{ turn: number; history: DisplayHistoryRow[] }> => {
+  await assertConversationOwner(db, opts, conversationId);
+  const rows = await readDisplayRows(db, conversationId, undefined);
   const { live, nextTurn } = splitDeadTurns(rows);
   return { turn: nextTurn, history: live };
+};
+
+// 画面の履歴と次の番号を 1 回の読込から作る（GET history と ChatRoom の job.turn が同じ値を見る）。
+export const readDisplayHistoryPage = async (
+  db: V2Db,
+  opts: D1TurnStoreOptions,
+  conversationId: string,
+  query: DisplayHistoryQuery = {},
+): Promise<DisplayHistoryPage> => {
+  await assertConversationOwner(db, opts, conversationId);
+  const nextTurn = await readDisplayNextTurn(db, conversationId);
+  if (query.fromTurn !== undefined) {
+    const rows = await readDisplayRows(
+      db,
+      conversationId,
+      gte(v2MessageTable.turn, query.fromTurn),
+    );
+    const { live } = splitDeadTurns(rows);
+    const olderTurns = await readLiveDisplayTurns(db, conversationId, {
+      beforeTurn: query.fromTurn,
+      limit: 1,
+    });
+    return {
+      turn: nextTurn,
+      history: live,
+      hasMore: olderTurns.length > 0,
+      nextBeforeTurn: olderTurns.length > 0 ? query.fromTurn : null,
+    };
+  }
+
+  const liveTurns = await readLiveDisplayTurns(db, conversationId, {
+    beforeTurn: query.beforeTurn,
+    limit: DISPLAY_HISTORY_PAGE_TURNS + 1,
+  });
+  const pageTurns = liveTurns.slice(0, DISPLAY_HISTORY_PAGE_TURNS);
+  if (pageTurns.length === 0) {
+    return { turn: nextTurn, history: [], hasMore: false, nextBeforeTurn: null };
+  }
+  const rows = await readDisplayRows(db, conversationId, inArray(v2MessageTable.turn, pageTurns));
+  const oldestPageTurn = pageTurns.at(-1)!;
+  return {
+    turn: nextTurn,
+    history: rows,
+    hasMore: liveTurns.length > pageTurns.length,
+    nextBeforeTurn: liveTurns.length > pageTurns.length ? oldestPageTurn : null,
+  };
 };
 
 export type ConversationImageRow = {
