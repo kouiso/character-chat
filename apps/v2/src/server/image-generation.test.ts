@@ -675,6 +675,20 @@ describe("generateConversationImage", () => {
       }
     });
 
+    it("セーフモードでは露出タグを依頼文から外す", async () => {
+      const { setSafeMode } = await import("./user-settings");
+      await setPhase("conversation");
+      await setSafeMode(local.d1, "local", true, Date.now());
+      try {
+        const { prompt, negativePrompt } = await upstreamFor("nudity, window light");
+        expect(prompt).toContain("window light");
+        expect(prompt).not.toContain("nudity");
+        expect(negativePrompt).toContain("nudity");
+      } finally {
+        await setSafeMode(local.d1, "local", false, Date.now());
+      }
+    });
+
     it("afterglow の依頼文から体液付着タグを除き、ほかの語は残す", async () => {
       await setPhase("afterglow");
       const { prompt, negativePrompt } = await upstreamFor("cum, window light");

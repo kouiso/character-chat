@@ -488,6 +488,7 @@ const SAFE_MODE_EXPLICIT_TAGS = new Set([
   ...EXPLICIT_TAG_RULES.flatMap((rule) => rule.tags),
   "orgasm",
   "sexual",
+  "nudity",
 ]);
 const SAFE_MODE_EXPLICIT_TAG_KEYS = new Set([...SAFE_MODE_EXPLICIT_TAGS].map(tagKey));
 
