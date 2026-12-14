@@ -1939,8 +1939,7 @@ const ChatViewInner = ({
     const abort = new AbortController();
     try {
       const history = await loadChatHistory(characterId, targetConversationId, abort.signal);
-      nextTurn.current = history.nextTurn;
-      setBubbles(history.bubbles);
+      applyLatestHistory(history);
     } catch (cause) {
       setError(failureMessage(cause));
     }
