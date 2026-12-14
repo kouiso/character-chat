@@ -1,5 +1,7 @@
 // 章からのコミック・プロットビデオ変換（RIT-217）。既存の会話4コマ・動画変換と同じ
 // Novita/Runware 経路を使い、生成物は v2_chapter の列へ紐付ける。
+import { readSafeMode } from "@v2/db";
+
 import { loadOwnedChapter } from "./api-story-illustration";
 import { LOCAL_USER_ID } from "./identity";
 import {
@@ -68,6 +70,7 @@ export const generateChapterComic = async (input: {
   const chapter = await loadOwnedChapter(env, input.storyId, input.chapterId);
   if (!chapter) return { ok: false, status: 404, message: "章が見つかりません。" };
   const visual = await readCharacterVisual(env.DB, chapter.characterId);
+  const safeMode = await readSafeMode(env.DB, LOCAL_USER_ID);
   const beats = splitSceneBeats([chapter.narration, chapter.body].filter(Boolean).join("\n"));
 
   const jobs = [...new Array(COMIC_PANEL_COUNT).keys()].map((panelIndex) => {
@@ -82,6 +85,11 @@ export const generateChapterComic = async (input: {
         "conversation",
         1,
         undefined,
+        {
+          safeMode,
+          // 本文の場面は safe mode では落とすが、構図指示はこちらが用意した安全な語なので残す。
+          safeScene: COMIC_PANEL_FRAMING[panelIndex],
+        },
       ),
     };
   });
