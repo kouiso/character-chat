@@ -491,8 +491,25 @@ const SAFE_MODE_EXPLICIT_TAGS = new Set([
 ]);
 const SAFE_MODE_EXPLICIT_TAG_KEYS = new Set([...SAFE_MODE_EXPLICIT_TAGS].map(tagKey));
 
+// "facial expression" のような顔の説明まで外さんよう、facial だけは完全一致に留める。
+// それ以外は "sexual pose" のように明示語を前置き・後置きした複合タグも外す。
+const SAFE_MODE_EXACT_ONLY_TAG_KEYS = new Set(["facial"]);
+const includesTagKey = (key: string, needle: string): boolean =>
+  key === needle ||
+  key.startsWith(`${needle} `) ||
+  key.endsWith(` ${needle}`) ||
+  key.includes(` ${needle} `);
+const isSafeModeExplicitTag = (tag: string): boolean => {
+  const key = tagKey(tag);
+  return [...SAFE_MODE_EXPLICIT_TAG_KEYS].some(
+    (explicitKey) =>
+      explicitKey === key ||
+      (!SAFE_MODE_EXACT_ONLY_TAG_KEYS.has(explicitKey) && includesTagKey(key, explicitKey)),
+  );
+};
+
 export const stripSafeModeExplicitTagsDetailed = (prompt: string): StrippedTags =>
-  stripForbiddenTagsDetailed(prompt, (tag) => SAFE_MODE_EXPLICIT_TAG_KEYS.has(tagKey(tag)));
+  stripForbiddenTagsDetailed(prompt, isSafeModeExplicitTag);
 
 // --- フェーズ別の被写体・表情 ---
 // conversation は女性キャラ単独。intimate 以降は相手との場面として描く（v1 仕様）。

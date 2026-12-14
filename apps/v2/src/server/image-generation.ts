@@ -461,13 +461,20 @@ const prepareI2i = async (
   const explicitInstruction = safeMode && detectExplicitContent(instruction ?? "").detected;
   const usableInstruction = explicitInstruction ? "" : (instruction ?? "");
   const { positive, removed } = splitInstructionForPhase(phase, usableInstruction);
-  const finalPrompt = positive ? `${positive}, ${prompt}` : prompt;
+  // 依頼文は prompt 本体へ結合した後では剥がせない。セーフ用の語が汎用の
+  // フェーズ語彙へ入っとらんので、結合前に本体と同じ安全側の剥がしを通す。
+  const modeStripped = stripPromptTagsForMode(positive, phase, safeMode);
+  const instructionPositive = modeStripped.cleaned.trim();
+  const finalPrompt = instructionPositive ? `${instructionPositive}, ${prompt}` : prompt;
   return {
     base64,
     sourceGenerationId: source.sourceGenerationId,
     prompt: finalPrompt,
     // negative は上流の文字数制限で切られるので、禁止タグを先頭へ置いて欠けないようにする。
-    negativePrompt: mergeNegativePromptTags(removed, negativePrompt),
+    negativePrompt: mergeNegativePromptTags(
+      [removed, ...modeStripped.removed].filter(Boolean).join(", "),
+      negativePrompt,
+    ),
     strength: params.strength ?? I2I_DEFAULT_STRENGTH,
   };
 };

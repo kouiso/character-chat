@@ -652,9 +652,12 @@ describe("generateConversationImage", () => {
       await setPhase("climax");
       await setSafeMode(local.d1, "local", true, Date.now());
       try {
-        const { prompt } = await upstreamFor("nude");
+        const { prompt, negativePrompt } = await upstreamFor("sexual pose, cum, window light");
         expect(prompt).toContain("fully clothed");
-        expect(prompt).not.toContain("nude");
+        expect(prompt).toContain("window light");
+        expect(prompt).not.toMatch(/(?:^|, )cum(?:,|$)/);
+        expect(prompt).not.toContain("sexual pose");
+        expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
       } finally {
         await setSafeMode(local.d1, "local", false, Date.now());
       }
