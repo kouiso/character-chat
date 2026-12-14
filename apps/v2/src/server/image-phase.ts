@@ -445,7 +445,11 @@ export const sanitizeImageTagsForPhase = (phase: ImagePhase, tags: string): stri
 // 対応タグを足してシーンへの忠実度を守る。
 const normalize = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "");
 
-const EXPLICIT_TAG_RULES: readonly { tags: readonly string[]; keywords: readonly string[] }[] = [
+const EXPLICIT_TAG_RULES: readonly {
+  tags: readonly string[];
+  keywords: readonly string[];
+  pattern?: RegExp;
+}[] = [
   {
     tags: ["creampie", "cum_in_pussy", "cum_inside", "ejaculation"],
     keywords: [
@@ -463,6 +467,8 @@ const EXPLICIT_TAG_RULES: readonly { tags: readonly string[]; keywords: readonly
   {
     tags: ["stomach_bulge", "cum_inflation"],
     keywords: ["お腹パンパン", "おなかパンパン", "腹パンパン", "孕", "はらませ"],
+    // 助詞を挟む書き方まで拾う。頬・ほっぺだけの「ぱんぱん」は腹部語が無いので対象外。
+    pattern: /(?:お腹|おなか|腹).{0,4}ぱんぱん|ぱんぱん.{0,4}(?:お腹|おなか|腹)/,
   },
   {
     tags: ["cum", "semen", "ejaculation"],
@@ -474,7 +480,7 @@ export const detectExplicitContent = (text: string): { detected: boolean; tags: 
   const scan = normalize(text);
   const tagSet = new Set<string>();
   for (const rule of EXPLICIT_TAG_RULES) {
-    if (rule.keywords.some((kw) => scan.includes(normalize(kw)))) {
+    if (rule.keywords.some((kw) => scan.includes(normalize(kw))) || rule.pattern?.test(scan)) {
       for (const tag of rule.tags) tagSet.add(tag);
     }
   }

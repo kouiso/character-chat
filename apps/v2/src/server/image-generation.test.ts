@@ -675,6 +675,18 @@ describe("generateConversationImage", () => {
       }
     });
 
+    it("セーフモードでは腹部を膨らませる依頼を残さない", async () => {
+      const { setSafeMode } = await import("./user-settings");
+      await setPhase("conversation");
+      await setSafeMode(local.d1, "local", true, Date.now());
+      try {
+        const { prompt } = await upstreamFor("お腹をぱんぱんに膨らませて");
+        expect(prompt).not.toContain("お腹をぱんぱんに膨らませて");
+      } finally {
+        await setSafeMode(local.d1, "local", false, Date.now());
+      }
+    });
+
     it("セーフモードでは露出タグを依頼文から外す", async () => {
       const { setSafeMode } = await import("./user-settings");
       await setPhase("conversation");
