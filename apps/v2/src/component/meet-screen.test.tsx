@@ -687,7 +687,7 @@ describe("出会う（初回の好み選び）", () => {
       { firstVisit: true },
     );
     const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
-    setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    setItemSpy = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new Error("denied");
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "職場" }));
@@ -783,7 +783,7 @@ describe("出会う（初回の好み選び）", () => {
   it("保存に失敗したあと再試行で保存できたら、次に開いた時に古い理由を出さない", async () => {
     await renderScreen([meet({ name: "鈴", tags: ["甘々"] })], { firstVisit: true });
     const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
-    setItemSpy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    setItemSpy = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new Error("denied");
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "甘々" }));
