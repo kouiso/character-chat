@@ -41,6 +41,7 @@ import {
   v2MemoryUseTable,
   v2MessageMarkTable,
   v2MessageTable,
+  v2R2ObjectReservationTable,
   v2StoryTable,
   v2SummaryTable,
   v2VideoGenerationTable,
@@ -95,6 +96,10 @@ const remainingForConversation = async (
     ["v2_message_mark", "SELECT COUNT(*) n FROM v2_message_mark WHERE conversation_id = ?"],
     ["v2_image_generation", "SELECT COUNT(*) n FROM v2_image_generation WHERE conversation_id = ?"],
     ["v2_video_generation", "SELECT COUNT(*) n FROM v2_video_generation WHERE conversation_id = ?"],
+    [
+      "v2_r2_object_reservation",
+      "SELECT COUNT(*) n FROM v2_r2_object_reservation WHERE conversation_id = ?",
+    ],
     ["legacy_message", "SELECT COUNT(*) n FROM message WHERE conversation_id = ?"],
     ["legacy_conversation", "SELECT COUNT(*) n FROM conversation WHERE id = ?"],
     [
@@ -340,6 +345,11 @@ describe("deleteConversationCascade", () => {
       videoKey: `videos/${conversationId}-gen.mp4`,
       createdAt: now,
     });
+    await local.db.insert(v2R2ObjectReservationTable).values({
+      objectKey: `images/${conversationId}-reserved.png`,
+      conversationId,
+      createdAt: now,
+    });
   };
 
   it("会話に紐づく行だけを消し、別会話・キャラ・物語・クリップは残す", async () => {
@@ -399,6 +409,7 @@ describe("deleteConversationCascade", () => {
       expect(result.r2Keys).toContain(`images/${target}-legacy.png`);
       expect(result.r2Keys).toContain(`images/${target}-gen.png`);
       expect(result.r2Keys).toContain(`videos/${target}-gen.mp4`);
+      expect(result.r2Keys).toContain(`images/${target}-reserved.png`);
       expect(result.r2Keys).not.toContain(`images/${other}-msg.png`);
       expect(result.r2Keys).not.toContain(`images/${other}-legacy.png`);
       expect(result.r2Keys).not.toContain(`videos/${character.id}-clip.mp4`);
@@ -425,6 +436,139 @@ describe("deleteConversationCascade", () => {
         .where(eq(v2ClipTable.id, `clip-${character.id}`))
         .all(),
     ).toHaveLength(1);
+  });
+
+  it("削除開始の tombstone を外部削除より先に置き、消した会話への再插入を止める", async () => {
+    const character = await createCharacterWithVersion(
+      local.db,
+      "local",
+      content("削除競合のキャラ"),
+    );
+    const now = Date.now();
+    const conversationId = `conv-tombstone-${character.id}`;
+    await local.db.insert(v2ConversationTable).values({
+      id: conversationId,
+      userId: "local",
+      characterId: character.id,
+      threadId: conversationId,
+      promptVersion: "test",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    let tombstonesBeforeExternal = 0;
+    await expect(
+      deleteConversationCascade(local.d1, conversationId, character.id, "local", async () => {
+        const row = await local.d1
+          .prepare("SELECT COUNT(*) n FROM v2_conversation_tombstone WHERE id = ?")
+          .bind(conversationId)
+          .first<{ n: number }>();
+        tombstonesBeforeExternal = Number(row?.n ?? 0);
+        throw new Error("forced external failure");
+      }),
+    ).rejects.toThrow("forced external failure");
+    expect(tombstonesBeforeExternal).toBe(1);
+
+    // 外部削除で止まっても tombstone は残る。生成の完了が後から来ても会話へ戻せない。
+    await expect(
+      local.db.insert(v2MessageTable).values({
+        id: `late-msg-${conversationId}`,
+        conversationId,
+        turn: 1,
+        role: "assistant",
+        content: "遅れて届いた返事",
+        createdAt: now,
+      }),
+    ).rejects.toThrow();
+
+    const retry = await deleteConversationCascade(local.d1, conversationId, character.id, "local");
+    expect(retry.ok).toBe(true);
+    expect(
+      await count(local, "SELECT COUNT(*) n FROM v2_conversation WHERE id = ?", conversationId),
+    ).toBe(0);
+    expect(
+      await count(
+        local,
+        "SELECT COUNT(*) n FROM v2_conversation_tombstone WHERE id = ?",
+        conversationId,
+      ),
+    ).toBe(1);
+
+    const blockedWrites = [
+      local.db.insert(v2MessageTable).values({
+        id: `late-msg-2-${conversationId}`,
+        conversationId,
+        turn: 1,
+        role: "assistant",
+        content: "遅れて届いた返事",
+        createdAt: now,
+      }),
+      local.db.insert(v2R2ObjectReservationTable).values({
+        objectKey: `images/${conversationId}-late-reserved.png`,
+        conversationId,
+        createdAt: now,
+      }),
+      local.db.insert(conversationTable).values({
+        id: conversationId,
+        userId: "local",
+        characterId: character.id,
+        title: "蘇った旧会話",
+        createdAt: now,
+        updatedAt: now,
+      }),
+      local.db.insert(messageTable).values({
+        id: `late-legacy-msg-${conversationId}`,
+        userId: "local",
+        conversationId,
+        characterId: character.id,
+        role: "assistant",
+        content: "遅れて届いた旧本文",
+        createdAt: now,
+      }),
+      local.db.insert(v2GenerationTable).values({
+        id: `late-gen-${conversationId}`,
+        conversationId,
+        turn: 1,
+        model: "test-model",
+        promptVersion: "test",
+        systemPrompt: "sys",
+        requestJson: "{}",
+        status: "ok",
+        createdAt: now,
+      }),
+      local.db.insert(v2MemoryTable).values({
+        id: `late-mem-${conversationId}`,
+        conversationId,
+        kind: "fact",
+        content: "遅れて抽出された記憶",
+        createdAt: now,
+      }),
+      local.db.insert(v2ImageGenerationTable).values({
+        id: `late-img-${conversationId}`,
+        conversationId,
+        characterId: character.id,
+        model: "test",
+        prompt: "p",
+        status: "ok",
+        imageKey: `images/${conversationId}-late.png`,
+        createdAt: now,
+      }),
+      local.db.insert(v2VideoGenerationTable).values({
+        id: `late-vid-${conversationId}`,
+        conversationId,
+        characterId: character.id,
+        model: "test",
+        prompt: "p",
+        durationSeconds: 5,
+        resolution: "480p",
+        status: "ok",
+        videoKey: `videos/${conversationId}-late.mp4`,
+        createdAt: now,
+      }),
+    ];
+    for (const write of blockedWrites) {
+      await expect(write).rejects.toThrow();
+    }
   });
 
   it("他のキャラの会話と存在しない会話を拒否する", async () => {

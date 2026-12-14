@@ -62,6 +62,7 @@ const characterDeleteStatements = (d1: D1Database, characterId: string): D1Prepa
     // 画像・動画の生成は message・conversation を参照する子なので、メッセージより先に消す
     `DELETE FROM v2_image_generation WHERE character_id = ?`,
     `DELETE FROM v2_video_generation WHERE character_id = ?`,
+    `DELETE FROM v2_r2_object_reservation WHERE conversation_id IN (${CONV_SUB})`,
     // memory_job は source_message_id で message を参照する子なので、メッセージより先に消す
     `DELETE FROM v2_memory_job WHERE character_id = ?`,
     `DELETE FROM v2_message WHERE conversation_id IN (${CONV_SUB})`,
@@ -120,6 +121,7 @@ const conversationDeleteStatements = (
     `DELETE FROM v2_ledger WHERE conversation_id = ?`,
     `DELETE FROM v2_image_generation WHERE conversation_id = ?`,
     `DELETE FROM v2_video_generation WHERE conversation_id = ?`,
+    `DELETE FROM v2_r2_object_reservation WHERE conversation_id = ?`,
     `DELETE FROM v2_memory_job WHERE conversation_id = ?`,
     `DELETE FROM v2_message WHERE conversation_id = ?`,
     `DELETE FROM v2_generation WHERE conversation_id = ?`,
@@ -174,13 +176,22 @@ const collectConversationR2Keys = async (
     ),
   );
   for (const row of videoRows) pushIf(keys, row.video_key);
+  const reservationRows = await selectAll<{ object_key: string }>(
+    bindForEachMark(
+      d1,
+      "SELECT object_key FROM v2_r2_object_reservation WHERE conversation_id = ?",
+      conversationId,
+    ),
+  );
+  for (const row of reservationRows) pushIf(keys, row.object_key);
   return [...new Set(keys)];
 };
 
 // 会話 1 件を D1 から原子的に消す。Vectorize の id 計算に本文が要るので、
 // 記憶行も R2 キーと同じく削除前に集める。beforeDelete は R2・Vectorize の実体を
 // 消す仕掛けで、失敗した時は D1 の batch へ進まない。D1 が残れば同じ鍵を再収集して
-// やり直せる。
+// やり直せる。墓標は鍵を集める前に置く。生成の完了が収集と削除の隙間へ割り込むと、
+// D1 の行だけ消えて R2 の実体が残るため。
 export const deleteConversationCascade = async (
   d1: D1Database,
   conversationId: string,
@@ -196,6 +207,11 @@ export const deleteConversationCascade = async (
   if (conversation.character_id !== characterId || conversation.user_id !== userId) {
     return { ok: false, reason: "not-owner" };
   }
+
+  await d1
+    .prepare("INSERT OR IGNORE INTO v2_conversation_tombstone (id, created_at) VALUES (?, ?)")
+    .bind(conversationId, Date.now())
+    .run();
 
   const memoryRows = await selectAll<{ id: string; content: string }>(
     bindForEachMark(
@@ -259,6 +275,14 @@ const collectR2Keys = async (d1: D1Database, characterId: string): Promise<strin
     ),
   );
   for (const row of videoRows) pushIf(keys, row.video_key);
+  const reservationRows = await selectAll<{ object_key: string }>(
+    bindForEachMark(
+      d1,
+      `SELECT object_key FROM v2_r2_object_reservation WHERE conversation_id IN (${CONV_SUB})`,
+      characterId,
+    ),
+  );
+  for (const row of reservationRows) pushIf(keys, row.object_key);
   const clipRows = await selectAll<{ video_key: string | null }>(
     bindForEachMark(d1, "SELECT video_key FROM v2_clip WHERE character_id = ?", characterId),
   );
@@ -329,6 +353,15 @@ export const deleteCharacterCascade = async (
     .first<{ id: string; user_id: string }>();
   if (!character) return { ok: false, reason: "not-found" };
   if (character.user_id !== userId) return { ok: false, reason: "not-owner" };
+
+  // 会話ごとの墓標を先に置き、収集中に完了した生成が会話へ戻る隙間を塞ぐ。
+  await d1
+    .prepare(
+      "INSERT OR IGNORE INTO v2_conversation_tombstone (id, created_at) " +
+        "SELECT id, ? FROM v2_conversation WHERE character_id = ?",
+    )
+    .bind(Date.now(), characterId)
+    .run();
 
   const r2Keys = await collectR2Keys(d1, characterId);
   const memories = await collectCharacterMemoryRows(d1, characterId);
