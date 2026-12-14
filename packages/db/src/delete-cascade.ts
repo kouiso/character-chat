@@ -14,17 +14,17 @@
 // db 層は D1 だけを触る設計。
 type D1PreparedStatement = ReturnType<D1Database["prepare"]>;
 
-export type CharacterCascadeDeleteResult =
-  | { ok: true; r2Keys: string[] }
-  | { ok: false; reason: "not-found" | "not-owner" };
-
-export type ConversationCascadeDeletePayload = {
+export type CascadeDeletePayload = {
   r2Keys: string[];
   memories: { id: string; content: string }[];
 };
 
+export type CharacterCascadeDeleteResult =
+  | ({ ok: true } & CascadeDeletePayload)
+  | { ok: false; reason: "not-found" | "not-owner" };
+
 export type ConversationCascadeDeleteResult =
-  | ({ ok: true } & ConversationCascadeDeletePayload)
+  | ({ ok: true } & CascadeDeletePayload)
   | { ok: false; reason: "not-found" | "not-owner" };
 
 // キャラ id だけを束縛する入れ子の副問合せ。削除とキー収集の両方がここにぶら下がる
@@ -186,7 +186,7 @@ export const deleteConversationCascade = async (
   conversationId: string,
   characterId: string,
   userId: string,
-  beforeDelete?: (payload: ConversationCascadeDeletePayload) => Promise<void>,
+  beforeDelete?: (payload: CascadeDeletePayload) => Promise<void>,
 ): Promise<ConversationCascadeDeleteResult> => {
   const conversation = await d1
     .prepare("SELECT id, user_id, character_id FROM v2_conversation WHERE id = ?")
@@ -296,18 +296,32 @@ const collectR2Keys = async (d1: D1Database, characterId: string): Promise<strin
   return [...new Set(keys)];
 };
 
+const collectCharacterMemoryRows = async (
+  d1: D1Database,
+  characterId: string,
+): Promise<{ id: string; content: string }[]> =>
+  selectAll<{ id: string; content: string }>(
+    bindForEachMark(
+      d1,
+      `SELECT id, content FROM v2_memory WHERE conversation_id IN (${CONV_SUB})`,
+      characterId,
+    ),
+  );
+
 // キャラに紐づく行を全部消す。会話・記憶・画像はもちろん、版管理・カタログ・
 // グループの所属など片付けられるものは全部片付ける。残すもの:
 // - グループの会話そのもの（他のキャラとの共有の履歴なので、キャラの解除で消えない）
 // - v2_legacy_import の台帳（スキーマに「消す側も台帳は残す約束」と明記されている）
 // - アカウントの設定などキャラに紐づかないもの
 //
-// 削除は db.batch 1 回で原子的に行う。途中失敗で行が半分消えることはなく、
-// 失敗した場合は行も R2 キーも残ったままなので、そのまま再実行できる。
+// 削除は db.batch 1 回で原子的に行う。beforeDelete は R2・Vectorize の実体を消す
+// 仕掛けで、失敗した時は batch へ進まない。D1 が残れば同じ鍵と記憶本文を再収集して
+// やり直せる。
 export const deleteCharacterCascade = async (
   d1: D1Database,
   characterId: string,
   userId: string,
+  beforeDelete?: (payload: CascadeDeletePayload) => Promise<void>,
 ): Promise<CharacterCascadeDeleteResult> => {
   const character = await d1
     .prepare("SELECT id, user_id FROM character WHERE id = ?")
@@ -317,8 +331,11 @@ export const deleteCharacterCascade = async (
   if (character.user_id !== userId) return { ok: false, reason: "not-owner" };
 
   const r2Keys = await collectR2Keys(d1, characterId);
+  const memories = await collectCharacterMemoryRows(d1, characterId);
+  const payload = { r2Keys, memories };
+  if (beforeDelete) await beforeDelete(payload);
   await d1.batch(characterDeleteStatements(d1, characterId));
-  return { ok: true, r2Keys };
+  return { ok: true, ...payload };
 };
 
 // アカウント単位の削除。userIds には本人の名義の全部（local と旧名義）を渡す。
@@ -327,8 +344,9 @@ export const deleteCharacterCascade = async (
 export const deleteAccountCascade = async (
   d1: D1Database,
   userIds: string[],
-): Promise<{ r2Keys: string[] }> => {
-  if (!userIds.length) return { r2Keys: [] };
+  beforeDelete?: (payload: CascadeDeletePayload) => Promise<void>,
+): Promise<CascadeDeletePayload> => {
+  if (!userIds.length) return { r2Keys: [], memories: [] };
   const marks = userIds.map(() => "?").join(",");
 
   const characterRows = await selectAll<{ id: string }>(
@@ -336,6 +354,7 @@ export const deleteAccountCascade = async (
   );
 
   const r2Keys: string[] = [];
+  const memories: { id: string; content: string }[] = [];
   for (const row of characterRows) {
     // 名義ごとにオーナー判定が変わるので、行の user_id をそのまま渡す
     const owner = await d1
@@ -343,8 +362,11 @@ export const deleteAccountCascade = async (
       .bind(row.id)
       .first<{ user_id: string }>();
     if (!owner) continue;
-    const result = await deleteCharacterCascade(d1, row.id, owner.user_id);
-    if (result.ok) r2Keys.push(...result.r2Keys);
+    const result = await deleteCharacterCascade(d1, row.id, owner.user_id, beforeDelete);
+    if (result.ok) {
+      r2Keys.push(...result.r2Keys);
+      memories.push(...result.memories);
+    }
   }
 
   // ユーザーに直接紐づく行を消す。グループの中身（所属・発言・記憶）は
@@ -369,5 +391,5 @@ export const deleteAccountCascade = async (
   });
   await d1.batch(statements);
 
-  return { r2Keys: [...new Set(r2Keys)] };
+  return { r2Keys: [...new Set(r2Keys)], memories };
 };

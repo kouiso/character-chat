@@ -7,8 +7,8 @@ import { z } from "zod";
 
 import { crossOriginError, crossSiteError } from "./cross-origin";
 import { LOCAL_USER_ID } from "./identity";
+import { deleteExternalCopies, ExternalDeleteError } from "./external-delete";
 import { reportFailure } from "./log";
-import { deleteMemoryVectors } from "./memory-reset";
 import { getPlatform } from "./platform";
 
 import type { ChatRoom } from "./chat-room";
@@ -43,8 +43,6 @@ const parseIds = (
 type ExistingConversation = { id: string; user_id: string; character_id: string };
 type TargetIds = { characterId: string; conversationId: string };
 type CascadeData = { memories: { id: string; content: string }[]; r2Keys: string[] };
-
-class ExternalDeleteError extends Error {}
 
 const owned = (row: ExistingConversation, ids: TargetIds): boolean =>
   row.character_id === ids.characterId && row.user_id === LOCAL_USER_ID;
@@ -105,7 +103,14 @@ const runCascade = async (
       ids.characterId,
       LOCAL_USER_ID,
       async (payload) => {
-        await deleteExternalCopies(env, payload, ids.conversationId);
+        await deleteExternalCopies(env, payload, (error) => {
+          reportFailure(env, {
+            event: "conversation_delete_vector_failed",
+            level: "error",
+            conversationId: ids.conversationId,
+            reason: describeError(error),
+          });
+        });
       },
     );
     if (!result.ok && result.reason === "not-owner") {
@@ -152,49 +157,6 @@ const finishRoomDeletion = async (
         message: "会話の一部を削除できませんでした。もう一度試してください。",
       },
       503,
-    );
-  }
-};
-
-const deleteVectors = async (
-  env: Cloudflare.Env,
-  memories: { id: string; content: string }[],
-  conversationId: string,
-): Promise<boolean> => {
-  try {
-    await deleteMemoryVectors(env, memories);
-    return false;
-  } catch (error) {
-    reportFailure(env, {
-      event: "conversation_delete_vector_failed",
-      level: "error",
-      conversationId,
-      reason: describeError(error),
-    });
-    return true;
-  }
-};
-
-const deleteR2Keys = async (env: Cloudflare.Env, r2Keys: string[]): Promise<number> => {
-  const bucket = env.BUCKET as R2Bucket | undefined;
-  if (r2Keys.length === 0) return 0;
-  if (!bucket) return r2Keys.length;
-  const settled = await Promise.allSettled(r2Keys.map((key) => bucket.delete(key)));
-  return settled.filter((item) => item.status === "rejected").length;
-};
-
-const deleteExternalCopies = async (
-  env: Cloudflare.Env,
-  cascade: CascadeData,
-  conversationId: string,
-): Promise<void> => {
-  const [vectorDeleteFailed, r2Failures] = await Promise.all([
-    deleteVectors(env, cascade.memories, conversationId),
-    deleteR2Keys(env, cascade.r2Keys),
-  ]);
-  if (vectorDeleteFailed || r2Failures > 0) {
-    throw new ExternalDeleteError(
-      `external copy deletion failed: r2=${r2Failures}, vector=${vectorDeleteFailed}`,
     );
   }
 };

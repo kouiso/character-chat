@@ -20,6 +20,8 @@ export type LogEventName =
   | "conversation_delete_external_failed"
   | "conversation_delete_room_failed"
   | "conversation_delete_vector_failed"
+  | "character_delete_external_failed"
+  | "account_delete_external_failed"
   | "summary_redact_publish_failed"
   | "summary_redact_failed"
   | "summary_redact_dropped"
