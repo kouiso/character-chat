@@ -503,9 +503,7 @@ describe("ChatView", () => {
             turn: 5,
             hasMore: true,
             nextBeforeTurn: 3,
-            history: [
-              { id: "m-image", turn: 4, role: "assistant", content: "（画像を生成した）" },
-            ],
+            history: [{ id: "m-image", turn: 4, role: "assistant", content: "（画像を生成した）" }],
           });
         }
         return Response.json({
