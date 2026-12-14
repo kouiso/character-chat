@@ -608,6 +608,49 @@ describe("memory RAG with local D1", () => {
     expect(env.stored.has(vectorId)).toBe(false);
   });
 
+  it("削除失敗で墓標が戻る時は、並走した index を未索引へ戻して再送できる", async () => {
+    const fixture = await seed();
+    const env = bindings();
+    // embedding 保存の直後へ墓標を挟み、save 前の orphan 確認には間に合わず
+    // save 後の確認では見える境界を作る。
+    await local.d1
+      .prepare(
+        `CREATE TRIGGER memory_embedding_delete_race AFTER UPDATE OF embedding ON v2_memory
+         WHEN NEW.id = '${fixture.memoryId}'
+         BEGIN
+           INSERT OR IGNORE INTO v2_conversation_tombstone (id, created_at)
+           VALUES ('${fixture.scope.conversationId}', ${now});
+         END`,
+      )
+      .run();
+
+    await indexMemoryJob(local.db, env, fixture.jobId);
+    await local.d1.prepare("DROP TRIGGER memory_embedding_delete_race").run();
+
+    const memoryAfterRace = await local.d1
+      .prepare("SELECT embedding FROM v2_memory WHERE id = ?")
+      .bind(fixture.memoryId)
+      .first<{ embedding: unknown | null }>();
+    expect(memoryAfterRace).toMatchObject({ embedding: null });
+
+    await local.d1
+      .prepare("DELETE FROM v2_conversation_tombstone WHERE id = ?")
+      .bind(fixture.scope.conversationId)
+      .run();
+    await indexMemoryJob(local.db, env, fixture.jobId);
+
+    const memory = await local.d1
+      .prepare("SELECT length(embedding) AS bytes FROM v2_memory WHERE id = ?")
+      .bind(fixture.memoryId)
+      .first<{ bytes: number | null }>();
+    expect(memory?.bytes).toBe(4096);
+    const vectorId = await memoryVectorId(
+      fixture.memoryId,
+      await hashMemorySource(preference.content),
+    );
+    expect(env.stored.has(vectorId)).toBe(true);
+  });
+
   it("検索の失敗でも固定だけで返事を作れる（印 pinned_only、RIT-84 FR-8）", async () => {
     const fixture = await seed();
     const env = bindings();

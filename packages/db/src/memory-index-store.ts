@@ -150,6 +150,21 @@ export const saveMemoryEmbedding = async (db: V2Db, memory: IndexableMemory, vec
     );
 };
 
+// 削除との並走で vector だけ消す時は D1 側も未索引へ戻す。戻さないと
+// 削除失敗後に embedding だけ残り、同じ記憶が二度と索引へ乗らない。
+export const clearMemoryEmbedding = async (db: V2Db, memory: IndexableMemory) => {
+  await db
+    .update(v2MemoryTable)
+    .set({ embedding: null })
+    .where(
+      and(
+        eq(v2MemoryTable.id, memory.id),
+        eq(v2MemoryTable.content, memory.content),
+        eq(v2MemoryTable.conversationId, memory.conversationId),
+      ),
+    );
+};
+
 // 索引の失敗 1 回ごとの勘定（RIT-74 FR-5）。state は completed のままにする — failed にすると
 // listPendingMemoryJobs が二度と拾わず、その記憶は永久に索引に入らん。失敗回数が上限に
 // 届いた時か、Queue の配りが最後（terminal）の時に error_code='index_failed' を付けて送りを止める。

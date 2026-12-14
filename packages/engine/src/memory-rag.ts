@@ -3,6 +3,7 @@
 // 失敗の知らせ方は呼び出し側で差し替えられるよう onFailure で受ける（既定は logEvent、
 // apps/v2 は Slack 連携つきの reportFailure を渡す）。
 import {
+  clearMemoryEmbedding,
   describeError,
   failMemoryIndex,
   hashMemorySource,
@@ -72,7 +73,12 @@ export const indexMemoryJob = async (
       continue;
     }
     await saveMemoryEmbedding(db, memory, values);
-    if (await memoryIndexWriteIsOrphaned(db, memory)) await deleteLateVector();
+    if (await memoryIndexWriteIsOrphaned(db, memory)) {
+      // 墓標が rollback された時は embedding だけ残ると二度と再索引されない。
+      // 先に未索引へ戻すと vector 削除が失敗しても次の送りで同じ vector id を処理できる。
+      await clearMemoryEmbedding(db, memory);
+      await deleteLateVector();
+    }
   }
 };
 
