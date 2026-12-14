@@ -608,7 +608,9 @@ describe("ChatRoom", () => {
 
     expect(historyInRequest).toEqual(storedContents.slice(-3));
     expect(historyInRequest).toHaveLength(3);
-    expect(contextUsage.omittedHistoryMessages).toBe(3);
+    // 窓の外の全件数まで数えると読込が頭打ちにならんので、省略数は読んだ窓の内側で
+    // 文字数予算から外れた分だけを表す。ここでは件数窓と同じ3件だけ読み、全部入る。
+    expect(contextUsage.omittedHistoryMessages).toBe(0);
     expect(request.some((message) => message.content === "質問 4")).toBe(true);
 
     replies.queue.push([replyFor(4)]);
