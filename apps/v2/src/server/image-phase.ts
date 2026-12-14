@@ -462,7 +462,7 @@ const EXPLICIT_TAG_RULES: readonly { tags: readonly string[]; keywords: readonly
   },
   {
     tags: ["stomach_bulge", "cum_inflation"],
-    keywords: ["お腹パンパン", "おなかパンパン", "腹パンパン", "孕", "はらませ", "ぱんぱん"],
+    keywords: ["お腹パンパン", "おなかパンパン", "腹パンパン", "孕", "はらませ"],
   },
   {
     tags: ["cum", "semen", "ejaculation"],
