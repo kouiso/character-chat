@@ -1181,10 +1181,14 @@ const ChatViewInner = ({
           return;
         }
         nextTurn.current = history.nextTurn;
-        // さかのぼり応答と done が近い時、React は複数の setState をまとめる。
-        // ここで固定値へ潰すと、先に届いた古いページが消える。必ず最新の state から継ぐ。
+        // 小出し中の画面 state は turn/id の無い断片だけを持つ。保存済みの履歴は
+        // bubblesRef を正にしてつなぎ、表示だけは小出しの予定へ任せる。
         setBubbles((previous) => {
-          const mergedHistory = replaceTailBubbles(previous, history.bubbles, turn.baseTurn);
+          const mergedHistory = replaceTailBubbles(
+            bubblesRef.current,
+            history.bubbles,
+            turn.baseTurn,
+          );
           bubblesRef.current = mergedHistory;
           return reveal ? previous : mergedHistory;
         });
@@ -1220,7 +1224,11 @@ const ChatViewInner = ({
         if (stopped !== null) {
           nextTurn.current = stopped.nextTurn;
           setBubbles((previous) => {
-            const mergedHistory = replaceTailBubbles(previous, stopped.bubbles, turn.baseTurn);
+            const mergedHistory = replaceTailBubbles(
+              bubblesRef.current,
+              stopped.bubbles,
+              turn.baseTurn,
+            );
             bubblesRef.current = mergedHistory;
             return mergedHistory;
           });
@@ -1685,7 +1693,11 @@ const ChatViewInner = ({
       );
       nextTurn.current = history.nextTurn;
       setBubbles((previous) => {
-        const mergedHistory = replaceTailBubbles(previous, history.bubbles, turn.baseTurn);
+        const mergedHistory = replaceTailBubbles(
+          bubblesRef.current,
+          history.bubbles,
+          turn.baseTurn,
+        );
         bubblesRef.current = mergedHistory;
         return mergedHistory;
       });

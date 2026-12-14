@@ -2560,6 +2560,62 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
   });
 
+  it("返信を2回読み終えて画像を作っても、最初のやり取りが残る", async () => {
+    stubReplies({
+      最初の発言: quickReply("最初の返事", 1),
+      次の発言: quickReply("次の返事", 2),
+    });
+    const base = globalThis.fetch;
+    let imageCreated = false;
+    const rowsFor = (firstTurn: number) => {
+      const rows = [
+        { id: "u1", turn: 1, role: "user", content: "最初の発言" },
+        { id: "a1", turn: 1, role: "assistant", content: "最初の返事" },
+        { id: "u2", turn: 2, role: "user", content: "次の発言" },
+        { id: "a2", turn: 2, role: "assistant", content: "次の返事" },
+      ];
+      return rows.filter((row) => row.turn >= firstTurn && row.turn <= posted.length);
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.endsWith("/images")) {
+          imageCreated = true;
+          return Response.json({ messageId: "img1", imageUrl: "/api/media/img1" });
+        }
+        if (path.includes("/history?")) {
+          const firstTurn = Number(new URLSearchParams(path.split("?")[1]).get("fromTurn") ?? "1");
+          return Response.json({
+            turn: imageCreated ? 4 : posted.length + 1,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              ...rowsFor(firstTurn),
+              ...(imageCreated
+                ? [{ id: "img1", turn: 3, role: "assistant", content: "（画像を生成した）" }]
+                : []),
+            ],
+          });
+        }
+        return base(url, init);
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    sendMessage("最初の発言");
+    await screen.findByText("最初の返事");
+    sendMessage("次の発言");
+    await screen.findByText("次の返事");
+
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+
+    await screen.findByText("（画像を生成した）");
+    expect(screen.getByText("最初の発言")).toBeInTheDocument();
+    expect(screen.getByText("最初の返事")).toBeInTheDocument();
+    expect(screen.getByText("次の返事")).toBeInTheDocument();
+  });
+
   describe("参照画像から画像を作る", () => {
     const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
     const startChat = async (imageResponse: () => Response) => {
