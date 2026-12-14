@@ -1636,9 +1636,17 @@ describe("createD1TurnStore", () => {
       (query) =>
         query.includes("v2_message") && query.includes("content") && query.includes("not exists"),
     );
-    // role の式並びを ORDER BY へ入れると SQLite が全行 sort する。実列の asc なら
-    // (conversation, turn, role) index を使い、turn ごとの最大2行だけで並べられる。
+    // 混合順の専用 index を使わないと、SQLite は turn 内の役割順を整えるため全行を
+    // 一時並べ替えへ入れる。計画に TEMP B-TREE が残らないことをここで固定する。
     expect(messageQuery).toContain('"role" asc');
+    expect(messageQuery).toBeDefined();
+    const parameterCount = messageQuery?.match(/\?/g)?.length ?? 0;
+    const plan = await local.d1
+      .prepare(`EXPLAIN QUERY PLAN ${messageQuery}`)
+      .bind(...new Array(parameterCount).fill(1))
+      .all<{ detail: string }>();
+    expect(plan.results.some((row) => row.detail.includes("USE TEMP B-TREE"))).toBe(false);
+    expect(plan.results.some((row) => row.detail.includes("v2_message_window_idx"))).toBe(true);
     expect(contentReads).not.toEqual([0]);
     expect(Math.max(...contentReads)).toBeLessThanOrEqual(5);
   });

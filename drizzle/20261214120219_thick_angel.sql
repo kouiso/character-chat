@@ -1,0 +1,1 @@
+CREATE INDEX `v2_message_window_idx` ON `v2_message` (`conversation_id`,"turn" desc,`role`) WHERE "v2_message"."active" = 1;

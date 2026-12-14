@@ -147,6 +147,11 @@ export const v2MessageTable = sqliteTable(
       table.role,
       table.branchNo,
     ),
+    // エンジンの履歴窓は最新側から必要件数だけ読む。昇順 index を逆走すると turn 内の
+    // 役割順が逆になるため、混合順を持つ index が無いと SQLite は全行を一時並べ替えへ入れる。
+    index("v2_message_window_idx")
+      .on(table.conversationId, sql`${table.turn} desc`, table.role)
+      .where(sql`${table.active} = 1`),
     check("v2_message_role_check", sql`${table.role} in ('user','assistant')`),
   ],
 );
