@@ -832,6 +832,58 @@ describe("ChatView", () => {
     expect(branchCalls).toBe(1);
   });
 
+  it("分かれ道を閉じてから履歴をさかのぼっても同じ返事の分かれ道を取り直さない", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    localStorage.setItem("v2-suggest:a", "0");
+    let branchCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        const path = String(url);
+        if (path.endsWith("/branch-options")) {
+          branchCalls += 1;
+          return Response.json({ options: ["静かな部屋へ移る"] });
+        }
+        if (path.includes("/marks")) return Response.json({ marks: [] });
+        if (!path.includes("/history?")) return Response.json({ turn: 4, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") {
+          return Response.json({
+            turn: 4,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+              { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+            { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" replyStyle="choices" />);
+
+    expect(await screen.findByRole("button", { name: "静かな部屋へ移る" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "分かれ道を閉じる" }));
+    expect(screen.queryByRole("button", { name: "静かな部屋へ移る" })).not.toBeInTheDocument();
+    expect(branchCalls).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "前の発言を読む" }));
+    await screen.findByText("古い返事");
+    await act(async () => {});
+
+    expect(branchCalls).toBe(1);
+    expect(screen.queryByRole("button", { name: "静かな部屋へ移る" })).not.toBeInTheDocument();
+  });
+
   it("分かれ道の取得に失敗しても入力欄は塞がず、もう一度で取り直せる", async () => {
     writeChatSession("a", { version: 1, conversationId: null, pending: null });
     localStorage.setItem("v2-suggest:a", "0");

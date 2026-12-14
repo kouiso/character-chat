@@ -2023,6 +2023,8 @@ const ChatViewInner = ({
       bubble.role === "assistant" && !bubble.pending && bubble.turn !== undefined ? index : last,
     -1,
   );
+  const latestAssistantTurn =
+    lastAssistantIndex >= 0 ? visibleBubbles[lastAssistantIndex]?.turn : undefined;
   const learnedLinkFor = (bubble: ChatBubble, index: number) => {
     if (index !== lastAssistantIndex) return null;
     if (pending !== null || bubble.turn === undefined || conversationId.current === null) {
@@ -2232,10 +2234,10 @@ const ChatViewInner = ({
         onImage={requestImage}
         characterId={characterId}
         getConversationId={() => conversationId.current}
-        // nextTurn は通常の返信確定でも進むので版に混ぜる。混ぜんと、小出しで
-        // 追加される泡は turn を持たず lastAssistantIndex が進まんため、
-        // 「候補を閉じる→通常送信→返信完了」で新しい候補を取っても閉じた印が残る。
-        historyVersion={`${lastAssistantIndex}.${nextTurn.current}.${historyNonce}`}
+        // 返事の版は枝の位置ではなく、最新返事のターンで見る。さかのぼりで
+        // 行の位置だけ動いても同じ返事の閉じた印を外さんため。nextTurn も混ぜるのは、
+        // 小出しで追加される泡が turn を持たず latestAssistantTurn が進まん時があるため。
+        historyVersion={`${latestAssistantTurn ?? "none"}.${nextTurn.current}.${historyNonce}`}
         choicesReady={lastAssistantIndex >= 0}
         suggestOn={suggestOn}
         replyStyle={replyStyle}
