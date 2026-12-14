@@ -20,6 +20,9 @@ export const ChatWaiting = ({ phase }: { phase: CreationNoticePhase }) => {
       className="v2-turn-row assistant v2-turn-waiting"
       role="status"
       aria-label="返事を書いています"
+      // 画面の文言は段階で分けず「作成中」に揃える。裏側の段階は画面検証が
+      // 出来事の境を確かめられるよう、見た目へ影響しない印として残す。
+      data-phase={phase}
     >
       <span className="v2-turn-typing" aria-hidden="true">
         <span className="v2-typing-dot" />
