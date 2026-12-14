@@ -6,6 +6,8 @@
 // redact_pending = 1 の間は指示文から外し、伏せ直しジョブが書き直してから戻す。
 import { and, asc, desc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
 
+import { compareStoredTurnRows } from "./turn-dead-split";
+import { deadTurnExclusionSql } from "./turn-dead-sql";
 import { v2MemoryTombstoneTable, v2MessageTable, v2SummaryTable } from "./v2-schema";
 
 import type { V2Db } from "./client";
@@ -84,10 +86,18 @@ export const loadRecentActiveMessages = async (
       content: v2MessageTable.content,
     })
     .from(v2MessageTable)
-    .where(and(eq(v2MessageTable.conversationId, conversationId), eq(v2MessageTable.active, 1)))
-    .orderBy(desc(v2MessageTable.turn), desc(userFirst))
+    .where(
+      and(
+        eq(v2MessageTable.conversationId, conversationId),
+        eq(v2MessageTable.active, 1),
+        deadTurnExclusionSql({ conversationId }),
+      ),
+    )
+    // userFirst の式を ORDER BY へ入れると全行 sort になる。実列の role は asc で
+    // assistant が先になり、逆順に拾う最新窓が従来の末尾 slice と同じ行を選ぶ。
+    .orderBy(desc(v2MessageTable.turn), asc(v2MessageTable.role))
     .limit(limit);
-  return rows.reverse();
+  return rows.sort(compareStoredTurnRows);
 };
 
 // FR-8: ターン番号・役割・本文の並びの SHA-256（16 進）。確かめる側と作る側で

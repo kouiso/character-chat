@@ -3,6 +3,14 @@
 
 export type StoredTurnRow = { turn: number; role: "user" | "assistant"; content: string };
 
+// 最新側から読んだ窓の行を表示順へ戻す。件数は窓で頭打ちなので、
+// この並べ替えは高々 limit 行で済む。
+export const compareStoredTurnRows = (a: StoredTurnRow, b: StoredTurnRow): number => {
+  if (a.turn !== b.turn) return a.turn - b.turn;
+  if (a.role === b.role) return 0;
+  return a.role === "user" ? -1 : 1;
+};
+
 // engine の persist は本文ゼロで終わった生成（締切で 1 字も来ん・全塊が判定で落ちた・空の返事）も
 // 監視用に保存し、同時に error を流してターンを失敗させる。つまり「応答が空」は失敗の印になっとる。
 // 保存済みとして返すと、利用者の送り直しが次の turn に積まれ、model が空の応答と同じ質問の重複を
