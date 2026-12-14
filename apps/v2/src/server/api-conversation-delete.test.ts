@@ -1,6 +1,6 @@
 // @vitest-environment node
 // #171/#189: 会話削除 API の所有境界・作成中拒否・D1/R2/Vectorize/部屋削除の
-// 順序と、部屋削除だけ失敗した後のやり直しを固定する。
+// 順序と、外部保存や部屋の削除に失敗した後のやり直しを固定する。
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -247,6 +247,40 @@ describe("DELETE /api/chat/:id/conversation", () => {
 
     expect(second.status).toBe(200);
     expect(room.finishDelete).toHaveBeenCalledTimes(2);
+  });
+
+  it("R2 の削除に失敗した時は D1 を残し、やり直しで完了できる", async () => {
+    const character = await createCharacterWithVersion(local.db, "local", content("外部失敗"));
+    const conversationId = `conv-r2-failure-${character.id}`;
+    await seedConversation(character.id, conversationId);
+    bucketDelete.mockRejectedValueOnce(new Error("r2 unavailable"));
+
+    const first = await handleConversationDeleteRequest(
+      character.id,
+      requestFor(character.id, conversationId),
+    );
+
+    expect(first.status).toBe(503);
+    expect(
+      await local.d1
+        .prepare("SELECT COUNT(*) AS n FROM v2_conversation WHERE id = ?")
+        .bind(conversationId)
+        .first<{ n: number }>(),
+    ).toEqual({ n: 1 });
+    expect(room.finishDelete).not.toHaveBeenCalled();
+
+    const second = await handleConversationDeleteRequest(
+      character.id,
+      requestFor(character.id, conversationId),
+    );
+
+    expect(second.status).toBe(200);
+    expect(
+      await local.d1
+        .prepare("SELECT COUNT(*) AS n FROM v2_conversation WHERE id = ?")
+        .bind(conversationId)
+        .first<{ n: number }>(),
+    ).toEqual({ n: 0 });
   });
 
   it("cross-site の DELETE は拒否する", async () => {

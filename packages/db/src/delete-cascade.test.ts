@@ -11,7 +11,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { characterTable } from "../../../src/schema/character";
 import { conversationTable } from "../../../src/schema/conversation";
+import { memoryNoteTable } from "../../../src/schema/memory-note";
 import { messageTable } from "../../../src/schema/message";
+import { messageFeedbackTable } from "../../../src/schema/message-feedback";
+import { sceneBookmarkTable } from "../../../src/schema/scene-bookmark";
+import {
+  conversationSceneBodyFluidTable,
+  conversationSceneStateTable,
+} from "../../../src/schema/scene-state";
+import { conversationShareTable } from "../../../src/schema/conversation-share";
 import { userTable } from "../../../src/schema/user";
 
 import { createCharacterWithVersion } from "./character-version-store";
@@ -148,6 +156,30 @@ const remainingForCharacter = async (
     [
       "legacy_message",
       "SELECT COUNT(*) n FROM message WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
+    ],
+    [
+      "legacy_message_feedback",
+      "SELECT COUNT(*) n FROM message_feedback WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
+    ],
+    [
+      "legacy_scene_state",
+      "SELECT COUNT(*) n FROM conversation_scene_state WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
+    ],
+    [
+      "legacy_scene_body_fluid",
+      "SELECT COUNT(*) n FROM conversation_scene_body_fluid WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
+    ],
+    [
+      "legacy_scene_bookmark",
+      "SELECT COUNT(*) n FROM scene_bookmark WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
+    ],
+    [
+      "legacy_share",
+      "SELECT COUNT(*) n FROM conversation_share WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
+    ],
+    [
+      "legacy_memory_note",
+      "SELECT COUNT(*) n FROM memory_note WHERE character_id = ?",
     ],
   ];
   for (const [label, sql] of queries) {
@@ -453,6 +485,49 @@ describe("deleteCharacterCascade", () => {
       role: "user",
       content: "旧本文",
       imageKey: `images/${characterId}-legacy.png`,
+      createdAt: now,
+    });
+    await local.db.insert(messageFeedbackTable).values({
+      messageId: `legacy-msg-${characterId}`,
+      userId: "local",
+      conversationId: `legacy-conv-${characterId}`,
+      characterId,
+      rating: "good",
+      messageContent: "旧評価本文",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await local.db.insert(conversationSceneStateTable).values({
+      conversationId: `legacy-conv-${characterId}`,
+      updatedAt: now,
+    });
+    await local.db.insert(conversationSceneBodyFluidTable).values({
+      conversationId: `legacy-conv-${characterId}`,
+      tag: "scene-tag",
+    });
+    await local.db.insert(sceneBookmarkTable).values({
+      id: `legacy-bookmark-${characterId}`,
+      userId: "local",
+      conversationId: `legacy-conv-${characterId}`,
+      messageId: `legacy-msg-${characterId}`,
+      title: "旧ブックマーク",
+      snippet: "旧抜粋",
+      characterName: "キャラ",
+      createdAt: now,
+    });
+    await local.db.insert(conversationShareTable).values({
+      id: `legacy-share-${characterId}`,
+      conversationId: `legacy-conv-${characterId}`,
+      userId: "local",
+      payload: '{"messages":[]}',
+      createdAt: now,
+    });
+    await local.db.insert(memoryNoteTable).values({
+      id: `legacy-note-${characterId}`,
+      userId: "local",
+      characterId,
+      content: "旧記憶",
+      sourceMessageId: `legacy-msg-${characterId}`,
       createdAt: now,
     });
   };

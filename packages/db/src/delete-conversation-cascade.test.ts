@@ -8,6 +8,16 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { characterTable } from "../../../src/schema/character";
+import { conversationTable } from "../../../src/schema/conversation";
+import { memoryNoteTable } from "../../../src/schema/memory-note";
+import { messageTable } from "../../../src/schema/message";
+import { messageFeedbackTable } from "../../../src/schema/message-feedback";
+import { sceneBookmarkTable } from "../../../src/schema/scene-bookmark";
+import {
+  conversationSceneBodyFluidTable,
+  conversationSceneStateTable,
+} from "../../../src/schema/scene-state";
+import { conversationShareTable } from "../../../src/schema/conversation-share";
 
 import { createCharacterWithVersion } from "./character-version-store";
 import { deleteConversationCascade } from "./delete-cascade";
@@ -85,6 +95,23 @@ const remainingForConversation = async (
     ["v2_message_mark", "SELECT COUNT(*) n FROM v2_message_mark WHERE conversation_id = ?"],
     ["v2_image_generation", "SELECT COUNT(*) n FROM v2_image_generation WHERE conversation_id = ?"],
     ["v2_video_generation", "SELECT COUNT(*) n FROM v2_video_generation WHERE conversation_id = ?"],
+    ["legacy_message", "SELECT COUNT(*) n FROM message WHERE conversation_id = ?"],
+    ["legacy_conversation", "SELECT COUNT(*) n FROM conversation WHERE id = ?"],
+    ["legacy_message_feedback", "SELECT COUNT(*) n FROM message_feedback WHERE conversation_id = ?"],
+    [
+      "legacy_scene_state",
+      "SELECT COUNT(*) n FROM conversation_scene_state WHERE conversation_id = ?",
+    ],
+    [
+      "legacy_scene_body_fluid",
+      "SELECT COUNT(*) n FROM conversation_scene_body_fluid WHERE conversation_id = ?",
+    ],
+    ["legacy_scene_bookmark", "SELECT COUNT(*) n FROM scene_bookmark WHERE conversation_id = ?"],
+    ["legacy_share", "SELECT COUNT(*) n FROM conversation_share WHERE conversation_id = ?"],
+    [
+      "legacy_memory_note",
+      "SELECT COUNT(*) n FROM memory_note WHERE source_message_id IN (SELECT id FROM message WHERE conversation_id = ?)",
+    ],
   ];
   for (const [label, sql] of queries) {
     const placeholders = (sql.match(/\?/g) ?? []).length;
@@ -129,6 +156,16 @@ describe("deleteConversationCascade", () => {
       createdAt: now,
       updatedAt: now,
     });
+    // 移行済み会話は旧表にも同じ id の原本が残る。v2 側だけ消して原本の本文・画像を
+    // 残すと、会話削除にならない。
+    await local.db.insert(conversationTable).values({
+      id: conversationId,
+      userId: "local",
+      characterId,
+      title: "移行元の会話",
+      createdAt: now,
+      updatedAt: now,
+    });
     await local.db.insert(v2MessageTable).values({
       id: `msg-${conversationId}`,
       conversationId,
@@ -136,6 +173,59 @@ describe("deleteConversationCascade", () => {
       role: "user",
       content: "こんにちは",
       imageKey: `images/${conversationId}-msg.png`,
+      createdAt: now,
+    });
+    await local.db.insert(messageTable).values({
+      id: `msg-${conversationId}`,
+      userId: "local",
+      conversationId,
+      characterId,
+      role: "user",
+      content: "移行元の本文",
+      imageKey: `images/${conversationId}-legacy.png`,
+      createdAt: now,
+    });
+    await local.db.insert(messageFeedbackTable).values({
+      messageId: `msg-${conversationId}`,
+      userId: "local",
+      conversationId,
+      characterId,
+      rating: "good",
+      messageContent: "評価した本文",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await local.db.insert(conversationSceneStateTable).values({
+      conversationId,
+      updatedAt: now,
+    });
+    await local.db.insert(conversationSceneBodyFluidTable).values({
+      conversationId,
+      tag: "scene-tag",
+    });
+    await local.db.insert(sceneBookmarkTable).values({
+      id: `bookmark-${conversationId}`,
+      userId: "local",
+      conversationId,
+      messageId: `msg-${conversationId}`,
+      title: "ブックマーク",
+      snippet: "保存した抜粋",
+      characterName: "キャラ",
+      createdAt: now,
+    });
+    await local.db.insert(conversationShareTable).values({
+      id: `share-${conversationId}`,
+      conversationId,
+      userId: "local",
+      payload: '{"messages":[]}',
+      createdAt: now,
+    });
+    await local.db.insert(memoryNoteTable).values({
+      id: `note-${conversationId}`,
+      userId: "local",
+      characterId,
+      content: "旧記憶",
+      sourceMessageId: `msg-${conversationId}`,
       createdAt: now,
     });
     await local.db.insert(v2ChunkTable).values({
@@ -303,9 +393,11 @@ describe("deleteConversationCascade", () => {
     if (result.ok) {
       expect(result.memories).toEqual([{ id: `mem-${target}`, content: "記憶" }]);
       expect(result.r2Keys).toContain(`images/${target}-msg.png`);
+      expect(result.r2Keys).toContain(`images/${target}-legacy.png`);
       expect(result.r2Keys).toContain(`images/${target}-gen.png`);
       expect(result.r2Keys).toContain(`videos/${target}-gen.mp4`);
       expect(result.r2Keys).not.toContain(`images/${other}-msg.png`);
+      expect(result.r2Keys).not.toContain(`images/${other}-legacy.png`);
       expect(result.r2Keys).not.toContain(`videos/${character.id}-clip.mp4`);
     }
 

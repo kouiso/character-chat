@@ -18,8 +18,13 @@ export type CharacterCascadeDeleteResult =
   | { ok: true; r2Keys: string[] }
   | { ok: false; reason: "not-found" | "not-owner" };
 
+export type ConversationCascadeDeletePayload = {
+  r2Keys: string[];
+  memories: { id: string; content: string }[];
+};
+
 export type ConversationCascadeDeleteResult =
-  | { ok: true; r2Keys: string[]; memories: { id: string; content: string }[] }
+  | ({ ok: true } & ConversationCascadeDeletePayload)
   | { ok: false; reason: "not-found" | "not-owner" };
 
 // キャラ id だけを束縛する入れ子の副問合せ。削除とキー収集の両方がここにぶら下がる
@@ -77,6 +82,13 @@ const characterDeleteStatements = (d1: D1Database, characterId: string): D1Prepa
     `DELETE FROM v2_group_memory WHERE character_id = ?`,
     `DELETE FROM v2_group_member WHERE character_id = ?`,
     `DELETE FROM v2_conversation WHERE character_id = ?`,
+    // v1 の旧会話木。本文を写した付帯行も FK 連鎖に頼らず先に消す。
+    `DELETE FROM memory_note WHERE character_id = ?`,
+    `DELETE FROM message_feedback WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+    `DELETE FROM conversation_scene_body_fluid WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+    `DELETE FROM conversation_scene_state WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+    `DELETE FROM scene_bookmark WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
+    `DELETE FROM conversation_share WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
     `DELETE FROM message WHERE conversation_id IN (${LEGACY_CONV_SUB})`,
     `DELETE FROM conversation WHERE character_id = ?`,
     `DELETE FROM character_revision WHERE character_id = ?`,
@@ -112,6 +124,18 @@ const conversationDeleteStatements = (
     `DELETE FROM v2_message WHERE conversation_id = ?`,
     `DELETE FROM v2_generation WHERE conversation_id = ?`,
     `DELETE FROM v2_memory WHERE conversation_id = ?`,
+    // 移行済み会話の旧表は監査用に残る設計だが、利用者がその会話を消した時まで
+    // 原本の本文を残すと削除にならない。台帳 v2_legacy_import だけは残し、
+    // 同じ id の旧本文・旧会話と、本文を写した旧い付帯行は消す。D1 の FK 連鎖に
+    // 頼らず明示するのは、enforce されない場面があるため。
+    `DELETE FROM memory_note WHERE source_message_id IN (SELECT id FROM message WHERE conversation_id = ?)`,
+    `DELETE FROM message_feedback WHERE conversation_id = ?`,
+    `DELETE FROM conversation_scene_body_fluid WHERE conversation_id = ?`,
+    `DELETE FROM conversation_scene_state WHERE conversation_id = ?`,
+    `DELETE FROM scene_bookmark WHERE conversation_id = ?`,
+    `DELETE FROM conversation_share WHERE conversation_id = ?`,
+    `DELETE FROM message WHERE conversation_id = ?`,
+    `DELETE FROM conversation WHERE id = ?`,
     `DELETE FROM v2_conversation WHERE id = ?`,
   ];
   return sqls.map((sql) => bindForEachMark(d1, sql, conversationId));
@@ -130,6 +154,10 @@ const collectConversationR2Keys = async (
     ),
   );
   for (const row of messageRows) pushIf(keys, row.image_key);
+  const legacyRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(d1, "SELECT image_key FROM message WHERE conversation_id = ?", conversationId),
+  );
+  for (const row of legacyRows) pushIf(keys, row.image_key);
   const imageRows = await selectAll<{ image_key: string | null }>(
     bindForEachMark(
       d1,
@@ -150,12 +178,15 @@ const collectConversationR2Keys = async (
 };
 
 // 会話 1 件を D1 から原子的に消す。Vectorize の id 計算に本文が要るので、
-// 記憶行も R2 キーと同じく削除前に返す。実体の削除は server 側の仕事。
+// 記憶行も R2 キーと同じく削除前に集める。beforeDelete は R2・Vectorize の実体を
+// 消す仕掛けで、失敗した時は D1 の batch へ進まない。D1 が残れば同じ鍵を再収集して
+// やり直せる。
 export const deleteConversationCascade = async (
   d1: D1Database,
   conversationId: string,
   characterId: string,
   userId: string,
+  beforeDelete?: (payload: ConversationCascadeDeletePayload) => Promise<void>,
 ): Promise<ConversationCascadeDeleteResult> => {
   const conversation = await d1
     .prepare("SELECT id, user_id, character_id FROM v2_conversation WHERE id = ?")
@@ -174,8 +205,10 @@ export const deleteConversationCascade = async (
     ),
   );
   const r2Keys = await collectConversationR2Keys(d1, conversationId);
+  const payload = { r2Keys, memories: memoryRows };
+  if (beforeDelete) await beforeDelete(payload);
   await d1.batch(conversationDeleteStatements(d1, conversationId));
-  return { ok: true, r2Keys, memories: memoryRows };
+  return { ok: true, ...payload };
 };
 
 const pushIf = (keys: string[], ...candidates: (string | null | undefined)[]): void => {

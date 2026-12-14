@@ -1,6 +1,7 @@
 // #171/#189: 会話 1 件の削除 API。D1・Vectorize・R2・ChatRoom の保存を順に片付ける。
-// D1 と部屋は別々の保存なので atomic にはできない。先に部屋へ墓標を立て、D1 を消し、
-// 最後に部屋を畳む。部屋だけ失敗した時は墓標が残るので、同じ DELETE のやり直しで完了できる。
+// D1 と部屋は別々の保存なので atomic にはできない。先に部屋へ墓標を立て、R2・Vectorize、
+// D1、部屋の順で畳む。外部保存で失敗した時は D1 を残して同じ鍵を再収集できるようにし、
+// 部屋だけ失敗した時は墓標を残して、同じ DELETE のやり直しで完了できるようにする。
 import { deleteConversationCascade, describeError } from "@v2/db";
 import { z } from "zod";
 
@@ -42,6 +43,8 @@ const parseIds = (
 type ExistingConversation = { id: string; user_id: string; character_id: string };
 type TargetIds = { characterId: string; conversationId: string };
 type CascadeData = { memories: { id: string; content: string }[]; r2Keys: string[] };
+
+class ExternalDeleteError extends Error {}
 
 const owned = (row: ExistingConversation, ids: TargetIds): boolean =>
   row.character_id === ids.characterId && row.user_id === LOCAL_USER_ID;
@@ -101,6 +104,9 @@ const runCascade = async (
       ids.conversationId,
       ids.characterId,
       LOCAL_USER_ID,
+      async (payload) => {
+        await deleteExternalCopies(env, payload, ids.conversationId);
+      },
     );
     if (!result.ok && result.reason === "not-owner") {
       if (beganHere) await cancelRoomDeletion(room);
@@ -112,7 +118,9 @@ const runCascade = async (
   } catch (error) {
     if (beganHere) await cancelRoomDeletion(room);
     reportFailure(env, {
-      event: "conversation_delete_d1_failed",
+      event: error instanceof ExternalDeleteError
+        ? "conversation_delete_external_failed"
+        : "conversation_delete_d1_failed",
       level: "error",
       conversationId: ids.conversationId,
       reason: describeError(error),
@@ -174,6 +182,22 @@ const deleteR2Keys = async (env: Cloudflare.Env, r2Keys: string[]): Promise<numb
   return settled.filter((item) => item.status === "rejected").length;
 };
 
+const deleteExternalCopies = async (
+  env: Cloudflare.Env,
+  cascade: CascadeData,
+  conversationId: string,
+): Promise<void> => {
+  const [vectorDeleteFailed, r2Failures] = await Promise.all([
+    deleteVectors(env, cascade.memories, conversationId),
+    deleteR2Keys(env, cascade.r2Keys),
+  ]);
+  if (vectorDeleteFailed || r2Failures > 0) {
+    throw new ExternalDeleteError(
+      `external copy deletion failed: r2=${r2Failures}, vector=${vectorDeleteFailed}`,
+    );
+  }
+};
+
 export const handleConversationDeleteRequest = async (
   characterId: string,
   request: Request,
@@ -206,12 +230,10 @@ export const handleConversationDeleteRequest = async (
   const roomError = await finishRoomDeletion(env, room, ids.conversationId);
   if (roomError) return roomError;
 
-  const vectorDeleteFailed = await deleteVectors(env, cascade.memories, ids.conversationId);
-  const r2Failures = await deleteR2Keys(env, cascade.r2Keys);
   return privateJson({
     deleted: true,
     r2Keys: cascade.r2Keys.length,
-    r2Failures,
-    vectorDeleteFailed,
+    r2Failures: 0,
+    vectorDeleteFailed: false,
   });
 };
