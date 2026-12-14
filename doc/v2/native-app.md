@@ -59,3 +59,35 @@ pnpm --filter @v2/app exec cap open ios       # Xcode が開く
 - Access が POST にも `Cf-Access-Jwt-Assertion` を付けること（付かなければ押下が 403 になる）。
 - 受け取った印を Cookie に置いた後、本番の画面が Access のログインを挟まずに開くこと（iOS は待ち時間が足りているか）。
 - 外のブラウザにいる間にアプリを畳んでから戻っても（Android の開発者向けオプション「アクティビティを保持しない」で試せる）、ログインが通ること。
+
+## 持ち主の端末へ配る（Firebase App Distribution）
+
+Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配る。ステージングと本番には分けない（アプリは本番の Worker の画面を読むだけなので、分ける物が無い）。
+
+| 所 | 中身 |
+|---|---|
+| Firebase | プロジェクト `character-chat-kouiso`（課金なしの Spark）に Android アプリ（`com.kouiso.characterchat`）を 1 つ登録した。`FAD_APP_ID` は `1:641462547947:android:aeafcabaf55128a3bdd5ae` |
+| 認証 | アップロードはサービスアカウント `fad-uploader@character-chat-kouiso.iam.gserviceaccount.com`（役割は App Distribution の管理者だけ）の鍵を `GOOGLE_APPLICATION_CREDENTIALS` で渡す。鍵は 1Password の「character-chat FAD uploader service account key」 |
+| 宛先 | `script/native/fad-distribute.sh` の `ALLOWED_TESTERS` だけ（持ち主 1 人）。グループは使わない。人を足す時は持ち主の言葉を受けて、スクリプトとテスト（`fad-distribute.test.ts`）を同じ PR で直す |
+| 署名 | 配布専用の鍵 1 つ。毎回同じ鍵で署名しないと、端末で上書き更新できない。鍵とパスワードは 1Password に置き、リポジトリには入れない（項目「character-chat Android FAD signing key」と、鍵のファイル「character-chat Android FAD signing keystore file」。alias は `characterchat`） |
+| 版の番号 | `versionCode` はスクリプトが秒単位の時刻を渡す。配るたびに増える |
+| CI | 使わない。手元の Mac から配る |
+
+iOS は配らない。FAD で iPhone に配るには有料の Apple 開発者アカウントが要り、その作成は持ち主が決める（#462）。
+
+手元の Mac で、リポジトリの直下から:
+
+```sh
+pnpm install
+# FAD_APP_ID・FIREBASE_TOKEN（か GOOGLE_APPLICATION_CREDENTIALS）・ANDROID_KEYSTORE_FILE・
+# ANDROID_KEYSTORE_PASSWORD・ANDROID_KEY_ALIAS・ANDROID_KEY_PASSWORD を 1Password から環境へ入れる
+script/native/fad-distribute.sh
+```
+
+つまずいた所（2026-12-13 の最初のビルドで確かめた）:
+
+- Gradle は JDK 21 が要る。17 では `21は無効なソース・リリースです` で落ちる。Android Studio に付いてくる JDK を `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` で渡せば通る。
+- firebase-tools に期限の切れたログイン（`firebase login`）が残っていると、`GOOGLE_APPLICATION_CREDENTIALS` より先にそちらを使い、401 で落ちる。`XDG_CONFIG_HOME` を空のフォルダにして動かすと、サービスアカウントの鍵だけで通る。
+- 作ったばかりのプロジェクトでは、配布の API（リリースとテスターの一覧）が 404 を返した。Firebase コンソールの App Distribution で一度「始める」を押す必要があるとみられる（まだ押していない）。
+
+`cap sync`・署名付きの release ビルド・アップロードまで 1 本で通る。できている APK を送るだけなら、引数に APK のパスを渡す。この時スクリプトは版の番号を変えないので、端末に入っている版より `versionCode` が大きい APK だけを渡す（Android Studio で作った APK は 1 のままで、上書き更新できない）。持ち主には Firebase からメールが届き、App Tester アプリかメールのリンクから入れる。
