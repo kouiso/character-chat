@@ -1,9 +1,9 @@
 // 削除 API に共通の外部実体削除。D1 の行を消す前に呼び、失敗した時は
 // D1 側の鍵と記憶本文を残して retry できるようにする。
-import { deleteMemoryVectors } from "./memory-reset";
+import { deleteMemoryVectors, type MemoryVectorDeleteTarget } from "./memory-reset";
 
 export type ExternalCopyDeletePayload = {
-  memories: { id: string; content: string }[];
+  memories: MemoryVectorDeleteTarget[];
   r2Keys: string[];
 };
 
@@ -29,7 +29,7 @@ const deleteR2Keys = async (env: Cloudflare.Env, r2Keys: string[]): Promise<numb
 
 const deleteVectors = async (
   env: Cloudflare.Env,
-  memories: { id: string; content: string }[],
+  memories: MemoryVectorDeleteTarget[],
   onError?: (error: unknown) => void,
 ): Promise<boolean> => {
   try {

@@ -107,6 +107,7 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         "v2_memory_source",
         "v2_memory_tombstone",
         "v2_memory_use",
+        "v2_memory_vector_cleanup",
         "v2_message",
         "v2_message_mark",
         "v2_push_subscription",

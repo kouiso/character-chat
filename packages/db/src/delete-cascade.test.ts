@@ -23,7 +23,11 @@ import { conversationShareTable } from "../../../src/schema/conversation-share";
 import { userTable } from "../../../src/schema/user";
 
 import { createCharacterWithVersion } from "./character-version-store";
-import { deleteAccountCascade, deleteCharacterCascade } from "./delete-cascade";
+import {
+  deleteAccountCascade,
+  deleteCharacterCascade,
+  type CascadeDeletePayload,
+} from "./delete-cascade";
 import { ensureLocalUser } from "./local-user";
 import { FRESH_LOCAL_D1_TIMEOUT_MS, openLocalD1, type LocalD1 } from "./test/local-d1";
 import {
@@ -704,7 +708,7 @@ describe("deleteCharacterCascade", () => {
     const target = await createCharacterWithVersion(local.db, "local", content("外部失敗キャラ"));
     await seedCharacterTree(target.id, `conv-${target.id}`);
 
-    const payloads: { r2Keys: string[]; memories: { id: string; content: string }[] }[] = [];
+    const payloads: CascadeDeletePayload[] = [];
     await expect(
       deleteCharacterCascade(local.d1, target.id, "local", async (payload) => {
         payloads.push(payload);

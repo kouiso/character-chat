@@ -650,6 +650,20 @@ export const v2ClipTable = sqliteTable(
   ],
 );
 
+// 会話を消したあとに遅れて書かれる記憶 vector を回収するための台帳。
+// 本文は残さず、vector id の計算に必要な記憶 id と内容ハッシュだけを置く。
+// 会話・記憶の行を消したあとに使うので FK は付けない。
+export const v2MemoryVectorCleanupTable = sqliteTable(
+  "v2_memory_vector_cleanup",
+  {
+    memoryId: text("memory_id").primaryKey(),
+    conversationId: text("conversation_id").notNull(),
+    contentHash: text("content_hash").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [index("v2_memory_vector_cleanup_conv_idx").on(table.conversationId)],
+);
+
 // 手で消した記憶の内容ハッシュ。抽出の再実行で同じ内容が蘇らんようにする（RIT-94）。
 // 会話ごとの帳簿なので、別会話で同じ内容を覚えるのは妨げない。
 export const v2MemoryTombstoneTable = sqliteTable(

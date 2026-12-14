@@ -10,6 +10,7 @@ import {
   loadMemoryExtractionPolicy,
   loadPinnedMemories,
   loadUnindexedMemoryJob,
+  memoryIndexWriteIsOrphaned,
   logEvent,
   saveMemoryEmbedding,
   type ExtractionScope,
@@ -47,9 +48,10 @@ export const indexMemoryJob = async (
     }
     const hash = await hashMemorySource(memory.content);
     const values = await embedMemoryText(env.AI, memory.content);
+    const vectorId = await memoryVectorId(memory.id, hash);
     await env.MEMORY_INDEX.upsert([
       {
-        id: await memoryVectorId(memory.id, hash),
+        id: vectorId,
         namespace: await memoryNamespace(memory),
         values,
         metadata: {
@@ -60,7 +62,17 @@ export const indexMemoryJob = async (
         },
       },
     ]);
+    const deleteLateVector = async () => {
+      await env.MEMORY_INDEX.deleteByIds?.([vectorId]);
+    };
+    // 削除と並走した時は、upsert が後勝ちになっても自分で消す。
+    // save 前後の両方を見るのは、D1 削除が save と重なる隙間を畳むため。
+    if (await memoryIndexWriteIsOrphaned(db, memory)) {
+      await deleteLateVector();
+      continue;
+    }
     await saveMemoryEmbedding(db, memory, values);
+    if (await memoryIndexWriteIsOrphaned(db, memory)) await deleteLateVector();
   }
 };
 

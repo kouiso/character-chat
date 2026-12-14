@@ -20,6 +20,7 @@ import {
 import { conversationShareTable } from "../../../src/schema/conversation-share";
 
 import { createCharacterWithVersion } from "./character-version-store";
+import { hashMemorySource } from "./memory-extraction-store";
 import { deleteConversationCascade } from "./delete-cascade";
 import { ensureLocalUser } from "./local-user";
 import { FRESH_LOCAL_D1_TIMEOUT_MS, openLocalD1, type LocalD1 } from "./test/local-d1";
@@ -580,7 +581,7 @@ describe("deleteConversationCascade", () => {
     }
   });
 
-  it("D1 だけ消えたやり直しでも、残った予約キーを返す", async () => {
+  it("D1 だけ消えたやり直しでも、残った予約キーと未索引記憶の掃除対象を返す", async () => {
     const character = await createCharacterWithVersion(
       local.db,
       "local",
@@ -612,10 +613,21 @@ describe("deleteConversationCascade", () => {
 
     const first = await deleteConversationCascade(local.d1, target, character.id, "local");
     expect(first.ok).toBe(true);
+    expect(
+      await count(
+        local,
+        "SELECT COUNT(*) n FROM v2_memory_vector_cleanup WHERE conversation_id = ?",
+        target,
+      ),
+    ).toBe(1);
+
     const retry = await deleteConversationCascade(local.d1, target, character.id, "local");
     expect(retry.ok).toBe(true);
     if (retry.ok) {
       expect(retry.r2Keys).toContain(`images/${target}-reserved.png`);
+      expect(retry.memories).toEqual([
+        { id: `mem-${target}`, contentHash: await hashMemorySource("記憶") },
+      ]);
     }
   });
 

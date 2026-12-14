@@ -7,7 +7,11 @@ import { z } from "zod";
 
 import { crossOriginError, crossSiteError } from "./cross-origin";
 import { LOCAL_USER_ID } from "./identity";
-import { deleteExternalCopies, ExternalDeleteError } from "./external-delete";
+import {
+  deleteExternalCopies,
+  ExternalDeleteError,
+  type ExternalCopyDeletePayload,
+} from "./external-delete";
 import { reportFailure } from "./log";
 import { getPlatform } from "./platform";
 
@@ -42,7 +46,7 @@ const parseIds = (
 
 type ExistingConversation = { id: string; user_id: string; character_id: string };
 type TargetIds = { characterId: string; conversationId: string };
-type CascadeData = { memories: { id: string; content: string }[]; r2Keys: string[] };
+type CascadeData = { memories: ExternalCopyDeletePayload["memories"]; r2Keys: string[] };
 
 const owned = (row: ExistingConversation, ids: TargetIds): boolean =>
   row.character_id === ids.characterId && row.user_id === LOCAL_USER_ID;

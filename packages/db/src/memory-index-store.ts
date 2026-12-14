@@ -4,6 +4,7 @@ import { MEMORY_INDEX_ATTEMPTS } from "./memory-extraction-contract";
 import { memoryReadConditions } from "./memory-scope";
 import {
   v2ConversationTable,
+  v2ConversationTombstoneTable,
   v2MemoryJobTable,
   v2MemorySourceTable,
   v2MemoryTable,
@@ -73,6 +74,32 @@ export const loadUnindexedMemoryJob = async (db: V2Db, jobId: string) => {
 };
 
 export type IndexableMemory = Awaited<ReturnType<typeof loadUnindexedMemoryJob>>[number];
+
+// Vectorize へ書いた直後に、D1 側でその記憶がもう不要になっていないか確かめる。
+// 会話削除と並走した時は、upsert が削除より後でもここで自分の書込を消せる。
+export const memoryIndexWriteIsOrphaned = async (
+  db: V2Db,
+  memory: IndexableMemory,
+): Promise<boolean> => {
+  const [surviving] = await db
+    .select({ id: v2MemoryTable.id })
+    .from(v2MemoryTable)
+    .where(
+      and(
+        eq(v2MemoryTable.id, memory.id),
+        eq(v2MemoryTable.conversationId, memory.conversationId),
+        eq(v2MemoryTable.content, memory.content),
+      ),
+    )
+    .limit(1);
+  if (!surviving) return true;
+  const [tombstone] = await db
+    .select({ id: v2ConversationTombstoneTable.id })
+    .from(v2ConversationTombstoneTable)
+    .where(eq(v2ConversationTombstoneTable.id, memory.conversationId))
+    .limit(1);
+  return Boolean(tombstone);
+};
 
 export const loadMemoryCandidates = async (
   db: V2Db,
