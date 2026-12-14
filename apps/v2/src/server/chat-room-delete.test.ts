@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const engine = vi.hoisted(() => ({
+  loadConversationTurnState: vi.fn(async () => ({ exists: true, turn: 1 })),
   loadHistory: vi.fn(async () => ({ conversationId: "conv-delete", turn: 1, history: [] })),
 }));
 const queue = vi.hoisted(() => ({
@@ -24,6 +25,7 @@ vi.mock("cloudflare:workers", () => ({
   waitUntil: (job: Promise<unknown>) => void job.catch(() => undefined),
 }));
 vi.mock("./engine", () => ({
+  loadConversationTurnState: engine.loadConversationTurnState,
   loadHistory: engine.loadHistory,
   loadStoredTurn: vi.fn(),
   startTurn: vi.fn(),
