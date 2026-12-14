@@ -260,7 +260,10 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
       this.ctx.storage.transactionSync(() => {
         this.ctx.storage.sql.exec("UPDATE jobs SET text = '' WHERE id = ?", job.id);
         const rows = this.ctx.storage.sql
-          .exec<{ id: number; event: string }>("SELECT id,event FROM events WHERE job_id = ?", job.id)
+          .exec<{ id: number; event: string }>(
+            "SELECT id,event FROM events WHERE job_id = ?",
+            job.id,
+          )
           .toArray();
         for (const row of rows) {
           try {

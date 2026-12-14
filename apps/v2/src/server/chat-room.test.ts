@@ -324,13 +324,15 @@ describe("ChatRoom", () => {
 
     await room.alarm();
 
-    const job = state.sqlite.prepare("SELECT text,digest,status,turn FROM jobs WHERE id = ?").get(requestId) as
-      | { text: string; digest: string; status: string; turn: number }
-      | undefined;
+    const job = state.sqlite
+      .prepare("SELECT text,digest,status,turn FROM jobs WHERE id = ?")
+      .get(requestId) as { text: string; digest: string; status: string; turn: number } | undefined;
     expect(job).toMatchObject({ text: "", status: "succeeded", turn: 1 });
     expect(job?.digest).toMatch(/^[0-9a-f]{64}$/);
     const events = (
-      state.sqlite.prepare("SELECT event FROM events WHERE job_id = ? ORDER BY id").all(requestId) as {
+      state.sqlite
+        .prepare("SELECT event FROM events WHERE job_id = ? ORDER BY id")
+        .all(requestId) as {
         event: string;
       }[]
     ).map((row) => JSON.parse(row.event) as { type: string });
@@ -379,7 +381,12 @@ describe("ChatRoom", () => {
     const conversationId = newConversation();
     const requestId = `req-retention-active-${crypto.randomUUID()}`;
 
-    const receipt = await room.submit({ requestId, conversationId, characterId, text: "作成中の入力" });
+    const receipt = await room.submit({
+      requestId,
+      conversationId,
+      characterId,
+      text: "作成中の入力",
+    });
     expect(receipt.status).toBe("accepted");
     state.sqlite
       .prepare("UPDATE jobs SET created_at = ? WHERE id = ?")
@@ -393,9 +400,9 @@ describe("ChatRoom", () => {
     });
     expect(nextReceipt.status).toBe("busy");
 
-    const job = state.sqlite.prepare("SELECT text,finished_at FROM jobs WHERE id = ?").get(requestId) as
-      | { text: string; finished_at: number | null }
-      | undefined;
+    const job = state.sqlite
+      .prepare("SELECT text,finished_at FROM jobs WHERE id = ?")
+      .get(requestId) as { text: string; finished_at: number | null } | undefined;
     expect(job?.text).toBe("作成中の入力");
     expect(job?.finished_at).toBeNull();
   });
@@ -419,7 +426,9 @@ describe("ChatRoom", () => {
       | undefined;
     expect(job?.text).toBe("残る入力");
     const chunkCount = state.sqlite
-      .prepare("SELECT count(*) AS count FROM events WHERE job_id = ? AND event LIKE '%\"type\":\"chunk\"%'")
+      .prepare(
+        'SELECT count(*) AS count FROM events WHERE job_id = ? AND event LIKE \'%"type":"chunk"%\'',
+      )
       .get(requestId) as { count: number };
     expect(chunkCount.count).toBeGreaterThan(0);
   });
