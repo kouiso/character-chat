@@ -8,6 +8,7 @@ import { recordProactiveActivity } from "./api-proactive";
 import {
   CharacterInvalidError,
   CharacterNotFoundError,
+  loadConversationTurnState,
   loadHistory,
   loadStoredTurn,
   LOCAL_USER_ID,
@@ -228,7 +229,10 @@ export const handleChatRequest = async (id: string, request: Request): Promise<R
   // getPlatform が落ちた時も設定エラーの記録と知らせは出したいので、env は失敗しうる値として持つ。
   let env: Cloudflare.Env | undefined;
   try {
-    await loadHistory({ characterId: id, conversationId: parsed.data.conversationId });
+    await loadConversationTurnState({
+      characterId: id,
+      conversationId: parsed.data.conversationId,
+    });
     ({ env } = await getPlatform());
     // 設定ミスを ChatRoom の3回リトライまで持ち込まず、受付前に1回で落とす。
     contextBudgetFromEnv(env);
@@ -342,7 +346,7 @@ export const handleTurnRequest = async (id: string, request: Request): Promise<R
   let env: Cloudflare.Env | undefined;
   try {
     // 所有境界: URL のキャラと会話の character_id が違えば 404、部屋は呼ばん。
-    await loadHistory({ characterId: id, conversationId });
+    await loadConversationTurnState({ characterId: id, conversationId });
     ({ env } = await getPlatform());
     const room = chatRoomFor(env, conversationId);
     const active = await room.current();
@@ -367,7 +371,7 @@ export const handleEventsRequest = async (id: string, request: Request): Promise
   }
   let env: Cloudflare.Env | undefined;
   try {
-    await loadHistory({ characterId: id, conversationId });
+    await loadConversationTurnState({ characterId: id, conversationId });
     ({ env } = await getPlatform());
     const room = chatRoomFor(env, conversationId);
     if ((await room.peek(requestId.data)) === null) {
@@ -434,7 +438,7 @@ export const handleStopRequest = async (id: string, request: Request): Promise<R
   let env: Cloudflare.Env | undefined;
   try {
     // 所有境界（NFR-1）: URL のキャラと会話の character_id が違えば 404、部屋は呼ばん。
-    await loadHistory({ characterId: id, conversationId });
+    await loadConversationTurnState({ characterId: id, conversationId });
     ({ env } = await getPlatform());
     const room = chatRoomFor(env, conversationId);
     const peek = await room.peek(requestId);

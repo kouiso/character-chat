@@ -175,6 +175,25 @@ const interruptAfterHistoryRead = (d1: D1Database, onRead: () => Promise<void>) 
   return { db, state: progress };
 };
 
+// 受付が読む SQL を記録する。send 系の処理は D1 を毎回新しく引くので、
+// 部屋へ渡す DB だけを差し替えれば実装を触らず SELECT 列を確かめられる。
+const recordMessageQueries = (d1: D1Database) => {
+  const queries: string[] = [];
+  const db = new Proxy(d1, {
+    get(target, property) {
+      if (property === "prepare") {
+        return (query: string) => {
+          if (/from\s+(?:"v2_message"|v2_message)/i.test(query)) queries.push(query);
+          return target.prepare(query);
+        };
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return { db, queries };
+};
+
 describe("ChatRoom", () => {
   let local: LocalD1;
   let characterId: string;
@@ -541,6 +560,40 @@ describe("ChatRoom", () => {
       content: "ただいま",
     });
     expect(saved.history[1]?.content).toContain("おかえり");
+  });
+
+  it("受付の次の番号確認は失敗ターンの空判定だけを読み、本文は取り出さない", async () => {
+    const room = newRoom();
+    const conversationId = newConversation();
+    replies.queue.push([""]);
+    const first = await submitAndRun(room, {
+      requestId: "req-admission-read-1",
+      conversationId,
+      text: "ただいま",
+    });
+    expect(first.status).toBe("failed");
+
+    const recorded = recordMessageQueries(local.d1);
+    const admissionRoom = newRoom({ DB: recorded.db });
+    replies.queue.push([VALID_REPLY]);
+    const receipt = await admissionRoom.submit({
+      requestId: "req-admission-read-1",
+      characterId,
+      conversationId,
+      text: "ただいま",
+      retry: true,
+    });
+    expect(receipt.status).toBe("accepted");
+
+    const messageQuery = recorded.queries.find((query) => query.includes("v2_message"));
+    expect(messageQuery).toBeDefined();
+    expect(messageQuery).toContain("trim");
+    const selectList = messageQuery?.match(/select\s+([\s\S]*?)\s+from/i)?.[1] ?? "";
+    const withoutEmptyCheck = selectList.replace(
+      /trim\((?:"content"|content),\s*char\([^)]*\)\)\s*=\s*''/g,
+      "",
+    );
+    expect(withoutEmptyCheck).not.toMatch(/\bcontent\b/i);
   });
 
   it("3 回とも空の返事なら入力へ戻す失敗で終え、送信文を履歴に残さん", async () => {

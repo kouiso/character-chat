@@ -519,6 +519,58 @@ export const loadLatestLedger = async (
   return pickLedger(rows, conversationId);
 };
 
+export type ConversationTurnState = { exists: boolean; turn: number };
+
+// 受付と復旧で必要なのは会話の有無と次の番号だけ。本文まで読むと長い会話ほど
+// 受付が重くなるので、空かどうかの判定だけを SQL へ寄せて本文そのものは返さない。
+// SQLite の trim() 既定は半角空白だけなので、JS の trim と同じ空白を明示する。
+const JS_TRIM_CODEPOINTS =
+  "char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279)";
+
+export const readConversationTurnState = async (
+  db: V2Db,
+  opts: D1TurnStoreOptions,
+  conversationId: string,
+): Promise<ConversationTurnState> => {
+  const [conversation] = await db
+    .select({ userId: v2ConversationTable.userId, characterId: v2ConversationTable.characterId })
+    .from(v2ConversationTable)
+    .where(eq(v2ConversationTable.id, conversationId));
+  if (!conversation) return { exists: false, turn: 1 };
+  if (conversation.userId !== opts.userId || conversation.characterId !== opts.characterId) {
+    throw new ConversationAccessError();
+  }
+  const rows = await db
+    .select({
+      turn: v2MessageTable.turn,
+      hasUser:
+        sql<number>`max(case when ${v2MessageTable.role} = 'user' then 1 else 0 end)`.mapWith(
+          Number,
+        ),
+      assistants:
+        sql<number>`count(case when ${v2MessageTable.role} = 'assistant' then 1 end)`.mapWith(
+          Number,
+        ),
+      emptyAssistants:
+        sql<number>`count(case when ${v2MessageTable.role} = 'assistant' and trim(${v2MessageTable.content}, ${sql.raw(JS_TRIM_CODEPOINTS)}) = '' then 1 end)`.mapWith(
+          Number,
+        ),
+    })
+    .from(v2MessageTable)
+    .where(and(eq(v2MessageTable.conversationId, conversationId), eq(v2MessageTable.active, 1)))
+    .groupBy(v2MessageTable.turn);
+
+  const maxTurn = Math.max(0, ...rows.map((row) => row.turn));
+  const latest = rows.find((row) => row.turn === maxTurn);
+  const maxIsDead = Boolean(
+    latest &&
+    latest.hasUser === 1 &&
+    latest.assistants > 0 &&
+    latest.emptyAssistants === latest.assistants,
+  );
+  return { exists: true, turn: maxIsDead ? maxTurn : maxTurn + 1 };
+};
+
 export type DisplayHistoryRow = {
   id: string;
   turn: number;

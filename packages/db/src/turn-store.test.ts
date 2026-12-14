@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { characterTable } from "../../../src/schema/character";
 
+import { createDb } from "./client";
+
 import { truncateFromTurn } from "./branch-store";
 import { CHUNK_MS_PER_CHAR } from "./chunk-schedule";
 import { removeMemories } from "./memory-crud-store";
@@ -17,6 +19,7 @@ import {
   ensureConversationVersion,
   loadLatestLedger,
   readD1StoredTurn,
+  readConversationTurnState,
   readDisplayHistory,
   truncateAssistantReply,
   updateGenerationProvider,
@@ -1485,6 +1488,72 @@ describe("createD1TurnStore", () => {
       loaded.history.map(({ role, content }) => ({ role, content })),
     );
     expect(display.history.map((row) => row.content)).not.toContain("失敗した質問 3");
+  });
+
+  it("次の番号と存在確認は専用の問い合わせで返し、本文を取り出さない", async () => {
+    const conversationId = newConversationId();
+    await store.saveTurn({
+      conversationId,
+      turn: 1,
+      userText: "user 1",
+      events: chunkEvents(1),
+      ledger: ledgerAt(1),
+    });
+    await store.saveTurn({
+      conversationId,
+      turn: 2,
+      userText: "失敗した質問",
+      events: deadTurnEvents(2, " \n\t "),
+      ledger: ledgerAt(2),
+    });
+
+    const queries: string[] = [];
+    const spiedD1 = new Proxy(local.d1, {
+      get(target, property) {
+        if (property === "prepare") {
+          return (query: string) => {
+            queries.push(query);
+            return target.prepare(query);
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const state = await readConversationTurnState(createDb(spiedD1), storeOpts(), conversationId);
+    expect(state).toEqual({ exists: true, turn: 2 });
+
+    const messageQuery = queries.find((query) => query.includes("v2_message"));
+    expect(messageQuery).toBeDefined();
+    expect(messageQuery).toContain("trim");
+    expect(messageQuery?.match(/\bcontent\b/gi)).toHaveLength(1);
+  });
+
+  it("専用の問い合わせは未作成の会話を exists false / turn 1 で返す", async () => {
+    await expect(
+      readConversationTurnState(local.db, storeOpts(), `missing-${crypto.randomUUID()}`),
+    ).resolves.toEqual({ exists: false, turn: 1 });
+  });
+
+  it("専用の問い合わせは別のキャラや利用者の会話を拒否する", async () => {
+    const conversationId = newConversationId();
+    await store.saveTurn({
+      conversationId,
+      turn: 1,
+      userText: "user 1",
+      events: chunkEvents(1),
+      ledger: ledgerAt(1),
+    });
+    await expect(
+      readConversationTurnState(
+        local.db,
+        { ...storeOpts(), characterId: `other-${characterId}` },
+        conversationId,
+      ),
+    ).rejects.toBeInstanceOf(ConversationAccessError);
+    await expect(
+      readConversationTurnState(local.db, { ...storeOpts(), userId: "other-user" }, conversationId),
+    ).rejects.toBeInstanceOf(ConversationAccessError);
   });
 
   it("末尾ターンの応答が 1 字でもあれば保存済みとして残す", async () => {
