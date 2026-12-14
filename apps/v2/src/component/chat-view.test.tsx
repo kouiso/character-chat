@@ -367,11 +367,20 @@ describe("ChatView", () => {
           });
         }
         if (imageCreated) {
+          const fullRange = params.get("fromTurn") === "1";
           return Response.json({
             turn: 5,
-            hasMore: true,
-            nextBeforeTurn: 3,
+            hasMore: false,
+            nextBeforeTurn: null,
             history: [
+              ...(fullRange
+                ? [
+                    { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+                    { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+                    { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+                    { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+                  ]
+                : []),
               { id: "m-image", turn: 4, role: "assistant", content: "（画像を生成した）" },
             ],
           });
@@ -398,7 +407,8 @@ describe("ChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
 
     await screen.findByText("（画像を生成した）");
-    expect(screen.getByRole("button", { name: "前の発言を読む" })).toBeInTheDocument();
+    expect(screen.getByText("古い返事")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "前の発言を読む" })).toBeNull();
   });
 
   it("画像履歴から消した後の読み直しでも、さかのぼりの入口の状態を現在のページへ合わせる", async () => {

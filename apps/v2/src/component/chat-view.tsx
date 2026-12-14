@@ -690,18 +690,16 @@ type LoadedChatHistory = Awaited<ReturnType<typeof loadChatHistory>>;
 
 const reloadHistoryAfterImage = async (
   deps: {
-    characterId: string;
     setError: Dispatch<SetStateAction<string | null>>;
     setImageBusy: Dispatch<SetStateAction<boolean>>;
-    applyHistory: (history: LoadedChatHistory) => void;
+    reloadHistory: (conversationId: string, signal: AbortSignal) => Promise<void>;
   },
   conversationId: string,
   signal: AbortSignal,
 ): Promise<void> => {
   try {
     // 画像がターンを1つ消費するので、番号は履歴を読み直してサーバの値に揃える。
-    const history = await loadChatHistory(deps.characterId, conversationId, signal);
-    deps.applyHistory(history);
+    await deps.reloadHistory(conversationId, signal);
   } catch (cause) {
     deps.setError(failureMessage(cause));
   } finally {
@@ -722,7 +720,7 @@ const runImageRequest = async (deps: {
   referenceImage?: ReferenceImageValue | null;
   setError: Dispatch<SetStateAction<string | null>>;
   setImageBusy: Dispatch<SetStateAction<boolean>>;
-  applyHistory: (history: LoadedChatHistory) => void;
+  reloadHistory: (conversationId: string, signal: AbortSignal) => Promise<void>;
   // 小出しの残りを先に出し切る。履歴で置き換えたあとに残りが重ねて出るのを防ぐ。
   flushRevealRest: () => boolean;
 }): Promise<boolean> => {
@@ -1065,6 +1063,20 @@ const ChatViewInner = ({
     setHasOlderHistory(history.hasMore);
     nextBeforeTurnRef.current = history.nextBeforeTurn;
   }, []);
+
+  const loadVisibleHistory = useCallback(
+    async (targetConversationId: string, signal: AbortSignal) => {
+      const firstTurn = bubblesRef.current.find((bubble) => bubble.turn !== undefined)?.turn;
+      const history = await loadChatHistory(
+        characterId,
+        targetConversationId,
+        signal,
+        firstTurn === undefined ? undefined : { fromTurn: firstTurn },
+      );
+      applyLatestHistory(history);
+    },
+    [applyLatestHistory, characterId],
+  );
 
   const stopVoice = useCallback(() => {
     playbackRef.current?.stop();
@@ -1413,18 +1425,13 @@ const ChatViewInner = ({
   const reloadHistory = useCallback(async () => {
     const targetConversationId = conversationId.current;
     if (!targetConversationId) return;
-    const history = await loadChatHistory(
-      characterId,
-      targetConversationId,
-      new AbortController().signal,
-    );
-    applyLatestHistory(history);
+    await loadVisibleHistory(targetConversationId, new AbortController().signal);
     // 枝で表示位置が変わると伏線の解放状態も変わる。トレイが古いボタンを出したままにしない。
     setForeshadowReload((count) => count + 1);
     // 同じ位置の返事が差し替わっても候補チップへ「進んだ」ことを伝える。
     setHistoryNonce((count) => count + 1);
     void reloadMarks();
-  }, [applyLatestHistory, characterId, reloadMarks]);
+  }, [loadVisibleHistory, reloadMarks]);
 
   const loadOlderHistory = useCallback(async () => {
     const targetConversationId = conversationId.current;
@@ -1876,7 +1883,7 @@ const ChatViewInner = ({
         : {}),
       setError,
       setImageBusy,
-      applyHistory: applyLatestHistory,
+      reloadHistory: loadVisibleHistory,
       flushRevealRest: flushRevealRestForImage,
     }).then((ok) => {
       if (!ok || !referenceImage || referenceNow.current !== referenceImage) return;
@@ -1904,7 +1911,7 @@ const ChatViewInner = ({
       instruction: i2iInstruction.trim(),
       setError,
       setImageBusy,
-      applyHistory: applyLatestHistory,
+      reloadHistory: loadVisibleHistory,
       flushRevealRest: flushRevealRestForImage,
     });
     setI2iTarget(null);
@@ -1950,8 +1957,7 @@ const ChatViewInner = ({
     if (!targetConversationId) return;
     const abort = new AbortController();
     try {
-      const history = await loadChatHistory(characterId, targetConversationId, abort.signal);
-      applyLatestHistory(history);
+      await loadVisibleHistory(targetConversationId, abort.signal);
     } catch (cause) {
       setError(failureMessage(cause));
     }
