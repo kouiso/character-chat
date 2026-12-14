@@ -62,7 +62,6 @@ const characterDeleteStatements = (d1: D1Database, characterId: string): D1Prepa
     // 画像・動画の生成は message・conversation を参照する子なので、メッセージより先に消す
     `DELETE FROM v2_image_generation WHERE character_id = ?`,
     `DELETE FROM v2_video_generation WHERE character_id = ?`,
-    `DELETE FROM v2_r2_object_reservation WHERE conversation_id IN (${CONV_SUB})`,
     // memory_job は source_message_id で message を参照する子なので、メッセージより先に消す
     `DELETE FROM v2_memory_job WHERE character_id = ?`,
     `DELETE FROM v2_message WHERE conversation_id IN (${CONV_SUB})`,
@@ -121,7 +120,6 @@ const conversationDeleteStatements = (
     `DELETE FROM v2_ledger WHERE conversation_id = ?`,
     `DELETE FROM v2_image_generation WHERE conversation_id = ?`,
     `DELETE FROM v2_video_generation WHERE conversation_id = ?`,
-    `DELETE FROM v2_r2_object_reservation WHERE conversation_id = ?`,
     `DELETE FROM v2_memory_job WHERE conversation_id = ?`,
     `DELETE FROM v2_message WHERE conversation_id = ?`,
     `DELETE FROM v2_generation WHERE conversation_id = ?`,
@@ -203,7 +201,19 @@ export const deleteConversationCascade = async (
     .prepare("SELECT id, user_id, character_id FROM v2_conversation WHERE id = ?")
     .bind(conversationId)
     .first<{ id: string; user_id: string; character_id: string }>();
-  if (!conversation) return { ok: false, reason: "not-found" };
+  if (!conversation) {
+    const tombstone = await d1
+      .prepare("SELECT id FROM v2_conversation_tombstone WHERE id = ?")
+      .bind(conversationId)
+      .first<{ id: string }>();
+    if (!tombstone) return { ok: false, reason: "not-found" };
+    // D1 は消えたあとも、途中生成を追う予約行は残す。やり直しではその行から
+    // 遅れてできた R2 の実体を回収する。所有の確認は API 側が部屋の墓標で済ませる。
+    const r2Keys = await collectConversationR2Keys(d1, conversationId);
+    const payload = { r2Keys, memories: [] };
+    if (beforeDelete) await beforeDelete(payload);
+    return { ok: true, ...payload };
+  }
   if (conversation.character_id !== characterId || conversation.user_id !== userId) {
     return { ok: false, reason: "not-owner" };
   }

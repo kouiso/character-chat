@@ -417,7 +417,11 @@ describe("deleteConversationCascade", () => {
 
     const remaining = await remainingForConversation(local, target);
     for (const [label, n] of Object.entries(remaining)) {
-      expect(n, `${label} が残っている`).toBe(0);
+      if (label === "v2_r2_object_reservation") {
+        expect(n, "途中生成を追う予約だけは残す").toBe(1);
+      } else {
+        expect(n, `${label} が残っている`).toBe(0);
+      }
     }
     const otherRemaining = await remainingForConversation(local, other);
     for (const [label, n] of Object.entries(otherRemaining)) {
@@ -573,6 +577,45 @@ describe("deleteConversationCascade", () => {
     ];
     for (const write of blockedWrites) {
       await expect(write).rejects.toThrow();
+    }
+  });
+
+  it("D1 だけ消えたやり直しでも、残った予約キーを返す", async () => {
+    const character = await createCharacterWithVersion(
+      local.db,
+      "local",
+      content("やり直しのキャラ"),
+    );
+    const target = `conv-retry-${character.id}`;
+    const storyId = `story-retry-${character.id}`;
+    const foreshadowId = `foreshadow-retry-${character.id}`;
+    const now = Date.now();
+    await local.db.insert(v2StoryTable).values({
+      id: storyId,
+      userId: "local",
+      characterId: character.id,
+      title: "物語",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await local.db.insert(v2ForeshadowTable).values({
+      id: foreshadowId,
+      storyId,
+      hint: "暗示",
+      condition: "条件",
+      reveal: "種明かし",
+      ord: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await seedConversationTree(character.id, target, storyId, foreshadowId);
+
+    const first = await deleteConversationCascade(local.d1, target, character.id, "local");
+    expect(first.ok).toBe(true);
+    const retry = await deleteConversationCascade(local.d1, target, character.id, "local");
+    expect(retry.ok).toBe(true);
+    if (retry.ok) {
+      expect(retry.r2Keys).toContain(`images/${target}-reserved.png`);
     }
   });
 
