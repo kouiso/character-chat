@@ -699,8 +699,21 @@ const readDisplayRows = async (
   }));
 };
 
-// 画面の履歴と次の番号を 1 回の読込から作る（GET history と ChatRoom の job.turn が同じ値を見る）。
+// 生成や内部処理へ渡す表示履歴。画面のページングとは分けて、従来どおり会話全体を返す。
+// 画像だけのターンが続いても直前の本文を落とさないことが、画像・動画生成の前提になっている。
 export const readDisplayHistory = async (
+  db: V2Db,
+  opts: D1TurnStoreOptions,
+  conversationId: string,
+): Promise<{ turn: number; history: DisplayHistoryRow[] }> => {
+  await assertConversationOwner(db, opts, conversationId);
+  const rows = await readDisplayRows(db, conversationId, undefined);
+  const { live, nextTurn } = splitDeadTurns(rows);
+  return { turn: nextTurn, history: live };
+};
+
+// 画面の履歴と次の番号を 1 回の読込から作る（GET history と ChatRoom の job.turn が同じ値を見る）。
+export const readDisplayHistoryPage = async (
   db: V2Db,
   opts: D1TurnStoreOptions,
   conversationId: string,

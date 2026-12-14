@@ -21,6 +21,7 @@ import {
   readD1StoredTurn,
   readConversationTurnState,
   readDisplayHistory,
+  readDisplayHistoryPage,
   truncateAssistantReply,
   updateGenerationProvider,
   updateLatestLedger,
@@ -1490,6 +1491,41 @@ describe("createD1TurnStore", () => {
     expect(display.history.map((row) => row.content)).not.toContain("失敗した質問 3");
   });
 
+  it("生成へ渡す表示履歴は画像だけのターンが続いても直前の本文まで読む", async () => {
+    const conversationId = newConversationId();
+    await store.saveTurn({
+      conversationId,
+      turn: 1,
+      userText: "桜並木で何を見た？",
+      events: chunkEvents(1),
+      ledger: ledgerAt(1),
+    });
+    const now = Date.now();
+    const imageRows = Array.from({ length: 11 }, (_, index) => index + 2).map((turn) => ({
+      id: crypto.randomUUID(),
+      conversationId,
+      turn,
+      role: "assistant" as const,
+      content: "（画像を生成した）",
+      imageKey: `image-${turn}`,
+      createdAt: now + turn,
+    }));
+    await local.db.insert(v2MessageTable).values(imageRows);
+
+    const display = await readDisplayHistory(
+      local.db,
+      { userId: "vitest", characterId, promptVersion: "v0001" },
+      conversationId,
+    );
+
+    expect(display.history.some((row) => row.turn === 1 && row.content.includes("台詞 1"))).toBe(
+      true,
+    );
+    expect(display.history.some((row) => row.turn === 12 && row.imageKey === "image-12")).toBe(
+      true,
+    );
+  });
+
   it("表示用の履歴は初回に直近10ターンだけを返し、さかのぼり用の境界を返す", async () => {
     const conversationId = newConversationId();
     for (let turn = 1; turn <= 12; turn += 1) {
@@ -1502,7 +1538,7 @@ describe("createD1TurnStore", () => {
       });
     }
 
-    const display = await readDisplayHistory(
+    const display = await readDisplayHistoryPage(
       local.db,
       { userId: "vitest", characterId, promptVersion: "v0001" },
       conversationId,
@@ -1528,7 +1564,7 @@ describe("createD1TurnStore", () => {
       });
     }
 
-    const display = await readDisplayHistory(
+    const display = await readDisplayHistoryPage(
       local.db,
       { userId: "vitest", characterId, promptVersion: "v0001" },
       conversationId,
@@ -1553,7 +1589,7 @@ describe("createD1TurnStore", () => {
       });
     }
 
-    const display = await readDisplayHistory(
+    const display = await readDisplayHistoryPage(
       local.db,
       { userId: "vitest", characterId, promptVersion: "v0001" },
       conversationId,
@@ -1610,7 +1646,7 @@ describe("createD1TurnStore", () => {
       },
     });
 
-    const display = await readDisplayHistory(createDb(spiedD1), storeOpts(), conversationId);
+    const display = await readDisplayHistoryPage(createDb(spiedD1), storeOpts(), conversationId);
     expect([...new Set(display.history.map((row) => row.turn))]).toEqual([
       3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
     ]);
