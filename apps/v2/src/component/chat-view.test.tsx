@@ -342,6 +342,65 @@ describe("ChatView", () => {
     expect(older.compareDocumentPosition(newer) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   });
 
+  it("画像を作った後の読み直しでは、さかのぼりの入口の状態も現在のページへ合わせる", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    let imageCreated = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.endsWith("/images")) {
+          imageCreated = true;
+          return Response.json({ messageId: "img1", imageUrl: "/api/media/img1" });
+        }
+        if (!path.includes("/history?")) return Response.json({ turn: 4, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") {
+          return Response.json({
+            turn: 4,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+              { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+            ],
+          });
+        }
+        if (imageCreated) {
+          return Response.json({
+            turn: 5,
+            hasMore: true,
+            nextBeforeTurn: 3,
+            history: [
+              { id: "m-image", turn: 4, role: "assistant", content: "（画像を生成した）" },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+            { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+          ],
+        });
+      }),
+    );
+
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("新しい返事");
+    fireEvent.click(screen.getByRole("button", { name: "前の発言を読む" }));
+    await screen.findByText("古い返事");
+    expect(screen.queryByRole("button", { name: "前の発言を読む" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    fireEvent.click(screen.getByRole("button", { name: /画像をもらう/ }));
+
+    await screen.findByText("（画像を生成した）");
+    expect(screen.getByRole("button", { name: "前の発言を読む" })).toBeInTheDocument();
+  });
+
   it("さかのぼりの途中に新しい返信が届いても、読み込んだ古い分と新しい分の並びを残す", async () => {
     writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
     let resolveOlder: ((response: Response) => void) | undefined;

@@ -686,13 +686,14 @@ const ChatFooter = ({
   );
 };
 
+type LoadedChatHistory = Awaited<ReturnType<typeof loadChatHistory>>;
+
 const reloadHistoryAfterImage = async (
   deps: {
     characterId: string;
-    nextTurn: RefObject<number>;
     setError: Dispatch<SetStateAction<string | null>>;
     setImageBusy: Dispatch<SetStateAction<boolean>>;
-    setBubbles: Dispatch<SetStateAction<ChatBubble[]>>;
+    applyHistory: (history: LoadedChatHistory) => void;
   },
   conversationId: string,
   signal: AbortSignal,
@@ -700,8 +701,7 @@ const reloadHistoryAfterImage = async (
   try {
     // 画像がターンを1つ消費するので、番号は履歴を読み直してサーバの値に揃える。
     const history = await loadChatHistory(deps.characterId, conversationId, signal);
-    deps.nextTurn.current = history.nextTurn;
-    deps.setBubbles(history.bubbles);
+    deps.applyHistory(history);
   } catch (cause) {
     deps.setError(failureMessage(cause));
   } finally {
@@ -712,7 +712,6 @@ const reloadHistoryAfterImage = async (
 const runImageRequest = async (deps: {
   characterId: string;
   conversationId: RefObject<string | null>;
-  nextTurn: RefObject<number>;
   busy: boolean;
   imageBusy: boolean;
   pending: PendingTurn | null;
@@ -723,7 +722,7 @@ const runImageRequest = async (deps: {
   referenceImage?: ReferenceImageValue | null;
   setError: Dispatch<SetStateAction<string | null>>;
   setImageBusy: Dispatch<SetStateAction<boolean>>;
-  setBubbles: Dispatch<SetStateAction<ChatBubble[]>>;
+  applyHistory: (history: LoadedChatHistory) => void;
   // 小出しの残りを先に出し切る。履歴で置き換えたあとに残りが重ねて出るのを防ぐ。
   flushRevealRest: () => boolean;
 }): Promise<boolean> => {
@@ -1054,6 +1053,14 @@ const ChatViewInner = ({
   const [hasOlderHistory, setHasOlderHistory] = useState(false);
   const [loadingOlderHistory, setLoadingOlderHistory] = useState(false);
   const nextBeforeTurnRef = useRef<number | null>(null);
+
+  const applyLatestHistory = useCallback((history: LoadedChatHistory) => {
+    nextTurn.current = history.nextTurn;
+    bubblesRef.current = history.bubbles;
+    setBubbles(history.bubbles);
+    setHasOlderHistory(history.hasMore);
+    nextBeforeTurnRef.current = history.nextBeforeTurn;
+  }, []);
 
   const stopVoice = useCallback(() => {
     playbackRef.current?.stop();
@@ -1407,17 +1414,13 @@ const ChatViewInner = ({
       targetConversationId,
       new AbortController().signal,
     );
-    nextTurn.current = history.nextTurn;
-    setBubbles(history.bubbles);
-    bubblesRef.current = history.bubbles;
-    setHasOlderHistory(history.hasMore);
-    nextBeforeTurnRef.current = history.nextBeforeTurn;
+    applyLatestHistory(history);
     // 枝で表示位置が変わると伏線の解放状態も変わる。トレイが古いボタンを出したままにしない。
     setForeshadowReload((count) => count + 1);
     // 同じ位置の返事が差し替わっても候補チップへ「進んだ」ことを伝える。
     setHistoryNonce((count) => count + 1);
     void reloadMarks();
-  }, [characterId, reloadMarks]);
+  }, [applyLatestHistory, characterId, reloadMarks]);
 
   const loadOlderHistory = useCallback(async () => {
     const targetConversationId = conversationId.current;
@@ -1852,7 +1855,6 @@ const ChatViewInner = ({
     void runImageRequest({
       characterId,
       conversationId,
-      nextTurn,
       busy,
       imageBusy,
       pending,
@@ -1862,7 +1864,7 @@ const ChatViewInner = ({
         : {}),
       setError,
       setImageBusy,
-      setBubbles,
+      applyHistory: applyLatestHistory,
       flushRevealRest: flushRevealRestForImage,
     }).then((ok) => {
       if (!ok || !referenceImage || referenceNow.current !== referenceImage) return;
@@ -1882,7 +1884,6 @@ const ChatViewInner = ({
     void runImageRequest({
       characterId,
       conversationId,
-      nextTurn,
       busy,
       imageBusy,
       pending,
@@ -1891,7 +1892,7 @@ const ChatViewInner = ({
       instruction: i2iInstruction.trim(),
       setError,
       setImageBusy,
-      setBubbles,
+      applyHistory: applyLatestHistory,
       flushRevealRest: flushRevealRestForImage,
     });
     setI2iTarget(null);
