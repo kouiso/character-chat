@@ -616,6 +616,133 @@ describe("ChatView", () => {
     expect(older.compareDocumentPosition(newest) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   });
 
+  it("未読み込みの古い発言のしおりを選ぶと、対象のページを読んでから移動する", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    const scrollSpy = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollSpy,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        const path = String(url);
+        if (path.includes("/marks")) {
+          if (path.includes("detail=bookmark")) {
+            return Response.json({
+              marks: [],
+              bookmarks: [{ messageId: "m-old-assistant", turn: 1, excerpt: "古い返事" }],
+            });
+          }
+          return Response.json({ marks: [] });
+        }
+        if (!path.includes("/history?")) return Response.json({ turn: 4, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") {
+          return Response.json({
+            turn: 4,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              { id: "m-old-user", turn: 1, role: "user", content: "古い質問" },
+              { id: "m-old-assistant", turn: 1, role: "assistant", content: "古い返事" },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+            { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("新しい返事");
+
+    fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
+    fireEvent.click(screen.getByRole("button", { name: /しおり/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "古い返事" }));
+
+    await waitFor(() =>
+      expect(document.querySelector('[data-message-id="m-old-assistant"]')).not.toBeNull(),
+    );
+    expect(scrollSpy).toHaveBeenCalled();
+  });
+
+  it("未読み込みの古い画像を画像履歴から選ぶと、対象のページを読んでから移動する", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    const scrollSpy = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollSpy,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        const path = String(url);
+        if (path.includes("/images?")) {
+          return Response.json({
+            images: [
+              {
+                messageId: "m-old-image",
+                imageUrl: "/api/media/m-old-image",
+                generationId: null,
+                groupId: null,
+                panelIndex: null,
+                mediaKind: "image",
+                turn: 1,
+                createdAt: 1,
+              },
+            ],
+          });
+        }
+        if (path.includes("/marks")) return Response.json({ marks: [] });
+        if (!path.includes("/history?")) return Response.json({ turn: 4, history: [] });
+        const params = new URLSearchParams(path.split("?")[1]);
+        if (params.get("beforeTurn") === "3") {
+          return Response.json({
+            turn: 4,
+            hasMore: false,
+            nextBeforeTurn: null,
+            history: [
+              {
+                id: "m-old-image",
+                turn: 1,
+                role: "assistant",
+                content: "（画像を生成した）",
+                imageUrl: "/api/media/m-old-image",
+              },
+            ],
+          });
+        }
+        return Response.json({
+          turn: 4,
+          hasMore: true,
+          nextBeforeTurn: 3,
+          history: [
+            { id: "m-new-user", turn: 3, role: "user", content: "新しい質問" },
+            { id: "m-new-assistant", turn: 3, role: "assistant", content: "新しい返事" },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText("新しい返事");
+
+    fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+    fireEvent.click(screen.getByRole("button", { name: "画像履歴" }));
+    fireEvent.click(await screen.findByRole("button", { name: "会話へ" }));
+
+    await waitFor(() =>
+      expect(document.querySelector('[data-image-src="/api/media/m-old-image"]')).not.toBeNull(),
+    );
+    expect(scrollSpy).toHaveBeenCalled();
+  });
+
   it("返答スタイルが選択肢なら候補の入切がオフでも返事のあとに分かれ道を出し、選んだ文を送る", async () => {
     writeChatSession("a", { version: 1, conversationId: null, pending: null });
     localStorage.setItem("v2-suggest:a", "0");

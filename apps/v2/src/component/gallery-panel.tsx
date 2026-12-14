@@ -22,7 +22,7 @@ type GalleryPanelProps = {
   characterId: string;
   getConversationId: () => string | null;
   // タイムライン側の同じ画像へスクロールする。照合は imageUrl（/api/media/<messageId>）で行う。
-  onJumpToMessage: (imageUrl: string) => void;
+  onJumpToMessage: (imageUrl: string, turn: number) => void;
   // 削除・4コマ生成でタイムラインが変わるので、親に履歴の読み直しを頼む。
   onChanged: () => void;
 };
@@ -79,7 +79,7 @@ type ItemHandlers = {
   deleting: boolean;
   comicBusy: boolean;
   videoBusyId: string | null;
-  onJumpToMessage: (imageUrl: string) => void;
+  onJumpToMessage: (imageUrl: string, turn: number) => void;
   onConfirm: (messageId: string) => void;
   onRemove: (entry: ChatImageEntry) => void;
   onRetryPanel: (retry: { groupId: string; panelIndex: number }) => void;
@@ -96,7 +96,7 @@ const GalleryMedia = ({ entry }: { entry: ChatImageEntry }) =>
 
 const ItemActions = ({ entry, handlers }: { entry: ChatImageEntry; handlers: ItemHandlers }) => (
   <div className="v2-gallery-actions">
-    <button type="button" onClick={() => handlers.onJumpToMessage(entry.imageUrl)}>
+    <button type="button" onClick={() => handlers.onJumpToMessage(entry.imageUrl, entry.turn)}>
       会話へ
     </button>
     {/* 動画化は画像だけに出す。動画から動画は生成経路として意味を持たん。 */}
