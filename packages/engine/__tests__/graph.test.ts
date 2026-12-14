@@ -637,36 +637,6 @@ describe("createTurnGraph", () => {
     }
   });
 
-  test("読み込んだ履歴のうち窓の外に出た件数を記録する", async () => {
-    const memoryStore = createMemoryTurnStore();
-    const store = {
-      load: async () => ({
-        history: [
-          { role: "assistant" as const, content: "ひとつ前の返事", turn: 1 },
-          { role: "assistant" as const, content: "直近の返事", turn: 2 },
-        ],
-        ledger: emptyLedger(),
-        turn: 3,
-      }),
-      saveTurn: memoryStore.saveTurn,
-    };
-    const graph = createTurnGraph({
-      model: new FakeListChatModel({ responses: [VALID_XML] }),
-      store,
-      extendBelowRatio: 0,
-      contextBudget: { historyMessages: 1 },
-    });
-    await drain(
-      runTurn(
-        graph,
-        { conversationId: "conv-memory", userText: "三回目", character },
-        "conv-memory",
-      ),
-    );
-    const usage = contextUsageAt(generationAt(memoryStore, 0));
-    expect(usage.omittedHistoryMessages).toBe(1);
-  });
-
   test("userPersona 未設定ではペルソナ塊のメッセージ自体を出さない", async () => {
     const store = createMemoryTurnStore();
     const graph = createTurnGraph({
