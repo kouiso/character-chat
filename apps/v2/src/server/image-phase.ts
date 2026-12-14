@@ -445,7 +445,11 @@ export const sanitizeImageTagsForPhase = (phase: ImagePhase, tags: string): stri
 // 対応タグを足してシーンへの忠実度を守る。
 const normalize = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "");
 
-const EXPLICIT_TAG_RULES: readonly { tags: readonly string[]; keywords: readonly string[] }[] = [
+const EXPLICIT_TAG_RULES: readonly {
+  tags: readonly string[];
+  keywords: readonly string[];
+  pattern?: RegExp;
+}[] = [
   {
     tags: ["creampie", "cum_in_pussy", "cum_inside", "ejaculation"],
     keywords: [
@@ -462,7 +466,10 @@ const EXPLICIT_TAG_RULES: readonly { tags: readonly string[]; keywords: readonly
   },
   {
     tags: ["stomach_bulge", "cum_inflation"],
-    keywords: ["お腹パンパン", "おなかパンパン", "腹パンパン", "孕", "はらませ", "ぱんぱん"],
+    keywords: ["お腹パンパン", "おなかパンパン", "腹パンパン", "孕", "はらませ"],
+    // 腹部と膨らませる語が同じ依頼文にあれば対象にする。修飾語の長さで距離を決めると、
+    // 「風船みたいに」等を挟んだ同じ指示を残してしまう。頬だけの「ぱんぱん」は腹部語が無いので対象外。
+    pattern: /(?=.*(?:お腹|おなか|腹))(?=.*(?:ぱんぱん|膨ら|膨張|ふくら|ふくれ))/,
   },
   {
     tags: ["cum", "semen", "ejaculation"],
@@ -474,12 +481,43 @@ export const detectExplicitContent = (text: string): { detected: boolean; tags: 
   const scan = normalize(text);
   const tagSet = new Set<string>();
   for (const rule of EXPLICIT_TAG_RULES) {
-    if (rule.keywords.some((kw) => scan.includes(normalize(kw)))) {
+    if (rule.keywords.some((kw) => scan.includes(normalize(kw))) || rule.pattern?.test(scan)) {
       for (const tag of rule.tags) tagSet.add(tag);
     }
   }
   return { detected: tagSet.size > 0, tags: [...tagSet] };
 };
+
+// セーフモードでは浮遊タグの見栄え調整ではなく、射精・絶頂そのものを positive から外す。
+// 語の正本は既存の EXPLICIT_TAG_RULES に寄せ、公開 repo へ成人向けの語を増やさない。
+const SAFE_MODE_EXPLICIT_TAGS = new Set([
+  ...FLOATING_CUM_TAGS,
+  ...EXPLICIT_TAG_RULES.flatMap((rule) => rule.tags),
+  "orgasm",
+  "sexual",
+  "nudity",
+]);
+const SAFE_MODE_EXPLICIT_TAG_KEYS = new Set([...SAFE_MODE_EXPLICIT_TAGS].map(tagKey));
+
+// "facial expression" のような顔の説明まで外さんよう、facial だけは完全一致に留める。
+// それ以外は "sexual pose" のように明示語を前置き・後置きした複合タグも外す。
+const SAFE_MODE_EXACT_ONLY_TAG_KEYS = new Set(["facial"]);
+const includesTagKey = (key: string, needle: string): boolean =>
+  key === needle ||
+  key.startsWith(`${needle} `) ||
+  key.endsWith(` ${needle}`) ||
+  key.includes(` ${needle} `);
+const isSafeModeExplicitTag = (tag: string): boolean => {
+  const key = tagKey(tag);
+  return [...SAFE_MODE_EXPLICIT_TAG_KEYS].some(
+    (explicitKey) =>
+      explicitKey === key ||
+      (!SAFE_MODE_EXACT_ONLY_TAG_KEYS.has(explicitKey) && includesTagKey(key, explicitKey)),
+  );
+};
+
+export const stripSafeModeExplicitTagsDetailed = (prompt: string): StrippedTags =>
+  stripForbiddenTagsDetailed(prompt, isSafeModeExplicitTag);
 
 // --- フェーズ別の被写体・表情 ---
 // conversation は女性キャラ単独。intimate 以降は相手との場面として描く（v1 仕様）。
