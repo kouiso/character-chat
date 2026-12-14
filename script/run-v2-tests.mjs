@@ -37,7 +37,7 @@ const lanes = [
 
 const runLane = ({ name, args }) =>
   new Promise((resolve) => {
-    const child = spawn(pnpm, args, { stdio: "inherit" });
+    const child = spawn(pnpm, args, { stdio: "inherit", shell: process.platform === "win32" });
     let settled = false;
     const finish = (result) => {
       if (settled) return;
