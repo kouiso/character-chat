@@ -1490,6 +1490,144 @@ describe("createD1TurnStore", () => {
     expect(display.history.map((row) => row.content)).not.toContain("失敗した質問 3");
   });
 
+  it("表示用の履歴は初回に直近10ターンだけを返し、さかのぼり用の境界を返す", async () => {
+    const conversationId = newConversationId();
+    for (let turn = 1; turn <= 12; turn += 1) {
+      await store.saveTurn({
+        conversationId,
+        turn,
+        userText: `user ${turn}`,
+        events: chunkEvents(turn),
+        ledger: ledgerAt(turn),
+      });
+    }
+
+    const display = await readDisplayHistory(
+      local.db,
+      { userId: "vitest", characterId, promptVersion: "v0001" },
+      conversationId,
+    );
+
+    expect([...new Set(display.history.map((row) => row.turn))]).toEqual([
+      3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+    ]);
+    expect(display.turn).toBe(13);
+    expect(display.hasMore).toBe(true);
+    expect(display.nextBeforeTurn).toBe(3);
+  });
+
+  it("表示用の履歴は beforeTurn より古い分だけを次のページとして返す", async () => {
+    const conversationId = newConversationId();
+    for (let turn = 1; turn <= 12; turn += 1) {
+      await store.saveTurn({
+        conversationId,
+        turn,
+        userText: `user ${turn}`,
+        events: chunkEvents(turn),
+        ledger: ledgerAt(turn),
+      });
+    }
+
+    const display = await readDisplayHistory(
+      local.db,
+      { userId: "vitest", characterId, promptVersion: "v0001" },
+      conversationId,
+      { beforeTurn: 3 },
+    );
+
+    expect([...new Set(display.history.map((row) => row.turn))]).toEqual([1, 2]);
+    expect(display.turn).toBe(13);
+    expect(display.hasMore).toBe(false);
+    expect(display.nextBeforeTurn).toBeNull();
+  });
+
+  it("表示用の履歴は fromTurn 以降だけを返信後の読み直しに使える", async () => {
+    const conversationId = newConversationId();
+    for (let turn = 1; turn <= 12; turn += 1) {
+      await store.saveTurn({
+        conversationId,
+        turn,
+        userText: `user ${turn}`,
+        events: chunkEvents(turn),
+        ledger: ledgerAt(turn),
+      });
+    }
+
+    const display = await readDisplayHistory(
+      local.db,
+      { userId: "vitest", characterId, promptVersion: "v0001" },
+      conversationId,
+      { fromTurn: 12 },
+    );
+
+    expect([...new Set(display.history.map((row) => row.turn))]).toEqual([12]);
+    expect(display.turn).toBe(13);
+  });
+
+  it("表示履歴の初回読み込みはターン集約を上限付きで読み、本文は選んだターンだけ読む", async () => {
+    const conversationId = newConversationId();
+    await ensureConversationVersion(local.db, {
+      conversationId,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${conversationId}`,
+    });
+    const now = Date.now();
+    const messageRows = Array.from({ length: 12 }, (_, index) => index + 1).flatMap((turn) => [
+      {
+        id: crypto.randomUUID(),
+        conversationId,
+        turn,
+        role: "user" as const,
+        content: `user ${turn}`,
+        createdAt: now + turn * 2,
+      },
+      {
+        id: crypto.randomUUID(),
+        conversationId,
+        turn,
+        role: "assistant" as const,
+        content: `assistant ${turn}`,
+        createdAt: now + turn * 2 + 1,
+      },
+    ]);
+    for (let index = 0; index < messageRows.length; index += 6) {
+      await local.db.insert(v2MessageTable).values(messageRows.slice(index, index + 6));
+    }
+
+    const queries: string[] = [];
+    const spiedD1 = new Proxy(local.d1, {
+      get(target, property) {
+        if (property === "prepare") {
+          return (query: string) => {
+            queries.push(query);
+            return target.prepare(query);
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    const display = await readDisplayHistory(createDb(spiedD1), storeOpts(), conversationId);
+    expect([...new Set(display.history.map((row) => row.turn))]).toEqual([
+      3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+    ]);
+
+    const normalized = queries.map((query) => query.toLowerCase());
+    const aggregateQuery = normalized.find(
+      (query) => query.includes("v2_message") && query.includes("group by"),
+    );
+    expect(aggregateQuery).toBeDefined();
+    expect(aggregateQuery).toContain("limit");
+    const historyRowQuery = normalized.find(
+      (query) => query.includes("v2_message") && query.includes("left join"),
+    );
+    expect(historyRowQuery).toBeDefined();
+    expect(historyRowQuery).toMatch(/\bin \(/);
+  });
+
   it("次の番号と存在確認は専用の問い合わせで返し、本文を取り出さない", async () => {
     const conversationId = newConversationId();
     await store.saveTurn({

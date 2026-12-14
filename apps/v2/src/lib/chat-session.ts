@@ -39,6 +39,8 @@ const historySchema = z.object({
   ),
   turn: z.number().int(),
   storedTurn: storedTurnSchema.nullable().optional(),
+  hasMore: z.boolean().optional(),
+  nextBeforeTurn: z.number().int().positive().nullable().optional(),
 });
 const rejectionSchema = z.object({ code: z.string().optional() });
 export type PendingTurn = z.infer<typeof pendingSchema>;
@@ -242,19 +244,47 @@ export const clearPendingTurn = (characterId: string, turn: PendingTurn): void =
   writePendingTurn(characterId, turn.conversationId, null);
 };
 
+export type ChatHistoryQuery = {
+  requestId?: string;
+  beforeTurn?: number;
+  fromTurn?: number;
+};
+
+const normalizeHistoryQuery = (input?: string | ChatHistoryQuery): ChatHistoryQuery => {
+  if (typeof input === "string") return { requestId: input };
+  return input ?? {};
+};
+
+const writeHistoryQuery = (
+  input: ChatHistoryQuery & { conversationId: string },
+): URLSearchParams => {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) query.set(key, String(value));
+  }
+  return query;
+};
+
 export const loadChatHistory = async (
   characterId: string,
   conversationId: string,
   signal: AbortSignal,
-  requestId?: string,
-): Promise<{ bubbles: ChatBubble[]; nextTurn: number; storedTurn?: StoredTurn | null }> => {
-  const query = new URLSearchParams({ conversationId });
-  if (requestId !== undefined) query.set("requestId", requestId);
+  requestIdOrQuery?: string | ChatHistoryQuery,
+): Promise<{
+  bubbles: ChatBubble[];
+  nextTurn: number;
+  storedTurn?: StoredTurn | null;
+  hasMore: boolean;
+  nextBeforeTurn: number | null;
+}> => {
+  const historyQuery = normalizeHistoryQuery(requestIdOrQuery);
+  const query = writeHistoryQuery({ conversationId, ...historyQuery });
   const response = await throughNetwork(() =>
     fetch(`/api/chat/${encodeURIComponent(characterId)}/history?${query}`, { signal }),
   );
   // 会話やキャラが無い・設定が壊れとる時は、何度読んでも同じ。送信と同じく確定的な拒否として返す。
-  if (requestId !== undefined && response.status === 409) throw new ChatTurnActiveError();
+  if (historyQuery.requestId !== undefined && response.status === 409)
+    throw new ChatTurnActiveError();
   if (response.status === 404 || response.status === 422) throw new ChatRequestRejectedError();
   if (!response.ok) throw new Error("会話履歴を読み込めませんでした。再試行してください。");
   const history = historySchema.parse(await response.json());
@@ -269,6 +299,8 @@ export const loadChatHistory = async (
     })),
     nextTurn: history.turn,
     storedTurn: history.storedTurn,
+    hasMore: history.hasMore ?? false,
+    nextBeforeTurn: history.nextBeforeTurn ?? null,
   };
 };
 

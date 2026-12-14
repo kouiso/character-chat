@@ -103,6 +103,29 @@
   gap: 16px;
 }
 
+.v2-history-older-row {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 4px;
+}
+
+.v2-history-older-row button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  box-shadow: var(--shadow-plate);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  font-weight: 700;
+}
+
+.v2-history-older-row button:disabled {
+  opacity: 0.55;
+}
+
 .v2-chat .v2-turn-row.assistant {
   display: block;
 }

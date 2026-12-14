@@ -425,6 +425,8 @@ export type ConversationHistory = {
     imageUrl?: string;
     mediaKind?: "image" | "video";
   })[];
+  hasMore: boolean;
+  nextBeforeTurn: number | null;
 };
 
 // GET /api/chat/:id/history と ChatRoom の job.turn の両方がここを読む。履歴と次の番号は
@@ -432,6 +434,8 @@ export type ConversationHistory = {
 export const loadHistory = async (input: {
   characterId: string;
   conversationId: string;
+  beforeTurn?: number;
+  fromTurn?: number;
 }): Promise<ConversationHistory> => {
   await loadValidCharacter(input.characterId);
   const db = await getDb();
@@ -443,6 +447,7 @@ export const loadHistory = async (input: {
       promptVersion: PROMPT_VERSION,
     },
     input.conversationId,
+    { beforeTurn: input.beforeTurn, fromTurn: input.fromTurn },
   );
   return {
     conversationId: input.conversationId,
@@ -460,6 +465,8 @@ export const loadHistory = async (input: {
           }
         : {}),
     })),
+    hasMore: display.hasMore,
+    nextBeforeTurn: display.nextBeforeTurn,
   };
 };
 

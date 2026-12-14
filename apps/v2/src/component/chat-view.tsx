@@ -106,6 +106,43 @@ const withPending = (history: ChatBubble[], nextTurn: number, pending: PendingTu
         { role: "assistant", text: "", pending: true },
       ];
 
+// 古いページを前へ足す。同じ行が境界で重なった時は、すでに出ている方を残す。
+const prependOlderBubbles = (current: ChatBubble[], older: ChatBubble[]): ChatBubble[] => {
+  const currentIds = new Set(current.map((bubble) => bubble.id).filter(Boolean));
+  return [...older.filter((bubble) => !bubble.id || !currentIds.has(bubble.id)), ...current];
+};
+
+// 返信後の差分読み込みを、画面に載っている古いページへつなぐ。未確定の仮バブルは
+// サーバーへ保存された同じターンへ置き換わるので残さない。
+const replaceTailBubbles = (
+  current: ChatBubble[],
+  tail: ChatBubble[],
+  fromTurn: number,
+): ChatBubble[] => [
+  ...current.filter((bubble) => bubble.turn !== undefined && bubble.turn < fromTurn),
+  ...tail,
+];
+
+// さかのぼり入口。本体の分岐を増やさないよう、出すかどうかはここへ閉じる。
+const OlderHistoryRow = ({
+  visible,
+  loading,
+  onLoad,
+}: {
+  visible: boolean;
+  loading: boolean;
+  onLoad: () => void;
+}) => {
+  if (!visible) return null;
+  return (
+    <div className="v2-history-older-row">
+      <button type="button" onClick={onLoad} disabled={loading}>
+        前の発言を読む
+      </button>
+    </div>
+  );
+};
+
 // バブルに載せる data 属性。ブックマークジャンプと画像ジャンプの起点。
 const bubbleDataAttrs = (bubble: ChatBubble) => ({
   ...(bubble.imageUrl ? { "data-image-src": bubble.imageUrl } : {}),
@@ -1014,6 +1051,9 @@ const ChatViewInner = ({
   const callEndRef = useRef<() => void>(() => {});
   const [voiceKey, setVoiceKey] = useState<string | null>(null);
   const bubblesRef = useRef<ChatBubble[]>([]);
+  const [hasOlderHistory, setHasOlderHistory] = useState(false);
+  const [loadingOlderHistory, setLoadingOlderHistory] = useState(false);
+  const nextBeforeTurnRef = useRef<number | null>(null);
 
   const stopVoice = useCallback(() => {
     playbackRef.current?.stop();
@@ -1082,9 +1122,9 @@ const ChatViewInner = ({
         nextTurn.current = turn.baseTurn + 1;
         // 伏線の解放は done で保存が済む。履歴の読み直しが失敗しても、トレイの一覧だけは読み直す。
         setForeshadowReload((count) => count + 1);
-        const history = await loadChatHistory(turn.characterId, turn.conversationId, signal).catch(
-          () => null,
-        );
+        const history = await loadChatHistory(turn.characterId, turn.conversationId, signal, {
+          fromTurn: turn.baseTurn,
+        }).catch(() => null);
         if (signal.aborted) return;
         if (history === null) {
           // done は確かめ済み。読み直しだけ失敗した時は失敗の枠へ戻さず、
@@ -1109,12 +1149,17 @@ const ChatViewInner = ({
           return;
         }
         nextTurn.current = history.nextTurn;
-        bubblesRef.current = history.bubbles;
+        // さかのぼり応答と done が近い時、React は複数の setState をまとめる。
+        // ここで固定値へ潰すと、先に届いた古いページが消える。必ず最新の state から継ぐ。
+        setBubbles((previous) => {
+          const mergedHistory = replaceTailBubbles(previous, history.bubbles, turn.baseTurn);
+          bubblesRef.current = mergedHistory;
+          return reveal ? previous : mergedHistory;
+        });
         if (!reveal) {
           revealTexts.current = null;
           activeTurn.current = null;
           setRevealActive(false);
-          setBubbles(history.bubbles);
           setPhase("idle");
           return;
         }
@@ -1137,13 +1182,16 @@ const ChatViewInner = ({
         setPending(null);
         activeTurn.current = null;
         setRevealActive(false);
-        const stopped = await loadChatHistory(turn.characterId, turn.conversationId, signal).catch(
-          () => null,
-        );
+        const stopped = await loadChatHistory(turn.characterId, turn.conversationId, signal, {
+          fromTurn: turn.baseTurn,
+        }).catch(() => null);
         if (stopped !== null) {
           nextTurn.current = stopped.nextTurn;
-          bubblesRef.current = stopped.bubbles;
-          setBubbles(stopped.bubbles);
+          setBubbles((previous) => {
+            const mergedHistory = replaceTailBubbles(previous, stopped.bubbles, turn.baseTurn);
+            bubblesRef.current = mergedHistory;
+            return mergedHistory;
+          });
         }
         setPhase("idle");
       };
@@ -1361,12 +1409,41 @@ const ChatViewInner = ({
     );
     nextTurn.current = history.nextTurn;
     setBubbles(history.bubbles);
+    bubblesRef.current = history.bubbles;
+    setHasOlderHistory(history.hasMore);
+    nextBeforeTurnRef.current = history.nextBeforeTurn;
     // 枝で表示位置が変わると伏線の解放状態も変わる。トレイが古いボタンを出したままにしない。
     setForeshadowReload((count) => count + 1);
     // 同じ位置の返事が差し替わっても候補チップへ「進んだ」ことを伝える。
     setHistoryNonce((count) => count + 1);
     void reloadMarks();
   }, [characterId, reloadMarks]);
+
+  const loadOlderHistory = useCallback(async () => {
+    const targetConversationId = conversationId.current;
+    const beforeTurn = nextBeforeTurnRef.current;
+    if (!targetConversationId || beforeTurn === null || loadingOlderHistory) return;
+    setLoadingOlderHistory(true);
+    try {
+      const older = await loadChatHistory(
+        characterId,
+        targetConversationId,
+        new AbortController().signal,
+        { beforeTurn },
+      );
+      setBubbles((previous) => {
+        const merged = prependOlderBubbles(previous, older.bubbles);
+        bubblesRef.current = merged;
+        return merged;
+      });
+      nextBeforeTurnRef.current = older.nextBeforeTurn;
+      setHasOlderHistory(older.hasMore);
+    } catch (cause) {
+      setError(failureMessage(cause));
+    } finally {
+      setLoadingOlderHistory(false);
+    }
+  }, [characterId, loadingOlderHistory]);
 
   // RIT-202: 枝操作は永続行（id/turn あり・送信完了済み）にだけ出す。
   const bubbleControls = (bubble: ChatBubble, latestAssistant: boolean) => {
@@ -1574,10 +1651,14 @@ const ChatViewInner = ({
         turn.characterId,
         targetConversationId,
         new AbortController().signal,
+        { fromTurn: turn.baseTurn },
       );
       nextTurn.current = history.nextTurn;
-      bubblesRef.current = history.bubbles;
-      setBubbles(history.bubbles);
+      setBubbles((previous) => {
+        const mergedHistory = replaceTailBubbles(previous, history.bubbles, turn.baseTurn);
+        bubblesRef.current = mergedHistory;
+        return mergedHistory;
+      });
       if (outcome === "truncated") {
         setStoppedNotice(true);
         setPhase("stopped");
@@ -1655,12 +1736,18 @@ const ChatViewInner = ({
       conversationId.current = saved.conversationId;
       setVisibleConversationId(saved.conversationId);
       setPending(saved.pending);
-      if (!saved.conversationId) return;
+      if (!saved.conversationId) {
+        setHasOlderHistory(false);
+        nextBeforeTurnRef.current = null;
+        return;
+      }
       setBusy(true);
       try {
         const history = await loadChatHistory(characterId, saved.conversationId, abort.signal);
         if (abort.signal.aborted) return;
         nextTurn.current = history.nextTurn;
+        setHasOlderHistory(history.hasMore);
+        nextBeforeTurnRef.current = history.nextBeforeTurn;
         // 確定済みの発言が残る会話へ「初回のひとこと」を足すと、あとから挨拶が混ざる。
         setGreeting((previous) => (history.bubbles.length === 0 ? previous : null));
         bubblesRef.current = history.bubbles;
@@ -1959,6 +2046,11 @@ const ChatViewInner = ({
         onMoodChanged={() => setSceneReload((count) => count + 1)}
       />
       <ChatMessageLog key={characterId} busy={busy}>
+        <OlderHistoryRow
+          visible={hasOlderHistory}
+          loading={loadingOlderHistory}
+          onLoad={() => void loadOlderHistory()}
+        />
         <GreetingRow name={characterName} avatar={characterAvatar} text={greeting} />
         {visibleBubbles.map((bubble, index) => (
           // LINE 型の見た目に寄せるため、相手の発言はアイコン付きの行にする（本人専用の顔出し）。
