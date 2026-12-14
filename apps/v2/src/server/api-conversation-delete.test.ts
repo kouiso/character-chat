@@ -46,9 +46,10 @@ const createRoom = () => {
   };
   return {
     state,
-    beginDelete: vi.fn(async () => {
+    beginDelete: vi.fn(async (characterId: string) => {
       if (state.begin === "busy") return "busy" as const;
       state.deleting = true;
+      state.characterId = characterId;
       return state.begin;
     }),
     cancelDelete: vi.fn(async () => {
@@ -215,6 +216,37 @@ describe("DELETE /api/chat/:id/conversation", () => {
 
     expect(response.status).toBe(200);
     expect(room.finishDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("部屋の削除が失敗した時は 503 を返し、やり直しで完了できる", async () => {
+    const character = await createCharacterWithVersion(local.db, "local", content("部屋失敗"));
+    const conversationId = `conv-room-failure-${character.id}`;
+    await seedConversation(character.id, conversationId);
+    room.finishDelete.mockImplementationOnce(async () => {
+      throw new Error("durable object storage failed");
+    });
+
+    const first = await handleConversationDeleteRequest(
+      character.id,
+      requestFor(character.id, conversationId),
+    );
+
+    expect(first.status).toBe(503);
+    expect(await first.json()).toMatchObject({ code: "room_delete_failed" });
+    expect(
+      await local.d1
+        .prepare("SELECT COUNT(*) AS n FROM v2_conversation WHERE id = ?")
+        .bind(conversationId)
+        .first<{ n: number }>(),
+    ).toEqual({ n: 0 });
+
+    const second = await handleConversationDeleteRequest(
+      character.id,
+      requestFor(character.id, conversationId),
+    );
+
+    expect(second.status).toBe(200);
+    expect(room.finishDelete).toHaveBeenCalledTimes(2);
   });
 
   it("cross-site の DELETE は拒否する", async () => {

@@ -59,9 +59,10 @@ describe("ConversationDeleteButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "削除する" }));
 
     await waitFor(() => {
-      expect(screen.getByText("会話を削除できませんでした。")).toBeDefined();
+      expect(screen.getByText("failed")).toBeDefined();
     });
-    expect(screen.getByText("会話は残っています。")).toBeDefined();
+    expect(screen.getByText("削除をやり直せます。")).toBeDefined();
+    expect(screen.queryByText("会話は残っています。")).toBeNull();
     expect(screen.getByRole("button", { name: "削除する" })).toBeDefined();
   });
 

@@ -56,9 +56,8 @@ export const ConversationDeleteButton = ({
       <p>元に戻せません。</p>
       {error ? (
         <div role="alert">
-          <p>会話を削除できませんでした。</p>
-          <p>会話は残っています。</p>
-          {error !== "会話を削除できませんでした。" && <p>{error}</p>}
+          <p>{error}</p>
+          <p>削除をやり直せます。</p>
         </div>
       ) : null}
       <div className="v2-talk-delete-actions">
