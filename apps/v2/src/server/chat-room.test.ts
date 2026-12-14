@@ -305,6 +305,134 @@ describe("ChatRoom", () => {
     expect(conversation?.story_id).toBe(storyId);
   });
 
+  it("保持期限を過ぎた完了受付の本文と返信イベントを消し、受付の識別子は残す", async () => {
+    const room = newRoom({ V2_CHAT_ROOM_RETENTION_MS: "1000" });
+    const conversationId = newConversation();
+    const requestId = `req-retention-${crypto.randomUUID()}`;
+    replies.queue.push([VALID_REPLY]);
+
+    const result = await submitAndRun(room, {
+      requestId,
+      conversationId,
+      text: "消える入力",
+    });
+
+    expect(result.status).toBe("succeeded");
+    state.sqlite
+      .prepare("UPDATE jobs SET finished_at = ? WHERE id = ?")
+      .run(Date.now() - 2000, requestId);
+
+    await room.alarm();
+
+    const job = state.sqlite
+      .prepare("SELECT text,digest,status,turn FROM jobs WHERE id = ?")
+      .get(requestId) as { text: string; digest: string; status: string; turn: number } | undefined;
+    expect(job).toMatchObject({ text: "", status: "succeeded", turn: 1 });
+    expect(job?.digest).toMatch(/^[0-9a-f]{64}$/);
+    const events = (
+      state.sqlite
+        .prepare("SELECT event FROM events WHERE job_id = ? ORDER BY id")
+        .all(requestId) as {
+        event: string;
+      }[]
+    ).map((row) => JSON.parse(row.event) as { type: string });
+    expect(events.some((event) => event.type === "chunk")).toBe(false);
+    expect(events.some((event) => event.type === "done")).toBe(true);
+    expect(JSON.stringify(events)).not.toContain("消える入力");
+    expect(JSON.stringify(events)).not.toContain("おかえり");
+
+    const callsBeforeReconnect = replies.calls;
+    const page = room.readEvents(requestId, 0);
+    expect(page.events.some((item) => item.event.type === "chunk")).toBe(false);
+    expect(replies.calls).toBe(callsBeforeReconnect);
+    const history = await loadHistory({ characterId, conversationId });
+    expect(history.history.some((message) => message.content.includes("消える入力"))).toBe(true);
+    expect(history.history.some((message) => message.content.includes("おかえり"))).toBe(true);
+  });
+
+  it("finished_at の無い古い完了受付は作成時刻で掃除する", async () => {
+    const room = newRoom({ V2_CHAT_ROOM_RETENTION_MS: "1000" });
+    const conversationId = newConversation();
+    const requestId = `req-retention-legacy-${crypto.randomUUID()}`;
+    replies.queue.push([VALID_REPLY]);
+
+    const result = await submitAndRun(room, { requestId, conversationId, text: "古い完了入力" });
+    expect(result.status).toBe("succeeded");
+    state.sqlite
+      .prepare("UPDATE jobs SET finished_at = NULL, created_at = ? WHERE id = ?")
+      .run(Date.now() - 2000, requestId);
+
+    const trigger = await room.submit({
+      requestId: `req-retention-legacy-trigger-${crypto.randomUUID()}`,
+      conversationId,
+      characterId,
+      text: "掃除を起こす入力",
+    });
+    expect(trigger.status).toBe("accepted");
+
+    const job = state.sqlite.prepare("SELECT text FROM jobs WHERE id = ?").get(requestId) as
+      | { text: string }
+      | undefined;
+    expect(job?.text).toBe("");
+  });
+
+  it("作成中の送信は保持期限を過ぎても掃除しない", async () => {
+    const room = newRoom({ V2_CHAT_ROOM_RETENTION_MS: "1000" });
+    const conversationId = newConversation();
+    const requestId = `req-retention-active-${crypto.randomUUID()}`;
+
+    const receipt = await room.submit({
+      requestId,
+      conversationId,
+      characterId,
+      text: "作成中の入力",
+    });
+    expect(receipt.status).toBe("accepted");
+    state.sqlite
+      .prepare("UPDATE jobs SET created_at = ? WHERE id = ?")
+      .run(Date.now() - 2000, requestId);
+
+    const nextReceipt = await room.submit({
+      requestId: `req-retention-trigger-${crypto.randomUUID()}`,
+      conversationId,
+      characterId,
+      text: "掃除を起こす入力",
+    });
+    expect(nextReceipt.status).toBe("busy");
+
+    const job = state.sqlite
+      .prepare("SELECT text,finished_at FROM jobs WHERE id = ?")
+      .get(requestId) as { text: string; finished_at: number | null } | undefined;
+    expect(job?.text).toBe("作成中の入力");
+    expect(job?.finished_at).toBeNull();
+  });
+
+  it("保持期間内の完了受付は掃除しない", async () => {
+    const room = newRoom({ V2_CHAT_ROOM_RETENTION_MS: "1000" });
+    const conversationId = newConversation();
+    const requestId = `req-retention-fresh-${crypto.randomUUID()}`;
+    replies.queue.push([VALID_REPLY]);
+
+    const result = await submitAndRun(room, {
+      requestId,
+      conversationId,
+      text: "残る入力",
+    });
+
+    expect(result.status).toBe("succeeded");
+    await room.alarm();
+    const job = state.sqlite.prepare("SELECT text FROM jobs WHERE id = ?").get(requestId) as
+      | { text: string }
+      | undefined;
+    expect(job?.text).toBe("残る入力");
+    const chunkCount = state.sqlite
+      .prepare(
+        'SELECT count(*) AS count FROM events WHERE job_id = ? AND event LIKE \'%"type":"chunk"%\'',
+      )
+      .get(requestId) as { count: number };
+    expect(chunkCount.count).toBeGreaterThan(0);
+  });
+
   it("伏線を指示文へ渡し、有効な unlock だけを D1 へ記録して本文からは消す (#373)", async () => {
     const storyId = `story-unlock-room-${crypto.randomUUID()}`;
     const candidateId = crypto.randomUUID();

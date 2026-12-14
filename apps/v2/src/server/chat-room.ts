@@ -34,6 +34,10 @@ const HISTORY_READ_LIMIT = 3;
 const WATCHDOG_DELAY_MS = 30_000;
 // 止めるの待ち時間の上限（NFR-4: stop の返りは 3.5 秒以内）。
 const STOP_SETTLE_MS = 3_000;
+// 完了した受付の本文を残す既定の時間。再接続の待ちは最長 180 秒なので、
+// 24 時間あれば画面の回復には十分で、それ以降は部屋へ本文を残す理由が無い。
+const DEFAULT_RETENTION_MS = 24 * 60 * 60 * 1000;
+const BODY_EVENT_TYPES = new Set(["chunk", "token"]);
 
 // ログへ出してよいのは、ここで決めた固定の理由だけ。外から来た例外の message には
 // 会話本文や接続先の詳細が混ざりうるので、名前しか出さん。
@@ -229,6 +233,52 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     return this.env.APP_ENV === "test" ? (this.env.V2_TEST_FAULT ?? null) : null;
   }
 
+  // 未設定・空・読めない値は既定へ戻す。0 は正当な設定なので、真偽値では判定しない。
+  private retentionMs(): number {
+    const raw = this.env.V2_CHAT_ROOM_RETENTION_MS;
+    if (raw === undefined || raw === null || String(raw).trim() === "") return DEFAULT_RETENTION_MS;
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 ? value : DEFAULT_RETENTION_MS;
+  }
+
+  // 完了確定した受付だけを掃除する。失敗でも retry できる受付は jobs.text が要るので残す。
+  // 本文を持つのは chunk/token で、done・error・stopped は画面の完了判断に使うので残す。
+  // finished_at は列の追加前に終わった受付へだけ無い。それらは created_at しか時刻を持たないので、
+  // 残すより作成時刻で掃除する。列の追加後に終わった受付には finish 経路が必ず時刻を書く。
+  private scrubExpiredJobs(now = Date.now()): void {
+    const cutoff = now - this.retentionMs();
+    const expired = this.ctx.storage.sql
+      .exec<Job & JobColumns>(
+        `SELECT * FROM jobs WHERE COALESCE(finished_at, created_at) <= ?
+         AND text != ''
+         AND (status = 'succeeded' OR status = 'stopped' OR (status = 'failed' AND attempts >= ?))`,
+        cutoff,
+        MAX_ATTEMPTS,
+      )
+      .toArray();
+    for (const job of expired) {
+      this.ctx.storage.transactionSync(() => {
+        this.ctx.storage.sql.exec("UPDATE jobs SET text = '' WHERE id = ?", job.id);
+        const rows = this.ctx.storage.sql
+          .exec<{ id: number; event: string }>(
+            "SELECT id,event FROM events WHERE job_id = ?",
+            job.id,
+          )
+          .toArray();
+        for (const row of rows) {
+          try {
+            const type = (JSON.parse(row.event) as { type?: unknown }).type;
+            if (typeof type === "string" && BODY_EVENT_TYPES.has(type)) {
+              this.ctx.storage.sql.exec("DELETE FROM events WHERE id = ?", row.id);
+            }
+          } catch {
+            // 壊れた行はここで消さない。既存の readEvents が同じ行を不正として扱う判断を変えないため。
+          }
+        }
+      });
+    }
+  }
+
   // slow-events の待ち幅。既定は 1 ターンが十数秒で終わる程度なので、画面側の
   // 「少し時間がかかっています」（15 秒超の待ち）を確かめる時だけ長くできる口を残す。
   private faultEventDelayMs(): number {
@@ -237,6 +287,7 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
   }
 
   async submit(input: SubmitTurn): Promise<TurnReceipt> {
+    this.scrubExpiredJobs();
     await this.checkOrphaned();
     if (this.testFault() === "slow-admit") await sleep(2000);
     const digest = await hashInput(input);
@@ -615,6 +666,7 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
   }
 
   async alarm(): Promise<void> {
+    this.scrubExpiredJobs();
     if (this.running) return;
     // 削除の墓標がある部屋では、受付の後片付け（記憶配送・要約）も D1 へ書き込まない。
     // D1 の削除と並走すると、消したはずの要約や記憶が後から蘇る。
