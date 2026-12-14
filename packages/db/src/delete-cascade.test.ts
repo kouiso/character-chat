@@ -177,10 +177,7 @@ const remainingForCharacter = async (
       "legacy_share",
       "SELECT COUNT(*) n FROM conversation_share WHERE conversation_id IN (SELECT id FROM conversation WHERE character_id = ?)",
     ],
-    [
-      "legacy_memory_note",
-      "SELECT COUNT(*) n FROM memory_note WHERE character_id = ?",
-    ],
+    ["legacy_memory_note", "SELECT COUNT(*) n FROM memory_note WHERE character_id = ?"],
   ];
   for (const [label, sql] of queries) {
     // `?` はすべてキャラ id（会話 id は後続の個別確認で使う）

@@ -118,9 +118,10 @@ const runCascade = async (
   } catch (error) {
     if (beganHere) await cancelRoomDeletion(room);
     reportFailure(env, {
-      event: error instanceof ExternalDeleteError
-        ? "conversation_delete_external_failed"
-        : "conversation_delete_d1_failed",
+      event:
+        error instanceof ExternalDeleteError
+          ? "conversation_delete_external_failed"
+          : "conversation_delete_d1_failed",
       level: "error",
       conversationId: ids.conversationId,
       reason: describeError(error),

@@ -97,7 +97,10 @@ const remainingForConversation = async (
     ["v2_video_generation", "SELECT COUNT(*) n FROM v2_video_generation WHERE conversation_id = ?"],
     ["legacy_message", "SELECT COUNT(*) n FROM message WHERE conversation_id = ?"],
     ["legacy_conversation", "SELECT COUNT(*) n FROM conversation WHERE id = ?"],
-    ["legacy_message_feedback", "SELECT COUNT(*) n FROM message_feedback WHERE conversation_id = ?"],
+    [
+      "legacy_message_feedback",
+      "SELECT COUNT(*) n FROM message_feedback WHERE conversation_id = ?",
+    ],
     [
       "legacy_scene_state",
       "SELECT COUNT(*) n FROM conversation_scene_state WHERE conversation_id = ?",
