@@ -153,6 +153,7 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
     expect(drizzleColumns).toEqual(sqlColumns);
 
     const config = getTableConfig(table);
+    const dialect = new SQLiteSyncDialect();
     const { results: indexes } = await local.d1
       .prepare(`PRAGMA index_list(${tableName})`)
       .all<{ name: string; unique: number; origin: string }>();
@@ -165,11 +166,24 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
     for (const index of config.indexes) {
       const actual = indexes.find((candidate) => candidate.name === index.config.name);
       expect(actual?.unique).toBe(index.config.unique ? 1 : 0);
+      // index_info には降順が出ないので、混合順 index は xinfo で照合する。
+      // 末尾の補助列（rowid）は key=0 なので除く。
       const { results: columns } = await local.d1
-        .prepare(`PRAGMA index_info(${index.config.name})`)
-        .all<{ name: string }>();
-      expect(columns.map((column) => column.name)).toEqual(
-        index.config.columns.map((column) => ("name" in column ? column.name : "expression")),
+        .prepare(`PRAGMA index_xinfo(${index.config.name})`)
+        .all<{ name: string | null; desc: number; key: number }>();
+      expect(
+        columns
+          .filter((column) => column.key === 1)
+          .map((column) => ({ name: column.name, desc: column.desc })),
+      ).toEqual(
+        index.config.columns.map((column) => {
+          if ("name" in column) return { name: column.name, desc: 0 };
+          const expression = dialect.sqlToQuery(column).sql;
+          const descendingColumn = /\.?"?([A-Za-z_]\w*)"?\s+desc$/i.exec(expression);
+          return descendingColumn
+            ? { name: descendingColumn[1], desc: 1 }
+            : { name: "expression", desc: 0 };
+        }),
       );
     }
 
@@ -185,7 +199,6 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         .toLowerCase();
     const normalizedDefinition = normalize(definition?.sql ?? "");
     expect(normalizedDefinition.match(/check\(/g)?.length ?? 0).toBe(config.checks.length);
-    const dialect = new SQLiteSyncDialect();
     for (const constraint of config.checks) {
       const expression = dialect.sqlToQuery(constraint.value).sql;
       expect(normalizedDefinition).toContain(`check(${normalize(expression)})`);
