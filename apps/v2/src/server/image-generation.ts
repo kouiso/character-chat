@@ -13,7 +13,7 @@ import {
 } from "@v2/db";
 import { PROMPT_VERSION } from "@v2/prompt";
 
-import { listOwnerIds } from "./identity";
+import { listOwnerIds, LOCAL_USER_ID } from "./identity";
 import {
   createNovitaClient,
   NOVITA_TXT2IMG_MODEL,
@@ -755,7 +755,7 @@ export const generateConversationImage = async (input: {
     input.conversationId,
   );
   const phase: ImagePhase = ledger?.phase ?? "conversation";
-  const safeMode = await readSafeMode(env.DB, "local");
+  const safeMode = await readSafeMode(env.DB, LOCAL_USER_ID);
   const effectivePhase = effectiveImagePhase(phase, safeMode);
   const { params, prompt, negativePrompt } = prepareImageJob(
     visual,
@@ -896,7 +896,7 @@ export const generateConversationComic = async (input: {
   const visual = await readCharacterVisual(env.DB, input.characterId);
   const ledger = await loadLatestLedger(db, opts, input.conversationId);
   const phase: ImagePhase = ledger?.phase ?? "conversation";
-  const safeMode = await readSafeMode(env.DB, "local");
+  const safeMode = await readSafeMode(env.DB, LOCAL_USER_ID);
 
   const lastScene = [...display.history]
     .reverse()
