@@ -222,7 +222,17 @@ export const deleteConversationCascade = async (
   );
   const r2Keys = await collectConversationR2Keys(d1, conversationId);
   const payload = { r2Keys, memories: memoryRows };
-  if (beforeDelete) await beforeDelete(payload);
+  try {
+    if (beforeDelete) await beforeDelete(payload);
+  } catch (error) {
+    // 外部削除で止まった時は会話が残るので、墓標だけ残して書込を塞がない。
+    // retry は同じ DELETE で墓標を立て直す。
+    await d1
+      .prepare("DELETE FROM v2_conversation_tombstone WHERE id = ?")
+      .bind(conversationId)
+      .run();
+    throw error;
+  }
   await d1.batch(conversationDeleteStatements(d1, conversationId));
   return { ok: true, ...payload };
 };
@@ -366,7 +376,18 @@ export const deleteCharacterCascade = async (
   const r2Keys = await collectR2Keys(d1, characterId);
   const memories = await collectCharacterMemoryRows(d1, characterId);
   const payload = { r2Keys, memories };
-  if (beforeDelete) await beforeDelete(payload);
+  try {
+    if (beforeDelete) await beforeDelete(payload);
+  } catch (error) {
+    // 会話削除と同じく、外部削除で止まった時は残った会話へ書ける状態へ戻す。
+    await d1
+      .prepare(
+        "DELETE FROM v2_conversation_tombstone WHERE id IN (SELECT id FROM v2_conversation WHERE character_id = ?)",
+      )
+      .bind(characterId)
+      .run();
+    throw error;
+  }
   await d1.batch(characterDeleteStatements(d1, characterId));
   return { ok: true, ...payload };
 };

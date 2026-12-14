@@ -469,17 +469,22 @@ describe("deleteConversationCascade", () => {
     ).rejects.toThrow("forced external failure");
     expect(tombstonesBeforeExternal).toBe(1);
 
-    // 外部削除で止まっても tombstone は残る。生成の完了が後から来ても会話へ戻せない。
-    await expect(
-      local.db.insert(v2MessageTable).values({
-        id: `late-msg-${conversationId}`,
+    // 外部削除で止まった時は削除をやめたのと同じ状態へ戻す。残った会話へはまた書ける。
+    await local.db.insert(v2MessageTable).values({
+      id: `late-msg-${conversationId}`,
+      conversationId,
+      turn: 1,
+      role: "assistant",
+      content: "遅れて届いた返事",
+      createdAt: now,
+    });
+    expect(
+      await count(
+        local,
+        "SELECT COUNT(*) n FROM v2_conversation_tombstone WHERE id = ?",
         conversationId,
-        turn: 1,
-        role: "assistant",
-        content: "遅れて届いた返事",
-        createdAt: now,
-      }),
-    ).rejects.toThrow();
+      ),
+    ).toBe(0);
 
     const retry = await deleteConversationCascade(local.d1, conversationId, character.id, "local");
     expect(retry.ok).toBe(true);
