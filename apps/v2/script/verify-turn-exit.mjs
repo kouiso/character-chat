@@ -33,9 +33,8 @@ const UI_WAIT_MS = 30_000;
 const RESTART_READY_MS = 60_000;
 
 // 画面の印（板の文言と一字一句同じ）。状態の確かめはこれらの有無で決める。
-const WAITING_MAIN = "返事を書いています";
+const CREATION_MAIN = "作成中";
 const WAITING_SUB = "少し時間がかかっています";
-const ARRIVING_MAIN = "返事が届いています";
 const SEND_FAILED_PRIMARY = "メッセージを送れませんでした。";
 const SEND_FAILED_MARKER = "まだ送れていません";
 const RESENDING_MARKER = "送り直しています";
@@ -45,6 +44,9 @@ const OFFLINE_PRIMARY = "オフラインです。";
 const CUT_OFF_PRIMARY = "返事が途中で止まりました。";
 const STOPPED_MARKER = "ここで止めました";
 const INPUT_SELECTOR = 'textarea[aria-label="メッセージ"]';
+
+const waitingPhase = (page, phase) =>
+  page.locator(`.v2-turn-waiting[data-phase="${phase}"]`).waitFor({ timeout: UI_WAIT_MS });
 
 // 複数塊の返事。タグブロックごとに 1 塊になる（split-chunks）。各塊は 80 文字前後で、
 // 小出しの間は 1.6 秒以上空く（20ms/字）。nearDuplicate の判定で落ちんよう文は全部別物。
@@ -300,7 +302,7 @@ const pressExit = async (page, exit, sentText) => {
     // 送り直しに入った印（送り直しています／待ちの文）が出る。
     await page
       .getByText(RESENDING_MARKER, { exact: true })
-      .or(page.getByText(WAITING_MAIN, { exact: true }))
+      .or(page.getByText(CREATION_MAIN, { exact: true }))
       .first()
       .waitFor({ timeout: UI_WAIT_MS });
     return;
@@ -316,7 +318,7 @@ const pressExit = async (page, exit, sentText) => {
     return;
   }
   if (exit === "back") {
-    await page.getByRole("link", { name: "一覧に戻る" }).click();
+    await page.getByRole("link", { name: /^(一覧に戻る|戻る)$/ }).click();
     await page.waitForURL(`${base}/`, { timeout: UI_WAIT_MS });
     return;
   }
@@ -444,7 +446,7 @@ try {
     page,
     async () => {
       const sent = await slowSend(page);
-      await page.getByText(WAITING_MAIN, { exact: true }).waitFor();
+      await waitingPhase(page, "writing");
       // writing の間は「少し時間がかかっています」の副の文はまだ出ん。
       assert.equal(await page.getByText(WAITING_SUB, { exact: true }).count(), 0);
       return sent;
@@ -456,7 +458,7 @@ try {
     page,
     async () => {
       const sent = await slowSend(page);
-      await page.getByText(ARRIVING_MAIN, { exact: true }).waitFor();
+      await waitingPhase(page, "arriving");
       return sent;
     },
     ["stop", "back"],
@@ -771,6 +773,87 @@ try {
     );
     await page.screenshot({ path: path.join(outputDir, "show-all-after.png"), fullPage: true });
     results.push("#194: show-all flushes remaining chunks and returns to idle");
+  }
+
+  // #196: 小出しの途中で次を送っても、前の返事の残りは新しい発言より前に出し切る。
+  // 送信ボタンは待ちの操作へ入れ替わるので、確かめではフォームの送信だけを直接起こす。
+  {
+    await mkdir(outputDir, { recursive: true });
+    await freshChat(page);
+    const first = `mid-first-${randomBytes(3).toString("hex")}`;
+    const second = `mid-next-${randomBytes(3).toString("hex")}`;
+    let releaseSecond = () => {};
+    const secondGate = new Promise((resolve) => {
+      releaseSecond = resolve;
+    });
+    const holdSecond = async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const body = route.request().postDataJSON();
+      if (body?.text !== second) return route.continue();
+      await secondGate;
+      return route.continue();
+    };
+    await page.route(`**${submitPath}`, holdSecond);
+    try {
+      await sendText(page, first);
+      // あいさつ＋塊 2 つが出た所で次を送る。後半の塊と pending の「…」が残る状態。
+      await page
+        .locator(".v2-message-turn.assistant:not(.pending)")
+        .nth(2)
+        .waitFor({ timeout: UI_WAIT_MS });
+      assert.ok(
+        (await page.locator(".v2-message-turn.assistant.pending").count()) > 0,
+        "#196: 送る前に pending の塊がある",
+      );
+      const lateMarker = "名前を書いてちょうだい";
+      const orderOf = () =>
+        page.evaluate(
+          ({ secondText, marker }) => {
+            const nodes = [...document.querySelectorAll(".v2-message-turn")];
+            const secondIndex = nodes.findIndex(
+              (node) => node.classList.contains("user") && node.textContent?.includes(secondText),
+            );
+            const lateIndex = nodes.findIndex(
+              (node) => node.classList.contains("assistant") && node.textContent?.includes(marker),
+            );
+            const pendingBeforeSecond =
+              secondIndex >= 0 &&
+              nodes.slice(0, secondIndex).some((node) => node.classList.contains("pending"));
+            return { secondIndex, lateIndex, pendingBeforeSecond };
+          },
+          { secondText: second, marker: lateMarker },
+        );
+      assert.equal((await orderOf()).lateIndex, -1, "#196: 送る前は後半の塊が出ていない");
+      await page.screenshot({
+        path: path.join(outputDir, "mid-reveal-send-before.png"),
+        fullPage: true,
+      });
+
+      await inputOf(page).pressSequentially(second);
+      await page.evaluate(() => document.querySelector("form")?.requestSubmit());
+      await page
+        .locator(".v2-message-turn.user", { hasText: second })
+        .waitFor({ timeout: UI_WAIT_MS });
+      const order = await orderOf();
+      assert.ok(order.lateIndex >= 0, "#196: 前の返事の後半が出ている");
+      assert.ok(
+        order.secondIndex > order.lateIndex,
+        "#196: 前の返事の残りは新しい発言より前にある",
+      );
+      assert.equal(
+        order.pendingBeforeSecond,
+        false,
+        "#196: 新しい発言より前に pending の「…」が残らない",
+      );
+      await page.screenshot({
+        path: path.join(outputDir, "mid-reveal-send-after.png"),
+        fullPage: true,
+      });
+      results.push("#196: mid-reveal send flushes prior reply before the new message");
+    } finally {
+      releaseSecond();
+      await page.unroute(`**${submitPath}`, holdSecond);
+    }
   }
 
   // idle: 送信・戻る
