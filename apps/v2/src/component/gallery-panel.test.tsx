@@ -122,7 +122,7 @@ describe("画像履歴ギャラリー", () => {
     const jumpButtons = await screen.findAllByRole("button", { name: "会話へ" });
     fireEvent.click(jumpButtons[0]);
 
-    expect(onJumpToMessage).toHaveBeenCalledWith("/api/media/m2");
+    expect(onJumpToMessage).toHaveBeenCalledWith("/api/media/m2", 4);
   });
 
   it("「消す」→「本当に消す」で DELETE が飛び一覧から消え、親へ変更が伝わる", async () => {
