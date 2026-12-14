@@ -8,7 +8,7 @@ import { applyLocalMigrations } from "@v2/cf/migrate";
 import { and, eq, inArray } from "drizzle-orm";
 import { v2MemoryTable } from "@v2/db";
 import type { TurnModel } from "@v2/engine";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, it } from "vitest";
 
 import { createFakeAi } from "./memory-bench/fake-ai";
 import { createFakeChat, type FakeChatOptions } from "./memory-bench/fake-chat";
@@ -91,11 +91,11 @@ const fakeArm = async (
   return result;
 };
 
-describe("memory recall 本番経路", () => {
+describe.concurrent("memory recall 本番経路", () => {
   it(
     "台本どおりに記憶が作られ・混ぜ物は植えた記憶を置き換えない",
     { timeout: 240_000 },
-    async () => {
+    async ({ expect }) => {
       const result = await fakeArm("retrieval");
       try {
         const rows = await result.db
@@ -123,39 +123,47 @@ describe("memory recall 本番経路", () => {
     },
   );
 
-  it("反則版は 10/10・記憶なしは 0/10（健全性ゲートの両側）", { timeout: 300_000 }, async () => {
-    const cheat = await fakeArm("cheat");
-    try {
-      expect(cheat.arm.asked).toBe(10);
-      expect(cheat.arm.correct).toBe(10);
-      expect(armReportSchema.parse(cheat.arm)).toBeTruthy();
-      // 返事の本文（「紅茶だよね（n）」等）は報告に出ない（FR-11 / SENTINEL 確認）。
-      const serialized = JSON.stringify(cheat.arm);
-      for (const secret of ["紅茶", "トラジロウ", "セロリ", "だよね", "覚えてない"])
-        expect(serialized).not.toContain(secret);
-    } finally {
-      await cheat.cleanup();
-    }
-    const none = await fakeArm("none");
-    try {
-      expect(none.arm.asked).toBe(10);
-      expect(none.arm.correct).toBe(0);
-    } finally {
-      await none.cleanup();
-    }
-  });
+  it(
+    "反則版は 10/10・記憶なしは 0/10（健全性ゲートの両側）",
+    { timeout: 300_000 },
+    async ({ expect }) => {
+      const cheat = await fakeArm("cheat");
+      try {
+        expect(cheat.arm.asked).toBe(10);
+        expect(cheat.arm.correct).toBe(10);
+        expect(armReportSchema.parse(cheat.arm)).toBeTruthy();
+        // 返事の本文（「紅茶だよね（n）」等）は報告に出ない（FR-11 / SENTINEL 確認）。
+        const serialized = JSON.stringify(cheat.arm);
+        for (const secret of ["紅茶", "トラジロウ", "セロリ", "だよね", "覚えてない"])
+          expect(serialized).not.toContain(secret);
+      } finally {
+        await cheat.cleanup();
+      }
+      const none = await fakeArm("none");
+      try {
+        expect(none.arm.asked).toBe(10);
+        expect(none.arm.correct).toBe(0);
+      } finally {
+        await none.cleanup();
+      }
+    },
+  );
 
-  it("決定論: 同じ設定の none 腕 2 回は同じ報告値になる", { timeout: 300_000 }, async () => {
-    const first = await fakeArm("none");
-    await first.cleanup();
-    const second = await fakeArm("none");
-    await second.cleanup();
-    expect(second.arm).toEqual(first.arm);
-  });
+  it(
+    "決定論: 同じ設定の none 腕 2 回は同じ報告値になる",
+    { timeout: 300_000 },
+    async ({ expect }) => {
+      const first = await fakeArm("none");
+      await first.cleanup();
+      const second = await fakeArm("none");
+      await second.cleanup();
+      expect(second.arm).toEqual(first.arm);
+    },
+  );
 });
 
-describe("破壊試験（仕組みが壊れたら数が変わる事の確かめ）", () => {
-  it("検索を常に空にした腕は 0/10", { timeout: 240_000 }, async () => {
+describe.concurrent("破壊試験（仕組みが壊れたら数が変わる事の確かめ）", () => {
+  it("検索を常に空にした腕は 0/10", { timeout: 240_000 }, async ({ expect }) => {
     const result = await fakeArm("retrieval", { sabotage: "retrieval-off" });
     try {
       expect(result.arm.correct).toBe(0);
@@ -167,7 +175,7 @@ describe("破壊試験（仕組みが壊れたら数が変わる事の確かめ�
   it(
     "混ぜ物を同じ主語にすると drink が +200 で落ち competitorAnswered になる",
     { timeout: 240_000 },
-    async () => {
+    async ({ expect }) => {
       const sabotaged = buildScenario({
         competitorSubject: (fact) => fact.factId,
       });
@@ -184,7 +192,7 @@ describe("破壊試験（仕組みが壊れたら数が変わる事の確かめ�
     },
   );
 
-  it("反則版の文から事実を外すと点数が下がる", { timeout: 240_000 }, async () => {
+  it("反則版の文から事実を外すと点数が下がる", { timeout: 240_000 }, async ({ expect }) => {
     const result = await fakeArm("cheat", { dropFactsFromCheat: true });
     try {
       expect(result.arm.correct).toBeLessThan(10);
@@ -193,23 +201,27 @@ describe("破壊試験（仕組みが壊れたら数が変わる事の確かめ�
     }
   });
 
-  it("偽あらすじの echo 版では +200 側の inSummary が 5/5", { timeout: 240_000 }, async () => {
-    const result = await fakeArm("retrieval", { summary: "echo" });
-    try {
-      const at200 = result.arm.checks.filter((check) => check.distance === 200);
-      expect(at200).toHaveLength(5);
-      expect(at200.every((check) => check.inSummary)).toBe(true);
-    } finally {
-      await result.cleanup();
-    }
-  });
+  it(
+    "偽あらすじの echo 版では +200 側の inSummary が 5/5",
+    { timeout: 240_000 },
+    async ({ expect }) => {
+      const result = await fakeArm("retrieval", { summary: "echo" });
+      try {
+        const at200 = result.arm.checks.filter((check) => check.distance === 200);
+        expect(at200).toHaveLength(5);
+        expect(at200.every((check) => check.inSummary)).toBe(true);
+      } finally {
+        await result.cleanup();
+      }
+    },
+  );
 });
 
-describe("上限・報告の形", () => {
+describe.concurrent("上限・報告の形", () => {
   it(
     "呼び出し上限 3 回で call-limit 止まり（数は 3 を超えない）",
     { timeout: 120_000 },
-    async () => {
+    async ({ expect }) => {
       const budget = createCallBudget({ limit: 3, usdLimit: 10_000 });
       const result = await fakeArm("cheat", { budget });
       try {
@@ -221,7 +233,7 @@ describe("上限・報告の形", () => {
     },
   );
 
-  it("報告が MemoryRecallReport の zod を通る・本文は入らない", () => {
+  it("報告が MemoryRecallReport の zod を通る・本文は入らない", ({ expect }) => {
     const report: MemoryRecallReport = {
       kind: "memory-recall",
       schemaVersion: 1,

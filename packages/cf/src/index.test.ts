@@ -1,4 +1,8 @@
 // ローカル D1 に migrations を適用し、getPlatformProxy 経由で character テーブルへ疎通できることを確認する。
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { applyLocalMigrations } from "./migrate";
@@ -7,14 +11,23 @@ import { createPlatform, type Platform } from "./index";
 
 describe("createPlatform", () => {
   let platform: Platform;
+  let persistRoot: string;
 
   beforeAll(async () => {
-    applyLocalMigrations();
-    platform = await createPlatform();
+    persistRoot = mkdtempSync(path.join(tmpdir(), "v2-cf-platform-"));
+    try {
+      // ほかの v2 package と parallel に走っても dev の .wrangler/state を掴まない。
+      applyLocalMigrations({ persistRoot, quiet: true });
+      platform = await createPlatform({ persistRoot });
+    } catch (error) {
+      rmSync(persistRoot, { recursive: true, force: true });
+      throw error;
+    }
   });
 
   afterAll(async () => {
     await platform.dispose();
+    rmSync(persistRoot, { recursive: true, force: true });
   });
 
   it("ローカル D1 の character テーブルへ疎通する", async () => {
