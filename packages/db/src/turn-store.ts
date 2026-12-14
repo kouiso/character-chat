@@ -12,7 +12,7 @@ import { logEvent } from "./log";
 import { recomputeSupersessionStatements } from "./memory-supersession";
 import { generationMemoryStatements } from "./memory-use-store";
 import { invalidateSummariesFromStatement } from "./summary-store";
-import { splitDeadTurns } from "./turn-dead-split";
+import { compareStoredTurnRows, splitDeadTurns, type StoredTurnRow } from "./turn-dead-split";
 import { deadTurnExclusionSql, JS_TRIM_CODEPOINTS } from "./turn-dead-sql";
 import {
   v2ChunkTable,
@@ -1098,7 +1098,9 @@ const selectMessageWindow = (
         deadTurnExclusionSql({ conversationId, beforeTurn: opts.beforeTurn }),
       ),
     )
-    .orderBy(desc(v2MessageTable.turn), desc(userFirst))
+    // userFirst の式を ORDER BY へ入れると全行 sort になる。実列の role は asc で
+    // assistant が先になり、逆順に拾う最新窓が従来の末尾 slice と同じ行を選ぶ。
+    .orderBy(desc(v2MessageTable.turn), asc(v2MessageTable.role))
     .limit(limit);
 
 const selectAllActiveMessages = (db: V2Db, opts: D1TurnStoreOptions, conversationId: string) =>
@@ -1143,15 +1145,16 @@ const selectMessagesForLoad = (
   return selectMessageWindow(db, opts, conversationId, opts.historyMessageLimit ?? 0);
 };
 
-const orderMessagesForHistory = <T>(rows: T[], turnState: ConversationTurnState | null): T[] => {
+const orderMessagesForHistory = <T extends StoredTurnRow>(
+  rows: T[],
+  turnState: ConversationTurnState | null,
+): T[] => {
   if (!turnState) return rows;
-  return [...rows].reverse();
+  return [...rows].sort(compareStoredTurnRows);
 };
 
-const nextTurnOf = (
-  turnState: ConversationTurnState | null,
-  split: { nextTurn: number },
-): number => turnState?.turn ?? split.nextTurn;
+const nextTurnOf = (turnState: ConversationTurnState | null, split: { nextTurn: number }): number =>
+  turnState?.turn ?? split.nextTurn;
 
 const selectRecentLedgerRows = (db: V2Db, opts: D1TurnStoreOptions, conversationId: string) =>
   db
@@ -1187,7 +1190,7 @@ const resolveLedgerRows = async (
 
 // 件数 0 の窓では本文行を1行も読めず、split だけでは末尾の生きたターンを失う。
 // 台帳は履歴が空でも生成へ残すので、失敗ターンの metadata だけを遡って末尾を決める。
-// 通常は最初の候補で止まり、本文は読まない。連続した失敗ターンが多い旧データだけ遡る。
+// 通常は最初の候補で止まり、本文は JS へ読み出さない。連続した失敗ターンが多い旧データだけ遡る。
 const readLastLiveTurnForEmptyWindow = async (
   db: V2Db,
   conversationId: string,

@@ -1584,11 +1584,13 @@ describe("createD1TurnStore", () => {
     });
     const unlimited = await store.load(conversationId);
 
+    const queries: string[] = [];
     const contentReads: number[] = [];
     const spiedD1 = new Proxy(local.d1, {
       get(target, property) {
         if (property === "prepare") {
           return (query: string) => {
+            queries.push(query);
             const watch = (statement: D1PreparedStatement): D1PreparedStatement =>
               new Proxy(statement, {
                 get(statementTarget, statementProperty) {
@@ -1630,6 +1632,13 @@ describe("createD1TurnStore", () => {
     expect("historyMessageCount" in limited).toBe(false);
     expect(limited.turn).toBe(unlimited.turn);
     expect(limited.ledger).toEqual(unlimited.ledger);
+    const messageQuery = queries.find(
+      (query) =>
+        query.includes("v2_message") && query.includes("content") && query.includes("not exists"),
+    );
+    // role の式並びを ORDER BY へ入れると SQLite が全行 sort する。実列の asc なら
+    // (conversation, turn, role) index を使い、turn ごとの最大2行だけで並べられる。
+    expect(messageQuery).toContain('"role" asc');
     expect(contentReads).not.toEqual([0]);
     expect(Math.max(...contentReads)).toBeLessThanOrEqual(5);
   });

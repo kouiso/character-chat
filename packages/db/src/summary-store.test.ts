@@ -237,8 +237,9 @@ describe("v2_summary の読み書き（RIT-72）", () => {
       await loadTurnRange(local.db, { conversationId, fromTurn: 2, toTurn: 4 }),
     );
     expect(actual).not.toBe(hash);
-    const recent = await loadRecentActiveMessages(local.db, conversationId, 4);
+    const recent = await loadRecentActiveMessages(local.db, conversationId, 5);
     expect(recent.map((row) => `${row.turn}:${row.role}`)).toEqual([
+      "3:assistant",
       "4:user",
       "4:assistant",
       "5:user",
