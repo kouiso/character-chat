@@ -7,7 +7,13 @@ import { DatabaseSync } from "node:sqlite";
 import { FakeListChatModel } from "@langchain/core/utils/testing";
 import { fakeResponsesFromEnv } from "@v2/engine";
 import { PROMPT_VERSION } from "@v2/prompt";
-import { createDb, loadCharacter } from "@v2/db";
+import {
+  createDb,
+  ensureConversationVersion,
+  ensureCurrentVersion,
+  loadCharacter,
+  v2MessageTable,
+} from "@v2/db";
 import { judgeChunk, extractVoice } from "@v2/judge";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -200,6 +206,96 @@ const recordMessageQueries = (d1: D1Database) => {
   return { db, queries };
 };
 
+const isMessageReadQuery = (query: string): boolean =>
+  /^\s*(select|with)\b/i.test(query) &&
+  /\b(from|join)\s+(?:"v2_message"|v2_message)(?![\w$])/i.test(query);
+
+const rowsReadFromMeta = (result: unknown): number | null => {
+  if (typeof result !== "object" || result === null || !("meta" in result)) return null;
+  const meta = (result as { meta?: unknown }).meta;
+  if (typeof meta !== "object" || meta === null || !("rows_read" in meta)) return null;
+  const rowsRead = (meta as { rows_read?: unknown }).rows_read;
+  return typeof rowsRead === "number" ? rowsRead : null;
+};
+
+const returnedRowCount = (result: unknown): number => {
+  if (Array.isArray(result)) return result.length;
+  if (typeof result !== "object" || result === null || !("results" in result))
+    return result ? 1 : 0;
+  const rows = (result as { results?: unknown }).results;
+  return Array.isArray(rows) ? rows.length : 0;
+};
+
+// D1 の meta.rows_read は raw()/first() では返らない。SELECT だけを同じ引数で
+// all() に流し直して読み取り行数を取る。書き込みは二重に実行しない。
+const measureMessageRowsRead = (d1: D1Database) => {
+  let rowsRead = 0;
+  const statementInfo = new WeakMap<object, { query: string; bindings: unknown[] }>();
+  const addRowsRead = (result: unknown) => {
+    rowsRead += rowsReadFromMeta(result) ?? returnedRowCount(result);
+  };
+  const meterRawResult = async (query: string, bindings: unknown[]) => {
+    const meter = await d1
+      .prepare(query)
+      .bind(...bindings)
+      .all();
+    addRowsRead(meter);
+  };
+  const watch = (
+    statement: D1PreparedStatement,
+    query: string,
+    bindings: unknown[],
+  ): D1PreparedStatement => {
+    const proxied = new Proxy(statement, {
+      get(target, property) {
+        const value = Reflect.get(target, property, target);
+        if (property === "bind" && typeof value === "function") {
+          return (...nextBindings: unknown[]) => {
+            const bound = value.apply(target, nextBindings) as D1PreparedStatement;
+            return watch(bound, query, nextBindings);
+          };
+        }
+        if (
+          (property === "all" || property === "raw" || property === "first") &&
+          typeof value === "function"
+        ) {
+          return async (...args: unknown[]) => {
+            const result = await value.apply(target, args);
+            if (isMessageReadQuery(query)) {
+              if (property === "all") addRowsRead(result);
+              else await meterRawResult(query, bindings);
+            }
+            return result;
+          };
+        }
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    statementInfo.set(proxied, { query, bindings });
+    return proxied;
+  };
+  const db = new Proxy(d1, {
+    get(target, property) {
+      if (property === "prepare") {
+        return (query: string) => watch(target.prepare(query), query, []);
+      }
+      if (property === "batch") {
+        return async (statements: D1PreparedStatement[]) => {
+          const results = await target.batch(statements);
+          results.forEach((result, index) => {
+            const info = statementInfo.get(statements[index]);
+            if (info && isMessageReadQuery(info.query)) addRowsRead(result);
+          });
+          return results;
+        };
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return { db, rowsRead: () => rowsRead };
+};
+
 describe("ChatRoom", () => {
   let local: LocalD1;
   let characterId: string;
@@ -276,6 +372,45 @@ describe("ChatRoom", () => {
     await room.alarm();
     return room.readEvents(input.requestId, 0);
   }
+
+  const seedConversation = async (turns: number): Promise<string> => {
+    const conversationId = newConversation();
+    const version = await ensureCurrentVersion(createDb(local.d1), characterId, LOCAL_USER_ID);
+    if (!version) throw new Error("seed 用のキャラ版を作れない");
+    await ensureConversationVersion(createDb(local.d1), {
+      conversationId,
+      userId: LOCAL_USER_ID,
+      characterId,
+      promptVersion: PROMPT_VERSION,
+      versionId: version.versionId,
+    });
+    const now = Date.now();
+    const rows = Array.from({ length: turns }, (_, index) => index + 1).flatMap((turn) => [
+      {
+        id: crypto.randomUUID(),
+        conversationId,
+        turn,
+        role: "user" as const,
+        content: `user ${turn}`,
+        createdAt: now + turn * 2,
+      },
+      {
+        id: crypto.randomUUID(),
+        conversationId,
+        turn,
+        role: "assistant" as const,
+        content: `assistant ${turn}`,
+        createdAt: now + turn * 2 + 1,
+      },
+    ]);
+    // D1 は 1 文に入る変数の数が狭い。件数を増やす seed なので小さく分ける。
+    for (let index = 0; index < rows.length; index += 6) {
+      await createDb(local.d1)
+        .insert(v2MessageTable)
+        .values(rows.slice(index, index + 6));
+    }
+    return conversationId;
+  };
 
   it("storyId 付きの受付は jobs を通って会話の story_id まで届く", async () => {
     const storyId = `story-room-${crypto.randomUUID()}`;
@@ -800,6 +935,37 @@ describe("ChatRoom", () => {
       .filter((message) => storedSet.has(message.content))
       .map((message) => message.content);
     expect(regeneratedHistory).toEqual(historyInRequest);
+  });
+
+  it("1回の送信で読む履歴行数は 10 ターンと 200 ターンでほぼ同じ", async () => {
+    const runOneSend = async (turns: number): Promise<number> => {
+      const conversationId = await seedConversation(turns);
+      const measured = measureMessageRowsRead(local.d1);
+      const room = newRoom({ DB: measured.db, V2_HISTORY_MESSAGES: 3 });
+      replies.queue.push([VALID_REPLY]);
+
+      const result = await submitAndRun(room, {
+        requestId: `req-read-count-${turns}-${crypto.randomUUID()}`,
+        conversationId,
+        text: `送信 ${turns}`,
+      });
+      expect(result.status).toBe("succeeded");
+
+      // 送信後の画面は届いたターンだけを読み直す。初回表示のページングとは別の経路なので、
+      // ここでは fromTurn を指定した実際の再読込を計測する。
+      const history = await loadHistory({ characterId, conversationId, fromTurn: turns + 1 });
+      expect(history.turn).toBe(turns + 2);
+      expect(history.history).toHaveLength(2);
+      expect(history.history.every((message) => message.turn === turns + 1)).toBe(true);
+      return measured.rowsRead();
+    };
+
+    const shortRowsRead = await runOneSend(10);
+    const longRowsRead = await runOneSend(200);
+
+    expect(shortRowsRead).toBeGreaterThan(0);
+    expect(longRowsRead).toBeGreaterThan(0);
+    expect(longRowsRead - shortRowsRead).toBeLessThanOrEqual(8);
   });
 
   it("履歴件数の窓が小さくても資料検索と反復判定に要る直近の履歴は残る", async () => {
