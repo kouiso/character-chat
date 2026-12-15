@@ -76,7 +76,9 @@ describe("resolveJudgeTransport", () => {
     // Keychain にトークンがある Mac では anthropic になりうるので
     // 形だけ決め打ちはせん。鍵の無い環境では openrouter
     expect(["openrouter", "anthropic", "codex"]).toContain(t.kind);
-  });
+    // 鍵を空にすると fallback が Keychain の security コマンドと CLI 探测の spawn まで進み、
+    // 負荷のある共有機では子プロセスの起動だけで既定の 5 秒を超える。同期テストなので timeout を広げる
+  }, 30_000);
 
   it("codex が入力を読まずに先に終わっても EPIPE で採点プロセスが落ちん", async () => {
     // パイプ容量(64KB)を超える入力を 即終了する偽 codex へ書くと

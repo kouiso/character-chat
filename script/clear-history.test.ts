@@ -589,7 +589,9 @@ describe("ベクトル id", () => {
         await appMemoryVectorId("m1", await hashMemorySource(content)),
       );
     }
-  });
+    // 実行時の動的 import は vite が drizzle 等の依存ごと transform するため、
+    // 負荷のある共有機では既定の 5 秒を超える。計測が目的ではないので timeout を広げる
+  }, 30_000);
 });
 
 describe.skipIf(!DatabaseSyncCtor)("本物のスキーマで消す", () => {
