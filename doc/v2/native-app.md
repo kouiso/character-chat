@@ -88,6 +88,6 @@ script/native/fad-distribute.sh
 
 - Gradle は JDK 21 が要る。17 では `21は無効なソース・リリースです` で落ちる。Android Studio に付いてくる JDK を `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` で渡せば通る。
 - firebase-tools に期限の切れたログイン（`firebase login`）が残っていると、`GOOGLE_APPLICATION_CREDENTIALS` より先にそちらを使い、401 で落ちる。`XDG_CONFIG_HOME` を空のフォルダにして動かすと、サービスアカウントの鍵だけで通る。
-- テスターの一覧 API はアプリをまたがない形（`projects/<番号>/testers`）だけが応える。アプリの下に置く形（`apps/<id>/testers`）は 404 を返す。コンソールで「始める」を押す必要は無く、配布はサービスアカウントの鍵だけで最初から通る（2026-12-15 に最初の配布で確かめた）。
+- テスターの一覧 API はプロジェクトの直下に置く形（`projects/<番号>/testers`。プロジェクトの全アプリのテスターが返る）だけが応える。アプリの下に置く形（`apps/<id>/testers`）は 404 を返す。コンソールで「始める」を押す必要は無く、配布はサービスアカウントの鍵だけで最初から通る（2026-12-15 に最初の配布で確かめた）。
 
 `cap sync`・署名付きの release ビルド・アップロードまで 1 本で通る。できている APK を送るだけなら、引数に APK のパスを渡す。この時スクリプトは版の番号を変えないので、端末に入っている版より `versionCode` が大きい APK だけを渡す（Android Studio で作った APK は 1 のままで、上書き更新できない）。持ち主には Firebase からメールが届き、App Tester アプリかメールのリンクから入れる。
