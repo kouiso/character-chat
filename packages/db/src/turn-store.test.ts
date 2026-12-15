@@ -16,6 +16,7 @@ import { openLocalD1, type LocalD1 } from "./test/local-d1";
 import {
   ConversationAccessError,
   createD1TurnStore,
+  DISPLAY_HISTORY_PAGE_TURNS,
   ensureConversationVersion,
   loadLatestLedger,
   readD1StoredTurn,
@@ -1598,6 +1599,91 @@ describe("createD1TurnStore", () => {
 
     expect([...new Set(display.history.map((row) => row.turn))]).toEqual([12]);
     expect(display.turn).toBe(13);
+  });
+
+  it("画面履歴の初回読み込みは 10 ターンと 200 ターンで読み取り行数がほぼ同じ", async () => {
+    const seedConversation = async (turns: number): Promise<string> => {
+      const conversationId = newConversationId();
+      await ensureConversationVersion(local.db, {
+        conversationId,
+        userId: "vitest",
+        characterId,
+        promptVersion: "v0001",
+        versionId: `ver-${conversationId}`,
+      });
+      const now = Date.now();
+      const messageRows = Array.from({ length: turns }, (_, index) => index + 1).flatMap((turn) => [
+        {
+          id: crypto.randomUUID(),
+          conversationId,
+          turn,
+          role: "user" as const,
+          content: `user ${turn}`,
+          createdAt: now + turn * 2,
+        },
+        {
+          id: crypto.randomUUID(),
+          conversationId,
+          turn,
+          role: "assistant" as const,
+          content: `assistant ${turn}`,
+          createdAt: now + turn * 2 + 1,
+        },
+      ]);
+      for (let index = 0; index < messageRows.length; index += 6) {
+        await local.db.insert(v2MessageTable).values(messageRows.slice(index, index + 6));
+      }
+      return conversationId;
+    };
+    const countMessageRowsRead = async (conversationId: string): Promise<number> => {
+      let rowsRead = 0;
+      const spiedD1 = new Proxy(local.d1, {
+        get(target, property) {
+          if (property === "prepare") {
+            return (query: string) => {
+              const watch = (statement: D1PreparedStatement): D1PreparedStatement =>
+                new Proxy(statement, {
+                  get(statementTarget, statementProperty) {
+                    const value = Reflect.get(statementTarget, statementProperty, statementTarget);
+                    if (statementProperty === "bind" && typeof value === "function") {
+                      return (...bindings: unknown[]) =>
+                        watch(value.apply(statementTarget, bindings));
+                    }
+                    if (
+                      (statementProperty === "all" || statementProperty === "raw") &&
+                      typeof value === "function"
+                    ) {
+                      return async (...args: unknown[]) => {
+                        const result = await value.apply(statementTarget, args);
+                        if (query.includes("v2_message")) {
+                          const rows = Array.isArray(result) ? result : result.results;
+                          rowsRead += rows?.length ?? 0;
+                        }
+                        return result;
+                      };
+                    }
+                    return typeof value === "function" ? value.bind(statementTarget) : value;
+                  },
+                });
+              return watch(target.prepare(query));
+            };
+          }
+          const value = Reflect.get(target, property, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+
+      const display = await readDisplayHistoryPage(createDb(spiedD1), storeOpts(), conversationId);
+      expect(display.history).toHaveLength(DISPLAY_HISTORY_PAGE_TURNS * 2);
+      return rowsRead;
+    };
+
+    const shortConversationId = await seedConversation(10);
+    const longConversationId = await seedConversation(200);
+    const shortRowsRead = await countMessageRowsRead(shortConversationId);
+    const longRowsRead = await countMessageRowsRead(longConversationId);
+
+    expect(longRowsRead - shortRowsRead).toBeLessThanOrEqual(1);
   });
 
   it("表示履歴の初回読み込みはターン集約を上限付きで読み、本文は選んだターンだけ読む", async () => {

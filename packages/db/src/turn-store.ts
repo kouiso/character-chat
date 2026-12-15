@@ -648,14 +648,17 @@ const readLiveDisplayTurns = async (
   const liveTurns: number[] = [];
   let beforeTurn = input.beforeTurn;
   while (liveTurns.length < input.limit) {
+    // 初回表示には hasMore の境界を含む十数件だけ要る。定数の塊で読むと、
+    // 長い会話ほど画面へ出さないターンまで余分に読んでしまう。
+    const batchLimit = Math.min(DISPLAY_TURN_BATCH, input.limit - liveTurns.length);
     const batch = await readDisplayTurnAggregates(db, conversationId, {
       beforeTurn,
-      limit: DISPLAY_TURN_BATCH,
+      limit: batchLimit,
     });
     if (batch.length === 0) break;
     liveTurns.push(...batch.filter((row) => !deadDisplayTurn(row)).map((row) => row.turn));
     beforeTurn = batch.at(-1)?.turn;
-    if (batch.length < DISPLAY_TURN_BATCH) break;
+    if (batch.length < batchLimit) break;
   }
   return liveTurns;
 };
