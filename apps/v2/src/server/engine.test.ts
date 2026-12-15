@@ -17,6 +17,10 @@ const captured = vi.hoisted(() => ({
   memoryScopes: [] as { topK?: number }[],
   storeOptions: undefined as { historyMessageLimit?: number } | undefined,
 }));
+const modelNameState = vi.hoisted(() => {
+  const state: { names: string[] | undefined } = { names: undefined };
+  return state;
+});
 const loreState = vi.hoisted(() => ({
   scopes: [] as { userId: string; characterId: string }[],
   entries: [] as {
@@ -95,6 +99,7 @@ vi.mock("@v2/engine", async (importOriginal) => ({
     contextBudget?: Partial<ContextBudget>;
     burst?: boolean;
     model?: { responses?: string[] };
+    models?: { name: string }[];
     retrieveLoreEntries?: (query: string) => Promise<unknown[]>;
     retrieveMemories?: (conversationId: string, query: string) => Promise<unknown>;
   }) => {
@@ -102,6 +107,7 @@ vi.mock("@v2/engine", async (importOriginal) => ({
     captured.budget = deps.contextBudget;
     captured.burst = deps.burst;
     captured.model = deps.model;
+    modelNameState.names = deps.models?.map((m) => m.name);
     captured.retrieveLoreEntries = deps.retrieveLoreEntries;
     captured.retrieveMemories = deps.retrieveMemories;
     return {};
@@ -117,6 +123,7 @@ beforeEach(() => {
   captured.budget = undefined;
   captured.burst = undefined;
   captured.model = undefined;
+  modelNameState.names = undefined;
   captured.retrieveLoreEntries = undefined;
   captured.retrieveMemories = undefined;
   captured.memoryScopes = [];
@@ -146,6 +153,45 @@ describe("startTurn の返答スタイル（#436）", () => {
     platform.env = { APP_ENV: "test", V2_FAKE_MODEL: "1", DB: dbWithReplyStyle(replyStyle) };
     await start();
     expect(captured.burst).toBe(expected);
+  });
+});
+
+// safe_mode 以外の列は行なし（既定値）で読ませる最小の D1。
+const dbWithSafeMode = (safeMode: number | null) => ({
+  prepare: (sql: string) => ({
+    bind: () => ({
+      first: async () =>
+        sql.includes("SELECT safe_mode") && safeMode !== null ? { safe_mode: safeMode } : null,
+    }),
+  }),
+});
+
+describe("startTurn のセーフモード（#345 #369）", () => {
+  const SAFE_CHAIN = JSON.stringify([{ model: "safe/one" }]);
+  const OPEN_CHAIN = JSON.stringify([{ model: "open/one" }]);
+  const realModelEnv = (safeMode: number | null) => ({
+    OPENROUTER_API_KEY: "test-key",
+    V2_MODEL_CHAIN: OPEN_CHAIN,
+    V2_SAFE_MODEL_CHAIN: SAFE_CHAIN,
+    DB: dbWithSafeMode(safeMode),
+  });
+
+  it("設定がオンなら、心の声も載る生成グラフへ渡すモデル列がセーフ側だけになる", async () => {
+    platform.env = realModelEnv(1);
+    await start();
+    expect(modelNameState.names).toEqual(["safe/one"]);
+  });
+
+  it("設定の行が無ければ、通常のモデル列を渡す", async () => {
+    platform.env = realModelEnv(null);
+    await start();
+    expect(modelNameState.names).toEqual(["open/one"]);
+  });
+
+  it("設定がオフなら、通常のモデル列を渡す", async () => {
+    platform.env = realModelEnv(0);
+    await start();
+    expect(modelNameState.names).toEqual(["open/one"]);
   });
 });
 
