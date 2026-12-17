@@ -32,6 +32,13 @@ export {
   type TurnModelCallOptions,
 } from "./graph";
 export {
+  buildForeshadowBlock,
+  parseUnlockIds,
+  stripUnlockTags,
+  FORESHADOW_BLOCK_HEADER,
+  FORESHADOW_CONTEXT_CHARACTERS,
+} from "./foreshadow";
+export {
   createModelChain,
   createOpenRouterModel,
   OpenRouterKeyMissingError,
