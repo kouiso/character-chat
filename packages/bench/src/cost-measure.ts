@@ -245,23 +245,19 @@ const measureOne = async (
   const convA = await seedConversation(db, character.id, depth, salt);
   const convB = await seedConversation(db, character.id, depth, salt);
   let wallA = 0;
-  let wallB = 0;
   let outcomeA: TurnOutcome;
   let outcomeB: TurnOutcome;
   if (mode === "sequential") {
     outcomeA = await runMeasuredTurn(db, model, character, convA, TURN_TIMEOUT_MS);
     outcomeB = await runMeasuredTurn(db, model, character, convB, TURN_TIMEOUT_MS);
     wallA = outcomeA.wallMs;
-    wallB = outcomeB.wallMs;
   } else {
     const pairStartedAt = Date.now();
     [outcomeA, outcomeB] = await Promise.all([
       runMeasuredTurn(db, model, character, convA, TURN_TIMEOUT_MS),
       runMeasuredTurn(db, model, character, convB, TURN_TIMEOUT_MS),
     ]);
-    const pairWall = Date.now() - pairStartedAt;
-    wallA = pairWall;
-    wallB = pairWall;
+    wallA = Date.now() - pairStartedAt;
   }
   const pairWallMs = mode === "sequential" ? outcomeA.wallMs + outcomeB.wallMs : wallA;
   for (const [candidate, outcome] of [

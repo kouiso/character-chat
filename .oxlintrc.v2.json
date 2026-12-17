@@ -144,6 +144,7 @@
         "**/src/memory-recall-check.ts",
         "**/src/memory-adversarial-check.ts",
         "**/src/compare-baseline.ts",
+        "**/src/cost-measure.ts",
         "**/src/model-compare.ts",
         "**/src/tone-judge-compare.ts",
         "**/src/check.ts",
