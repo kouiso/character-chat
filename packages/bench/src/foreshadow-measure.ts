@@ -95,7 +95,6 @@ type TurnObservation = {
   error?: string;
 };
 
-
 type CharacterSheetLoaded = NonNullable<Awaited<ReturnType<typeof loadCharacter>>["ok"]>;
 
 // 1ターンを演じて、生の印・受け付けられた解放・見えた本文を観測する。
