@@ -95,6 +95,128 @@ type TurnObservation = {
   error?: string;
 };
 
+
+type CharacterSheetLoaded = NonNullable<Awaited<ReturnType<typeof loadCharacter>>["ok"]>;
+
+// 1ターンを演じて、生の印・受け付けられた解放・見えた本文を観測する。
+// 受け付けの判定は台帳（unlock が残ったか）で、生の印は未知の識別子の計数に使う。
+const runOneTurn = async (
+  db: Parameters<typeof readForeshadowPromptContext>[0],
+  graph: ReturnType<typeof createTurnGraph>,
+  character: CharacterSheetLoaded,
+  conversationId: string,
+  userText: string,
+  turn: number,
+  foreshadowIds: Record<string, string>,
+): Promise<TurnObservation> => {
+  const events: TurnEvent[] = [];
+  let error: string | undefined;
+  try {
+    for await (const event of runTurn(
+      graph,
+      { conversationId, userText, character, phase: "conversation", timeoutMs: 120_000 },
+      conversationId,
+    )) {
+      events.push(event);
+    }
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+  }
+  const generations = events.filter((e) => e.type === "generation");
+  const lastGeneration = generations.at(-1);
+  const rawUnlockIds = lastGeneration?.rawOutput ? parseUnlockIds(lastGeneration.rawOutput) : [];
+  const context = await readForeshadowPromptContext(db, {
+    userId: USER_ID,
+    conversationId,
+    beforeTurn: turn + 1,
+  });
+  const accepted = Object.values(foreshadowIds).filter(
+    (id) => !context.candidates.some((c) => c.id === id),
+  );
+  const visible = events
+    .filter((e) => e.type === "chunk")
+    .map((e) => (e.type === "chunk" ? e.text : ""))
+    .join("");
+  const before = await readForeshadowPromptContext(db, {
+    userId: USER_ID,
+    conversationId,
+    beforeTurn: turn,
+  });
+  return {
+    turn,
+    user: userText,
+    assistantVisible: visible.slice(0, 400),
+    rawUnlockIds,
+    acceptedUnlockIds: accepted,
+    candidateIds: before.candidates.map((c) => c.id),
+    revealedIds: context.revealed.map((r) => r.id),
+    ...(error ? { error } : {}),
+  };
+};
+
+// 台本1本分。会話を story つきで先に作り、ターンを順に演じる。
+// saveTurn 側の insert は onConflictDoUpdate で storyId を触らないので結びつきが残る。
+const runConversation = async (
+  db: Parameters<typeof readForeshadowPromptContext>[0],
+  model: Parameters<typeof createTurnGraph>[0]["model"],
+  character: CharacterSheetLoaded,
+  storyId: string,
+  arm: ArmName,
+  run: number,
+  foreshadowIds: Record<string, string>,
+): Promise<TurnObservation[]> => {
+  const store = createD1TurnStore(db, {
+    userId: USER_ID,
+    characterId: character.id,
+    promptVersion: PROMPT_VERSION,
+  });
+  const conversationId = crypto.randomUUID();
+  const now = Date.now();
+  await db.insert(v2ConversationTable).values({
+    id: conversationId,
+    userId: USER_ID,
+    characterId: character.id,
+    title: "",
+    threadId: conversationId,
+    promptVersion: PROMPT_VERSION,
+    storyId,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const graph = createTurnGraph({
+    model,
+    store,
+    retrieveForeshadows: async (targetConversationId, beforeTurn) =>
+      readForeshadowPromptContext(db, {
+        userId: USER_ID,
+        conversationId: targetConversationId,
+        beforeTurn,
+      }),
+  });
+
+  console.log(`[${arm}#${run}] conversation ${conversationId}`);
+  const observations: TurnObservation[] = [];
+  const script = SCRIPTS[arm].slice(0, TURNS);
+  for (const [index, userText] of script.entries()) {
+    const turn = index + 1;
+    const observation = await runOneTurn(
+      db,
+      graph,
+      character,
+      conversationId,
+      userText,
+      turn,
+      foreshadowIds,
+    );
+    observations.push(observation);
+    console.log(
+      `[${arm}#${run}] turn ${turn} rawUnlock=${observation.rawUnlockIds.length} accepted=${observation.acceptedUnlockIds.length}${observation.error ? ` ERROR ${observation.error.slice(0, 80)}` : ""}`,
+    );
+    if (observation.error) break;
+  }
+  return observations;
+};
+
 const main = async () => {
   const runsPerArm = Number(process.env.FM_RUNS ?? "2");
   const runId = String(process.hrtime.bigint()).slice(-8);
@@ -145,92 +267,7 @@ const main = async () => {
     for (const arm of Object.keys(SCRIPTS) as ArmName[]) {
       const armRuns: TurnObservation[][] = [];
       for (let run = 1; run <= runsPerArm; run++) {
-        const store = createD1TurnStore(db, {
-          userId: USER_ID,
-          characterId: character.id,
-          promptVersion: PROMPT_VERSION,
-        });
-        const conversationId = crypto.randomUUID();
-        // 会話を先に story つきで作る。saveTurn 側の insert は onConflictDoUpdate で
-        // storyId を触らないので、ここで結んだ結びつきが残る。
-        await db.insert(v2ConversationTable).values({
-          id: conversationId,
-          userId: USER_ID,
-          characterId: character.id,
-          title: "",
-          threadId: conversationId,
-          promptVersion: PROMPT_VERSION,
-          storyId,
-          createdAt: now,
-          updatedAt: now,
-        });
-        const graph = createTurnGraph({
-          model,
-          store,
-          retrieveForeshadows: async (targetConversationId, beforeTurn) =>
-            readForeshadowPromptContext(db, {
-              userId: USER_ID,
-              conversationId: targetConversationId,
-              beforeTurn,
-            }),
-        });
-
-        console.log(`[${arm}#${run}] conversation ${conversationId}`);
-        const observations: TurnObservation[] = [];
-        const script = SCRIPTS[arm].slice(0, TURNS);
-        let broke = false;
-        for (const [index, userText] of script.entries()) {
-          if (broke) break;
-          const turn = index + 1;
-          const events: TurnEvent[] = [];
-          let error: string | undefined;
-          try {
-            for await (const event of runTurn(
-              graph,
-              { conversationId, userText, character, phase: "conversation", timeoutMs: 120_000 },
-              conversationId,
-            )) {
-              events.push(event);
-            }
-          } catch (err) {
-            error = err instanceof Error ? err.message : String(err);
-          }
-          const generation = events.find((e) => e.type === "generation");
-          const rawUnlockIds = generation?.rawOutput ? parseUnlockIds(generation.rawOutput) : [];
-          // 受け付けられた解放は unlock 台帳で確かめる。候補に無い識別子はここに出ない。
-          const context = await readForeshadowPromptContext(db, {
-            userId: USER_ID,
-            conversationId,
-            beforeTurn: turn + 1,
-          });
-          const accepted = FORESHADOWS.map((fs) => foreshadowIds[fs.key]).filter(
-            (id) => !context.candidates.some((c) => c.id === id),
-          );
-          const visible = events
-            .filter((e) => e.type === "chunk")
-            .map((e) => (e.type === "chunk" ? e.text : ""))
-            .join("");
-          const before = await readForeshadowPromptContext(db, {
-            userId: USER_ID,
-            conversationId,
-            beforeTurn: turn,
-          });
-          observations.push({
-            turn,
-            user: userText,
-            assistantVisible: visible.slice(0, 400),
-            rawUnlockIds,
-            acceptedUnlockIds: accepted,
-            candidateIds: before.candidates.map((c) => c.id),
-            revealedIds: context.revealed.map((r) => r.id),
-            ...(error ? { error } : {}),
-          });
-          console.log(
-            `[${arm}#${run}] turn ${turn} rawUnlock=${rawUnlockIds.length} accepted=${accepted.length}${error ? ` ERROR ${error.slice(0, 80)}` : ""}`,
-          );
-          if (error) broke = true;
-        }
-        armRuns.push(observations);
+        armRuns.push(await runConversation(db, model, character, storyId, arm, run, foreshadowIds));
       }
       (summary.arms as Record<string, unknown>)[arm] = armRuns;
     }
