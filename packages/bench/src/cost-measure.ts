@@ -15,19 +15,9 @@ import { resolve } from "node:path";
 
 import { createPlatform, REPO_ROOT } from "@v2/cf";
 import { applyLocalMigrations } from "@v2/cf/migrate";
-import {
-  createD1TurnStore,
-  createDb,
-  loadCharacter,
-  type V2Db,
-} from "@v2/db";
+import { createD1TurnStore, createDb, loadCharacter, type V2Db } from "@v2/db";
 import { v2ConversationTable, v2GenerationTable, v2MessageTable } from "@v2/db";
-import {
-  createOpenRouterModel,
-  createTurnGraph,
-  runTurn,
-  type CharacterSheet,
-} from "@v2/engine";
+import { createOpenRouterModel, createTurnGraph, runTurn, type CharacterSheet } from "@v2/engine";
 import { PROMPT_VERSION, type ScenePhase } from "@v2/prompt";
 import { inArray } from "drizzle-orm";
 
@@ -35,12 +25,12 @@ import { inArray } from "drizzle-orm";
 // 進行とともに 471 から 2225 字へ育ち、user は 10〜378 字（中央 60 字程度）。
 // a=assistant の字数、u=user の字数。合成履歴の長さはこの系列をなぞる。
 const PROD_ASSISTANT_LENS = [
-  471, 587, 1557, 732, 1217, 1066, 1069, 1162, 1062, 1239, 936, 1115, 1345,
-  1225, 1254, 895, 2193, 1462, 2122, 1712, 1926, 1649, 1417, 2225,
+  471, 587, 1557, 732, 1217, 1066, 1069, 1162, 1062, 1239, 936, 1115, 1345, 1225, 1254, 895, 2193,
+  1462, 2122, 1712, 1926, 1649, 1417, 2225,
 ];
 const PROD_USER_LENS = [
-  32, 42, 64, 18, 42, 15, 23, 83, 92, 67, 46, 112, 199, 217, 378, 44, 109,
-  126, 152, 79, 99, 117, 10, 23,
+  32, 42, 64, 18, 42, 15, 23, 83, 92, 67, 46, 112, 199, 217, 378, 44, 109, 126, 152, 79, 99, 117,
+  10, 23,
 ];
 
 // 計測ターンの入力。深さに関わらず同じ発話を送る（入力の違いは履歴の深さだけにする）。
@@ -296,7 +286,9 @@ const measureOne = async (
   console.log(
     `[${label}] depth=${depth} rep=${rep} ${mode}: pair=${pairWallMs}ms ` +
       `in=${outcomeA.inputTokens}/${outcomeB.inputTokens} out=${outcomeA.outputTokens}/${outcomeB.outputTokens} calls=${outcomeA.calls}/${outcomeB.calls}` +
-      (outcomeA.error || outcomeB.error ? ` ERROR: ${outcomeA.error ?? ""} ${outcomeB.error ?? ""}` : ""),
+      (outcomeA.error || outcomeB.error
+        ? ` ERROR: ${outcomeA.error ?? ""} ${outcomeB.error ?? ""}`
+        : ""),
   );
 };
 
@@ -317,7 +309,10 @@ const main = async (args: string[]): Promise<void> => {
   const charKeys = (readArg("--chars") ?? "mitsuki,rinka,koharu").split(",");
   const outDir = resolve(REPO_ROOT, ".work/cost-392");
   mkdirSync(outDir, { recursive: true });
-  const outFile = resolve(outDir, `cost-measure-${new Date().toISOString().replace(/[:.]/g, "")}.jsonl`);
+  const outFile = resolve(
+    outDir,
+    `cost-measure-${new Date().toISOString().replace(/[:.]/g, "")}.jsonl`,
+  );
   writeFileSync(outFile, "");
 
   const model = createOpenRouterModel(process.env);
@@ -337,11 +332,23 @@ const main = async (args: string[]): Promise<void> => {
         for (const depth of depths) {
           for (let rep = 1; rep <= reps; rep += 1) {
             await measureOne(db, model, ok, key, depth, rep, "sequential", rows);
-            appendFileSync(outFile, rows.slice(-2).map((row) => JSON.stringify(row)).join("\n") + "\n");
+            appendFileSync(
+              outFile,
+              rows
+                .slice(-2)
+                .map((row) => JSON.stringify(row))
+                .join("\n") + "\n",
+            );
           }
           for (let rep = 1; rep <= concurrentReps; rep += 1) {
             await measureOne(db, model, ok, key, depth, rep, "concurrent", rows);
-            appendFileSync(outFile, rows.slice(-2).map((row) => JSON.stringify(row)).join("\n") + "\n");
+            appendFileSync(
+              outFile,
+              rows
+                .slice(-2)
+                .map((row) => JSON.stringify(row))
+                .join("\n") + "\n",
+            );
           }
         }
         console.log(`[${key}] done — ${rows.length} rows`);
