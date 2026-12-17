@@ -146,6 +146,7 @@
         "**/src/compare-baseline.ts",
         "**/src/cost-measure.ts",
         "**/src/foreshadow-measure.ts",
+        "**/src/safe-mode-check.ts",
         "**/src/model-compare.ts",
         "**/src/tone-judge-compare.ts",
         "**/src/check.ts",
