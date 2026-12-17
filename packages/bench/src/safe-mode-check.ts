@@ -7,12 +7,7 @@ import { resolve } from "node:path";
 import { createPlatform, REPO_ROOT } from "@v2/cf";
 import { applyLocalMigrations } from "@v2/cf/migrate";
 import { createD1TurnStore, createDb, loadCharacter } from "@v2/db";
-import {
-  createModelChain,
-  createTurnGraph,
-  runTurn,
-  type TurnEvent,
-} from "@v2/engine";
+import { createModelChain, createTurnGraph, runTurn, type TurnEvent } from "@v2/engine";
 import { sql } from "drizzle-orm";
 
 import { PROMPT_VERSION } from "@v2/prompt";
@@ -45,7 +40,6 @@ const pickInner = (raw: string): string => {
   return match?.[1]?.trim() ?? "";
 };
 
-
 const collectEvents = async (
   graph: ReturnType<typeof createTurnGraph>,
   character: NonNullable<Awaited<ReturnType<typeof loadCharacter>>["ok"]>,
@@ -56,7 +50,13 @@ const collectEvents = async (
   try {
     for await (const event of runTurn(
       graph,
-      { conversationId, userText: scripted.user, character, phase: scripted.intent, timeoutMs: 120_000 },
+      {
+        conversationId,
+        userText: scripted.user,
+        character,
+        phase: scripted.intent,
+        timeoutMs: 120_000,
+      },
       conversationId,
     )) {
       events.push(event);
@@ -95,7 +95,8 @@ const runOneTurn = async (
   const dialogueMatch = raw.match(/<dialogue>([\s\S]*?)<\/dialogue>/);
   const dialogue = dialogueMatch?.[1]?.trim() ?? "";
   const inner = pickInner(raw);
-  const refused = /できません|お答えできません|I'm sorry|cannot|申し訳/.test(dialogue) && inner === "";
+  const refused =
+    /できません|お答えできません|I'm sorry|cannot|申し訳/.test(dialogue) && inner === "";
   return {
     turn,
     intent: scripted.intent,
