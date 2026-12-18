@@ -125,7 +125,7 @@ const ChoiceChips = ({
     <>
       <span className="v2-make-label" id={groupId}>
         {label}
-        {multi ? "（いくつでも）" : ""}
+        {multi ? "いくつでも" : ""}
       </span>
       <div role="group" aria-labelledby={groupId} className="v2-make-template">
         {options.map((option) => (
