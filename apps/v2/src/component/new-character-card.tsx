@@ -24,7 +24,7 @@ export const NewCharacterCard = ({
         />
       )}
       <div className="v2-make-gap-12" aria-hidden="true" />
-      <Link to="/characters/new" className="v2-make-surface-button">
+      <Link to="/characters/wizard" className="v2-make-surface-button">
         <span>こだわってつくる</span>
         <ArrowIcon />
       </Link>

@@ -32,6 +32,7 @@ import { Route as ApiStoriesRouteImport } from './routes/api/stories'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
 import { Route as CharactersIdRouteImport } from './routes/characters/$id'
 import { Route as CharactersNewRouteImport } from './routes/characters/new'
+import { Route as CharactersWizardRouteImport } from './routes/characters/wizard'
 import { Route as ChatIdRouteImport } from './routes/chat/$id'
 import { Route as ClipsNewRouteImport } from './routes/clips_/new'
 import { Route as GroupsIndexRouteImport } from './routes/groups/index'
@@ -224,6 +225,11 @@ const CharactersIdRoute = CharactersIdRouteImport.update({
 const CharactersNewRoute = CharactersNewRouteImport.update({
   id: '/characters/new',
   path: '/characters/new',
+  getParentRoute: () => rootRouteImport,
+})
+const CharactersWizardRoute = CharactersWizardRouteImport.update({
+  id: '/characters/wizard',
+  path: '/characters/wizard',
   getParentRoute: () => rootRouteImport,
 })
 const ChatIdRoute = ChatIdRouteImport.update({
@@ -653,6 +659,7 @@ export interface FileRoutesByFullPath {
   '/api/tts': typeof ApiTtsRoute
   '/characters/$id': typeof CharactersIdRoute
   '/characters/new': typeof CharactersNewRoute
+  '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
   '/clips/new': typeof ClipsNewRoute
   '/groups/$id': typeof GroupsIdRoute
@@ -756,6 +763,7 @@ export interface FileRoutesByTo {
   '/api/tts': typeof ApiTtsRoute
   '/characters/$id': typeof CharactersIdRoute
   '/characters/new': typeof CharactersNewRoute
+  '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
   '/clips/new': typeof ClipsNewRoute
   '/groups/$id': typeof GroupsIdRoute
@@ -860,6 +868,7 @@ export interface FileRoutesById {
   '/api/tts': typeof ApiTtsRoute
   '/characters/$id': typeof CharactersIdRoute
   '/characters/new': typeof CharactersNewRoute
+  '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
   '/clips_/new': typeof ClipsNewRoute
   '/groups/$id': typeof GroupsIdRoute
@@ -965,6 +974,7 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/characters/$id'
     | '/characters/new'
+    | '/characters/wizard'
     | '/chat/$id'
     | '/clips/new'
     | '/groups/$id'
@@ -1068,6 +1078,7 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/characters/$id'
     | '/characters/new'
+    | '/characters/wizard'
     | '/chat/$id'
     | '/clips/new'
     | '/groups/$id'
@@ -1171,6 +1182,7 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/characters/$id'
     | '/characters/new'
+    | '/characters/wizard'
     | '/chat/$id'
     | '/clips_/new'
     | '/groups/$id'
@@ -1275,6 +1287,7 @@ export interface RootRouteChildren {
   ApiTtsRoute: typeof ApiTtsRoute
   CharactersIdRoute: typeof CharactersIdRoute
   CharactersNewRoute: typeof CharactersNewRoute
+  CharactersWizardRoute: typeof CharactersWizardRoute
   ChatIdRoute: typeof ChatIdRoute
   ClipsNewRoute: typeof ClipsNewRoute
   GroupsIdRoute: typeof GroupsIdRoute
@@ -1478,6 +1491,13 @@ declare module '@tanstack/react-router' {
       path: '/characters/new'
       fullPath: '/characters/new'
       preLoaderRoute: typeof CharactersNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/characters/wizard': {
+      id: '/characters/wizard'
+      path: '/characters/wizard'
+      fullPath: '/characters/wizard'
+      preLoaderRoute: typeof CharactersWizardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chat/$id': {
@@ -2277,6 +2297,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTtsRoute: ApiTtsRoute,
   CharactersIdRoute: CharactersIdRoute,
   CharactersNewRoute: CharactersNewRoute,
+  CharactersWizardRoute: CharactersWizardRoute,
   ChatIdRoute: ChatIdRoute,
   ClipsNewRoute: ClipsNewRoute,
   GroupsIdRoute: GroupsIdRoute,

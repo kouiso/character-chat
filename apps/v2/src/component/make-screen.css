@@ -758,3 +758,69 @@ body:has(.v2-tabbar) .v2-make-body {
 .v2-make-wide {
   padding: 0 24px;
 }
+
+/* こだわってつくる（板 CreateWizard） */
+.v2-wizard-steps {
+  font-size: 13px;
+  color: var(--color-text-sub);
+  margin-left: auto;
+  margin-right: 8px;
+}
+.v2-wizard-stage-title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin: 0 0 16px;
+}
+.v2-wizard-count {
+  float: right;
+}
+.v2-wizard-over {
+  color: var(--color-danger);
+}
+.v2-wizard-menu {
+  position: absolute;
+  right: 16px;
+  top: 56px;
+  z-index: 30;
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  border-radius: var(--radius-card);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.v2-wizard-menu button {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+.v2-wizard-dialog {
+  position: fixed;
+  inset: auto 16px 96px 16px;
+  z-index: 40;
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  border-radius: var(--radius-card);
+  padding: 20px;
+}
+.v2-wizard-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 16px;
+}
+.v2-wizard-face-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.v2-wizard-face-img {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  object-fit: cover;
+}
+.v2-make .v2-make-head {
+  position: relative;
+}
