@@ -16,6 +16,16 @@ const json = (status: number, body: Record<string, unknown>): Response =>
 const bodySchema = z.object({
   keywords: z.string().trim().max(500),
   template: z.enum(CONVERSATION_TEMPLATE_IDS).optional(),
+  // 話しながら決めるの答え。ある時はキーワードと一緒に下書きへ織り込む。
+  interview: z
+    .array(
+      z.object({
+        question: z.string().trim().min(1).max(500),
+        answer: z.string().trim().min(1).max(500),
+      }),
+    )
+    .max(2)
+    .optional(),
 });
 
 // 上限は character-form.tsx の FIELDS と同じ。超えた分は切らずに失敗として扱う。
@@ -75,23 +85,32 @@ const contentToText = (content: unknown): string => {
 };
 
 // 先頭が配信終了・空応答・壊れた JSON でも、後続の候補で生成する。全部落ちたら null。
+const buildDraftPrompt = (
+  keywords: string,
+  interview: { question: string; answer: string }[] | undefined,
+): string => {
+  const base =
+    keywords === ""
+      ? "【キーワード】\n（指定なし。ぜんぶおまかせで、魅力ある子を自由に決める）"
+      : `【キーワード】\n${keywords}`;
+  if (!interview || interview.length === 0) return base;
+  const lines = [base, "【話しながら決めた答え】"];
+  for (const item of interview) lines.push(`問: ${item.question}\n答: ${item.answer}`);
+  lines.push("答えの内容を下書きへ織り込む。");
+  return lines.join("\n");
+};
+
 const generateFirstDraft = async (
   candidates: ReturnType<typeof createModelChain>,
   keywords: string,
   templateId: string | undefined,
+  interview?: { question: string; answer: string }[],
 ): Promise<GeneratedCharacterDraft | null> => {
   const system = buildDraftSystem(templateId);
   for (const candidate of candidates) {
     try {
       const result = await candidate.model.invoke(
-        [
-          new SystemMessage(system),
-          new HumanMessage(
-            keywords === ""
-              ? "【キーワード】\n（指定なし。ぜんぶおまかせで、魅力ある子を自由に決める）"
-              : `【キーワード】\n${keywords}`,
-          ),
-        ],
+        [new SystemMessage(system), new HumanMessage(buildDraftPrompt(keywords, interview))],
         { maxTokens: 1500 },
       );
       const draft = parseDraft(contentToText(result.content));
@@ -170,7 +189,12 @@ const readJsonBodyLimited = async (request: Request, maxBytes: number): Promise<
 };
 
 type KeywordsBody =
-  | { ok: true; keywords: string; template: string | undefined }
+  | {
+      ok: true;
+      keywords: string;
+      template: string | undefined;
+      interview: { question: string; answer: string }[] | undefined;
+    }
   | { ok: false; response: Response };
 
 const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
@@ -189,7 +213,12 @@ const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
   }
   const parsed = bodySchema.safeParse(body.value);
   if (parsed.success) {
-    return { ok: true, keywords: parsed.data.keywords, template: parsed.data.template };
+    return {
+      ok: true,
+      keywords: parsed.data.keywords,
+      template: parsed.data.template,
+      interview: parsed.data.interview,
+    };
   }
   // 古い画面が知らない型を送った時に、キーワードの直しと誤解されないよう文言を分ける。
   const templateOnly = parsed.error.issues.every((issue) => issue.path[0] === "template");
@@ -243,7 +272,7 @@ export const handleCharacterDraftRequest = async (request: Request): Promise<Res
   } catch {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }
-  const draft = await generateFirstDraft(candidates, body.keywords, body.template);
+  const draft = await generateFirstDraft(candidates, body.keywords, body.template, body.interview);
   if (!draft) {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }

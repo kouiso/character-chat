@@ -24,12 +24,16 @@ export const requestCharacterDraft = async (
   keywords: string,
   signal?: AbortSignal,
   template?: ConversationTemplateId,
+  interview?: { question: string; answer: string }[],
 ): Promise<CharacterDraftResult> => {
   try {
+    const payload: Record<string, unknown> = { keywords };
+    if (template) payload.template = template;
+    if (interview && interview.length > 0) payload.interview = interview;
     const res = await fetch("/api/characters/draft", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(template ? { keywords, template } : { keywords }),
+      body: JSON.stringify(payload),
       signal: signal ?? null,
     });
     const body: unknown = await res.json().catch(() => null);

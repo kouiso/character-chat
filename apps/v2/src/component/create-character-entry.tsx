@@ -20,9 +20,13 @@ const readStoredDraft = (key: string): string | null => {
   }
 };
 
-// 「話しながら決める」「物語からつくる」は生成の仕組み（#338）がまだ無いので、
-// 導線は用意せず、できた時に足す。行き止まりの画面へは送らない。
+// 「物語からつくる」は生成の仕組みがまだ無いので、できた時に足す。行き止まりの画面へは送らない。
 const OTHER_WAYS = [
+  {
+    to: "/characters/interview",
+    name: "話しながら決める",
+    note: "聞かれた事に答えるだけです。",
+  },
   {
     to: "/characters/wizard",
     name: "こだわってつくる",

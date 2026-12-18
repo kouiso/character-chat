@@ -100,6 +100,35 @@ describe("POST /api/characters/draft", () => {
     expect(messages[1]?.content).toContain("星空 のんびり");
   });
 
+  it("話しながら決めた答えは下書きの指示へ織り込む", async () => {
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    const response = await handleCharacterDraftRequest(
+      post({
+        keywords: "カフェの子",
+        interview: [{ question: "どんな態度で接してくる子ですか？", answer: "ツンデレ" }],
+      }),
+    );
+    expect(response.status).toBe(200);
+    const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
+    expect(messages[1]?.content).toContain("話しながら決めた答え");
+    expect(messages[1]?.content).toContain("ツンデレ");
+  });
+
+  it("interview が 3 件以上だと 400", async () => {
+    const response = await handleCharacterDraftRequest(
+      post({
+        keywords: "",
+        interview: [
+          { question: "q", answer: "a" },
+          { question: "q", answer: "a" },
+          { question: "q", answer: "a" },
+        ],
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
   it("型を選ぶと、その型の方向と口調の既定値が system の指示へ入る", async () => {
     mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
     for (const template of CONVERSATION_TEMPLATES) {

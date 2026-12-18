@@ -32,6 +32,7 @@ import { Route as ApiStoriesRouteImport } from './routes/api/stories'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
 import { Route as CharactersIdRouteImport } from './routes/characters/$id'
 import { Route as CharactersCreateRouteImport } from './routes/characters/create'
+import { Route as CharactersInterviewRouteImport } from './routes/characters/interview'
 import { Route as CharactersNewRouteImport } from './routes/characters/new'
 import { Route as CharactersWizardRouteImport } from './routes/characters/wizard'
 import { Route as ChatIdRouteImport } from './routes/chat/$id'
@@ -51,6 +52,7 @@ import { Route as ApiChapterMediaIdRouteImport } from './routes/api/chapter-medi
 import { Route as ApiChapterVideoIdRouteImport } from './routes/api/chapter-video/$id'
 import { Route as ApiCharactersIdRouteImport } from './routes/api/characters/$id'
 import { Route as ApiCharactersDraftRouteImport } from './routes/api/characters/draft'
+import { Route as ApiCharactersInterviewRouteImport } from './routes/api/characters/interview'
 import { Route as ApiChatIdRouteImport } from './routes/api/chat/$id'
 import { Route as ApiClipMediaIdRouteImport } from './routes/api/clip-media/$id'
 import { Route as ApiClipsIdRouteImport } from './routes/api/clips/$id'
@@ -228,6 +230,11 @@ const CharactersCreateRoute = CharactersCreateRouteImport.update({
   path: '/characters/create',
   getParentRoute: () => rootRouteImport,
 })
+const CharactersInterviewRoute = CharactersInterviewRouteImport.update({
+  id: '/characters/interview',
+  path: '/characters/interview',
+  getParentRoute: () => rootRouteImport,
+})
 const CharactersNewRoute = CharactersNewRouteImport.update({
   id: '/characters/new',
   path: '/characters/new',
@@ -321,6 +328,11 @@ const ApiCharactersIdRoute = ApiCharactersIdRouteImport.update({
 const ApiCharactersDraftRoute = ApiCharactersDraftRouteImport.update({
   id: '/draft',
   path: '/draft',
+  getParentRoute: () => ApiCharactersRoute,
+})
+const ApiCharactersInterviewRoute = ApiCharactersInterviewRouteImport.update({
+  id: '/interview',
+  path: '/interview',
   getParentRoute: () => ApiCharactersRoute,
 })
 const ApiChatIdRoute = ApiChatIdRouteImport.update({
@@ -665,6 +677,7 @@ export interface FileRoutesByFullPath {
   '/api/tts': typeof ApiTtsRoute
   '/characters/$id': typeof CharactersIdRoute
   '/characters/create': typeof CharactersCreateRoute
+  '/characters/interview': typeof CharactersInterviewRoute
   '/characters/new': typeof CharactersNewRoute
   '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
@@ -684,6 +697,7 @@ export interface FileRoutesByFullPath {
   '/api/chapter-video/$id': typeof ApiChapterVideoIdRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
   '/api/characters/draft': typeof ApiCharactersDraftRoute
+  '/api/characters/interview': typeof ApiCharactersInterviewRoute
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
@@ -770,6 +784,7 @@ export interface FileRoutesByTo {
   '/api/tts': typeof ApiTtsRoute
   '/characters/$id': typeof CharactersIdRoute
   '/characters/create': typeof CharactersCreateRoute
+  '/characters/interview': typeof CharactersInterviewRoute
   '/characters/new': typeof CharactersNewRoute
   '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
@@ -789,6 +804,7 @@ export interface FileRoutesByTo {
   '/api/chapter-video/$id': typeof ApiChapterVideoIdRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
   '/api/characters/draft': typeof ApiCharactersDraftRoute
+  '/api/characters/interview': typeof ApiCharactersInterviewRoute
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
@@ -876,6 +892,7 @@ export interface FileRoutesById {
   '/api/tts': typeof ApiTtsRoute
   '/characters/$id': typeof CharactersIdRoute
   '/characters/create': typeof CharactersCreateRoute
+  '/characters/interview': typeof CharactersInterviewRoute
   '/characters/new': typeof CharactersNewRoute
   '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
@@ -895,6 +912,7 @@ export interface FileRoutesById {
   '/api/chapter-video/$id': typeof ApiChapterVideoIdRoute
   '/api/characters/$id': typeof ApiCharactersIdRoute
   '/api/characters/draft': typeof ApiCharactersDraftRoute
+  '/api/characters/interview': typeof ApiCharactersInterviewRoute
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
@@ -983,6 +1001,7 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/characters/$id'
     | '/characters/create'
+    | '/characters/interview'
     | '/characters/new'
     | '/characters/wizard'
     | '/chat/$id'
@@ -1002,6 +1021,7 @@ export interface FileRouteTypes {
     | '/api/chapter-video/$id'
     | '/api/characters/$id'
     | '/api/characters/draft'
+    | '/api/characters/interview'
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
@@ -1088,6 +1108,7 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/characters/$id'
     | '/characters/create'
+    | '/characters/interview'
     | '/characters/new'
     | '/characters/wizard'
     | '/chat/$id'
@@ -1107,6 +1128,7 @@ export interface FileRouteTypes {
     | '/api/chapter-video/$id'
     | '/api/characters/$id'
     | '/api/characters/draft'
+    | '/api/characters/interview'
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
@@ -1193,6 +1215,7 @@ export interface FileRouteTypes {
     | '/api/tts'
     | '/characters/$id'
     | '/characters/create'
+    | '/characters/interview'
     | '/characters/new'
     | '/characters/wizard'
     | '/chat/$id'
@@ -1212,6 +1235,7 @@ export interface FileRouteTypes {
     | '/api/chapter-video/$id'
     | '/api/characters/$id'
     | '/api/characters/draft'
+    | '/api/characters/interview'
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
@@ -1299,6 +1323,7 @@ export interface RootRouteChildren {
   ApiTtsRoute: typeof ApiTtsRoute
   CharactersIdRoute: typeof CharactersIdRoute
   CharactersCreateRoute: typeof CharactersCreateRoute
+  CharactersInterviewRoute: typeof CharactersInterviewRoute
   CharactersNewRoute: typeof CharactersNewRoute
   CharactersWizardRoute: typeof CharactersWizardRoute
   ChatIdRoute: typeof ChatIdRoute
@@ -1506,6 +1531,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CharactersCreateRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/characters/interview': {
+      id: '/characters/interview'
+      path: '/characters/interview'
+      fullPath: '/characters/interview'
+      preLoaderRoute: typeof CharactersInterviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/characters/new': {
       id: '/characters/new'
       path: '/characters/new'
@@ -1637,6 +1669,13 @@ declare module '@tanstack/react-router' {
       path: '/draft'
       fullPath: '/api/characters/draft'
       preLoaderRoute: typeof ApiCharactersDraftRouteImport
+      parentRoute: typeof ApiCharactersRoute
+    }
+    '/api/characters/interview': {
+      id: '/api/characters/interview'
+      path: '/interview'
+      fullPath: '/api/characters/interview'
+      preLoaderRoute: typeof ApiCharactersInterviewRouteImport
       parentRoute: typeof ApiCharactersRoute
     }
     '/api/chat/$id': {
@@ -2173,6 +2212,7 @@ const ApiCharactersIdVersionsRouteWithChildren =
 interface ApiCharactersRouteChildren {
   ApiCharactersIdRoute: typeof ApiCharactersIdRoute
   ApiCharactersDraftRoute: typeof ApiCharactersDraftRoute
+  ApiCharactersInterviewRoute: typeof ApiCharactersInterviewRoute
   ApiCharactersIdAvatarRoute: typeof ApiCharactersIdAvatarRoute
   ApiCharactersIdDocumentsRoute: typeof ApiCharactersIdDocumentsRouteWithChildren
   ApiCharactersIdKeepRoute: typeof ApiCharactersIdKeepRoute
@@ -2188,6 +2228,7 @@ interface ApiCharactersRouteChildren {
 const ApiCharactersRouteChildren: ApiCharactersRouteChildren = {
   ApiCharactersIdRoute: ApiCharactersIdRoute,
   ApiCharactersDraftRoute: ApiCharactersDraftRoute,
+  ApiCharactersInterviewRoute: ApiCharactersInterviewRoute,
   ApiCharactersIdAvatarRoute: ApiCharactersIdAvatarRoute,
   ApiCharactersIdDocumentsRoute: ApiCharactersIdDocumentsRouteWithChildren,
   ApiCharactersIdKeepRoute: ApiCharactersIdKeepRoute,
@@ -2317,6 +2358,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTtsRoute: ApiTtsRoute,
   CharactersIdRoute: CharactersIdRoute,
   CharactersCreateRoute: CharactersCreateRoute,
+  CharactersInterviewRoute: CharactersInterviewRoute,
   CharactersNewRoute: CharactersNewRoute,
   CharactersWizardRoute: CharactersWizardRoute,
   ChatIdRoute: ChatIdRoute,
