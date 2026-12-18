@@ -26,6 +26,8 @@ const bodySchema = z.object({
     )
     .max(2)
     .optional(),
+  // 物語からつくる。板の上限 1,000 字（rc:618 details）。
+  story: z.string().trim().min(1).max(1000).optional(),
 });
 
 // 上限は character-form.tsx の FIELDS と同じ。超えた分は切らずに失敗として扱う。
@@ -88,13 +90,22 @@ const contentToText = (content: unknown): string => {
 const buildDraftPrompt = (
   keywords: string,
   interview: { question: string; answer: string }[] | undefined,
+  story?: string,
 ): string => {
-  const base =
-    keywords === ""
-      ? "【キーワード】\n（指定なし。ぜんぶおまかせで、魅力ある子を自由に決める）"
-      : `【キーワード】\n${keywords}`;
-  if (!interview || interview.length === 0) return base;
-  const lines = [base, "【話しながら決めた答え】"];
+  const lines: string[] = [];
+  if (story) {
+    lines.push(
+      `【物語】\n${story}\nこの物語から、登場するキャラ（いなければ世界に合うキャラ）の下書きを読み取って作る。`,
+    );
+  } else {
+    lines.push(
+      keywords === ""
+        ? "【キーワード】\n（指定なし。ぜんぶおまかせで、魅力ある子を自由に決める）"
+        : `【キーワード】\n${keywords}`,
+    );
+  }
+  if (!interview || interview.length === 0) return lines.join("\n");
+  lines.push("【話しながら決めた答え】");
   for (const item of interview) lines.push(`問: ${item.question}\n答: ${item.answer}`);
   lines.push("答えの内容を下書きへ織り込む。");
   return lines.join("\n");
@@ -105,12 +116,13 @@ const generateFirstDraft = async (
   keywords: string,
   templateId: string | undefined,
   interview?: { question: string; answer: string }[],
+  story?: string,
 ): Promise<GeneratedCharacterDraft | null> => {
   const system = buildDraftSystem(templateId);
   for (const candidate of candidates) {
     try {
       const result = await candidate.model.invoke(
-        [new SystemMessage(system), new HumanMessage(buildDraftPrompt(keywords, interview))],
+        [new SystemMessage(system), new HumanMessage(buildDraftPrompt(keywords, interview, story))],
         { maxTokens: 1500 },
       );
       const draft = parseDraft(contentToText(result.content));
@@ -194,6 +206,7 @@ type KeywordsBody =
       keywords: string;
       template: string | undefined;
       interview: { question: string; answer: string }[] | undefined;
+      story: string | undefined;
     }
   | { ok: false; response: Response };
 
@@ -218,6 +231,7 @@ const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
       keywords: parsed.data.keywords,
       template: parsed.data.template,
       interview: parsed.data.interview,
+      story: parsed.data.story,
     };
   }
   // 古い画面が知らない型を送った時に、キーワードの直しと誤解されないよう文言を分ける。
@@ -272,7 +286,13 @@ export const handleCharacterDraftRequest = async (request: Request): Promise<Res
   } catch {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }
-  const draft = await generateFirstDraft(candidates, body.keywords, body.template, body.interview);
+  const draft = await generateFirstDraft(
+    candidates,
+    body.keywords,
+    body.template,
+    body.interview,
+    body.story,
+  );
   if (!draft) {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }

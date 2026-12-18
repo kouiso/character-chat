@@ -34,6 +34,7 @@ import { Route as CharactersIdRouteImport } from './routes/characters/$id'
 import { Route as CharactersCreateRouteImport } from './routes/characters/create'
 import { Route as CharactersInterviewRouteImport } from './routes/characters/interview'
 import { Route as CharactersNewRouteImport } from './routes/characters/new'
+import { Route as CharactersStoryRouteImport } from './routes/characters/story'
 import { Route as CharactersWizardRouteImport } from './routes/characters/wizard'
 import { Route as ChatIdRouteImport } from './routes/chat/$id'
 import { Route as ClipsNewRouteImport } from './routes/clips_/new'
@@ -238,6 +239,11 @@ const CharactersInterviewRoute = CharactersInterviewRouteImport.update({
 const CharactersNewRoute = CharactersNewRouteImport.update({
   id: '/characters/new',
   path: '/characters/new',
+  getParentRoute: () => rootRouteImport,
+})
+const CharactersStoryRoute = CharactersStoryRouteImport.update({
+  id: '/characters/story',
+  path: '/characters/story',
   getParentRoute: () => rootRouteImport,
 })
 const CharactersWizardRoute = CharactersWizardRouteImport.update({
@@ -679,6 +685,7 @@ export interface FileRoutesByFullPath {
   '/characters/create': typeof CharactersCreateRoute
   '/characters/interview': typeof CharactersInterviewRoute
   '/characters/new': typeof CharactersNewRoute
+  '/characters/story': typeof CharactersStoryRoute
   '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
   '/clips/new': typeof ClipsNewRoute
@@ -786,6 +793,7 @@ export interface FileRoutesByTo {
   '/characters/create': typeof CharactersCreateRoute
   '/characters/interview': typeof CharactersInterviewRoute
   '/characters/new': typeof CharactersNewRoute
+  '/characters/story': typeof CharactersStoryRoute
   '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
   '/clips/new': typeof ClipsNewRoute
@@ -894,6 +902,7 @@ export interface FileRoutesById {
   '/characters/create': typeof CharactersCreateRoute
   '/characters/interview': typeof CharactersInterviewRoute
   '/characters/new': typeof CharactersNewRoute
+  '/characters/story': typeof CharactersStoryRoute
   '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
   '/clips_/new': typeof ClipsNewRoute
@@ -1003,6 +1012,7 @@ export interface FileRouteTypes {
     | '/characters/create'
     | '/characters/interview'
     | '/characters/new'
+    | '/characters/story'
     | '/characters/wizard'
     | '/chat/$id'
     | '/clips/new'
@@ -1110,6 +1120,7 @@ export interface FileRouteTypes {
     | '/characters/create'
     | '/characters/interview'
     | '/characters/new'
+    | '/characters/story'
     | '/characters/wizard'
     | '/chat/$id'
     | '/clips/new'
@@ -1217,6 +1228,7 @@ export interface FileRouteTypes {
     | '/characters/create'
     | '/characters/interview'
     | '/characters/new'
+    | '/characters/story'
     | '/characters/wizard'
     | '/chat/$id'
     | '/clips_/new'
@@ -1325,6 +1337,7 @@ export interface RootRouteChildren {
   CharactersCreateRoute: typeof CharactersCreateRoute
   CharactersInterviewRoute: typeof CharactersInterviewRoute
   CharactersNewRoute: typeof CharactersNewRoute
+  CharactersStoryRoute: typeof CharactersStoryRoute
   CharactersWizardRoute: typeof CharactersWizardRoute
   ChatIdRoute: typeof ChatIdRoute
   ClipsNewRoute: typeof ClipsNewRoute
@@ -1543,6 +1556,13 @@ declare module '@tanstack/react-router' {
       path: '/characters/new'
       fullPath: '/characters/new'
       preLoaderRoute: typeof CharactersNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/characters/story': {
+      id: '/characters/story'
+      path: '/characters/story'
+      fullPath: '/characters/story'
+      preLoaderRoute: typeof CharactersStoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/characters/wizard': {
@@ -2360,6 +2380,7 @@ const rootRouteChildren: RootRouteChildren = {
   CharactersCreateRoute: CharactersCreateRoute,
   CharactersInterviewRoute: CharactersInterviewRoute,
   CharactersNewRoute: CharactersNewRoute,
+  CharactersStoryRoute: CharactersStoryRoute,
   CharactersWizardRoute: CharactersWizardRoute,
   ChatIdRoute: ChatIdRoute,
   ClipsNewRoute: ClipsNewRoute,

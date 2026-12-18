@@ -20,12 +20,16 @@ const readStoredDraft = (key: string): string | null => {
   }
 };
 
-// 「物語からつくる」は生成の仕組みがまだ無いので、できた時に足す。行き止まりの画面へは送らない。
 const OTHER_WAYS = [
   {
     to: "/characters/interview",
     name: "話しながら決める",
     note: "聞かれた事に答えるだけです。",
+  },
+  {
+    to: "/characters/story",
+    name: "物語からつくる",
+    note: "物語や設定を貼り付けます。",
   },
   {
     to: "/characters/wizard",
