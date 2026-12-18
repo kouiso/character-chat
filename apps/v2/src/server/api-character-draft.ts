@@ -37,6 +37,8 @@ const draftSchema = z.object({
   personality: z.string().trim().min(1).max(2000),
   speechStyle: z.string().trim().min(1).max(1000),
   greeting: z.string().trim().min(1).max(2000),
+  // 物語からつくる時の始まり方。キーワードの下書きでは空でもよい。
+  prologue: z.string().trim().max(2000).optional(),
 });
 export type GeneratedCharacterDraft = z.infer<typeof draftSchema>;
 
@@ -44,7 +46,7 @@ const DRAFT_SYSTEM = [
   "あなたはキャラクター設定を考える作家。渡されたキーワードから、会話相手になるオリジナルのキャラの下書きを作る。",
   "既存の作品・実在の人物の名前や設定は使わない。",
   "次の JSON オブジェクト1つだけを返す。説明やコードブロックは付けない。",
-  '{"name":"名前(80字以内)","bio":"紹介(200字以内)","personality":"人格(600字以内)","speechStyle":"口調・話し方(300字以内)","greeting":"初回のひとこと(200字以内)"}',
+  '{"name":"名前(80字以内)","bio":"紹介(200字以内)","personality":"人格(600字以内)","speechStyle":"口調・話し方(300字以内)","greeting":"初回のひとこと(200字以内)","prologue":"始まり方(200字以内。出会いの場面)"}',
 ].join("\n");
 
 // 型を選んだ時だけ、方向と口調の既定値を足す。キーワードが口調を決めていればそちらを優先させる。

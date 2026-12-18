@@ -29,7 +29,7 @@ const OTHER_WAYS = [
   {
     to: "/characters/story",
     name: "物語からつくる",
-    note: "物語や設定を貼り付けます。",
+    note: "好きな物語や設定を貼るだけです。",
   },
   {
     to: "/characters/wizard",

@@ -10,6 +10,7 @@ const responseSchema = z.object({
     personality: z.string(),
     speechStyle: z.string(),
     greeting: z.string(),
+    prologue: z.string().optional(),
   }),
 });
 const messageSchema = z.object({ message: z.string() });

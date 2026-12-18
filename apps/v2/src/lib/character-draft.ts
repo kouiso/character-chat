@@ -70,7 +70,9 @@ export const EMPTY_CHARACTER_CONTENT: CharacterDraft["content"] = {
 export type GeneratedCharacterFields = Pick<
   CharacterDraft["content"],
   "name" | "bio" | "personality" | "speechStyle" | "greeting"
->;
+> & {
+  prologue?: string;
+};
 
 // 確認画面（CharacterForm）は端末の下書きを最優先で復元するので、生成結果は下書きとして書く。
 export const writeGeneratedCharacterDraft = (

@@ -1,6 +1,6 @@
 // 板 CreateCharacter「話しながら決める」。質問は 2 つ。1 つめは決まった問いに自由入力、
-// 2 つめは答えをもとにサーバが用意する（選びやすい例つき）。いつでも「ここまででつくる」で
-// 下書きの生成へ進める。途中で閉じても答えは端末に残る。
+// 2 つめは答えをもとにサーバが用意する（選びやすい例つき）。答えは吹き出しで積み上がり、
+// いつでも「ここまででつくる」で下書きの生成へ進める。途中で閉じても答えは端末に残る。
 import { useEffect, useId, useRef, useState } from "react";
 
 import { useNavigate } from "@tanstack/react-router";
@@ -36,22 +36,22 @@ const interviewStoreKey = (ownerUserId: string): string =>
 
 type StoredInterview = {
   firstAnswer: string;
-  answers: InterviewAnswer[];
+  committed: boolean;
   question: InterviewQuestion | null;
 };
 
 const readStoredInterview = (ownerUserId: string): StoredInterview => {
   try {
     const raw = localStorage.getItem(interviewStoreKey(ownerUserId));
-    if (!raw) return { firstAnswer: "", answers: [], question: null };
+    if (!raw) return { firstAnswer: "", committed: false, question: null };
     const parsed = JSON.parse(raw) as Partial<StoredInterview>;
     return {
       firstAnswer: typeof parsed.firstAnswer === "string" ? parsed.firstAnswer : "",
-      answers: Array.isArray(parsed.answers) ? parsed.answers : [],
+      committed: parsed.committed === true,
       question: parsed.question ?? null,
     };
   } catch {
-    return { firstAnswer: "", answers: [], question: null };
+    return { firstAnswer: "", committed: false, question: null };
   }
 };
 
@@ -107,13 +107,12 @@ export const CreateCharacterInterview = ({ ownerUserId }: { ownerUserId: string 
   const stored = useRef<StoredInterview | null>(null);
   if (stored.current === null) stored.current = readStoredInterview(ownerUserId);
   const [firstAnswer, setFirstAnswer] = useState(stored.current.firstAnswer);
-  const [answers, setAnswers] = useState<InterviewAnswer[]>(stored.current.answers);
+  const [committed, setCommitted] = useState(stored.current.committed);
   const [state, setState] = useState<InterviewState>(
     stored.current.question
       ? { step: "second", question: stored.current.question }
       : { step: "first" },
   );
-  const [secondAnswer, setSecondAnswer] = useState("");
   const [slow, setSlow] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
@@ -128,21 +127,23 @@ export const CreateCharacterInterview = ({ ownerUserId }: { ownerUserId: string 
   useEffect(() => {
     writeStoredInterview(ownerUserId, {
       firstAnswer,
-      answers,
+      committed,
       question: state.step === "second" ? state.question : null,
     });
-  }, [ownerUserId, firstAnswer, answers, state]);
+  }, [ownerUserId, firstAnswer, committed, state]);
+
+  const firstAnswers = (): InterviewAnswer[] =>
+    firstAnswer.trim() === "" ? [] : [{ question: FIRST_QUESTION, answer: firstAnswer.trim() }];
 
   const askSecond = async () => {
-    if (state.step !== "first") return;
+    if (state.step !== "first" && state.step !== "failed") return;
+    setCommitted(true);
     const current = new AbortController();
     controller.current = current;
     setState({ step: "loading" });
     setSlow(false);
     const timer = setTimeout(() => setSlow(true), SLOW_MS);
-    const first: InterviewAnswer[] =
-      firstAnswer.trim() === "" ? [] : [{ question: FIRST_QUESTION, answer: firstAnswer.trim() }];
-    const result = await requestNextQuestion("", first, current.signal);
+    const result = await requestNextQuestion("", firstAnswers(), current.signal);
     clearTimeout(timer);
     if (current.signal.aborted) return;
     if (!result.ok) {
@@ -160,10 +161,9 @@ export const CreateCharacterInterview = ({ ownerUserId }: { ownerUserId: string 
     const result = await requestCharacterDraft("", current.signal, undefined, finalAnswers);
     if (current.signal.aborted) return;
     if (!result.ok) {
-      // 下書きの生成に失敗した時は、答えは端末に残っているので失敗の表示へ戻す。
       setCreateError(result.message);
       setState(
-        answers.length > 0 && stored.current?.question
+        stored.current?.question
           ? { step: "second", question: stored.current.question }
           : { step: "first" },
       );
@@ -186,17 +186,12 @@ export const CreateCharacterInterview = ({ ownerUserId }: { ownerUserId: string 
 
   const answerSecond = (answer: string) => {
     if (state.step !== "second" || answer.trim() === "") return;
-    const next = [...answers, { question: state.question.question, answer: answer.trim() }];
-    setAnswers(next);
-    const first: InterviewAnswer[] =
-      firstAnswer.trim() === "" ? [] : [{ question: FIRST_QUESTION, answer: firstAnswer.trim() }];
-    void createDraft([...first, ...next]);
+    const next = [...firstAnswers(), { question: state.question.question, answer: answer.trim() }];
+    void createDraft(next);
   };
 
   const skipToCreate = () => {
-    const first: InterviewAnswer[] =
-      firstAnswer.trim() === "" ? [] : [{ question: FIRST_QUESTION, answer: firstAnswer.trim() }];
-    void createDraft([...first, ...answers]);
+    void createDraft(firstAnswers());
   };
 
   const stopWaiting = () => {
@@ -204,158 +199,114 @@ export const CreateCharacterInterview = ({ ownerUserId }: { ownerUserId: string 
     setState({ step: "first" });
   };
 
-  const errorNote = <ErrorNote message={createError} />;
   if (state.step === "creating") {
     return (
       <div className="v2-make-body">
         <output>つくっています</output>
-        {errorNote}
       </div>
     );
   }
+
+  const answerBubble = committed && firstAnswer.trim() !== "" && (
+    <p className="v2-make-note">{firstAnswer}</p>
+  );
+  const errorNote = <ErrorNote message={createError} />;
+  const skipLink = (
+    <button type="button" className="v2-make-quiet-link" onClick={skipToCreate}>
+      ここまででつくる
+    </button>
+  );
+
   if (state.step === "second") {
     return (
       <div className="v2-make-body">
-        <ProgressNote second />
+        <p className="v2-wizard-steps" aria-label="質問の進み具合">
+          2 / 2
+        </p>
         <p className="v2-make-note">質問はこれで最後です</p>
-        <SecondQuestionForm
-          question={state.question}
-          inputId={inputId}
-          freeText={secondAnswer}
-          onFreeTextChange={setSecondAnswer}
-          onAnswer={answerSecond}
-        />
+        {skipLink}
+        <p className="v2-make-label">{FIRST_QUESTION}</p>
+        {answerBubble}
+        <p className="v2-make-note">いいですね。ひとつだけ聞かせてください。</p>
+        <p className="v2-make-label">{state.question.question}</p>
+        <div className="v2-make-template">
+          {state.question.choices.map((choice) => (
+            <button
+              key={choice}
+              type="button"
+              className="v2-make-chip"
+              onClick={() => answerSecond(choice)}
+            >
+              <span>{choice}</span>
+            </button>
+          ))}
+        </div>
         {errorNote}
-        <SkipLink onSkip={skipToCreate} />
       </div>
     );
   }
+
+  if (state.step === "loading" || state.step === "failed") {
+    return (
+      <div className="v2-make-body">
+        <p className="v2-wizard-steps" aria-label="質問の進み具合">
+          1 / 2
+        </p>
+        <output>{state.step === "failed" ? "質問を待っています" : "質問を用意しています"}</output>
+        {skipLink}
+        <p className="v2-make-label">{FIRST_QUESTION}</p>
+        {answerBubble}
+        {state.step === "loading" && slow && (
+          <p className="v2-make-note">少し時間がかかっています</p>
+        )}
+        {state.step === "loading" && (
+          <button type="button" className="v2-make-quiet-link" onClick={stopWaiting}>
+            止める
+          </button>
+        )}
+        {state.step === "failed" && (
+          <>
+            <p className="v2-make-note" role="alert">
+              次の質問を用意できませんでした。入れた内容は残っています。
+            </p>
+            <button type="button" className="v2-make-primary" onClick={() => void askSecond()}>
+              <span>もう一度</span>
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="v2-make-body">
-      <ProgressNote second={false} />
-      <FirstAnswerForm
-        inputId={inputId}
+      <p className="v2-wizard-steps" aria-label="質問の進み具合">
+        1 / 2
+      </p>
+      {skipLink}
+      <label className="v2-make-label" htmlFor={inputId}>
+        {FIRST_QUESTION}
+      </label>
+      <p className="v2-make-note">雰囲気だけでも大丈夫です。</p>
+      <textarea
+        id={inputId}
+        className="v2-make-input"
+        rows={3}
         value={firstAnswer}
-        disabled={state.step !== "first"}
-        onChange={setFirstAnswer}
+        maxLength={ANSWER_MAX}
+        onChange={(event) => setFirstAnswer(event.target.value)}
       />
-      {state.step === "loading" ? <LoadingNote slow={slow} onStop={stopWaiting} /> : null}
-      {state.step === "failed" ? <RetryButton onRetry={() => setState({ step: "first" })} /> : null}
-      {state.step === "first" ? (
-        <button type="button" className="v2-make-primary" onClick={() => void askSecond()}>
-          <span>つぎへ</span>
-          <ArrowIcon />
-        </button>
-      ) : null}
+      <p className="v2-make-note">
+        <span className="v2-wizard-count">{firstAnswer.length} / 500</span>
+      </p>
+      <button type="button" className="v2-make-primary" onClick={() => void askSecond()}>
+        <span>つぎへ</span>
+        <ArrowIcon />
+      </button>
       {errorNote}
-      <SkipLink onSkip={skipToCreate} />
     </div>
   );
 };
-
-const FirstAnswerForm = ({
-  inputId,
-  value,
-  disabled,
-  onChange,
-}: {
-  inputId: string;
-  value: string;
-  disabled: boolean;
-  onChange: (next: string) => void;
-}) => (
-  <>
-    <label className="v2-make-label" htmlFor={inputId}>
-      {FIRST_QUESTION}
-    </label>
-    <p className="v2-make-note">雰囲気だけでも大丈夫です。</p>
-    <textarea
-      id={inputId}
-      className="v2-make-input"
-      rows={3}
-      value={value}
-      maxLength={ANSWER_MAX}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
-    />
-    <p className="v2-make-note">
-      <span className="v2-wizard-count">{value.length} / 500</span>
-    </p>
-  </>
-);
-
-const LoadingNote = ({ slow, onStop }: { slow: boolean; onStop: () => void }) => (
-  <>
-    <output>質問を用意しています</output>
-    {slow && <p className="v2-make-note">少し時間がかかっています</p>}
-    <button type="button" className="v2-make-quiet-link" onClick={onStop}>
-      止める
-    </button>
-  </>
-);
-
-const RetryButton = ({ onRetry }: { onRetry: () => void }) => (
-  <>
-    <p className="v2-make-note" role="alert">
-      次の質問を用意できませんでした。入れた内容は残っています。
-    </p>
-    <button type="button" className="v2-make-primary" onClick={onRetry}>
-      <span>もう一度</span>
-    </button>
-  </>
-);
-
-const SecondQuestionForm = ({
-  question,
-  inputId,
-  freeText,
-  onFreeTextChange,
-  onAnswer,
-}: {
-  question: InterviewQuestion;
-  inputId: string;
-  freeText: string;
-  onFreeTextChange: (next: string) => void;
-  onAnswer: (answer: string) => void;
-}) => (
-  <>
-    <p className="v2-make-label">{question.question}</p>
-    <div className="v2-make-template">
-      {question.choices.map((choice) => (
-        <button
-          key={choice}
-          type="button"
-          className="v2-make-chip"
-          onClick={() => onAnswer(choice)}
-        >
-          <span>{choice}</span>
-        </button>
-      ))}
-    </div>
-    <label className="v2-make-label" htmlFor={inputId}>
-      自由に書く
-    </label>
-    <input
-      id={inputId}
-      className="v2-make-input"
-      value={freeText}
-      maxLength={ANSWER_MAX}
-      onChange={(event) => onFreeTextChange(event.target.value)}
-    />
-    {freeText.trim() !== "" && (
-      <button type="button" className="v2-make-primary" onClick={() => onAnswer(freeText)}>
-        <span>この答えでつくる</span>
-        <ArrowIcon />
-      </button>
-    )}
-  </>
-);
-
-const ProgressNote = ({ second }: { second: boolean }) => (
-  <p className="v2-wizard-steps" aria-label="質問の進み具合">
-    {second ? "2 / 2" : "1 / 2"}
-  </p>
-);
 
 const ErrorNote = ({ message }: { message: string | null }) => {
   if (message === null) return null;
@@ -365,9 +316,3 @@ const ErrorNote = ({ message }: { message: string | null }) => {
     </p>
   );
 };
-
-const SkipLink = ({ onSkip }: { onSkip: () => void }) => (
-  <button type="button" className="v2-make-quiet-link" onClick={onSkip}>
-    ここまででつくる
-  </button>
-);

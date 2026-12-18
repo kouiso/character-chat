@@ -71,10 +71,12 @@ describe("CreateCharacterInterview（話しながら決める）", () => {
         screen.getByText("次の質問を用意できませんでした。入れた内容は残っています。"),
       ).toBeTruthy();
     });
+    // 答えは吹き出しに残る。もう一度で質問の取り直しへ進む。
+    expect(screen.getByText("明るい子")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
-    expect((screen.getByLabelText("どんな子に会いたいですか？") as HTMLTextAreaElement).value).toBe(
-      "明るい子",
-    );
+    await waitFor(() => {
+      expect(screen.getByText("質問を用意しています")).toBeTruthy();
+    });
   });
 
   it("答えると下書きを作り、答えは生成の要求へ乗る", async () => {
