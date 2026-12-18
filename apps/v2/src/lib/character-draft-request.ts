@@ -10,6 +10,7 @@ const responseSchema = z.object({
     personality: z.string(),
     speechStyle: z.string(),
     greeting: z.string(),
+    prologue: z.string().optional(),
   }),
 });
 const messageSchema = z.object({ message: z.string() });
@@ -20,16 +21,32 @@ export type CharacterDraftResult =
 
 const FALLBACK = "下書きを作れませんでした。キーワードはそのままです。もう一度試してください。";
 
+type DraftOptions = {
+  template?: ConversationTemplateId;
+  interview?: { question: string; answer: string }[];
+  story?: string;
+};
+
+const buildPayload = (keywords: string, options: DraftOptions): Record<string, unknown> => {
+  const payload: Record<string, unknown> = { keywords };
+  if (options.template) payload.template = options.template;
+  if (options.interview && options.interview.length > 0) payload.interview = options.interview;
+  if (options.story && options.story.trim() !== "") payload.story = options.story;
+  return payload;
+};
+
 export const requestCharacterDraft = async (
   keywords: string,
   signal?: AbortSignal,
   template?: ConversationTemplateId,
+  interview?: { question: string; answer: string }[],
+  story?: string,
 ): Promise<CharacterDraftResult> => {
   try {
     const res = await fetch("/api/characters/draft", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(template ? { keywords, template } : { keywords }),
+      body: JSON.stringify(buildPayload(keywords, { template, interview, story })),
       signal: signal ?? null,
     });
     const body: unknown = await res.json().catch(() => null);

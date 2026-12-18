@@ -53,12 +53,29 @@ beforeEach(() => {
 });
 
 describe("POST /api/characters/draft", () => {
-  it("キーワードが欠けている・空白だけ・201字以上だと 400", async () => {
-    for (const body of [{}, { keywords: "   " }, { keywords: "あ".repeat(201) }]) {
+  it("キーワードが欠けている・501字以上だと 400", async () => {
+    for (const body of [{}, { keywords: "あ".repeat(501) }]) {
       const response = await handleCharacterDraftRequest(post(body));
       expect(response.status).toBe(400);
     }
     expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("空のキーワードはぜんぶおまかせの指示で生成する（板 CreateCharacter）", async () => {
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    for (const body of [{ keywords: "" }, { keywords: "   " }]) {
+      mocks.invoke.mockClear();
+      const response = await handleCharacterDraftRequest(post(body));
+      expect(response.status).toBe(200);
+      const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
+      expect(messages[1]?.content).toContain("ぜんぶおまかせ");
+    }
+  });
+
+  it("500字ちょうどのキーワードは通る", async () => {
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    const response = await handleCharacterDraftRequest(post({ keywords: "あ".repeat(500) }));
+    expect(response.status).toBe(200);
   });
 
   it("fake 経路は固定の下書きを返し、モデルを呼ばん", async () => {
@@ -81,6 +98,35 @@ describe("POST /api/characters/draft", () => {
     expect(await response.json()).toEqual({ draft: validDraft });
     const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
     expect(messages[1]?.content).toContain("星空 のんびり");
+  });
+
+  it("話しながら決めた答えは下書きの指示へ織り込む", async () => {
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    const response = await handleCharacterDraftRequest(
+      post({
+        keywords: "カフェの子",
+        interview: [{ question: "どんな態度で接してくる子ですか？", answer: "ツンデレ" }],
+      }),
+    );
+    expect(response.status).toBe(200);
+    const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
+    expect(messages[1]?.content).toContain("話しながら決めた答え");
+    expect(messages[1]?.content).toContain("ツンデレ");
+  });
+
+  it("interview が 3 件以上だと 400", async () => {
+    const response = await handleCharacterDraftRequest(
+      post({
+        keywords: "",
+        interview: [
+          { question: "q", answer: "a" },
+          { question: "q", answer: "a" },
+          { question: "q", answer: "a" },
+        ],
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
   it("型を選ぶと、その型の方向と口調の既定値が system の指示へ入る", async () => {
@@ -117,10 +163,12 @@ describe("POST /api/characters/draft", () => {
   });
 
   it("型もキーワードも誤っている時は、キーワードの文言を返す", async () => {
-    const response = await handleCharacterDraftRequest(post({ keywords: "", template: "unknown" }));
+    const response = await handleCharacterDraftRequest(
+      post({ keywords: "あ".repeat(501), template: "unknown" }),
+    );
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
-      message: "キーワードを1〜200字で入力してください。",
+      message: "キーワードは500字までで入力してください。",
     });
   });
 
@@ -131,10 +179,12 @@ describe("POST /api/characters/draft", () => {
   });
 
   it("型は正しくキーワードだけ誤っている時は、キーワードの文言を返す", async () => {
-    const response = await handleCharacterDraftRequest(post({ keywords: " ", template: "work" }));
+    const response = await handleCharacterDraftRequest(
+      post({ keywords: "あ".repeat(501), template: "work" }),
+    );
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({
-      message: "キーワードを1〜200字で入力してください。",
+      message: "キーワードは500字までで入力してください。",
     });
   });
 

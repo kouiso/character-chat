@@ -14,8 +14,20 @@ const json = (status: number, body: Record<string, unknown>): Response =>
   Response.json(body, { status });
 
 const bodySchema = z.object({
-  keywords: z.string().trim().min(1).max(200),
+  keywords: z.string().trim().max(500),
   template: z.enum(CONVERSATION_TEMPLATE_IDS).optional(),
+  // 話しながら決めるの答え。ある時はキーワードと一緒に下書きへ織り込む。
+  interview: z
+    .array(
+      z.object({
+        question: z.string().trim().min(1).max(500),
+        answer: z.string().trim().min(1).max(500),
+      }),
+    )
+    .max(2)
+    .optional(),
+  // 物語からつくる。板の上限 1,000 字（rc:618 details）。
+  story: z.string().trim().min(1).max(1000).optional(),
 });
 
 // 上限は character-form.tsx の FIELDS と同じ。超えた分は切らずに失敗として扱う。
@@ -25,6 +37,8 @@ const draftSchema = z.object({
   personality: z.string().trim().min(1).max(2000),
   speechStyle: z.string().trim().min(1).max(1000),
   greeting: z.string().trim().min(1).max(2000),
+  // 物語からつくる時の始まり方。キーワードの下書きでは空でもよい。
+  prologue: z.string().trim().max(2000).optional(),
 });
 export type GeneratedCharacterDraft = z.infer<typeof draftSchema>;
 
@@ -32,7 +46,7 @@ const DRAFT_SYSTEM = [
   "あなたはキャラクター設定を考える作家。渡されたキーワードから、会話相手になるオリジナルのキャラの下書きを作る。",
   "既存の作品・実在の人物の名前や設定は使わない。",
   "次の JSON オブジェクト1つだけを返す。説明やコードブロックは付けない。",
-  '{"name":"名前(80字以内)","bio":"紹介(200字以内)","personality":"人格(600字以内)","speechStyle":"口調・話し方(300字以内)","greeting":"初回のひとこと(200字以内)"}',
+  '{"name":"名前(80字以内)","bio":"紹介(200字以内)","personality":"人格(600字以内)","speechStyle":"口調・話し方(300字以内)","greeting":"初回のひとこと(200字以内)","prologue":"始まり方(200字以内。出会いの場面)"}',
 ].join("\n");
 
 // 型を選んだ時だけ、方向と口調の既定値を足す。キーワードが口調を決めていればそちらを優先させる。
@@ -75,16 +89,42 @@ const contentToText = (content: unknown): string => {
 };
 
 // 先頭が配信終了・空応答・壊れた JSON でも、後続の候補で生成する。全部落ちたら null。
+const buildDraftPrompt = (
+  keywords: string,
+  interview: { question: string; answer: string }[] | undefined,
+  story?: string,
+): string => {
+  const lines: string[] = [];
+  if (story) {
+    lines.push(
+      `【物語】\n${story}\nこの物語から、登場するキャラ（いなければ世界に合うキャラ）の下書きを読み取って作る。`,
+    );
+  } else {
+    lines.push(
+      keywords === ""
+        ? "【キーワード】\n（指定なし。ぜんぶおまかせで、魅力ある子を自由に決める）"
+        : `【キーワード】\n${keywords}`,
+    );
+  }
+  if (!interview || interview.length === 0) return lines.join("\n");
+  lines.push("【話しながら決めた答え】");
+  for (const item of interview) lines.push(`問: ${item.question}\n答: ${item.answer}`);
+  lines.push("答えの内容を下書きへ織り込む。");
+  return lines.join("\n");
+};
+
 const generateFirstDraft = async (
   candidates: ReturnType<typeof createModelChain>,
   keywords: string,
   templateId: string | undefined,
+  interview?: { question: string; answer: string }[],
+  story?: string,
 ): Promise<GeneratedCharacterDraft | null> => {
   const system = buildDraftSystem(templateId);
   for (const candidate of candidates) {
     try {
       const result = await candidate.model.invoke(
-        [new SystemMessage(system), new HumanMessage(`【キーワード】\n${keywords}`)],
+        [new SystemMessage(system), new HumanMessage(buildDraftPrompt(keywords, interview, story))],
         { maxTokens: 1500 },
       );
       const draft = parseDraft(contentToText(result.content));
@@ -121,7 +161,7 @@ const BODY_MAX_BYTES = 8 * 1024;
 
 type LimitedJson = { ok: true; value: unknown } | { ok: false; tooLarge: boolean };
 
-// 200字のキーワードだけを受ける口なので、本文は小さい。読む途中で byte を数えて、
+// 500字までのキーワードだけを受ける口なので、本文は小さい。読む途中で byte を数えて、
 // 大きな本文を最後までメモリへ広げんように止める。
 const readJsonBodyLimited = async (request: Request, maxBytes: number): Promise<LimitedJson> => {
   if (!request.body) {
@@ -163,7 +203,13 @@ const readJsonBodyLimited = async (request: Request, maxBytes: number): Promise<
 };
 
 type KeywordsBody =
-  | { ok: true; keywords: string; template: string | undefined }
+  | {
+      ok: true;
+      keywords: string;
+      template: string | undefined;
+      interview: { question: string; answer: string }[] | undefined;
+      story: string | undefined;
+    }
   | { ok: false; response: Response };
 
 const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
@@ -177,12 +223,18 @@ const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
       ok: false,
       response: body.tooLarge
         ? json(413, { message: "本文が大きすぎます。" })
-        : json(400, { message: "キーワードを1〜200字で入力してください。" }),
+        : json(400, { message: "キーワードは500字までで入力してください。" }),
     };
   }
   const parsed = bodySchema.safeParse(body.value);
   if (parsed.success) {
-    return { ok: true, keywords: parsed.data.keywords, template: parsed.data.template };
+    return {
+      ok: true,
+      keywords: parsed.data.keywords,
+      template: parsed.data.template,
+      interview: parsed.data.interview,
+      story: parsed.data.story,
+    };
   }
   // 古い画面が知らない型を送った時に、キーワードの直しと誤解されないよう文言を分ける。
   const templateOnly = parsed.error.issues.every((issue) => issue.path[0] === "template");
@@ -191,7 +243,7 @@ const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
     response: json(400, {
       message: templateOnly
         ? "会話の型を確認してください。画面を読み込み直してください。"
-        : "キーワードを1〜200字で入力してください。",
+        : "キーワードは500字までで入力してください。",
     }),
   };
 };
@@ -236,7 +288,13 @@ export const handleCharacterDraftRequest = async (request: Request): Promise<Res
   } catch {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }
-  const draft = await generateFirstDraft(candidates, body.keywords, body.template);
+  const draft = await generateFirstDraft(
+    candidates,
+    body.keywords,
+    body.template,
+    body.interview,
+    body.story,
+  );
   if (!draft) {
     return json(502, { message: "下書きを作れませんでした。もう一度試してください。" });
   }

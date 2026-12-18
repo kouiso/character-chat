@@ -267,17 +267,15 @@ const MadeThings = ({ characters, stories, clips, groups }: MadeLists) => {
 
 const CreateFrame = ({
   draftName,
-  ownerUserId,
   children,
 }: {
   draftName: string | null;
-  ownerUserId: string | null;
   children: React.ReactNode;
 }) => (
   <main className="v2-make">
     <RootHeader title="つくる" />
     <div className="v2-make-body">
-      <NewCharacterCard ownerUserId={ownerUserId} hasDraft={draftName !== null} />
+      <NewCharacterCard />
       {draftName !== null && <DraftRow name={draftName} />}
       <div className="v2-make-gap-24" aria-hidden="true" />
       <OtherMakes />
@@ -292,14 +290,14 @@ const CreatePage = () => {
   const { ownerUserId, ...lists } = routeApi.useLoaderData();
   const draftName = useNewCharacterDraft(ownerUserId);
   return (
-    <CreateFrame draftName={draftName} ownerUserId={ownerUserId}>
+    <CreateFrame draftName={draftName}>
       <MadeThings {...lists} />
     </CreateFrame>
   );
 };
 
 const CreatePending = () => (
-  <CreateFrame draftName={null} ownerUserId={null}>
+  <CreateFrame draftName={null}>
     <SectionHead title="つくった子" level={3} />
     <SkeletonRows count={3} />
   </CreateFrame>
@@ -308,7 +306,7 @@ const CreatePending = () => (
 const CreateError = () => {
   const router = useRouter();
   return (
-    <CreateFrame draftName={null} ownerUserId={null}>
+    <CreateFrame draftName={null}>
       <ErrorCard
         message="つくったものを読み込めませんでした。"
         onRetry={() => void router.invalidate()}
