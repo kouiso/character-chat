@@ -14,7 +14,7 @@ const json = (status: number, body: Record<string, unknown>): Response =>
   Response.json(body, { status });
 
 const bodySchema = z.object({
-  keywords: z.string().trim().min(1).max(200),
+  keywords: z.string().trim().max(500),
   template: z.enum(CONVERSATION_TEMPLATE_IDS).optional(),
 });
 
@@ -84,7 +84,14 @@ const generateFirstDraft = async (
   for (const candidate of candidates) {
     try {
       const result = await candidate.model.invoke(
-        [new SystemMessage(system), new HumanMessage(`【キーワード】\n${keywords}`)],
+        [
+          new SystemMessage(system),
+          new HumanMessage(
+            keywords === ""
+              ? "【キーワード】\n（指定なし。ぜんぶおまかせで、魅力ある子を自由に決める）"
+              : `【キーワード】\n${keywords}`,
+          ),
+        ],
         { maxTokens: 1500 },
       );
       const draft = parseDraft(contentToText(result.content));
@@ -121,7 +128,7 @@ const BODY_MAX_BYTES = 8 * 1024;
 
 type LimitedJson = { ok: true; value: unknown } | { ok: false; tooLarge: boolean };
 
-// 200字のキーワードだけを受ける口なので、本文は小さい。読む途中で byte を数えて、
+// 500字までのキーワードだけを受ける口なので、本文は小さい。読む途中で byte を数えて、
 // 大きな本文を最後までメモリへ広げんように止める。
 const readJsonBodyLimited = async (request: Request, maxBytes: number): Promise<LimitedJson> => {
   if (!request.body) {
@@ -177,7 +184,7 @@ const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
       ok: false,
       response: body.tooLarge
         ? json(413, { message: "本文が大きすぎます。" })
-        : json(400, { message: "キーワードを1〜200字で入力してください。" }),
+        : json(400, { message: "キーワードは500字までで入力してください。" }),
     };
   }
   const parsed = bodySchema.safeParse(body.value);
@@ -191,7 +198,7 @@ const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
     response: json(400, {
       message: templateOnly
         ? "会話の型を確認してください。画面を読み込み直してください。"
-        : "キーワードを1〜200字で入力してください。",
+        : "キーワードは500字までで入力してください。",
     }),
   };
 };

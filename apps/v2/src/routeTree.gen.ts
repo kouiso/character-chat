@@ -31,6 +31,7 @@ import { Route as ApiSettingsRouteImport } from './routes/api/settings'
 import { Route as ApiStoriesRouteImport } from './routes/api/stories'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
 import { Route as CharactersIdRouteImport } from './routes/characters/$id'
+import { Route as CharactersCreateRouteImport } from './routes/characters/create'
 import { Route as CharactersNewRouteImport } from './routes/characters/new'
 import { Route as CharactersWizardRouteImport } from './routes/characters/wizard'
 import { Route as ChatIdRouteImport } from './routes/chat/$id'
@@ -220,6 +221,11 @@ const ApiTtsRoute = ApiTtsRouteImport.update({
 const CharactersIdRoute = CharactersIdRouteImport.update({
   id: '/characters/$id',
   path: '/characters/$id',
+  getParentRoute: () => rootRouteImport,
+})
+const CharactersCreateRoute = CharactersCreateRouteImport.update({
+  id: '/characters/create',
+  path: '/characters/create',
   getParentRoute: () => rootRouteImport,
 })
 const CharactersNewRoute = CharactersNewRouteImport.update({
@@ -658,6 +664,7 @@ export interface FileRoutesByFullPath {
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
   '/characters/$id': typeof CharactersIdRoute
+  '/characters/create': typeof CharactersCreateRoute
   '/characters/new': typeof CharactersNewRoute
   '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
@@ -762,6 +769,7 @@ export interface FileRoutesByTo {
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
   '/characters/$id': typeof CharactersIdRoute
+  '/characters/create': typeof CharactersCreateRoute
   '/characters/new': typeof CharactersNewRoute
   '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
@@ -867,6 +875,7 @@ export interface FileRoutesById {
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
   '/characters/$id': typeof CharactersIdRoute
+  '/characters/create': typeof CharactersCreateRoute
   '/characters/new': typeof CharactersNewRoute
   '/characters/wizard': typeof CharactersWizardRoute
   '/chat/$id': typeof ChatIdRoute
@@ -973,6 +982,7 @@ export interface FileRouteTypes {
     | '/api/stories'
     | '/api/tts'
     | '/characters/$id'
+    | '/characters/create'
     | '/characters/new'
     | '/characters/wizard'
     | '/chat/$id'
@@ -1077,6 +1087,7 @@ export interface FileRouteTypes {
     | '/api/stories'
     | '/api/tts'
     | '/characters/$id'
+    | '/characters/create'
     | '/characters/new'
     | '/characters/wizard'
     | '/chat/$id'
@@ -1181,6 +1192,7 @@ export interface FileRouteTypes {
     | '/api/stories'
     | '/api/tts'
     | '/characters/$id'
+    | '/characters/create'
     | '/characters/new'
     | '/characters/wizard'
     | '/chat/$id'
@@ -1286,6 +1298,7 @@ export interface RootRouteChildren {
   ApiStoriesRoute: typeof ApiStoriesRouteWithChildren
   ApiTtsRoute: typeof ApiTtsRoute
   CharactersIdRoute: typeof CharactersIdRoute
+  CharactersCreateRoute: typeof CharactersCreateRoute
   CharactersNewRoute: typeof CharactersNewRoute
   CharactersWizardRoute: typeof CharactersWizardRoute
   ChatIdRoute: typeof ChatIdRoute
@@ -1484,6 +1497,13 @@ declare module '@tanstack/react-router' {
       path: '/characters/$id'
       fullPath: '/characters/$id'
       preLoaderRoute: typeof CharactersIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/characters/create': {
+      id: '/characters/create'
+      path: '/characters/create'
+      fullPath: '/characters/create'
+      preLoaderRoute: typeof CharactersCreateRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/characters/new': {
@@ -2296,6 +2316,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiStoriesRoute: ApiStoriesRouteWithChildren,
   ApiTtsRoute: ApiTtsRoute,
   CharactersIdRoute: CharactersIdRoute,
+  CharactersCreateRoute: CharactersCreateRoute,
   CharactersNewRoute: CharactersNewRoute,
   CharactersWizardRoute: CharactersWizardRoute,
   ChatIdRoute: ChatIdRoute,
