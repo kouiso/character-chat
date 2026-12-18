@@ -13,7 +13,7 @@ import type { ForeshadowPromptContext } from "@v2/db";
 export const FORESHADOW_BLOCK_HEADER = "【伏線】\n";
 
 const INSTRUCTION =
-  '伏線の解放条件をこのターンの流れが満たしたと判断した時だけ、返事の <response> の中へ <unlock id="識別子"/> を置く。候補に無い識別子や解放済みの識別子は出さない。印そのものは読者へ見せるな。解放済みの内容だけを会話へ反映し、未解放の伏線は hint までしか明かすな。';
+  '未解放の伏線ごとに、このターンは解放条件を満たしたか必ず確かめてから返事を書くこと。満たした伏線は <response> の先頭へ <unlock id="識別子"/> を必ず置く。それ以外の印は出さない。読者へも見せるな。解放済みの内容だけを会話へ反映し、未解放は hint までしか明かすな。';
 
 // hint・condition・reveal は利用者の入力なので、節の行構造へ紛れ込まんよう
 // 指示文へ載せる時だけ空白を畳む。D1 に保存する本文自体は変えん。
