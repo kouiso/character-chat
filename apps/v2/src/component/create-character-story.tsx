@@ -137,101 +137,145 @@ export const CreateCharacterStory = ({ ownerUserId }: { ownerUserId: string }) =
   const overLimit = story.length > STORY_MAX;
   const busy = state.step === "reading" || state.step === "creating";
 
+  if (state.step === "creating") {
+    return (
+      <div className="v2-make-body">
+        <output>つくっています</output>
+      </div>
+    );
+  }
+  if (state.step === "confirm") {
+    return <ConfirmView result={state.result} onCreate={() => finishWith(state.result.draft)} />;
+  }
   return (
-    <div className="v2-make-body">
-      {state.step !== "confirm" && (
-        <>
-          <label className="v2-make-label" htmlFor={inputId}>
-            物語や設定を貼り付け
-          </label>
-          {emptyError && (
-            <p className="v2-make-note" role="alert">
-              物語か設定を貼ってください。
-            </p>
-          )}
-          <p className="v2-make-note">途中でも、あらすじだけでも大丈夫です。</p>
-          <textarea
-            id={inputId}
-            className="v2-make-input"
-            rows={8}
-            value={story}
-            disabled={busy}
-            onChange={(event) => {
-              setStory(event.target.value);
-              setEmptyError(false);
-            }}
-          />
-          {overLimit && (
-            <p className="v2-make-note" role="alert">
-              物語や設定は 1,000 文字までです。いま {story.length.toLocaleString()} 文字です。
-            </p>
-          )}
-          <p className="v2-make-note">
-            <span className="v2-wizard-count">{story.length.toLocaleString()} / 1,000</span>
-          </p>
-        </>
-      )}
-      {state.step === "reading" && (
-        <>
-          <output>{slow ? "まだ読み取っています" : "読み取っています"}</output>
-          {slow && <p className="v2-make-note">このまま待てます。</p>}
-          <button type="button" className="v2-make-quiet-link" onClick={stopReading}>
-            止める
-          </button>
-        </>
-      )}
-      {state.step === "creating" && <output>つくっています</output>}
-      {state.step === "failed" && (
-        <>
-          <p className="v2-make-note" role="alert">
-            物語を読み取れませんでした。入れた内容は残っています。
-          </p>
-          <button type="button" className="v2-make-primary" onClick={() => void submit()}>
-            <span>もう一度</span>
-          </button>
-          <p className="v2-make-note">
-            このままつくると、名前と始まり方は
-            <br />
-            おまかせで決めます。
-          </p>
-          <button type="button" className="v2-make-quiet-link" onClick={() => void createOmakase()}>
-            つくる
-          </button>
-        </>
-      )}
-      {state.step === "confirm" && (
-        <>
-          <output>読み取りました</output>
-          <p className="v2-make-label">登場する子</p>
-          <p>{state.result.name}</p>
-          <p className="v2-make-label">始まり方</p>
-          <p>{state.result.beginning}</p>
-          <p className="v2-make-note">
-            物語のつづきから話すことも、同じ子と別の始まり方で
-            <br />
-            話すこともできます。
-          </p>
-          <button
-            type="button"
-            className="v2-make-primary"
-            onClick={() => finishWith(state.result.draft)}
-          >
-            <span>つくる</span>
-            <ArrowIcon />
-          </button>
-        </>
-      )}
-      {state.step === "input" && (
-        <button
-          type="button"
-          className="v2-make-primary"
-          disabled={overLimit}
-          onClick={() => void submit()}
-        >
-          <span>つくる</span>
-          <ArrowIcon />
-        </button>
-      )}
-    </div>
+    <InputView
+      inputId={inputId}
+      story={story}
+      reading={state.step === "reading"}
+      slow={slow}
+      failed={state.step === "failed"}
+      emptyError={emptyError}
+      overLimit={overLimit}
+      busy={busy}
+      onChange={(next) => {
+        setStory(next);
+        setEmptyError(false);
+      }}
+      onSubmit={() => void submit()}
+      onStop={stopReading}
+      onOmakase={() => void createOmakase()}
+    />
   );
 };
+
+const ConfirmView = ({ result, onCreate }: { result: ReadResult; onCreate: () => void }) => (
+  <div className="v2-make-body">
+    <output>読み取りました</output>
+    <p className="v2-make-label">登場する子</p>
+    <p>{result.name}</p>
+    <p className="v2-make-label">始まり方</p>
+    <p>{result.beginning}</p>
+    <p className="v2-make-note">
+      物語のつづきから話すことも、同じ子と別の始まり方で
+      <br />
+      話すこともできます。
+    </p>
+    <button type="button" className="v2-make-primary" onClick={onCreate}>
+      <span>つくる</span>
+      <ArrowIcon />
+    </button>
+  </div>
+);
+
+const ReadingNote = ({ slow, onStop }: { slow: boolean; onStop: () => void }) => (
+  <>
+    <output>{slow ? "まだ読み取っています" : "読み取っています"}</output>
+    {slow && <p className="v2-make-note">このまま待てます。</p>}
+    <button type="button" className="v2-make-quiet-link" onClick={onStop}>
+      止める
+    </button>
+  </>
+);
+
+const FailedNote = ({ onRetry, onOmakase }: { onRetry: () => void; onOmakase: () => void }) => (
+  <>
+    <p className="v2-make-note" role="alert">
+      物語を読み取れませんでした。入れた内容は残っています。
+    </p>
+    <button type="button" className="v2-make-primary" onClick={onRetry}>
+      <span>もう一度</span>
+    </button>
+    <p className="v2-make-note">
+      このままつくると、名前と始まり方は
+      <br />
+      おまかせで決めます。
+    </p>
+    <button type="button" className="v2-make-quiet-link" onClick={onOmakase}>
+      つくる
+    </button>
+  </>
+);
+
+const InputView = ({
+  inputId,
+  story,
+  reading,
+  slow,
+  failed,
+  emptyError,
+  overLimit,
+  busy,
+  onChange,
+  onSubmit,
+  onStop,
+  onOmakase,
+}: {
+  inputId: string;
+  story: string;
+  reading: boolean;
+  slow: boolean;
+  failed: boolean;
+  emptyError: boolean;
+  overLimit: boolean;
+  busy: boolean;
+  onChange: (next: string) => void;
+  onSubmit: () => void;
+  onStop: () => void;
+  onOmakase: () => void;
+}) => (
+  <div className="v2-make-body">
+    <label className="v2-make-label" htmlFor={inputId}>
+      物語や設定を貼り付け
+    </label>
+    {emptyError && (
+      <p className="v2-make-note" role="alert">
+        物語か設定を貼ってください。
+      </p>
+    )}
+    <p className="v2-make-note">途中でも、あらすじだけでも大丈夫です。</p>
+    <textarea
+      id={inputId}
+      className="v2-make-input"
+      rows={8}
+      value={story}
+      disabled={busy}
+      onChange={(event) => onChange(event.target.value)}
+    />
+    {overLimit && (
+      <p className="v2-make-note" role="alert">
+        物語や設定は 1,000 文字までです。いま {story.length.toLocaleString()} 文字です。
+      </p>
+    )}
+    <p className="v2-make-note">
+      <span className="v2-wizard-count">{story.length.toLocaleString()} / 1,000</span>
+    </p>
+    {reading && <ReadingNote slow={slow} onStop={onStop} />}
+    {failed && <FailedNote onRetry={onSubmit} onOmakase={onOmakase} />}
+    {!reading && !failed && (
+      <button type="button" className="v2-make-primary" disabled={overLimit} onClick={onSubmit}>
+        <span>つくる</span>
+        <ArrowIcon />
+      </button>
+    )}
+  </div>
+);
