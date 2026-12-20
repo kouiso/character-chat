@@ -32,6 +32,33 @@ describe("声の帯（板 TalkMore）", () => {
     );
   });
 
+  it("失敗の後に同じ一節を用意し直したら、遅れの文は 5 秒たつまで出さない", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<VoiceStatusBar state={preparing} name="鈴" onStop={() => {}} />);
+    act(() => {
+      vi.advanceTimersByTime(VOICE_SLOW_MS);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("少し時間がかかっています");
+    rerender(
+      <VoiceStatusBar
+        state={{
+          status: "failed",
+          failedKey: preparing.key,
+          failedReplyKey: preparing.replyKey,
+          failedAfterStart: false,
+        }}
+        name="鈴"
+        onStop={() => {}}
+      />,
+    );
+    rerender(<VoiceStatusBar state={preparing} name="鈴" onStop={() => {}} />);
+    expect(screen.getByRole("status")).not.toHaveTextContent("少し時間がかかっています");
+    act(() => {
+      vi.advanceTimersByTime(VOICE_SLOW_MS);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("少し時間がかかっています");
+  });
+
   it("鳴っている間は「声で聞いています」、止めるで止める", () => {
     const onStop = vi.fn();
     render(

@@ -2181,10 +2181,14 @@ const ChatViewInner = ({
       { latest: true },
     );
   };
-  const voiceCardFor = (bubble: ChatBubble, index: number) => {
-    const replyKey =
-      conversationId.current === null ? null : bubbleReplyKey(conversationId.current, bubble);
-    if (!voice.failedUnder(replyKey, index === lastSpokenIndex)) return null;
+  const replyKeyOfBubble = (bubble: ChatBubble) =>
+    conversationId.current === null ? null : bubbleReplyKey(conversationId.current, bubble);
+  const failedCardIndex = voice.failedCardIndex(
+    visibleBubbles.map(replyKeyOfBubble),
+    lastSpokenIndex,
+  );
+  const voiceCardFor = (index: number) => {
+    if (index !== failedCardIndex) return null;
     return (
       <VoiceErrorCard
         afterStart={voice.state.status === "failed" && voice.state.failedAfterStart}
@@ -2277,7 +2281,7 @@ const ChatViewInner = ({
             <div className="v2-talk-bubble-controls">
               {bubbleControls(bubble, index === lastAssistantIndex)}
             </div>
-            {voiceCardFor(bubble, index)}
+            {voiceCardFor(index)}
           </div>
         ))}
         <ShowWhen when={marker !== null}>
