@@ -1025,6 +1025,13 @@ body {
 .v2-voice-call-toggle[aria-pressed="true"] {
   border-color: #e07070;
 }
+/* #462: 許可が無い等で通話が止まった理由。ヘッダーの幅を押し広げんよう折り返す */
+.v2-voice-call-error {
+  max-width: 12rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--color-danger);
+}
 
 /* RIT-214: ストーリー */
 .v2-story-create {

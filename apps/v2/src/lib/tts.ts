@@ -2,8 +2,12 @@
 // タグ自体は読み上げない（レイヤ分割で本文だけ残る）。
 // サーバの /api/tts は音声エンジン（VOICEVOX 系）が env で指定されている時だけ
 // 応答する。Workers 上では localhost エンジンへ届かんので、本番では基本ブラウザ
-// 内蔵 TTS（Web Speech API。v1 と同じ方式）へ倒す。
+// 内蔵 TTS（Web Speech API。v1 と同じ方式）へ倒す。アプリの中では端末の読み上げ部品を使う
+// （#462 段階 3）。Android の WebView には Web Speech API の読み上げが無いため。
+import { TextToSpeech } from "@capacitor-community/text-to-speech";
+
 import { messageLayers, type LayerKind } from "./message-layers";
+import { nativePluginAvailable } from "./native-platform";
 
 // レイヤ分割に失敗した時の保険としてタグ剥がしも残す。
 const stripTags = (text: string): string => text.replace(/<[^>]*>/g, "").trim();
@@ -107,6 +111,30 @@ const browserClip = (text: string, onEnded: () => void): Clip | null => {
   };
 };
 
+// アプリの読み上げ。speak は読み終えた時に解決する。
+const nativeClip = (text: string, onEnded: () => void): Clip | null => {
+  if (!nativePluginAvailable("TextToSpeech")) return null;
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    onEnded();
+  };
+  return {
+    play: () => {
+      void TextToSpeech.speak({
+        text: stripTags(text).slice(0, 500),
+        lang: "ja-JP",
+      }).then(finish, finish);
+      return Promise.resolve();
+    },
+    stop: () => {
+      finished = true;
+      void TextToSpeech.stop().catch(() => {});
+    },
+  };
+};
+
 const requestVoiceClip = (
   characterId: string,
   text: string,
@@ -114,7 +142,7 @@ const requestVoiceClip = (
   onEnded: () => void,
 ): Promise<Clip | null> =>
   requestServerClip(characterId, text, layer, onEnded).then(
-    (clip) => clip ?? browserClip(text, onEnded),
+    (clip) => clip ?? nativeClip(text, onEnded) ?? browserClip(text, onEnded),
   );
 
 export interface VoicePlayback {

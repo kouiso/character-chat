@@ -2119,6 +2119,7 @@ const ChatViewInner = ({
         <div className="v2-talk-header-actions">
           <VoiceCallButton
             state={voiceCall.state}
+            error={voiceCall.error}
             onStart={voiceCall.start}
             onStop={voiceCall.stop}
           />
