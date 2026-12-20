@@ -984,12 +984,14 @@ const ShowWhen = ({ when, children }: { when: boolean; children: React.ReactNode
 const TurnWaitingSlot = ({
   phase,
   currentReplyVisible,
+  opening,
 }: {
   phase: TurnPhase;
   currentReplyVisible: boolean;
+  opening?: boolean;
 }) => {
   if (!isCreationNoticePhase(phase) || currentReplyVisible) return null;
-  return <ChatWaiting phase={phase} />;
+  return <ChatWaiting phase={phase} opening={opening} />;
 };
 
 // ヘッダーの通話ボタン。使えない端末でも出し、押した先で「ここでは通話を使えません」と伝える（板 Call）。
@@ -2152,7 +2154,9 @@ const ChatViewInner = ({
   const visibleBubbles = bubblesForPhase(bubbles, phase);
   const currentReplyVisible = hasVisibleCurrentReply(visibleBubbles, showInner);
   const marker = markerText(phase);
-  const failure = failureCopy(phase, dailyLimitMessage);
+  // 板 TalkFirst: 確定した返事がまだ1つも無い会話は「はじまり」。待ちと失敗の文言が変わる。
+  const opening = !visibleBubbles.some((bubble) => bubble.role === "assistant" && !bubble.pending);
+  const failure = failureCopy(phase, dailyLimitMessage, opening);
   const failureActions = failureActionsFor(phase, retryTurn, withdrawPending);
   const actionBubbleIndex = actionIndexFor(phase, pending, visibleBubbles);
   const i2iDisabled = i2iLocked(busy, imageBusy, pending);
@@ -2279,7 +2283,7 @@ const ChatViewInner = ({
         <ShowWhen when={marker !== null}>
           <TurnMarker text={marker ?? ""} icon={phase !== "resending"} />
         </ShowWhen>
-        <TurnWaitingSlot phase={phase} currentReplyVisible={currentReplyVisible} />
+        <TurnWaitingSlot phase={phase} currentReplyVisible={currentReplyVisible} opening={opening} />
         <ShowWhen when={stoppedNotice}>
           <StoppedMarker />
         </ShowWhen>

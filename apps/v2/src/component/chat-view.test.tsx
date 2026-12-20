@@ -2132,9 +2132,10 @@ describe("ChatView", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
 
-    // 途中の失敗は 5 分待たず「返事が届きませんでした。」へ出る。出口は「もう一度」だけ。
+    // 途中の失敗は 5 分待たず失敗の枠へ出る。出口は「もう一度」だけ。
+    // 初手（まだ返事の無い会話）なので文言は板 TalkFirst「はじまりを書けませんでした。」。
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("返事が届きませんでした。");
+    expect(alert).toHaveTextContent("はじまりを書けませんでした。");
     expect(screen.queryByRole("button", { name: "入力に戻す" })).not.toBeInTheDocument();
 
     // 作り直しが確定的に断られたら「もう一度」は消えて「入力に戻す」だけ残る。
@@ -2178,8 +2179,8 @@ describe("ChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
 
     await screen.findByRole("status", { name: "返事を書いています" });
-    expect(screen.getByText("作成中")).toBeInTheDocument();
-    expect(screen.getByText(/^\d+秒$/)).toBeInTheDocument();
+    // 初手（まだ返事の無い会話）の待ちは板 TalkFirst「はじまりを書いています」。
+    expect(screen.getByText("はじまりを書いています")).toBeInTheDocument();
     // 待ちの間は送信ボタンではなく「返事を止める」が出る。
     expect(screen.getByRole("button", { name: "返事を止める" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "送信" })).not.toBeInTheDocument();
@@ -3214,6 +3215,51 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
     await waitFor(() => expect(posts.length).toBeGreaterThan(0));
     expect(posts[0]).toContain("（夜勤明けの朝、駅前のベンチで。ふたりの関係は初めて会う人）");
     await waitFor(() => expect(screen.queryByText("始まり方を選ぶ")).toBeNull());
+  });
+
+  it("初手の返事が届かなかった時は「はじまりを書けませんでした。」を出す（板 TalkFirst）", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          return new Response(
+            'event: error\ndata: {"message":"返信を完了できませんでした。再試行してください。","terminal":false}\n\n',
+          );
+        }
+        return Response.json({ turn: 1, history: [] });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="ひなた" />);
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "はじめまして" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("はじまりを書けませんでした。");
+    expect(alert).toHaveTextContent("先に話しかけても始められます。");
+    expect(screen.getByRole("button", { name: "もう一度" })).toBeInTheDocument();
+  });
+
+  it("初手を書いている間は「はじまりを書いています」を出す（板 TalkFirst）", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          return new Promise<Response>(() => {});
+        }
+        return Response.json({ turn: 1, history: [] });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="ひなた" />);
+    fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
+      target: { value: "はじめまして" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+
+    await waitFor(() => screen.getByText("はじまりを書いています"));
+    // 待っている間も「止める」は押せる（板 TalkFirst）。
+    expect(screen.getByRole("button", { name: "返事を止める" })).toBeInTheDocument();
   });
 
   it("ふつうに話しかける: シートは閉じるが初手は送らない", async () => {

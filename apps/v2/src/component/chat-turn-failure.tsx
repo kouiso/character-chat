@@ -122,13 +122,22 @@ export const TurnFailureBox = ({
 export const failureCopy = (
   phase: TurnPhase,
   dailyLimitMessage?: string | null,
+  opening?: boolean,
 ): { primary: string; secondary?: string } | null => {
   switch (phase) {
     case "send_failed":
       return { primary: "メッセージを送れませんでした。" };
     case "no_reply":
+      // 板 TalkFirst「はじまりを書けなかった時」。初手（まだ返事の無い会話）だけ文言が変わる。
+      if (opening) {
+        return {
+          primary: "はじまりを書けませんでした。",
+          secondary: "先に話しかけても始められます。",
+        };
+      }
       return { primary: "返事が届きませんでした。" };
     case "cut_off":
+      // 途中まで届いた時は会話は見えて始まっているので、初手でも汎用の文言のまま。
       return { primary: "返事が途中で止まりました。" };
     case "rejected":
       return {

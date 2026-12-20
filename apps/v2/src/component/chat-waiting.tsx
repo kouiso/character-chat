@@ -4,7 +4,14 @@ import type { CreationNoticePhase } from "../lib/turn-phase";
 
 // 待ちの知らせ（板 TalkWaiting 1・2・3）。相手の吹き出しの形をした点 3 つの泡を
 // 発言の並びの中に出す。長引く時だけ泡の右に副の文を足す。
-export const ChatWaiting = ({ phase }: { phase: CreationNoticePhase }) => {
+export const ChatWaiting = ({
+  phase,
+  opening,
+}: {
+  phase: CreationNoticePhase;
+  // 板 TalkFirst「はじまりを書いている時」。初手の返事は文言が変わる。
+  opening?: boolean;
+}) => {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   useEffect(() => {
@@ -29,8 +36,15 @@ export const ChatWaiting = ({ phase }: { phase: CreationNoticePhase }) => {
         <span className="v2-typing-dot" />
         <span className="v2-typing-dot" />
       </span>
-      <span className="v2-turn-waiting-main">作成中</span>
-      <span className="v2-turn-waiting-elapsed">{elapsedSeconds}秒</span>
+      {opening ? (
+        // 板 TalkFirst: 初手は「はじまりを書いています」。秒数は板に無いので出さない。
+        <span className="v2-turn-waiting-main">はじまりを書いています</span>
+      ) : (
+        <>
+          <span className="v2-turn-waiting-main">作成中</span>
+          <span className="v2-turn-waiting-elapsed">{elapsedSeconds}秒</span>
+        </>
+      )}
       {phase === "slow" && <span className="v2-turn-waiting-sub">少し時間がかかっています</span>}
     </div>
   );

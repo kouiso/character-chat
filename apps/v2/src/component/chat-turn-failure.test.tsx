@@ -38,6 +38,31 @@ const FailureFixture = ({
   );
 };
 
+// 板 TalkFirst「はじまりを書けなかった時」。初手（まだ返事が1つも無い会話）で
+// 返事が来なかった・途切れた時は、文言が「はじまりを書けませんでした。」へ変わる。
+describe("はじまりを書けなかった時（板 TalkFirst）", () => {
+  it("初手で返事が届かなかった時は「はじまりを書けませんでした。」", () => {
+    const copy = failureCopy("no_reply", null, true);
+    expect(copy?.primary).toBe("はじまりを書けませんでした。");
+    expect(copy?.secondary).toBe("先に話しかけても始められます。");
+  });
+
+  it("初手で返事が途切れた時は汎用のまま（部分が見える＝会話は始まっている）", () => {
+    const copy = failureCopy("cut_off", null, true);
+    expect(copy?.primary).toBe("返事が途中で止まりました。");
+  });
+
+  it("初手でも送れなかった時は送りの失敗のまま", () => {
+    const copy = failureCopy("send_failed", null, true);
+    expect(copy?.primary).toBe("メッセージを送れませんでした。");
+  });
+
+  it("初手でなければいつもの文言", () => {
+    const copy = failureCopy("no_reply", null, false);
+    expect(copy?.primary).toBe("返事が届きませんでした。");
+  });
+});
+
 describe("失敗の出口の表（S-1〜S-6）", () => {
   afterEach(cleanup);
 

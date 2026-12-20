@@ -33,4 +33,18 @@ describe("ChatWaiting", () => {
     });
     expect(screen.getByText("61秒")).toBeInTheDocument();
   });
+
+  it("初手の返事を書いている時は「はじまりを書いています」を出す（板 TalkFirst）", () => {
+    render(<ChatWaiting phase="writing" opening />);
+
+    expect(screen.getByText("はじまりを書いています")).toBeInTheDocument();
+  });
+
+  it("初手で長引く時は「少し時間がかかっています」も出る", () => {
+    render(<ChatWaiting phase="slow" opening />);
+
+    expect(screen.getByText("はじまりを書いています")).toBeInTheDocument();
+    expect(screen.getByText("少し時間がかかっています")).toBeInTheDocument();
+  });
 });
+
