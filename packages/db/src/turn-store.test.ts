@@ -21,6 +21,7 @@ import {
   loadLatestLedger,
   readD1StoredTurn,
   readConversationTurnState,
+  readPreviousConversationMessages,
   readPreviousConversationTail,
   readDisplayHistory,
   readDisplayHistoryPage,
@@ -795,6 +796,53 @@ describe("createD1TurnStore", () => {
     });
     // 前に何も無い一番古い会話は null
     expect(await readPreviousConversationTail(local.db, prev)).toBeNull();
+  });
+
+  it("前の会話の最近の文を古い順で読む。生成の文脈用（板 TalkFirst ゆうべのつづき）", async () => {
+    const base = Date.now();
+    const userId = `vitest-contmsgs-${crypto.randomUUID()}`;
+    const mk = async (id: string, createdAt: number) => {
+      await ensureConversationVersion(local.db, {
+        conversationId: id,
+        userId,
+        characterId,
+        promptVersion: "v0001",
+        versionId: `ver-${id}`,
+      });
+      await local.db
+        .update(v2ConversationTable)
+        .set({ createdAt })
+        .where(eq(v2ConversationTable.id, id));
+    };
+    const prev = newConversationId();
+    const current = newConversationId();
+    await mk(prev, base - 2000);
+    await mk(current, base);
+    for (const [turn, role, content] of [
+      [1, "user", "おつかれ"],
+      [1, "assistant", "ありがとう"],
+      [2, "user", "もう寝る"],
+      [2, "assistant", "おやすみ"],
+    ] as const) {
+      await local.db.insert(v2MessageTable).values({
+        id: `msgm-${prev}-${turn}-${role}`,
+        conversationId: prev,
+        turn,
+        role,
+        content,
+        branchNo: 0,
+        active: 1,
+        createdAt: base + turn * 10 + (role === "assistant" ? 1 : 0),
+      });
+    }
+
+    expect(await readPreviousConversationMessages(local.db, current, 3)).toEqual([
+      { role: "assistant", content: "ありがとう" },
+      { role: "user", content: "もう寝る" },
+      { role: "assistant", content: "おやすみ" },
+    ]);
+    // 前の会話が無い時は null
+    expect(await readPreviousConversationMessages(local.db, prev, 3)).toBeNull();
   });
 
   it("saveTurn は有効な伏線の解放だけを本文と同じ batch で記録し、再送で重複させない", async () => {

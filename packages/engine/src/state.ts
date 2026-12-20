@@ -49,6 +49,9 @@ export const TurnState = new StateSchema({
   // そのターンの記憶検索の終わり方（RIT-84）。検索を走らせん時は null のまま。
   memoryRetrieval: z.custom<MemoryRetrievalMarker>().nullable().default(null),
   retrievedDocuments: z.array(z.string()).default(() => []),
+  // 板 TalkFirst「ゆうべのつづき」: 初手（履歴が空）で前の会話がある時、そのおわりの文。
+  // 履歴として文脈へ乗るので、あらすじや記憶と違って専用の層は要らん。
+  continuationTail: z.array(z.custom<HistoryMessage>()).default(() => []),
   // そのターンに指示文へ入れる伏線。候補の id だけが <unlock> として有効。
   foreshadowContext: z.custom<ForeshadowPromptContext>().nullable().default(null),
   // 生成の印から拾い、候補に合った識別子だけを persist へ渡す。

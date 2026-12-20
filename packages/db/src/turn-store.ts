@@ -271,6 +271,62 @@ export const readPreviousConversationTail = async (
   return null;
 };
 
+// 前の会話の id を返す内部の部品。自分より前に作られ文のある一番新しい会話。
+const findPreviousConversationId = async (
+  db: V2Db,
+  conversationId: string,
+): Promise<string | null> => {
+  const [self] = await db
+    .select({
+      userId: v2ConversationTable.userId,
+      characterId: v2ConversationTable.characterId,
+      createdAt: v2ConversationTable.createdAt,
+    })
+    .from(v2ConversationTable)
+    .where(eq(v2ConversationTable.id, conversationId))
+    .limit(1);
+  if (!self) return null;
+  const earlier = await db
+    .select({ id: v2ConversationTable.id })
+    .from(v2ConversationTable)
+    .where(
+      and(
+        eq(v2ConversationTable.userId, self.userId),
+        eq(v2ConversationTable.characterId, self.characterId),
+        lt(v2ConversationTable.createdAt, self.createdAt),
+        ne(v2ConversationTable.id, conversationId),
+      ),
+    )
+    .orderBy(desc(v2ConversationTable.createdAt));
+  for (const conv of earlier) {
+    const [any1] = await db
+      .select({ id: v2MessageTable.id })
+      .from(v2MessageTable)
+      .where(and(eq(v2MessageTable.conversationId, conv.id), eq(v2MessageTable.active, 1)))
+      .limit(1);
+    if (any1) return conv.id;
+  }
+  return null;
+};
+
+// 板 TalkFirst「ゆうべのつづき」の生成の文脈。前の会話の最近の文を古い順で limit 件返す。
+// 前の会話が無ければ null。
+export const readPreviousConversationMessages = async (
+  db: V2Db,
+  conversationId: string,
+  limit = 8,
+): Promise<{ role: "user" | "assistant"; content: string }[] | null> => {
+  const previousId = await findPreviousConversationId(db, conversationId);
+  if (!previousId) return null;
+  const rows = await db
+    .select({ role: v2MessageTable.role, content: v2MessageTable.content })
+    .from(v2MessageTable)
+    .where(and(eq(v2MessageTable.conversationId, previousId), eq(v2MessageTable.active, 1)))
+    .orderBy(desc(v2MessageTable.turn), desc(v2MessageTable.createdAt))
+    .limit(limit);
+  return rows.reverse();
+};
+
 export class ConversationAccessError extends Error {
   constructor() {
     super("会話が見つかりません");

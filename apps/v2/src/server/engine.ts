@@ -14,6 +14,7 @@ import {
   readD1StoredTurn,
   readCharacterDetail,
   readConversationOpening,
+  readPreviousConversationMessages,
   readPreviousConversationTail,
   readForeshadowPromptContext,
   updateGenerationProvider,
@@ -338,6 +339,10 @@ export const startTurn = async (
         },
         query,
       ),
+    // 板 TalkFirst「ゆうべのつづき」: 初手で前の会話がある時、そのおわりを履歴として
+    // 生成の文脈へ乗せる。graph 側が履歴の空の時だけ呼ぶ。
+    retrieveContinuation: async (targetConversationId) =>
+      readPreviousConversationMessages(db, targetConversationId),
     retrieveLoreEntries: async (query) => {
       try {
         const entries = await listLoreEntries(db, {

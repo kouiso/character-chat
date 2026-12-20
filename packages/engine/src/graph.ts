@@ -308,6 +308,9 @@ export type TurnGraphDeps = {
   contextBudget?: Partial<ContextBudget>;
   // 記憶の取り出し（RIT-84）。束ねが無くても注入する（固定だけでも入るので）。
   retrieveMemories?: (conversationId: string, query: string) => Promise<MemoryRetrievalResult>;
+  // 初手（履歴が空）の時だけ呼ばれる。同じキャラとの前の会話のおわりを返す。
+  // 無ければ null。板 TalkFirst「前に話した子と、新しく話し始めた時」の文脈。
+  retrieveContinuation?: (conversationId: string) => Promise<HistoryMessage[] | null>;
   // RIT-115: キャラの設定資料の検索。記憶とは別口（キャラごと・会話を跨ぐ）。
   retrieveDocuments?: (query: string) => Promise<MemoryContextEntry[]>;
   // #380: 登録語に当たったロアブック。文脈検索とは別口で、語が出た時だけ入る。
@@ -936,6 +939,11 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
             ...((await deps.retrieveDocuments?.(state.userText)) ?? []),
           ]),
           foreshadowContext: await retrieveForeshadows(state.conversationId, state.turn),
+          // 初手だけ。履歴があるターンでは前の会話は混ぜん（会話はもう自分の流れを持っとる）。
+          continuationTail:
+            state.history.length === 0
+              ? ((await deps.retrieveContinuation?.(state.conversationId)) ?? [])
+              : [],
         };
       })
       .addNode("compose", async (state) => {
@@ -962,8 +970,15 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           soloReaction: deps.soloReaction,
           foreshadowUnlock: (state.foreshadowContext?.candidates.length ?? 0) > 0,
         });
+        // 初手で前の会話がある時は、そのおわりを履歴として文脈へ乗せる。
+        // キャラから見て「ゆうべのつづき」は時が経った同じ関係の続きなので、
+        // 特別な層を設けず履歴の一部として扱う方が生成の筋に素直。
+        const historyForContext =
+          state.history.length === 0 && state.continuationTail.length > 0
+            ? state.continuationTail
+            : state.history;
         const { messages, omittedMessages, oldestIncludedTurn } = buildConversationContext(
-          state.history,
+          historyForContext,
           state.userText,
           deps.contextBudget,
         );

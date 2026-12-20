@@ -28,7 +28,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
       className?: string;
     }) => {
       let href = to;
-      for (const [key, value] of Object.entries(params ?? {})) href = href.replace(`$${key}`, value);
+      for (const [key, value] of Object.entries(params ?? {}))
+        href = href.replace(`$${key}`, value);
       return (
         <a href={href} className={className} {...rest}>
           {children}

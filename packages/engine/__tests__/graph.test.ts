@@ -182,6 +182,42 @@ describe("createTurnGraph", () => {
     expect(second.usedMemories).toEqual([]);
   });
 
+  test("初手で前の会話がある時は、文脈が前の会話のおわりで始まる（板 TalkFirst ゆうべのつづき）", async () => {
+    const store = createMemoryTurnStore();
+    const retrieveContinuation = vi.fn().mockResolvedValue([
+      { role: "user", content: "もう寝る" },
+      { role: "assistant", content: "おやすみ、また明日" },
+    ]);
+    const graph = createTurnGraph({
+      model: new FakeListChatModel({ responses: [VALID_XML, VALID_XML_SECOND] }),
+      store,
+      extendBelowRatio: 0,
+      retrieveContinuation,
+    });
+    await drain(
+      runTurn(
+        graph,
+        { conversationId: "conv-cont", userText: "（土曜の昼・鈴の部屋で）ただいま", character },
+        "conv-cont",
+      ),
+    );
+    expect(retrieveContinuation).toHaveBeenCalledWith("conv-cont");
+    const first = generationAt(store, 0, "conv-cont");
+    // 前の会話の文が、今回の発言より前に履歴として並ぶ
+    const contents = first.request.map((message) => message.content);
+    const tail = contents.indexOf("もう寝る");
+    const reply = contents.indexOf("おやすみ、また明日");
+    const current = contents.findIndex((c) => c.includes("ただいま"));
+    expect(tail).toBeGreaterThanOrEqual(0);
+    expect(reply).toBe(tail + 1);
+    expect(current).toBeGreaterThan(reply);
+    // 2 ターン目（履歴あり）では呼ばれない
+    await drain(
+      runTurn(graph, { conversationId: "conv-cont", userText: "次の発言", character }, "conv-cont"),
+    );
+    expect(retrieveContinuation).toHaveBeenCalledTimes(1);
+  });
+
   test("記憶の問いは今回の発言と1つ前の利用者発言を繋ぐ（RIT-84 FR-2）", async () => {
     const store = createMemoryTurnStore();
     const retrieveMemories = vi.fn().mockResolvedValue({ entries: [], status: "ok" });
