@@ -556,15 +556,6 @@
   color: var(--color-text);
 }
 
-.v2-chat .v2-voice-button {
-  min-width: 44px;
-  min-height: 44px;
-  margin: 0;
-  border: 0;
-  background: none;
-  color: var(--color-text-sub);
-}
-
 .v2-talk-scene-bar {
   flex: none;
   padding: 0 20px 16px;

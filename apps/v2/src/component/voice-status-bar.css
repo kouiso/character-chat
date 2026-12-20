@@ -1,0 +1,100 @@
+/* 声の帯（板 TalkMore）。入力の帯の上、左右 16px・下 8px。 */
+.v2-voice-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 52px;
+  margin: 0 16px 8px;
+  padding: 0 4px 0 20px;
+  border-radius: 999px;
+  background: #0f1528;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 6px 16px rgba(4, 6, 14, 0.4);
+}
+
+.v2-voice-bar-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #fbf6f1;
+  font-size: 15px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-voice-bar-stop {
+  flex: none;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #ffc9ac;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* 板 TalkError「声で聞けなかった時」。返事の操作の行の後ろ、すき間 8px。 */
+.v2-voice-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  box-sizing: border-box;
+  margin-top: 8px;
+  padding: 16px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #212941 0%, #1d253b 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 6px 16px rgba(4, 6, 14, 0.3);
+}
+
+.v2-voice-error-line {
+  display: flex;
+  gap: 8px;
+}
+
+.v2-voice-error-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 28px;
+  color: #ffa69a;
+}
+
+.v2-voice-error-text {
+  margin: 0;
+  color: #fbf6f1;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 28px;
+}
+
+.v2-voice-error-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #262e49 0%, #212943 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 4px 12px rgba(4, 6, 14, 0.28);
+  color: #fbf6f1;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 20px;
+}
+
+.v2-voice-error-retry svg {
+  width: 18px;
+  height: 18px;
+}

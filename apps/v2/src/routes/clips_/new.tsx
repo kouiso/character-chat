@@ -13,7 +13,7 @@ import "../../component/clip-screen.css";
 
 import type { ClippableImage } from "../../server/api-clips";
 import type { CharacterListItem } from "../../server/characters";
-import { shortName } from "../../lib/character-name";
+import { shortCharacterName } from "../../lib/character-name";
 
 const routeApi = getRouteApi("/clips_/new");
 
@@ -79,7 +79,7 @@ const CharacterPicker = (props: {
                   </span>
                 )}
               </span>
-              <span className="v2-clip-pick-name">{shortName(character.name)}</span>
+              <span className="v2-clip-pick-name">{shortCharacterName(character.name)}</span>
             </button>
           );
         })}

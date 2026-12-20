@@ -21,7 +21,7 @@ import { listUserGroups } from "../../server/groups";
 import "../../component/clip-screen.css";
 
 import type { CharacterListItem } from "../../server/characters";
-import { shortName } from "../../lib/character-name";
+import { shortCharacterName } from "../../lib/character-name";
 
 const routeApi = getRouteApi("/groups/");
 
@@ -69,7 +69,7 @@ const MemberPicker = ({
                   </span>
                 )}
               </span>
-              <span className="v2-clip-pick-name">{shortName(character.name)}</span>
+              <span className="v2-clip-pick-name">{shortCharacterName(character.name)}</span>
             </button>
           );
         })}
@@ -277,7 +277,7 @@ const GroupsPage = () => {
                     <span className="v2-make-row-name">{group.title}</span>
                     <span className="v2-make-row-note">
                       {members.length > 0
-                        ? `あなたと ${members.length} 人・${members.map((m) => shortName(m.name)).join("・")}`
+                        ? `あなたと ${members.length} 人・${members.map((m) => shortCharacterName(m.name)).join("・")}`
                         : "みんな削除されました"}
                     </span>
                   </span>

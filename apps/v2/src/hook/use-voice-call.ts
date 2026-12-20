@@ -24,7 +24,7 @@ import {
   speechInputSupported,
   type SpeechInput,
 } from "../lib/speech-input";
-import { setVoiceAutoplaySuppressed, spokenText, type VoiceResult } from "../lib/tts";
+import { spokenText, type VoiceResult } from "../lib/tts";
 
 export const voiceCallSupported = (): boolean => speechInputSupported();
 
@@ -285,7 +285,6 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
 
   const open = useCallback(() => {
     active.current = true;
-    setVoiceAutoplaySuppressed(true);
     replyText.current = null;
     const last = depsRef.current.latestAssistant();
     send({
@@ -310,7 +309,6 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
     input.current?.abort();
     input.current = null;
     depsRef.current.stopVoice();
-    setVoiceAutoplaySuppressed(false);
     modelRef.current = initialCallModel;
   }, []);
 

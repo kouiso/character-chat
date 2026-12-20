@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { useMessageMarks } from "../hook/use-message-marks";
+import { bubbleReplyKey, useChatVoice } from "../hook/use-chat-voice";
 import type { SendOutcome } from "../hook/use-voice-call";
 import { runBranchAction } from "../lib/branch";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
@@ -30,6 +31,7 @@ import {
 import { revealBaseAt, revealChunk, scheduleReveal } from "../lib/chunk-reveal";
 import { useChatOnline } from "../lib/chat-online";
 import { messageLayers } from "../lib/message-layers";
+import { splitVoiceSegments } from "../lib/voice-segments";
 import {
   isCreationNoticePhase,
   isFailurePhase,
@@ -38,7 +40,8 @@ import {
   type TurnPhase,
 } from "../lib/turn-phase";
 import { followTurn } from "../lib/turn-stream";
-import { playVoiceText, readVoiceAutoplay, type VoicePlayback, type VoiceResult } from "../lib/tts";
+import { playVoiceText, type VoicePlayback, type VoiceResult } from "../lib/tts";
+import { shortCharacterName } from "../lib/character-name";
 
 import { BranchControls } from "./branch-controls";
 import { BookmarkPanel } from "./bookmark-panel";
@@ -64,7 +67,8 @@ import {
   type FailureAction,
 } from "./chat-turn-failure";
 import { ChatWaiting } from "./chat-waiting";
-import { VoiceButton } from "./voice-button";
+import { VoiceErrorCard } from "./voice-error-card";
+import { VoiceStatusBar } from "./voice-status-bar";
 import { CallScreen, type CallScreenProps } from "./call-screen";
 import { TalkIcon } from "./talk-icon";
 import { TalkSheet } from "./talk-sheet";
@@ -80,6 +84,8 @@ import type { ReplyStyle } from "../server/user-settings";
 // 直近の確定アシスタント発話（自動再生・通話ループの発話対象）。
 const isPlayableAssistant = (bubble: ChatBubble): boolean =>
   bubble.role === "assistant" && !bubble.pending && Boolean(bubble.text);
+
+const hasSpokenLine = (text: string): boolean => splitVoiceSegments(text).length > 0;
 
 export type ChatViewProps = {
   backSlot?: React.ReactNode;
@@ -427,6 +433,8 @@ type ChatFooterProps = {
   replyStyle: ReplyStyle;
   handedness: "right" | "left";
   onCall: () => void;
+  // 「＋」の「声で聞く」。いちばん新しい返事を鳴らす。返事が無ければ null（押せない）。
+  onListenLatest: (() => void) | null;
 };
 
 const ChatTray = ({
@@ -436,9 +444,10 @@ const ChatTray = ({
   onImage,
   trayContent,
   onCall,
+  onListenLatest,
 }: Pick<
   ChatFooterProps,
-  "busy" | "imageBusy" | "pending" | "onImage" | "trayContent" | "onCall"
+  "busy" | "imageBusy" | "pending" | "onImage" | "trayContent" | "onCall" | "onListenLatest"
 >) => (
   <section className="v2-talk-tray" aria-label="トークの操作">
     <div className="v2-talk-handle" aria-hidden="true" />
@@ -452,6 +461,15 @@ const ChatTray = ({
       >
         <TalkIcon name="image" />
         {imageBusy ? "描いています" : "画像をもらう"}
+      </button>
+      <button
+        type="button"
+        className="v2-talk-tile"
+        onClick={onListenLatest ?? undefined}
+        disabled={onListenLatest === null}
+      >
+        <TalkIcon name="speaker" />
+        声で聞く
       </button>
       {/* 使えない端末でも出し、押した先の通話の画面で「ここでは通話を使えません」と伝える（板 Call）。 */}
       <button type="button" className="v2-talk-tile" onClick={onCall}>
@@ -603,6 +621,7 @@ const ChatFooter = ({
   replyStyle,
   handedness,
   onCall,
+  onListenLatest,
 }: ChatFooterProps) => {
   const [trayOpen, setTrayOpen] = useState(false);
   const overLimit = input.length > MAX_MESSAGE_LENGTH;
@@ -635,6 +654,7 @@ const ChatFooter = ({
           onImage={onImage}
           trayContent={trayContent}
           onCall={onCall}
+          onListenLatest={onListenLatest}
         />
       )}
       <ChatChoiceChips
@@ -1071,6 +1091,12 @@ const ChatViewInner = ({
   const conversationId = useRef<string | null>(null);
   // ref は描画の合図にならないので、トレイへ出す分だけ state へ映す。
   const [visibleConversationId, setVisibleConversationId] = useState<string | null>(null);
+  const voice = useChatVoice({
+    characterId,
+    conversationKey: visibleConversationId,
+    callOpen: callOpen === true,
+  });
+  const { autoplayChunk } = voice;
   const nextTurn = useRef(1);
   const controller = useRef<AbortController | null>(null);
   // 最後の失敗の形（「もう一度」の中身を決める）。
@@ -1084,9 +1110,8 @@ const ChatViewInner = ({
   const revealCancel = useRef<(() => void) | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const chatLogRef = useRef<ChatMessageLogHandle>(null);
-  // RIT-211/212: 音声再生。レイヤ連続再生のハンドルを持ち、再生中キーでボタンを切替える。
+  // 通話（RIT-213）の読み上げのハンドル。会話画面の声は鳴らし手が持つ。
   const playbackRef = useRef<VoicePlayback | null>(null);
-  const [voiceKey, setVoiceKey] = useState<string | null>(null);
   const bubblesRef = useRef<ChatBubble[]>([]);
   const [hasOlderHistory, setHasOlderHistory] = useState(false);
   const [loadingOlderHistory, setLoadingOlderHistory] = useState(false);
@@ -1119,31 +1144,22 @@ const ChatViewInner = ({
     [applyLatestHistory, characterId],
   );
 
+  // 通話の読み上げ（RIT-213）。会話画面の声は鳴らし手（useChatVoice）が持つ。
   const stopVoice = useCallback(() => {
     playbackRef.current?.stop();
     playbackRef.current = null;
-    setVoiceKey(null);
   }, []);
 
-  const playVoice = (key: string, text: string, onDone?: (result: VoiceResult) => void) => {
+  // 通話の口（use-voice-call の playVoice）は鍵も渡すが、通話は 1 つずつ鳴らすので使わない。
+  const playVoice = (_key: string, text: string, onDone?: (result: VoiceResult) => void) => {
     playbackRef.current?.stop();
-    setVoiceKey(key);
     playbackRef.current = playVoiceText(characterId, text, (result) => {
       playbackRef.current = null;
-      setVoiceKey(null);
       onDone?.(result);
     });
   };
 
   const latestAssistant = () => [...bubblesRef.current].reverse().find(isPlayableAssistant);
-
-  // RIT-211: 応答確定後の自動再生。設定 OFF・エンジン未起動は黙ってスルー。
-  const maybeAutoplay = async () => {
-    if (!(await readVoiceAutoplay())) return;
-    const last = latestAssistant();
-    if (!last) return;
-    playVoice(last.id ?? `t${last.turn ?? 0}`, last.text);
-  };
 
   const online = useChatOnline();
 
@@ -1204,6 +1220,7 @@ const ChatViewInner = ({
             setRevealActive(true);
             startScheduledReveal(revealCancel, setBubbles, texts, sendAt, baseAt, (index, more) => {
               shownCount.current = index + 1;
+              autoplayChunk(turn, index, texts[index]);
               if (!more) {
                 revealTexts.current = null;
                 activeTurn.current = null;
@@ -1230,6 +1247,12 @@ const ChatViewInner = ({
         bubblesRef.current = mergedHistory;
         setBubbles((previous) => (reveal ? previous : mergedHistory));
         if (!reveal) {
+          // 再接続で完了だけ届いた返事も、この画面で送った発言への返事なら鳴らす。
+          // このターンの返事に限る。返事が無いターンで前の返事を鳴らさないため。
+          const latest = [...mergedHistory]
+            .reverse()
+            .find((bubble) => isPlayableAssistant(bubble) && (bubble.turn ?? -1) >= turn.baseTurn);
+          if (latest) autoplayChunk(turn, 0, latest.text);
           revealTexts.current = null;
           activeTurn.current = null;
           setRevealActive(false);
@@ -1240,6 +1263,7 @@ const ChatViewInner = ({
         setRevealActive(true);
         startScheduledReveal(revealCancel, setBubbles, texts, sendAt, baseAt, (index, more) => {
           shownCount.current = index + 1;
+          autoplayChunk(turn, index, texts[index]);
           if (!more) {
             revealTexts.current = null;
             activeTurn.current = null;
@@ -1429,8 +1453,8 @@ const ChatViewInner = ({
         if (!signal.aborted) setBusy(false);
       }
     },
-    // 補助はこの関数の中で作るので、依存は enterPhase（安定）だけ。
-    [enterPhase, setPhase],
+    // 補助はこの関数の中で作るので、依存は安定な物（enterPhase・setPhase・autoplayChunk）だけ。
+    [autoplayChunk, enterPhase, setPhase],
   );
 
   // 開き直した保留の続け方を、部屋の受付の調べで決める。
@@ -1541,6 +1565,15 @@ const ChatViewInner = ({
     [loadOlderHistoryPage],
   );
 
+  // 台詞の在る返事だけ「声で聞く」を出す（台詞が無ければ鳴らす物が無い）。
+  const listenFor = (bubble: ChatBubble, targetConversationId: string) => {
+    const replyKey = bubbleReplyKey(targetConversationId, bubble);
+    if (bubble.role !== "assistant" || replyKey === null || !hasSpokenLine(bubble.text)) {
+      return undefined;
+    }
+    return () => voice.listen(replyKey, bubble.text);
+  };
+
   // RIT-202: 枝操作は永続行（id/turn あり・送信完了済み）にだけ出す。
   const bubbleControls = (bubble: ChatBubble, latestAssistant: boolean) => {
     const targetConversationId = conversationId.current;
@@ -1559,7 +1592,11 @@ const ChatViewInner = ({
         role={bubble.role}
         turn={bubble.turn}
         busy={busy || pending !== null}
-        onChanged={reloadHistory}
+        onChanged={() => {
+          // 作り直し・戻すで返事が差し替わるので、鳴っている声は止める。
+          voice.stop();
+          return reloadHistory();
+        }}
         onRewound={setRewoundFrom}
       />
     );
@@ -1571,6 +1608,7 @@ const ChatViewInner = ({
           role={bubble.role}
           text={bubble.text}
           marks={marks}
+          onListen={listenFor(bubble, targetConversationId)}
           onToggle={(kind, value) =>
             toggleMessageMark({ messageId: bubble.id, kind, value }, (cause) =>
               setError((cause as Error).message),
@@ -1581,24 +1619,6 @@ const ChatViewInner = ({
         </MessageActions>
       </>
     );
-  };
-
-  // RIT-211: キャラ応答は自動再生設定に関わらず手動再生できる。スイッチは台詞レイヤにだけ
-  // 載せ、押したらその台詞だけが読み上がる（描写・心の声は読ませない）。
-  const voiceSlotOf = (bubble: ChatBubble) => {
-    if (bubble.role !== "assistant" || !bubble.text || bubble.pending) return undefined;
-    const bubbleKey = bubble.id ?? `t${bubble.turn ?? 0}`;
-    return (layerText: string, layerIndex: number) => {
-      const key = `${bubbleKey}:l${layerIndex}`;
-      return (
-        <VoiceButton
-          playing={voiceKey === key}
-          busy={false}
-          onPlay={() => void playVoice(key, layerText)}
-          onStop={stopVoice}
-        />
-      );
-    };
   };
 
   const restoreRewound = async () => {
@@ -1738,8 +1758,15 @@ const ChatViewInner = ({
     return true;
   };
 
+  // 「全部表示」で一度に出した塊も、出た時に鳴らす（小出しの予定を待たずに出ただけなので）。
   const showAllReveal = () => {
-    if (flushRevealRest()) setPhase("idle");
+    const turn = activeTurn.current;
+    const texts = revealTexts.current;
+    const shown = shownCount.current;
+    if (!flushRevealRest()) return;
+    setPhase("idle");
+    if (turn === null || texts === null) return;
+    texts.slice(shown).forEach((text, offset) => autoplayChunk(turn, shown + offset, text));
   };
 
   // 「止める」（部品 D）。止めるの結果は押した時の状態で変わる（FR-9）。
@@ -1920,6 +1947,7 @@ const ChatViewInner = ({
       baseTurn: nextTurn.current,
       accepted: false,
     };
+    voice.beforeSend(turn);
     try {
       if (newConversationKey) {
         localStorage.setItem(
@@ -1949,7 +1977,6 @@ const ChatViewInner = ({
     // HTTP 200 が返った時点で部屋の受付が確実に在る。開き直しの自動再接続に使う印。
     // 音声通話は sendText の解決を返答確定の合図に使うので、ここで consume を待ち切る（RIT-213）。
     await consume(turn, abort.signal);
-    void maybeAutoplay();
     return "sent";
   };
 
@@ -2141,6 +2168,31 @@ const ChatViewInner = ({
     );
   };
 
+  // 「＋」の「声で聞く」は、いちばん新しい台詞の在る返事。小出しの途中は行の id が無いので画面の泡から取る。
+  const lastSpokenIndex = visibleBubbles.findLastIndex(
+    (bubble) => isPlayableAssistant(bubble) && hasSpokenLine(bubble.text),
+  );
+  const listenLatest = () => {
+    const latest = visibleBubbles[lastSpokenIndex];
+    const target = conversationId.current ?? "new";
+    voice.listen(
+      bubbleReplyKey(target, latest) ?? `${target}:${nextTurn.current}:latest`,
+      latest.text,
+      { latest: true },
+    );
+  };
+  const voiceCardFor = (bubble: ChatBubble, index: number) => {
+    const replyKey =
+      conversationId.current === null ? null : bubbleReplyKey(conversationId.current, bubble);
+    if (!voice.failedUnder(replyKey, index === lastSpokenIndex)) return null;
+    return (
+      <VoiceErrorCard
+        afterStart={voice.state.status === "failed" && voice.state.failedAfterStart}
+        onRetry={voice.retry}
+      />
+    );
+  };
+
   return (
     <div className="v2-chat" data-hide-inner={!showInner} ref={rootRef}>
       <TalkPortrait src={characterAvatar} />
@@ -2219,13 +2271,13 @@ const ChatViewInner = ({
                 text={bubble.text}
                 characterName={characterName}
                 streaming={bubble.pending}
-                voiceSlot={voiceSlotOf(bubble)}
               />
               {learnedLinkFor(bubble, index)}
             </div>
             <div className="v2-talk-bubble-controls">
               {bubbleControls(bubble, index === lastAssistantIndex)}
             </div>
+            {voiceCardFor(bubble, index)}
           </div>
         ))}
         <ShowWhen when={marker !== null}>
@@ -2236,6 +2288,11 @@ const ChatViewInner = ({
           <StoppedMarker />
         </ShowWhen>
       </ChatMessageLog>
+      <VoiceStatusBar
+        state={voice.state}
+        name={shortCharacterName(characterName)}
+        onStop={voice.stop}
+      />
       <ChatFooter
         trayContent={
           <>
@@ -2344,6 +2401,7 @@ const ChatViewInner = ({
         replyStyle={replyStyle}
         handedness={handedness}
         onCall={() => onCallOpen?.()}
+        onListenLatest={lastSpokenIndex < 0 ? null : listenLatest}
       />
       <CallLayer
         open={callOpen}

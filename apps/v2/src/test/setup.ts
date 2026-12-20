@@ -11,6 +11,13 @@ if (typeof HTMLDialogElement !== "undefined") {
   };
 }
 
+// jsdom は音の再生を実装しておらず、呼ぶたびに「Not implemented」を出して undefined を返す。
+// 会話画面は送信のたびに鳴らし手の許しを取る（RIT-211）ので、鳴らない身代わりを置く。
+if (typeof HTMLMediaElement !== "undefined") {
+  HTMLMediaElement.prototype.play = () => Promise.resolve();
+  HTMLMediaElement.prototype.pause = () => {};
+}
+
 // cloudflare:workers は Vitest では解決できんので全試験へ既定の身代わりを置く。
 // waitUntil・DurableObject・env の形が要る試験は各ファイルの vi.mock が上書きする。
 vi.mock("cloudflare:workers", () => ({

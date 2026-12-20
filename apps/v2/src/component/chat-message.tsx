@@ -9,9 +9,6 @@ export type ChatMessageProps = {
   text: string;
   characterName: string;
   streaming?: boolean;
-  // 台詞レイヤにだけ載せる音声ボタンの差し込み口。本人の言葉だけ読み上げるため、
-  // 描写や心の声にはスイッチを付けない。
-  voiceSlot?: (layerText: string, layerIndex: number) => ReactNode;
 };
 
 const MAX_UNBROKEN_EMOJI_CODE_POINTS = 16;
@@ -76,13 +73,7 @@ const InnerLayer = ({ text }: { text: string }) => {
   );
 };
 
-export const ChatMessage = ({
-  role,
-  text,
-  characterName,
-  streaming = false,
-  voiceSlot,
-}: ChatMessageProps) => {
+export const ChatMessage = ({ role, text, characterName, streaming = false }: ChatMessageProps) => {
   if (role === "user") {
     return (
       <div className="v2-message v2-message--user" role="group" aria-label="あなたのメッセージ">
@@ -115,7 +106,6 @@ export const ChatMessage = ({
             <p className="v2-message-text">
               <ChatMessageText text={layer.text} />
             </p>
-            {layer.kind === "dialogue" ? voiceSlot?.(layer.text, index) : null}
           </div>
         ),
       )}
