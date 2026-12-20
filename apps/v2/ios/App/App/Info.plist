@@ -78,5 +78,10 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<!-- 音声通話の聞き取りにマイクと端末の音声認識を使う（#462 段階 3）。この説明が無いと iOS は許可を求めた所でアプリを落とす。 -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>キャラクターと電話で話す時に、あなたの声を聞き取るために使います。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>キャラクターと電話で話す時に、あなたの声を文字にするために使います。</string>
 </dict>
 </plist>

@@ -104,4 +104,76 @@ describe("音声通話の送受話ループ", () => {
     expect(recognitions.length).toBe(2);
     view.unmount();
   });
+
+  it("マイクの許可が無い時は聞き直さずに止め、理由を返す", async () => {
+    const view = await startCall({
+      sendText: vi.fn(async () => {}),
+      latestAssistant: () => undefined,
+      playVoice: vi.fn(),
+    });
+
+    await act(async () => {
+      recognitions[0].onerror?.({ error: "not-allowed" });
+      await Promise.resolve();
+    });
+
+    expect(view.result.current.state).toBe("idle");
+    expect(view.result.current.error).toContain("許可");
+    // 許可が無いまま認識を張り直し続けない。
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    });
+    expect(recognitions.length).toBe(1);
+
+    // かけ直すと理由は消え、もう一度聞き取りを始める。
+    await act(async () => {
+      view.result.current.start();
+    });
+    expect(view.result.current.error).toBeNull();
+    expect(recognitions.length).toBe(2);
+    view.unmount();
+  });
+
+  it("一時的な聞き取りの失敗は理由を出さずに聞き直す", async () => {
+    const view = await startCall({
+      sendText: vi.fn(async () => {}),
+      latestAssistant: () => undefined,
+      playVoice: vi.fn(),
+    });
+
+    await act(async () => {
+      recognitions[0].onerror?.({ error: "network" });
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    });
+
+    expect(view.result.current.error).toBeNull();
+    expect(view.result.current.state).toBe("listening");
+    expect(recognitions.length).toBe(2);
+    view.unmount();
+  });
+
+  it("切ってすぐかけ直しても、前の回の聞き直しで認識が二本立たない", async () => {
+    const view = await startCall({
+      sendText: vi.fn(async () => {}),
+      latestAssistant: () => undefined,
+      playVoice: vi.fn(),
+    });
+
+    await act(async () => {
+      recognitions[0].onerror?.({ error: "network" });
+      await Promise.resolve();
+    });
+    // 聞き直しの時計が残っている間に切ってかけ直す。
+    await act(async () => {
+      view.result.current.stop();
+      view.result.current.start();
+    });
+    expect(recognitions.length).toBe(2);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    });
+
+    expect(recognitions.length).toBe(2);
+    view.unmount();
+  });
 });
