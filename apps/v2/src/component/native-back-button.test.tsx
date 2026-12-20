@@ -4,12 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 
 const app = vi.hoisted(() => {
   const state: {
-    listener: ((event: { canGoBack: boolean }) => void) | null;
+    listener: (() => void) | null;
+    canGoBack: boolean;
+    back: Mock<() => void>;
     remove: Mock<() => Promise<void>>;
     minimizeApp: Mock<() => Promise<void>>;
     native: boolean;
   } = {
     listener: null,
+    canGoBack: false,
+    back: vi.fn(),
     remove: vi.fn(async () => {}),
     minimizeApp: vi.fn(async () => {}),
     native: true,
@@ -19,14 +23,18 @@ const app = vi.hoisted(() => {
 
 vi.mock("@capacitor/app", () => ({
   App: {
-    addListener: vi.fn(
-      async (_event: string, listener: (event: { canGoBack: boolean }) => void) => {
-        app.listener = listener;
-        return { remove: app.remove };
-      },
-    ),
+    addListener: vi.fn(async (_event: string, listener: () => void) => {
+      app.listener = listener;
+      return { remove: app.remove };
+    }),
     minimizeApp: app.minimizeApp,
   },
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+  useRouter: () => ({
+    history: { canGoBack: () => app.canGoBack, back: app.back },
+  }),
 }));
 
 vi.mock("../lib/native-platform", () => ({
@@ -42,6 +50,8 @@ const flush = async () => {
 describe("アプリの戻る操作", () => {
   beforeEach(() => {
     app.listener = null;
+    app.canGoBack = false;
+    app.back.mockClear();
     app.native = true;
     app.remove.mockClear();
     app.minimizeApp.mockClear();
@@ -51,26 +61,26 @@ describe("アプリの戻る操作", () => {
     vi.restoreAllMocks();
   });
 
-  it("戻れる時は画面の履歴を戻す", async () => {
-    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+  it("画面の行き来で戻れる時は、その履歴を戻す", async () => {
+    app.canGoBack = true;
     render(<NativeBackButton />);
     await flush();
 
-    app.listener?.({ canGoBack: true });
+    app.listener?.();
 
-    expect(back).toHaveBeenCalledTimes(1);
+    expect(app.back).toHaveBeenCalledTimes(1);
     expect(app.minimizeApp).not.toHaveBeenCalled();
   });
 
-  it("最初の画面ではアプリを畳む", async () => {
-    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+  it("本番の最初の画面ではアプリを畳む（WebView に同梱の最初の画面が残っていても戻らない）", async () => {
+    app.canGoBack = false;
     render(<NativeBackButton />);
     await flush();
 
-    app.listener?.({ canGoBack: false });
+    app.listener?.();
 
     expect(app.minimizeApp).toHaveBeenCalledTimes(1);
-    expect(back).not.toHaveBeenCalled();
+    expect(app.back).not.toHaveBeenCalled();
   });
 
   it("外れる時は知らせを外す", async () => {
