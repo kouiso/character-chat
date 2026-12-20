@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createVoiceTestDb } from "./voice-test-db";
 
-const state = vi.hoisted(() => ({ db: null as unknown }));
+const state = vi.hoisted((): { db: unknown } => ({ db: null }));
 
 vi.mock("./platform", () => ({
   getPlatform: vi.fn(async () => ({ env: { DB: state.db } })),

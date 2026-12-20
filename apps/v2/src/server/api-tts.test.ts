@@ -2,6 +2,7 @@
 // RIT-210: 読み上げ API。試し聞きの値・保存値で話者と合成の値が決まる／none と空の接続先は
 // 合成せず 503（localhost へ倒れない）／読み上げ機の失敗・打ち切り・届かないを符号で分ける。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { createVoiceTestDb } from "./voice-test-db";
 
@@ -13,9 +14,9 @@ const PRESETS = JSON.stringify({
   crisp: { engine: "voicevox", speakerId: "2" },
 });
 
-const state = vi.hoisted(() => ({
-  db: null as unknown,
-  env: {} as Record<string, string | undefined>,
+const state = vi.hoisted((): { db: unknown; env: Record<string, string | undefined> } => ({
+  db: null,
+  env: {},
 }));
 
 vi.mock("./platform", () => ({
@@ -70,7 +71,10 @@ const post = (body: unknown) =>
 
 const synthBody = () => {
   const call = calls.find((c) => c.url.includes("/synthesis"));
-  return JSON.parse(String(call?.init?.body)) as Record<string, number>;
+  // 合成の本文には読み上げ機の他の項目も入る。試験が見る 3 つの数だけを確かめて取り出す。
+  return z
+    .object({ speedScale: z.number(), pitchScale: z.number(), intonationScale: z.number() })
+    .parse(JSON.parse(String(call?.init?.body)));
 };
 
 let sqlite: ReturnType<typeof createVoiceTestDb>["sqlite"];

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { z } from "zod";
+
 import {
+  type AudioLike,
   createVoicePlayer,
   SYNTH_TIMEOUT_MS,
   type VoicePlayer,
@@ -8,13 +11,12 @@ import {
   type VoiceSegment,
 } from "./voice-player";
 
-type FakeAudio = {
-  src: string;
-  onended: (() => void) | null;
-  onerror: (() => void) | null;
-  play: ReturnType<typeof vi.fn>;
-  pause: ReturnType<typeof vi.fn>;
+type FakeAudio = AudioLike & {
+  play: ReturnType<typeof vi.fn<() => Promise<void>>>;
+  pause: ReturnType<typeof vi.fn<() => void>>;
 };
+
+const ttsBody = z.object({ text: z.string() });
 
 type Call = {
   text: string;
@@ -42,7 +44,7 @@ const deps = (): VoicePlayerDeps => ({
   fetch: vi.fn(
     (_input: RequestInfo | URL, init?: RequestInit) =>
       new Promise<Response>((resolve, reject) => {
-        const body = JSON.parse(String(init?.body)) as { text: string };
+        const body = ttsBody.parse(JSON.parse(String(init?.body)));
         const signal = init?.signal ?? new AbortController().signal;
         signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
         calls.push({ text: body.text, signal, resolve });
@@ -53,11 +55,11 @@ const deps = (): VoicePlayerDeps => ({
       src: "",
       onended: null,
       onerror: null,
-      play: vi.fn(() => playImpl()),
-      pause: vi.fn(),
+      play: vi.fn<() => Promise<void>>(() => playImpl()),
+      pause: vi.fn<() => void>(),
     };
     audios.push(audio);
-    return audio as unknown as ReturnType<VoicePlayerDeps["createAudio"]>;
+    return audio;
   },
   createObjectURL: () => {
     urlCount += 1;
@@ -85,7 +87,7 @@ const answer = async (index: number, res: Response = wav()) => {
 };
 
 const end = async () => {
-  audios[0].onended?.();
+  audios[0].onended?.(new Event("ended"));
   await flush();
 };
 

@@ -33,13 +33,16 @@ describe("通話の画面の動き", () => {
 
   beforeEach(() => {
     recognitions = [];
-    (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = class {
-      constructor() {
-        const rec = new FakeRecognition();
-        recognitions.push(rec);
-        return rec;
-      }
-    };
+    vi.stubGlobal(
+      "SpeechRecognition",
+      class {
+        constructor() {
+          const rec = new FakeRecognition();
+          recognitions.push(rec);
+          return rec;
+        }
+      },
+    );
     // 通話は残り時間を照会せずに始まる（課金の無料枠は外した）。照会が戻れば検査で落ちる。
     vi.stubGlobal(
       "fetch",
@@ -53,7 +56,6 @@ describe("通話の画面の動き", () => {
     cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
-    delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
   });
 
   const makeDeps = (overrides: Partial<VoiceCallDeps> = {}) => {

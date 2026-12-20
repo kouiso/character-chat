@@ -37,10 +37,11 @@ export type VoicePlayer = {
   resetPlayed: () => void;
 };
 
-type AudioLike = Pick<HTMLAudioElement, "play" | "pause"> & {
+// 試験の偽物も同じ形で作れるよう、使う分だけの形にする（HTMLAudioElement はこれを満たす）。
+export type AudioLike = Pick<HTMLAudioElement, "play" | "pause"> & {
   src: string;
-  onended: ((this: GlobalEventHandlers, ev: Event) => unknown) | null;
-  onerror: OnErrorEventHandler;
+  onended: ((ev: Event) => unknown) | null;
+  onerror: ((ev: Event | string) => unknown) | null;
 };
 
 export type VoicePlayerDeps = {

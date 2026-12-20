@@ -29,12 +29,12 @@ export const createVoiceTestDb = () => {
         bindings = values;
         return statement;
       },
-      first: async <T>() => (sqlite.prepare(query).get(...bindings) as T | undefined) ?? null,
+      first: async () => sqlite.prepare(query).get(...bindings) ?? null,
       run: async () => {
         sqlite.prepare(query).run(...bindings);
         return { success: true };
       },
-      all: async <T>() => ({ results: sqlite.prepare(query).all(...bindings) as T[] }),
+      all: async () => ({ results: sqlite.prepare(query).all(...bindings) }),
     };
     return statement;
   };

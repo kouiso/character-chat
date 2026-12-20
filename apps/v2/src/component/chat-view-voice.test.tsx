@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { writeChatSession } from "../lib/chat-session";
 import { voicePlayer } from "../lib/voice-player";
@@ -8,6 +9,15 @@ import { ChatView } from "./chat-view";
 import type { ChatSseEvent } from "../lib/sse-events";
 
 type TtsCall = { text: string; signal: AbortSignal | undefined };
+
+const ttsBody = z.object({ text: z.string() });
+
+// 発言の行は closest で取るので、要素であることを確かめてから使う。
+const turnRow = (text: string): HTMLElement => {
+  const row = screen.getByText(text).closest(".v2-turn-row");
+  if (!(row instanceof HTMLElement)) throw new Error(`発言の行が見つからない: ${text}`);
+  return row;
+};
 
 const judge = {
   ok: true,
@@ -63,7 +73,7 @@ const stubServer = ({
     const path = String(url);
     if (path === "/api/settings") return Response.json({ voiceAutoplay: autoplay });
     if (path === "/api/tts") {
-      const body = JSON.parse(String(init?.body)) as { text: string };
+      const body = ttsBody.parse(JSON.parse(String(init?.body)));
       ttsCalls.push({ text: body.text, signal: init?.signal ?? undefined });
       return ttsStatus === 200
         ? new Response(new Blob(["RIFF"], { type: "audio/wav" }))
@@ -169,8 +179,8 @@ describe("会話画面の声（RIT-211）", () => {
     render(<ChatView characterId="a" characterName="霜月 鈴" />);
     await screen.findByText("こっち向いて。");
     expect(screen.queryByRole("button", { name: "この返事を声で聞く" })).toBeNull();
-    const row = screen.getByText("こっち向いて。").closest(".v2-turn-row");
-    fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "発言の操作" }));
+    const row = turnRow("こっち向いて。");
+    fireEvent.click(within(row).getByRole("button", { name: "発言の操作" }));
     fireEvent.click(screen.getByRole("button", { name: "声で聞く" }));
     await waitFor(() => expect(ttsCalls.map((call) => call.text)).toEqual(["こっち向いて。"]));
   });
@@ -210,7 +220,7 @@ describe("会話画面の声（RIT-211）", () => {
     stubServer({ autoplay: false, history: savedHistory });
     render(<ChatView characterId="a" characterName="霜月 鈴" />);
     await screen.findByText("こっち向いて。");
-    const row = screen.getByText("こっち向いて。").closest(".v2-turn-row") as HTMLElement;
+    const row = turnRow("こっち向いて。");
     fireEvent.click(within(row).getByRole("button", { name: "発言の操作" }));
     fireEvent.click(screen.getByRole("button", { name: "声で聞く" }));
     const card = await within(row).findByRole("alert");
