@@ -191,10 +191,10 @@ export const StartSheet = ({
       )}
       {load.phase === "ready" && (
         <div className="v2-start-body">
-          {/* 始められなかった後は選び直せないようにする。送った受付が残っているので、違う文を
-              送ると二重の受付になる。「もう一度」は同じ受付を送り直し、選び直しは閉じて
+          {/* 送っている間と始められなかった後は選び直せないようにする。送った受付が残るので、
+              違う文を送ると二重の受付になる。「もう一度」は同じ受付を送り直し、選び直しは閉じて
               トークの「入力に戻す」から（受付の取り下げを部屋に確かめてから）始める。 */}
-          <fieldset className="v2-start-choices" disabled={startFailed !== null}>
+          <fieldset className="v2-start-choices" disabled={starting || startFailed !== null}>
             {load.openings.map((opening) => (
               <button
                 key={`${opening.scene}:${opening.relation}`}

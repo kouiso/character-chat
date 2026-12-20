@@ -139,6 +139,27 @@ describe("StartSheet（板 Start）", () => {
     // 入力が残っている（板「入れた内容は残っています」）ことを、選んだ立場で確かめる。
     expect(screen.getByText("王様").getAttribute("aria-pressed")).toBe("true");
   });
+
+  it("送っている間は選び直せない（送った受付と違う文にならないように）", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(openings), { status: 200 }),
+    );
+    let finish: (ok: boolean) => void = () => {};
+    const pending = new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+    renderSheet(vi.fn(() => pending));
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() => screen.getByText("始めています"));
+    expect(screen.getByText("ふつうに話しかける").closest("button")).toBeDisabled();
+    expect(screen.getByText("休みの前の夜、いつもの居酒屋で").closest("button")).toBeDisabled();
+    finish(false);
+    await waitFor(() => screen.getByText("会話を始められませんでした。入れた内容は残っています。"));
+    // 失敗の後も選び直せない。「もう一度」は同じ受付を送り直すだけ。
+    expect(screen.getByText("ふつうに話しかける").closest("button")).toBeDisabled();
+  });
 });
 
 describe("composeStartText（初手へ渡す文）", () => {
