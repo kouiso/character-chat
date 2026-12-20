@@ -52,11 +52,17 @@ describe("splitVoiceSegments の声の調子（RIT-212）", () => {
     ).toEqual([{ text: "やった！", tone: "joy" }, { text: "でもね" }]);
   });
 
-  it("normal と 6 語に無いしるしは tone を付けない（ふだんの声）", () => {
-    expect(splitVoiceSegments("<tone>normal</tone><dialogue>おはよう</dialogue>")).toEqual(
-      plain("おはよう"),
-    );
-    expect(splitVoiceSegments("<tone>甘え</tone><dialogue>ねえ</dialogue>")).toEqual(plain("ねえ"));
+  it("normal と 6 語に無いしるしは normal を付ける（toneSpeakers.normal の話者を選べるように）", () => {
+    expect(splitVoiceSegments("<tone>normal</tone><dialogue>おはよう</dialogue>")).toEqual([
+      { text: "おはよう", tone: "normal" },
+    ]);
+    expect(splitVoiceSegments("<tone>甘え</tone><dialogue>ねえ</dialogue>")).toEqual([
+      { text: "ねえ", tone: "normal" },
+    ]);
+  });
+
+  it("しるしの無い台詞は tone を付けない", () => {
+    expect(splitVoiceSegments("<dialogue>おはよう</dialogue>")).toEqual(plain("おはよう"));
   });
 
   it("しるしの語は読み上げる文に入らない", () => {

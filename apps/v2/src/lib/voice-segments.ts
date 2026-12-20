@@ -50,7 +50,8 @@ export const splitVoiceSegments = (text: string): VoiceLine[] =>
   messageLayers(text, false)
     .filter((layer) => layer.kind === "dialogue")
     .flatMap((layer) => {
-      const tone = layer.tone && layer.tone !== "normal" ? { tone: layer.tone } : {};
+      // normal も渡す。差分は 0 でも、toneSpeakers.normal の話者を選ぶのに要るため。
+      const tone = layer.tone ? { tone: layer.tone } : {};
       return sentencesOf(stripTags(layer.text))
         .map((sentence) => sentence.trim())
         .filter((sentence) => sentence.length > 0)

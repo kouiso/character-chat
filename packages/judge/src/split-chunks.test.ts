@@ -74,6 +74,12 @@ describe("chunk: 入れ子・閉じ無しの <response>", () => {
     ]);
   });
 
+  it("閉じていないしるしで終わった返事は、しるしの書きかけを塊にしない", () => {
+    expect(chunk("<dialogue>こんばんは</dialogue>\n\n<tone>whi")).toEqual([
+      "<dialogue>こんばんは</dialogue>",
+    ]);
+  });
+
   it("台詞の前に無い独りのしるしは捨てる", () => {
     const raw =
       "<action>鈴は笑った。</action>\n\n<tone>whisper</tone>\n\n<inner>（どうしよう）</inner>";

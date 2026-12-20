@@ -96,4 +96,13 @@ describe("messageLayers の声の調子のしるし（RIT-212）", () => {
       { kind: "inner", text: "D" },
     ]);
   });
+
+  it("心の声の終わりに置かれたしるしは、次の台詞へ持ち越さない", () => {
+    expect(
+      messageLayers("<inner>C<tone>whisper</tone></inner><dialogue>D</dialogue>", false),
+    ).toEqual([
+      { kind: "inner", text: "C" },
+      { kind: "dialogue", text: "D" },
+    ]);
+  });
 });

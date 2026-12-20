@@ -37,6 +37,8 @@ type LayerState = {
   cursor: number;
   insideLayer: boolean;
   insideTone: boolean;
+  // 描写や心の声の中で開いたしるし。閉じても次の台詞へ持ち越さない。
+  toneInLayer: boolean;
   pendingTone: Tone | null;
   pendingWhitespace: string;
 };
@@ -58,12 +60,15 @@ const append = (state: LayerState, end: number) => {
 // <tone> の中身は層にせず、閉じた時に次の台詞へのしるしとして持つ。
 const readToneTag = (state: LayerState, index: number, closing: boolean) => {
   if (closing) {
-    if (state.insideTone) state.pendingTone = toTone(state.source.slice(state.cursor, index));
+    if (state.insideTone && !state.toneInLayer) {
+      state.pendingTone = toTone(state.source.slice(state.cursor, index));
+    }
     state.insideTone = false;
     return;
   }
   append(state, index);
   state.insideTone = true;
+  state.toneInLayer = state.insideLayer;
   // 描写や心の声の中に置かれたしるしは効く先が無い。層の種類は変えず、しるしだけ捨てる
   //（台詞へ変えると心の声が台詞として見え、読み上げられてしまう）。
   if (!state.insideLayer) state.kind = "dialogue";
@@ -88,6 +93,7 @@ export const messageLayers = (text: string, streaming: boolean): MessageLayer[] 
     cursor: 0,
     insideLayer: false,
     insideTone: false,
+    toneInLayer: false,
     pendingTone: null,
     pendingWhitespace: "",
   };

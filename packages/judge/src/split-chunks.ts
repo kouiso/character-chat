@@ -1,11 +1,11 @@
+import { stripToneTags } from "./tone";
+
 // </action> </dialogue> </inner> の直後、または空行で切る。タグ途中では切らん。
 // タグの中身に空行（台詞中の間など）が入ることがあるため、まずタグブロック単位で
 // 丸ごと1チャンクとして抜き出し、タグの外に残った地の文だけを空行で分ける。
 // 台詞の前の <tone> は声の調子のしるし（RIT-212）で、直後の台詞にだけ効くので同じ塊に入れる。
 const TAG_BLOCK =
   /(?:<tone>[^<]*<\/tone>\s*)?<dialogue>[\S\s]*?<\/dialogue>|<(action|inner)>[\S\s]*?<\/\1>/g;
-// 台詞の前に無いしるしは効く先が無い。残すと独りの塊になって画面に「whisper」と出るので捨てる。
-const LONE_TONE = /<tone>[^<]*<\/tone>/g;
 
 // 出力契約（@v2/prompt v0001）は全体を <response>…</response> で包む。包みはチャンクの
 // 中身やないので剥がしてから切る。剥がさんと "<response>" だけの断片が独立チャンクになり、
@@ -22,9 +22,10 @@ const unwrapResponse = (raw: string): string => {
   return body.replace(DANGLING_RESPONSE_TAG, "");
 };
 
+// 台詞の前に無いしるし・閉じていないしるしは効く先が無い。残すと独りの塊になって画面に
+// 「whisper」と出たり、形の検査で落ちて要らん書き直しが走ったりするので、剥がしてから切る。
 const splitPlain = (text: string): string[] =>
-  text
-    .replace(LONE_TONE, "")
+  stripToneTags(text)
     .split(/\n{2,}/)
     .map((piece) => piece.trim())
     .filter((piece) => piece.length > 0);

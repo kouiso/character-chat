@@ -55,4 +55,9 @@ describe("stripToneTags", () => {
     expect(stripToneTags("<tone>whisper<dialogue>あ</dialogue>")).toBe("<dialogue>あ</dialogue>");
     expect(stripToneTags("あ<tone>whi")).toBe("あ");
   });
+
+  it("文末で名前の途中まで書かれた札も剥がし、前の本文は残す", () => {
+    expect(stripToneTags("こんにちは<tone")).toBe("こんにちは");
+    expect(stripToneTags("こんにちは<to")).toBe("こんにちは");
+  });
 });

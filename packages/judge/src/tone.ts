@@ -10,8 +10,10 @@ export const TONE_BLOCK = /<tone>([^<]*)<\/tone>/g;
 // 札は声の調子のしるしで本文やない。コピー・要約・画像の指示など文を外へ出す所で剥がす。
 // 閉じていない札（途中で切れた返事）も、中身ごと次の札か文末まで剥がす。
 const UNCLOSED_TONE = /<tone>[^<]*(?=<|$)|<\/tone>/g;
+// 生成が札の名前の途中で切れた時（「…<ton」）の書きかけの札も、文末だけ剥がす。
+const TRUNCATED_TONE_TAG = /<\/?t(?:o(?:n(?:e)?)?)?$/;
 export const stripToneTags = (text: string): string =>
-  text.replace(TONE_BLOCK, "").replace(UNCLOSED_TONE, "");
+  text.replace(TONE_BLOCK, "").replace(UNCLOSED_TONE, "").replace(TRUNCATED_TONE_TAG, "");
 
 const isTone = (value: string): value is Tone => TONES.some((tone) => tone === value);
 
