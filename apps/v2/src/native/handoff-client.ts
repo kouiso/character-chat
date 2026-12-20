@@ -89,6 +89,10 @@ export const openToken = async (
 };
 
 // 印の有効期限（JWT の exp、秒）をミリ秒で返す。署名は Access が確かめるので、ここでは読むだけ。
+// 期限ぎりぎりの印で入ると、本番の画面を開いた直後に切れて外のブラウザへ飛ばされる。
+// 本番の画面の側（native-session-guard）も同じ余白で「切れた」とみなし、最初の画面と食い違わんようにする。
+export const SESSION_EXPIRY_MARGIN_MS = 60 * 1000;
+
 export const readTokenExpiry = (token: string): number | undefined => {
   const payload = fromBase64Url(token.split(".")[1] ?? "");
   if (!payload) return undefined;

@@ -2,13 +2,17 @@
 // 印がまだ使える間は本番の画面へ進み、無ければ外のブラウザで受け渡しを頼む。
 // Capacitor の部品は main.ts から渡し、ここは手順だけにしてテストで確かめる。
 
-import { createHandoff, openToken, readCallback, readTokenExpiry } from "./handoff-client";
+import {
+  createHandoff,
+  openToken,
+  readCallback,
+  readTokenExpiry,
+  SESSION_EXPIRY_MARGIN_MS as EXPIRY_MARGIN_MS,
+} from "./handoff-client";
 import type { PendingHandoffStore } from "./pending-handoff-store";
 
 // 依頼は 10 分で捨てる。古い依頼の秘密鍵を持ち続ける理由が無いため。
 const PENDING_LIFETIME_MS = 10 * 60 * 1000;
-// 期限ぎりぎりの印で入ると、本番の画面を開いた直後に切れて外のブラウザへ飛ばされる。
-const EXPIRY_MARGIN_MS = 60 * 1000;
 
 // entering は本番の画面へ移る途中。Access が印を受け付けずに移れんかった時も、この画面に残って
 // やり直せるよう、ボタンを出したままにする。
