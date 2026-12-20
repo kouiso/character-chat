@@ -214,6 +214,22 @@ export type D1TurnStoreOptions = {
   branch?: boolean;
 };
 
+// 板 TalkFirst のヘッダに出す場面と関係。開き口で始めた会話だけ値が入る。
+export const readConversationOpening = async (
+  db: V2Db,
+  conversationId: string,
+): Promise<{ openingScene: string | null; openingRelation: string | null } | null> => {
+  const [row] = await db
+    .select({
+      openingScene: v2ConversationTable.openingScene,
+      openingRelation: v2ConversationTable.openingRelation,
+    })
+    .from(v2ConversationTable)
+    .where(eq(v2ConversationTable.id, conversationId))
+    .limit(1);
+  return row ?? null;
+};
+
 export class ConversationAccessError extends Error {
   constructor() {
     super("会話が見つかりません");

@@ -41,6 +41,10 @@ const historySchema = z.object({
     }),
   ),
   turn: z.number().int(),
+  // 板 TalkFirst のヘッダ。開き口で始めた会話だけ入る。
+  openingScene: z.string().optional(),
+  openingRelation: z.string().optional(),
+  characterBio: z.string().optional(),
   storedTurn: storedTurnSchema.nullable().optional(),
   hasMore: z.boolean().optional(),
   nextBeforeTurn: z.number().int().positive().nullable().optional(),
@@ -279,6 +283,9 @@ export const loadChatHistory = async (
   storedTurn?: StoredTurn | null;
   hasMore: boolean;
   nextBeforeTurn: number | null;
+  openingScene?: string;
+  openingRelation?: string;
+  characterBio?: string;
 }> => {
   const historyQuery = normalizeHistoryQuery(requestIdOrQuery);
   const query = writeHistoryQuery({ conversationId, ...historyQuery });
@@ -304,6 +311,9 @@ export const loadChatHistory = async (
     storedTurn: history.storedTurn,
     hasMore: history.hasMore ?? false,
     nextBeforeTurn: history.nextBeforeTurn ?? null,
+    openingScene: history.openingScene,
+    openingRelation: history.openingRelation,
+    characterBio: history.characterBio,
   };
 };
 

@@ -3371,3 +3371,49 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
     expect(screen.queryByText("始まり方を選ぶ")).toBeNull();
   });
 });
+
+// 板 TalkFirst「はじめての会話」のヘッダ。開き口で始めた会話は、上のバーの下に
+// 場面の行と 役割＋#関係 の行が出る。
+describe("はじめての会話のヘッダ（板 TalkFirst）", () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const stubHeaderFetch = (extra: Record<string, unknown>) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+        Response.json({
+          turn: 2,
+          history: [
+            { id: "m1", turn: 1, role: "user", content: "（朝・駅前のベンチで）" },
+            { id: "m2", turn: 1, role: "assistant", content: "おはようございます" },
+          ],
+          ...extra,
+        }),
+      ),
+    );
+
+  it("開き口で始めた会話は場面と役割と#関係がヘッダに出る", async () => {
+    stubHeaderFetch({
+      openingScene: "朝・駅前のベンチ",
+      openingRelation: "初対面",
+      characterBio: "夜勤明けの看護師",
+    });
+    render(<ChatView characterId="a" characterName="ひなた" initialConversationId="conv-x" />);
+
+    await waitFor(() => screen.getByText("朝・駅前のベンチ"));
+    expect(screen.getByText("夜勤明けの看護師")).toBeInTheDocument();
+    expect(screen.getByText("# 初対面")).toBeInTheDocument();
+  });
+
+  it("ふつうに始めた会話は場面の行が出ない", async () => {
+    stubHeaderFetch({});
+    render(<ChatView characterId="a" characterName="ひなた" initialConversationId="conv-x" />);
+    await waitFor(() => screen.getByText("おはようございます"));
+    expect(screen.queryByText("# 初対面")).toBeNull();
+  });
+});

@@ -12,6 +12,8 @@ import {
   readConversationTurnState,
   readDisplayHistoryPage,
   readD1StoredTurn,
+  readCharacterDetail,
+  readConversationOpening,
   readForeshadowPromptContext,
   updateGenerationProvider,
   type CharacterContent,
@@ -442,6 +444,11 @@ export type ConversationHistory = {
   conversationId: string;
   // 次に保存されるターン番号（= 保存済みターン数 + 1）。
   turn: number;
+  // 板 TalkFirst のヘッダ。開き口で始めた会話だけ入る（ふつうに話しかけた会話は undefined）。
+  openingScene?: string;
+  openingRelation?: string;
+  // ヘッダの役割の行（「夜勤明けの看護師」など）。キャラの bio をそのまま出す。
+  characterBio?: string;
   history: (HistoryMessage & {
     id: string;
     turn: number;
@@ -472,9 +479,16 @@ export const loadHistory = async (input: {
     input.conversationId,
     { beforeTurn: input.beforeTurn, fromTurn: input.fromTurn },
   );
+  // ヘッダの場面・関係は会話の列から。キャラの役割（bio）は今の内容から読む——
+  // 会話固定の版まで遡るとヘッダだけのために版解決が要るので、表示用は現行でよいと割り切る。
+  const opening = await readConversationOpening(db, input.conversationId);
+  const detail = await readCharacterDetail(db, input.characterId, LOCAL_USER_ID);
   return {
     conversationId: input.conversationId,
     turn: display.turn,
+    ...(opening?.openingScene ? { openingScene: opening.openingScene } : {}),
+    ...(opening?.openingRelation ? { openingRelation: opening.openingRelation } : {}),
+    ...(detail?.content.bio ? { characterBio: detail.content.bio } : {}),
     history: display.history.map((row) => ({
       id: row.id,
       turn: row.turn,

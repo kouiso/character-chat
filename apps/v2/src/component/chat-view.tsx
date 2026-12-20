@@ -1101,6 +1101,11 @@ const ChatViewInner = ({
   // 上書きするのを防ぐ。
   const historyPageGeneration = useRef(0);
 
+  const [openingHeader, setOpeningHeader] = useState<{
+    scene?: string;
+    relation?: string;
+    bio?: string;
+  } | null>(null);
   const applyLatestHistory = useCallback((history: LoadedChatHistory) => {
     historyPageGeneration.current += 1;
     nextTurn.current = history.nextTurn;
@@ -1108,6 +1113,14 @@ const ChatViewInner = ({
     setBubbles(history.bubbles);
     setHasOlderHistory(history.hasMore);
     nextBeforeTurnRef.current = history.nextBeforeTurn;
+    // 板 TalkFirst のヘッダ。開き口で始めた会話だけ場面と関係が入る。
+    if (history.openingScene || history.openingRelation || history.characterBio) {
+      setOpeningHeader({
+        scene: history.openingScene,
+        relation: history.openingRelation,
+        bio: history.characterBio,
+      });
+    }
   }, []);
 
   const loadVisibleHistory = useCallback(
@@ -1869,6 +1882,14 @@ const ChatViewInner = ({
       try {
         const history = await loadChatHistory(characterId, saved.conversationId, abort.signal);
         if (abort.signal.aborted) return;
+        // 板 TalkFirst のヘッダ。開き口で始めた会話だけ場面と関係が入る。
+        if (history.openingScene || history.openingRelation || history.characterBio) {
+          setOpeningHeader({
+            scene: history.openingScene,
+            relation: history.openingRelation,
+            bio: history.characterBio,
+          });
+        }
         nextTurn.current = history.nextTurn;
         setHasOlderHistory(history.hasMore);
         nextBeforeTurnRef.current = history.nextBeforeTurn;
@@ -2208,6 +2229,22 @@ const ChatViewInner = ({
           </button>
         </div>
       </header>
+      {openingHeader !== null && (openingHeader.scene || openingHeader.relation) && (
+        <div className="v2-talk-opening">
+          {openingHeader.scene && (
+            <div className="v2-talk-opening-scene">
+              <TalkIcon name="pin" />
+              <span>{openingHeader.scene}</span>
+            </div>
+          )}
+          {(openingHeader.bio || openingHeader.relation) && (
+            <div className="v2-talk-opening-role">
+              {openingHeader.bio && <span>{openingHeader.bio}</span>}
+              {openingHeader.relation && <span># {openingHeader.relation}</span>}
+            </div>
+          )}
+        </div>
+      )}
       <ShowWhen when={startOpen}>
         <StartSheet
           characterId={characterId}
