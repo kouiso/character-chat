@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { findMinorViolation } from "../../functions/api/lib/minor-guard";
 import {
   availableCategoryTags,
   categorizeCharacterTags,
@@ -7,6 +8,7 @@ import {
   characterHasTag,
   CHARACTER_CATEGORIES,
 } from "./character-category";
+import { CHIP_CATEGORIES } from "./character-generator";
 
 describe("categoryOfTag", () => {
   it("キャラ作成の語彙からカテゴリを引ける", () => {
@@ -90,5 +92,24 @@ describe("availableCategoryTags", () => {
     expect(groups.map((group) => group.category.key)).toEqual(
       CHARACTER_CATEGORIES.map((category) => category.key),
     );
+  });
+});
+
+describe("未成年を指す語を選択肢に出さない", () => {
+  // 保存時の検査（minor-guard）と同じ語の一覧を使う。ここで別の一覧を持つと食い違うため。
+  it("キャラ作成の選択肢に、未成年と判定される語が1つも無い", () => {
+    const chips = CHIP_CATEGORIES.flatMap((category) => category.chips);
+
+    const violations = chips.filter((chip) => findMinorViolation([chip]) !== null);
+
+    expect(violations).toEqual([]);
+  });
+
+  it("さがす画面のカテゴリのタグにも、未成年と判定される語が1つも無い", () => {
+    const tags = CHARACTER_CATEGORIES.flatMap((category) => category.tags);
+
+    const violations = tags.filter((tag) => findMinorViolation([tag]) !== null);
+
+    expect(violations).toEqual([]);
   });
 });
