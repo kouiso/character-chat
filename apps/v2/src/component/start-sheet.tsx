@@ -236,18 +236,19 @@ export const StartSheet = ({
             disabled={starting}
             onClick={() => void handleStart()}
           >
-            {starting
-              ? "始めています"
-              : startFailed !== null
-                ? "もう一度"
-                : customOpen
-                  ? "これで話す"
-                  : "話す"}
+            {submitLabel(starting, startFailed !== null, customOpen)}
           </button>
         </div>
       )}
     </TalkSheet>
   );
+};
+
+// 送りのボタンの文（板 Start の状態ごと）。
+const submitLabel = (starting: boolean, failed: boolean, customOpen: boolean): string => {
+  if (starting) return "始めています";
+  if (failed) return "もう一度";
+  return customOpen ? "これで話す" : "話す";
 };
 
 // 「自分で決める」の段（板 Start の立場・主導・態度）。シート本体から切り出して
