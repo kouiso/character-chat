@@ -4,7 +4,8 @@
 // 応答する。Workers 上では localhost エンジンへ届かんので、本番では基本ブラウザ
 // 内蔵 TTS（Web Speech API。v1 と同じ方式）へ倒す。アプリの中では端末の読み上げ部品を使う
 // （#462 段階 3）。Android の WebView には Web Speech API の読み上げが無いため。
-import { TextToSpeech } from "@capacitor-community/text-to-speech";
+import type { TextToSpeechPlugin } from "@capacitor-community/text-to-speech";
+import { registerPlugin } from "@capacitor/core";
 
 import { messageLayers, type LayerKind } from "./message-layers";
 import { nativePluginAvailable } from "./native-platform";
@@ -110,6 +111,10 @@ const browserClip = (text: string, onEnded: () => void): Clip | null => {
     },
   };
 };
+
+// 部品の入口は読み込んだだけで window に触り、Workers の SSR で全ページが落ちる。
+// 呼び口だけを作り、部品の JavaScript は読み込まない（アプリの中では呼び口が本体へつながる）。
+const TextToSpeech = registerPlugin<TextToSpeechPlugin>("TextToSpeech");
 
 // アプリの読み上げ。speak は読み終えた時に解決する。
 const nativeClip = (text: string, onEnded: () => void): Clip | null => {

@@ -23,9 +23,14 @@ export const useVoiceCallSupported = (): boolean =>
     () => false,
   );
 
+type AssistantMessage = { text: string; id?: string; turn?: number };
+
+const assistantKey = (message: AssistantMessage | undefined): string | null =>
+  message ? (message.id ?? `t${message.turn ?? 0}`) : null;
+
 interface VoiceCallDeps {
   sendText: (text: string) => Promise<void>;
-  latestAssistant: () => { text: string; id?: string; turn?: number } | undefined;
+  latestAssistant: () => AssistantMessage | undefined;
   playVoice: (key: string, text: string) => void;
 }
 
@@ -34,13 +39,24 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
   // 許可が無い等で通話を止めた理由。黙って止まると押した人に分からんので見せる。
   const [error, setError] = useState<string | null>(null);
   const active = useRef(false);
+  // 聞き取りの口は通話 1 本につき 1 つ。アプリの部品は端末に 1 つしか無く、作り直すと取り合う。
   const input = useRef<SpeechInput | null>(null);
+  // 聞くたびに進める番号。切った後や次の回に、古い回の結果と時計を混ぜんため。
+  const round = useRef(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const depsRef = useRef(deps);
 
   const setPhase = (next: VoiceCallState) => setState(next);
 
+  const clearRetry = () => {
+    if (retryTimer.current !== null) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+  };
+
   const stop = useCallback(() => {
     active.current = false;
+    round.current += 1;
+    clearRetry();
     input.current?.abort();
     input.current = null;
     setPhase("idle");
@@ -50,15 +66,22 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
   const listenRef = useRef<() => void>(() => {});
   const listen = useCallback(() => listenRef.current(), []);
 
-  const respond = async (transcript: string) => {
+  const listenLater = (ms: number) => {
+    clearRetry();
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      listenRef.current();
+    }, ms);
+  };
+
+  const respond = async (transcript: string, current: number) => {
     setPhase("thinking");
     // 送信前の返答を覚えておく。失敗時に sendText が解けても古い返事を読み直さんため。
-    const before = depsRef.current.latestAssistant();
-    const beforeKey = before ? (before.id ?? `t${before.turn ?? 0}`) : null;
+    const beforeKey = assistantKey(depsRef.current.latestAssistant());
     await depsRef.current.sendText(transcript);
-    if (!active.current) return;
+    if (!active.current || round.current !== current) return;
     const last = depsRef.current.latestAssistant();
-    const lastKey = last ? (last.id ?? `t${last.turn ?? 0}`) : null;
+    const lastKey = assistantKey(last);
     if (last && lastKey !== beforeKey) {
       setPhase("speaking");
       depsRef.current.playVoice(`call-${Date.now()}`, last.text);
@@ -70,34 +93,35 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
 
   const listenBody = () => {
     if (!active.current) return;
-    const next = createSpeechInput();
-    if (!next) {
+    clearRetry();
+    const speech = input.current ?? createSpeechInput();
+    if (!speech) {
       setError(new SpeechInputError("unsupported").message);
       stop();
       return;
     }
-    input.current = next;
+    input.current = speech;
+    round.current += 1;
+    const current = round.current;
     setPhase("listening");
-    next.listen().then(
+    speech.listen().then(
       (transcript) => {
-        if (!active.current || input.current !== next) return;
-        input.current = null;
+        if (!active.current || round.current !== current) return;
         if (!transcript) {
           // 聞き取れずに区切っただけなので、少し置いて聞き直す。
-          setTimeout(() => listenRef.current(), 300);
+          listenLater(300);
           return;
         }
-        void respond(transcript);
+        void respond(transcript, current);
       },
       (failure: unknown) => {
-        if (!active.current || input.current !== next) return;
-        input.current = null;
+        if (!active.current || round.current !== current) return;
         if (failure instanceof SpeechInputError) {
           setError(failure.message);
           stop();
           return;
         }
-        setTimeout(() => listenRef.current(), 800);
+        listenLater(800);
       },
     );
   };
@@ -129,6 +153,8 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
   useEffect(
     () => () => {
       active.current = false;
+      round.current += 1;
+      if (retryTimer.current !== null) clearTimeout(retryTimer.current);
       input.current?.abort();
       setVoiceAutoplaySuppressed(false);
     },

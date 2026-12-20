@@ -45,9 +45,9 @@ v2 を Android・iOS のアプリとして動かす土台。親の課題は #462
 アプリの中の画面（WebView）には Web Speech API の聞き取りが無く（Android の WebView には無く、iOS の WKWebView でも動かない）、Android の WebView には読み上げも無い。アプリの中ではネイティブの部品へ替える（#462 の段階 3）。
 
 - 聞き取りは `@capacitor-community/speech-recognition`、読み上げは `@capacitor-community/text-to-speech`（どちらも Capacitor 8 の系統の 8 系）。
-- 本番の画面の JavaScript が、アプリの中で動いていて部品が入っている時だけ部品を使う（`apps/v2/src/lib/native-platform.ts`）。ウェブ版と、部品の入っていない古いアプリは今までの Web Speech API のまま。古いアプリでは聞き取りが無いので、通話のボタンは出ない。
+- 本番の画面の JavaScript が、アプリの中で動いていて部品が入っている時だけ部品を使う（`apps/v2/src/lib/native-platform.ts`）。部品の JavaScript は読み込まず、型だけを読んで `registerPlugin` で呼び口を作る。text-to-speech の入口は読んだだけで `window` に触り、Workers の SSR で全ページが 500 になるため（`native-plugin-import.test.ts` で固定）。ウェブ版と、部品の入っていない古いアプリは今までの Web Speech API のまま。古いアプリでは聞き取りが無いので、通話のボタンは出ない。
 - Capacitor は `server.allowNavigation` のホストの画面にも部品の呼び口を入れるので、同梱していない本番の画面からも部品を呼べる。
-- 聞き取りの区切り方は端末で違う。Android は自分で区切り、確定の文が少し後から届く。iOS は止めるまで聞き続ける。なので途中の結果を受け、途中の文が 1.2 秒変わらなければこちらから止める。何も聞こえないまま 10 秒たったら一度区切って聞き直す。Android は話し出す前の時間切れでは終わりの知らせを出さずに止まるので、1 秒おきに聞き取りが続いているかを確かめ、止まっていたら聞き直す。手順は `apps/v2/src/lib/speech-input.ts`。
+- 聞き取りの区切り方は端末で違う。Android は自分で区切り、確定の文が少し後から届く。iOS は止めるまで聞き続ける。なので途中の結果を受け、途中の文が 1.2 秒変わらなければこちらから止める。何も聞こえないまま 10 秒たったら一度区切って聞き直す。部品は聞き始めた後の失敗（Android の話し出す前の時間切れ、マイク使用中、通信切れ）を知らせずに止まるので、1 秒おきに聞き取りが続いているかを確かめ、止まっていたら区切って聞き直す。何も聞かずに 3 秒以内で止まる回が 3 回続いたら、聞き直し続けずに通話を止めて理由を出す。どちらの端末も確定の文は止まった知らせの後に届くので、止めた後は次の結果か 1.2 秒の早い方で返す。聞き取りの口は通話 1 本につき 1 つで、部品（端末に 1 つ）を取り合わない。手順は `apps/v2/src/lib/speech-input.ts`。
 - マイクか音声認識の許可が無い時は、通話を止めて理由を通話のボタンの横に出す（ウェブ版も同じ）。
 - 許可の説明文は iOS の `Info.plist`（`NSMicrophoneUsageDescription`・`NSSpeechRecognitionUsageDescription`）。Android の `RECORD_AUDIO` と、聞き取り・読み上げの部品を探すための `queries` は、部品の `AndroidManifest.xml` から合わさる。
 - 聞き取りは iOS・Android とも既定で端末の外（Apple・Google）へ音声を送って文字にする。ウェブ版の Chrome も同じ。

@@ -7,6 +7,7 @@ import {
   NATIVE_FINAL_GRACE_MS,
   NATIVE_NO_SPEECH_MS,
   NATIVE_POLL_MS,
+  NATIVE_QUICK_STOP_LIMIT,
   NATIVE_SILENCE_MS,
   SpeechInputError,
   type NativeRecognizer,
@@ -19,9 +20,12 @@ class FakeRecognizer implements NativeRecognizer {
   listening = true;
   partialListeners = new Set<(text: string) => void>();
   stoppedListeners = new Set<() => void>();
-  // iOS の動き: 止めると確定の結果と終わりの知らせが続けて届く。
+  // 部品の stop で起きること（端末ごとの順序を試験の中で決める）。
   onStop: (() => void) | null = null;
+  // start が解ける時を試験から決めたい時に使う。
+  startGate: Promise<void> | null = null;
   start = vi.fn(async () => {
+    if (this.startGate) await this.startGate;
     if (this.startError) throw this.startError;
   });
   stop = vi.fn(async () => {
@@ -59,11 +63,15 @@ describe("アプリの聞き取り", () => {
     vi.useRealTimers();
   });
 
-  it("iOS: 途中の結果が止んだら止め、確定の文を返す", async () => {
+  it("iOS: 途中の結果が止んだら止め、止まった知らせの後に届く確定の文を返す", async () => {
     const recognizer = new FakeRecognizer();
+    // iOS の部品は stop で先に止まった知らせを出し、その後に確定の結果ともう一度の知らせが届く。
     recognizer.onStop = () => {
-      recognizer.emitPartial("こんにちは、元気？");
       recognizer.emitStopped();
+      queueMicrotask(() => {
+        recognizer.emitPartial("こんにちは、元気？");
+        recognizer.emitStopped();
+      });
     };
     const input = createNativeSpeechInput(recognizer);
     const heard = input.listen();
@@ -81,6 +89,19 @@ describe("アプリの聞き取り", () => {
     // 終わった後は知らせを受けない（次の聞き取りへ混ざらん）。
     expect(recognizer.partialListeners.size).toBe(0);
     expect(recognizer.stoppedListeners.size).toBe(0);
+  });
+
+  it("止めた後に確定が届かなくても、待ちを切って途中の文で返す", async () => {
+    const recognizer = new FakeRecognizer();
+    recognizer.onStop = () => recognizer.emitStopped();
+    const input = createNativeSpeechInput(recognizer);
+    const heard = input.listen();
+    await flush();
+
+    recognizer.emitPartial("またね");
+    await vi.advanceTimersByTimeAsync(NATIVE_SILENCE_MS + NATIVE_FINAL_GRACE_MS);
+
+    await expect(heard).resolves.toBe("またね");
   });
 
   it("Android: 端末が区切った後に届く確定の文を返す", async () => {
@@ -183,6 +204,66 @@ describe("アプリの聞き取り", () => {
     const failure = await heard;
     expect(failure).toBeInstanceOf(Error);
     expect(failure).not.toBeInstanceOf(SpeechInputError);
+  });
+
+  it("許可を確かめている間に切ると、聞き始めない", async () => {
+    const recognizer = new FakeRecognizer();
+    const input = createNativeSpeechInput(recognizer);
+    const settled = vi.fn();
+    void input.listen().then(settled, settled);
+
+    input.abort();
+    await flush();
+    await vi.advanceTimersByTimeAsync(NATIVE_NO_SPEECH_MS);
+
+    expect(recognizer.start).not.toHaveBeenCalled();
+    expect(settled).not.toHaveBeenCalled();
+    // 切った入れ物で聞き直しても聞き始めない。
+    void input.listen();
+    await flush();
+    expect(recognizer.start).not.toHaveBeenCalled();
+  });
+
+  it("聞き始めを待つ間に切ると、始まった所で止める", async () => {
+    const recognizer = new FakeRecognizer();
+    let open = () => {};
+    recognizer.startGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const input = createNativeSpeechInput(recognizer);
+    void input.listen();
+    await flush();
+    expect(recognizer.start).toHaveBeenCalledTimes(1);
+
+    input.abort();
+    const stopsAtAbort = recognizer.stop.mock.calls.length;
+    open();
+    await flush();
+
+    expect(recognizer.stop.mock.calls.length).toBe(stopsAtAbort + 1);
+    expect(recognizer.partialListeners.size).toBe(0);
+  });
+
+  it("何も聞かずにすぐ止まる回が続いたら、聞き直さず理由つきで落ちる", async () => {
+    const recognizer = new FakeRecognizer();
+    const input = createNativeSpeechInput(recognizer);
+    const outcomes: unknown[] = [];
+
+    for (let attempt = 0; attempt < NATIVE_QUICK_STOP_LIMIT; attempt += 1) {
+      recognizer.listening = true;
+      const heard = input.listen().then(
+        (text) => text,
+        (error: unknown) => error,
+      );
+      await flush();
+      // マイク使用中や通信切れでは、部品は知らせを出さずにすぐ止まる。
+      recognizer.listening = false;
+      await vi.advanceTimersByTimeAsync(NATIVE_POLL_MS + NATIVE_FINAL_GRACE_MS);
+      outcomes.push(await heard);
+    }
+
+    expect(outcomes.slice(0, -1)).toEqual(["", ""]);
+    expect(outcomes.at(-1)).toMatchObject({ reason: "interrupted" });
   });
 
   it("通話を切ると聞き取りを止め、知らせを外す", async () => {

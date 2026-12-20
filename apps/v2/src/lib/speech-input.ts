@@ -1,19 +1,20 @@
 // 音声通話の聞き取り口（RIT-213、#462 段階 3）。ウェブは Web Speech API、アプリは
 // ネイティブの聞き取り部品を使う。アプリの WebView には Web Speech API の聞き取りが無いため。
 // 通話の流れ（use-voice-call）はどちらでも「一言聞いて文字で返す」だけを頼る。
-import {
-  SpeechRecognition,
-  type SpeechRecognitionPlugin,
-} from "@capacitor-community/speech-recognition";
+import type { SpeechRecognitionPlugin } from "@capacitor-community/speech-recognition";
+import { registerPlugin } from "@capacitor/core";
 
 import { nativePluginAvailable } from "./native-platform";
 
-export type SpeechInputFailure = "permission" | "microphone" | "unsupported";
+export type SpeechInputFailure = "permission" | "microphone" | "unsupported" | "interrupted";
 
 const FAILURE_MESSAGES: Record<SpeechInputFailure, string> = {
   permission: "マイクか音声認識の許可がありません。端末の設定で許可してください",
   microphone: "マイクが見つかりません",
-  unsupported: "この端末は声の聞き取りに対応していません",
+  // iOS は通信が切れている間も「使えない」と答えるので、端末のせいと決めつけない。
+  unsupported: "今は声の聞き取りを使えません。通信と端末の設定を確かめてください",
+  interrupted:
+    "声の聞き取りが続けて止まりました。マイクを他のアプリが使っていないか、通信を確かめてください",
 };
 
 // 待っても直らない失敗。通話の流れはこれを受けたら聞き直さずに止め、理由を見せる。
@@ -165,15 +166,20 @@ const fromPlugin = (plugin: SpeechRecognitionPlugin): NativeRecognizer => ({
 
 // 話し終わりとみなす無音の長さ。途中の結果が変わらなくなってからの時間で測る。
 export const NATIVE_SILENCE_MS = 1200;
-// 止めた後、確定の結果が届くのを待つ長さ。Android は区切った後に確定が遅れて届く。
+// 止めた・区切った後、確定の結果が届くのを待つ長さ。どちらの端末も確定は止まった知らせの後に届く。
 export const NATIVE_FINAL_GRACE_MS = 1200;
 // 何も聞こえない時に一度区切る長さ。区切った後は通話の流れが聞き直す。
 export const NATIVE_NO_SPEECH_MS = 10_000;
-// 聞き取りが続いているかを確かめる間隔。Android は話し出す前に時間切れで止まっても
-// 終わりの知らせを出さないので、止まっていたら区切って聞き直す。
+// 聞き取りが続いているかを確かめる間隔。部品は聞き始めた後の失敗（話し出す前の時間切れ、
+// マイク使用中、通信切れ）を知らせずに止まるので、止まっていたら区切る。
 export const NATIVE_POLL_MS = 1000;
 // 話し続けても区切る長さ。iOS の聞き取りは 1 分で打ち切られるため、その前に区切る。
 export const NATIVE_MAX_LISTEN_MS = 50_000;
+// 何も聞き取れないまま、この長さより早く止まった回は「失敗で止まった」とみなす。
+// Android の話し出す前の時間切れ（約 5 秒）より短く、すぐ落ちる失敗より長い。
+export const NATIVE_QUICK_STOP_MS = 3000;
+// 失敗で止まった回がこの数だけ続いたら、聞き直し続けずに通話を止めて理由を出す。
+export const NATIVE_QUICK_STOP_LIMIT = 3;
 
 const nativeStartFailure = (error: unknown): Error => {
   const message = error instanceof Error ? error.message : String(error);
@@ -182,8 +188,12 @@ const nativeStartFailure = (error: unknown): Error => {
   return error instanceof Error ? error : new Error(message);
 };
 
+// 通話 1 本につき 1 つ作り、通話の間は使い回す。部品は端末に 1 つしか無く、知らせも共通なので、
+// 入れ物を作り直すと古い回の時計が新しい回を止める。切った（abort）入れ物は二度と聞かない。
 export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInput => {
   let ready = false;
+  let aborted = false;
+  let quickStops = 0;
   let cancelCurrent: (() => void) | null = null;
 
   const prepare = async () => {
@@ -193,10 +203,17 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
     ready = true;
   };
 
+  // 切られた後の listen は解決しないまま捨てる（呼び手はもう結果を見ない）。
+  const never = () => new Promise<string>(() => {});
+
   const listen = async (): Promise<string> => {
+    if (aborted) return never();
     await prepare();
+    if (aborted) return never();
     return new Promise<string>((resolve, reject) => {
+      const startedAt = Date.now();
       let latest = "";
+      let heard = false;
       let ended = false;
       let stopRequested = false;
       let settled = false;
@@ -219,24 +236,37 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
         removers.length = 0;
         cancelCurrent = null;
       };
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        resolve(latest.trim());
-      };
       const fail = (error: Error) => {
         if (settled) return;
         settled = true;
         cleanup();
         reject(error);
       };
+      const finish = () => {
+        if (settled) return;
+        const text = latest.trim();
+        // 何も聞かずにすぐ止まった回が続くのは、部品が聞き始めた後に失敗している印。
+        // 黙って聞き直し続けると、押した人には理由が分からんまま開始音だけが鳴り続ける。
+        const quick = !heard && !stopRequested && Date.now() - startedAt < NATIVE_QUICK_STOP_MS;
+        quickStops = quick ? quickStops + 1 : 0;
+        if (quickStops >= NATIVE_QUICK_STOP_LIMIT) {
+          quickStops = 0;
+          fail(new SpeechInputError("interrupted"));
+          return;
+        }
+        settled = true;
+        cleanup();
+        resolve(text);
+      };
+      const waitForFinal = () => {
+        // 止まった知らせの後に確定が届くので、次の結果か時間切れの早い方で返す。
+        later(NATIVE_FINAL_GRACE_MS, finish);
+      };
       const requestStop = () => {
         if (stopRequested || settled) return;
         stopRequested = true;
         void recognizer.stop().catch(() => {});
-        // 止めても終わりの知らせが来ない時（部品が既に止まっていた等）に備えて待ちを切る。
-        later(NATIVE_FINAL_GRACE_MS, finish);
+        waitForFinal();
       };
 
       cancelCurrent = () => {
@@ -248,8 +278,9 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
       const onPartial = (text: string) => {
         if (settled) return;
         latest = text;
-        // 部品が区切った後に届いた結果は確定なので、そこで返す。
-        if (ended) {
+        if (text.trim()) heard = true;
+        // 止めた後・区切った後に届いた結果は確定なので、そこで返す。
+        if (ended || stopRequested) {
           finish();
           return;
         }
@@ -262,10 +293,7 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
       const onStopped = () => {
         if (settled || ended) return;
         ended = true;
-        // こちらから止めた時は確定が先に届いているので、そのまま返す。
-        // 部品が自分で区切った時は、確定が後から届くのを少し待つ。
-        if (stopRequested && latest) finish();
-        else later(NATIVE_FINAL_GRACE_MS, finish);
+        if (!stopRequested) waitForFinal();
       };
 
       void (async () => {
@@ -277,10 +305,15 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
             return;
           }
           later(NATIVE_NO_SPEECH_MS, () => {
-            if (!latest) requestStop();
+            if (!heard) requestStop();
           });
           later(NATIVE_MAX_LISTEN_MS, requestStop);
           await recognizer.start();
+          // start を待つ間に切られた時、部品は聞き始めた所なので、ここで止める。
+          if (settled) {
+            void recognizer.stop().catch(() => {});
+            return;
+          }
           const poll = () => {
             later(NATIVE_POLL_MS, () => {
               void recognizer.isListening().then(
@@ -306,6 +339,7 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
   return {
     listen,
     abort: () => {
+      aborted = true;
       cancelCurrent?.();
     },
   };
@@ -314,13 +348,16 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
 // --- 選び方 ---
 
 const NATIVE_PLUGIN = "SpeechRecognition";
+// 部品の入口は読み込んだだけで window に触る物があり、Workers の SSR で落ちる。
+// 呼び口だけを作り、部品の JavaScript は読み込まない（アプリの中では呼び口が本体へつながる）。
+const nativeRecognition = registerPlugin<SpeechRecognitionPlugin>(NATIVE_PLUGIN);
 
 export const speechInputSupported = (): boolean =>
   nativePluginAvailable(NATIVE_PLUGIN) || recognitionCtor() !== null;
 
 export const createSpeechInput = (): SpeechInput | null => {
   if (nativePluginAvailable(NATIVE_PLUGIN)) {
-    return createNativeSpeechInput(fromPlugin(SpeechRecognition));
+    return createNativeSpeechInput(fromPlugin(nativeRecognition));
   }
   const Ctor = recognitionCtor();
   return Ctor ? createWebSpeechInput(Ctor) : null;
