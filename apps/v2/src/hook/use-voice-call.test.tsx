@@ -285,6 +285,37 @@ describe("通話の画面の動き", () => {
     expect(recognitions[0]?.abort).toHaveBeenCalled();
   });
 
+  it("返事を 120 秒待っても届かなければ、届かなかったにして後から来た返事は読まない", async () => {
+    vi.useFakeTimers();
+    let resolveSend: (value: SendOutcome) => void = () => {};
+    const harness = makeDeps({
+      sendText: vi.fn(
+        () =>
+          new Promise<SendOutcome>((resolve) => {
+            resolveSend = resolve;
+          }),
+      ),
+    });
+    const view = await openCall(harness.deps);
+    await startListening(recognitions[0]);
+    await speak(recognitions[0], "こんにちは");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(view.result.current.view).toBe("thinking_slow");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(105_000);
+    });
+    expect(view.result.current.view).toBe("reply_failed");
+    harness.setAssistant({ text: "遅れた返事", id: "m9", turn: 9 });
+    await act(async () => {
+      resolveSend("sent");
+      await flush();
+    });
+    expect(harness.deps.playVoice).not.toHaveBeenCalled();
+    expect(view.result.current.view).toBe("reply_failed");
+  });
+
   it("返事を待つ間に切ったら、後から届いた返事を読み上げない", async () => {
     let resolveSend: (value: SendOutcome) => void = () => {};
     const harness = makeDeps({

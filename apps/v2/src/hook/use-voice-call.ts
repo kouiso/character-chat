@@ -12,6 +12,7 @@ import {
   initialCallModel,
   RECOVER_MS,
   REPLY_SLOW_MS,
+  REPLY_TIMEOUT_MS,
   shouldListen,
   type CallEvent,
   type CallModel,
@@ -70,6 +71,9 @@ const countAudioOutputs = async (): Promise<number | null> => {
     return null;
   }
 };
+
+const MUTE_ACTIONS = ["togglemicrophone", "pause"];
+const END_ACTIONS = ["hangup", "stop"];
 
 // 車やイヤホンのボタン。対応しない動作名は例外で断られるので、一つずつ試す。
 const setMediaAction = (action: string, handler: (() => void) | null) => {
@@ -253,6 +257,7 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
     }
     if (THINKING.has(next.phase) && !THINKING.has(prev.phase)) {
       later("reply", REPLY_SLOW_MS, () => send({ type: "REPLY_SLOW" }));
+      later("reply", REPLY_TIMEOUT_MS, () => send({ type: "REPLY_FAIL" }));
       // 続けて戻った時は送らない。送ったのは外れる前で、返事はまだ待っている。
       if ((event.type === "HEARD" || event.type === "RETRY") && next.heard) {
         void respond(next.heard, event.type === "RETRY");
@@ -327,17 +332,16 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
     };
     const devices = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
     devices?.addEventListener?.("devicechange", onDeviceChange);
-    // 車やイヤホンのボタンは端末により「再生・一時停止」で届くので、それも消音の切り替えにする。
+    // 車やイヤホンのボタン（RIT-213 FR-6）: マイクの切り替え・一時停止で消音、切る・停止で終える。
     const toggleMute = () => send({ type: "MUTE" });
-    for (const action of ["togglemicrophone", "play", "pause"]) setMediaAction(action, toggleMute);
-    setMediaAction("hangup", () => depsRef.current.onRemoteHangUp());
+    const hangUpRemote = () => depsRef.current.onRemoteHangUp();
+    for (const action of MUTE_ACTIONS) setMediaAction(action, toggleMute);
+    for (const action of END_ACTIONS) setMediaAction(action, hangUpRemote);
     return () => {
       disposed = true;
       window.removeEventListener("offline", onOffline);
       devices?.removeEventListener?.("devicechange", onDeviceChange);
-      for (const action of ["togglemicrophone", "play", "pause", "hangup"]) {
-        setMediaAction(action, null);
-      }
+      for (const action of [...MUTE_ACTIONS, ...END_ACTIONS]) setMediaAction(action, null);
     };
   }, [send]);
 

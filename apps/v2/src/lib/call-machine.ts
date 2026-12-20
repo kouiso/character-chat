@@ -191,5 +191,7 @@ export const CONNECT_SLOW_MS = 5_000;
 export const CONNECT_TIMEOUT_MS = 15_000;
 // 返事を待つ長さの知らせは、会話画面（板 TalkWaiting-3）と同じ 15 秒。
 export const REPLY_SLOW_MS = 15_000;
+// 返事を待ち切る長さ（RIT-213 NFR-7）。過ぎたら「返事が届きませんでした」にしてやり直せるようにする。
+export const REPLY_TIMEOUT_MS = 120_000;
 // 「聞き取れませんでした」を見せておく長さ。
 export const RECOVER_MS = 4_000;
