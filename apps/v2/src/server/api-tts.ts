@@ -6,7 +6,7 @@ import { z } from "zod";
 import { readJsonBody, readStoredVoice } from "./api-voice";
 import { canAccessCharacter } from "./character-access";
 import { getPlatform } from "./platform";
-import { TtsFailure, ttsProviderFor, type TtsFailureCode } from "./tts-provider";
+import { deadlineSignal, TtsFailure, ttsProviderFor, type TtsFailureCode } from "./tts-provider";
 import { presetFor, scalesFor, voiceChoiceSchema } from "./voice-presets";
 
 const json = (status: number, body: Record<string, unknown>): Response =>
@@ -23,6 +23,7 @@ const ttsBodySchema = z.object({
 // 合成を打ち切る長さ（RIT-210 もと未決 3）。
 export const TTS_TIMEOUT_MS = 15_000;
 
+// 届かない（fetch が投げた）は 503。読み上げ機が答えて失敗した 502 と分ける（RIT-210 の API の表）。
 const FAILURE_STATUS: Record<TtsFailureCode, number> = {
   tts_not_configured: 503,
   tts_engine_failed: 502,
@@ -54,7 +55,7 @@ export const handleTtsRequest = async (request: Request): Promise<Response> => {
         tone,
         ...scalesFor(choice),
       },
-      AbortSignal.timeout(TTS_TIMEOUT_MS),
+      deadlineSignal(TTS_TIMEOUT_MS),
     );
   } catch (error) {
     const code = error instanceof TtsFailure ? error.code : "tts_engine_failed";

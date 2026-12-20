@@ -111,6 +111,10 @@ export const useVoiceEditor = (characterId: string, greeting: string | null | un
     return () => clearTimeout(timer);
   }, [undo]);
 
+  // 失敗した「元に戻す」の戻し先。「もう一度」はそれをやり直す（選んでいる値＝戻す前の値を
+  // 保存し直して、戻したつもりの声が残らんため）。保存の失敗の「もう一度」は今の値を保存する。
+  const failedUndo = useRef<{ next: VoiceChoice | null } | null>(null);
+
   const endRound = useCallback(() => {
     if (round.current.slow !== null) clearTimeout(round.current.slow);
     round.current.slow = null;
@@ -133,7 +137,9 @@ export const useVoiceEditor = (characterId: string, greeting: string | null | un
     player.unlock();
     const abort = new AbortController();
     round.current.abort = abort;
-    setSave((state) => (state === "saving" ? state : "idle"));
+    // 保存の失敗の札は消す（試し聞きの札と重ねない）。ただ「元に戻す」の失敗は、やり直す先を
+    // 失うと戻したつもりの声が残るので消さない。
+    if (failedUndo.current === null) setSave((state) => (state === "saving" ? state : "idle"));
     setPreview("waiting");
     round.current.slow = setTimeout(() => {
       setPreview((state) => (state === "waiting" ? "slow" : state));
@@ -154,10 +160,6 @@ export const useVoiceEditor = (characterId: string, greeting: string | null | un
         setPreview(offline ? "offline" : "failed");
       });
   };
-
-  // 失敗した「元に戻す」の戻し先。「もう一度」はそれをやり直す（選んでいる値＝戻す前の値を
-  // 保存し直して、戻したつもりの声が残らんため）。保存の失敗の「もう一度」は今の値を保存する。
-  const failedUndo = useRef<{ next: VoiceChoice | null } | null>(null);
 
   // 保存か、行ごと消す（元に戻す先が「決めていない」の時）。before が在れば、成功で元に戻すを出す。
   const commit = async (next: VoiceChoice | null, before: StoredVoice | null) => {

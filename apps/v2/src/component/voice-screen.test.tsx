@@ -279,7 +279,66 @@ describe("声の画面", () => {
     expect(onBack).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "戻る" }));
     fireEvent.click(screen.getByRole("button", { name: "保存せずに閉じる" }));
-    expect(onBack).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+  });
+
+  it("端末やブラウザの戻る: 変更が在れば確かめ、編集に戻るなら止め、保存せずに閉じるなら通す", async () => {
+    const guard: { fn: (() => Promise<boolean>) | null } = { fn: null };
+    const useGuard = (fn: () => Promise<boolean>) => {
+      guard.fn = fn;
+    };
+    render(
+      <VoiceScreen
+        characterId="c1"
+        characterName="霜月 鈴"
+        onBack={vi.fn()}
+        useLeaveGuard={useGuard}
+      />,
+    );
+    await screen.findByRole("radio", { name: "やわらかい" });
+    const ask = () => {
+      if (guard.fn === null) throw new Error("見張りが渡っていない");
+      return guard.fn();
+    };
+    expect(await ask()).toBe(false);
+    fireEvent.click(screen.getByRole("radio", { name: "明るい" }));
+    let stay: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      stay = ask();
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "編集に戻る" }));
+    expect(await stay).toBe(true);
+    let discard: Promise<boolean> = Promise.resolve(true);
+    act(() => {
+      discard = ask();
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "保存せずに閉じる" }));
+    expect(await discard).toBe(false);
+  });
+
+  it("保存している間は、端末の戻るも見出しの戻るも離れない（確かめも出さない）", async () => {
+    route = async (_url, init) =>
+      (init?.method ?? "GET") === "PUT" ? new Promise<Response>(() => {}) : json(decided);
+    const guard: { fn: (() => Promise<boolean>) | null } = { fn: null };
+    const onBack = vi.fn();
+    render(
+      <VoiceScreen
+        characterId="c1"
+        characterName="霜月 鈴"
+        onBack={onBack}
+        useLeaveGuard={(fn) => {
+          guard.fn = fn;
+        }}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: "明るい" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await screen.findByRole("button", { name: "保存しています" });
+    if (guard.fn === null) throw new Error("見張りが渡っていない");
+    expect(await guard.fn()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onBack).not.toHaveBeenCalled();
   });
 
   it("変更が無ければ、確かめずに戻る", async () => {
@@ -335,6 +394,41 @@ describe("声の画面", () => {
       .filter((c) => c.init?.method === "PUT")
       .map((c) => JSON.parse(String(c.init?.body)).voiceType);
     expect(puts).toEqual(["low", "soft", "soft"]);
+  });
+
+  it("元に戻すが失敗した後に試し聞きしても、もう一度は戻す方をやり直す", async () => {
+    let stored: Stored = decided;
+    let failUndo = true;
+    route = async (url, init) => {
+      const method = init?.method ?? "GET";
+      if (url.includes("/api/tts")) return json({ error: "tts_not_configured" }, 503);
+      if (method !== "PUT") return json(stored);
+      const body = JSON.parse(String(init?.body));
+      if (body.voiceType === "soft" && failUndo) return json({ error: "x" }, 500);
+      stored = { ...body, isDecided: true, updatedAt: 3 };
+      return json(stored);
+    };
+    renderScreen();
+    fireEvent.click(await screen.findByRole("radio", { name: "低め" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    fireEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
+    expect(await screen.findByText("声を保存できませんでした。", { exact: false })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "試し聞き" }));
+    expect(screen.getByText("声を保存できませんでした。", { exact: false })).toBeTruthy();
+    failUndo = false;
+    // 試し聞きが失敗しても、保存の側のボタンは「もう一度」（戻す方のやり直し）のまま。
+    const saveRetry = await waitFor(() => {
+      const button = document.querySelector<HTMLButtonElement>(".v2-voice-save");
+      if (button === null) throw new Error("保存のボタンが無い");
+      expect(button.textContent).toBe("もう一度");
+      return button;
+    });
+    fireEvent.click(saveRetry);
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "やわらかい" }).getAttribute("aria-checked")).toBe(
+        "true",
+      ),
+    );
   });
 
   it("保存の間は選び直せない", async () => {

@@ -1,16 +1,27 @@
 // 「〈名前〉 の声」（RIT-210・板 Voice）。キャラの編集の「声」から入る。
 // 名前と見本の文（最初のひとこと）だけを先に読み、声の設定は画面の中で読む（読み込み中・失敗を板どおり出すため）。
-import { createFileRoute, getRouteApi, notFound, useRouter } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  getRouteApi,
+  notFound,
+  useBlocker,
+  useRouter,
+} from "@tanstack/react-router";
 
 import {
-  ChatErrorState,
   ChatLoadingState,
   ChatUnavailableState,
+  RouteErrorState,
 } from "../../../component/chat-route-state";
 import { VoiceScreen } from "../../../component/voice-screen";
 import { getCharacter } from "../../../server/characters";
 
 const routeApi = getRouteApi("/characters/$id_/voice");
+
+// Android の戻る・ブラウザの戻るでも、保存していない変更を確かめる。
+const useVoiceLeaveGuard = (shouldBlock: () => Promise<boolean>) => {
+  useBlocker({ shouldBlockFn: shouldBlock });
+};
 
 const VoicePage = () => {
   const { character } = routeApi.useLoaderData();
@@ -30,6 +41,7 @@ const VoicePage = () => {
       characterName={character.name}
       greeting={character.greeting}
       onBack={back}
+      useLeaveGuard={useVoiceLeaveGuard}
     />
   );
 };
@@ -41,7 +53,8 @@ export const Route = createFileRoute("/characters/$id_/voice")({
     return { character };
   },
   pendingComponent: ChatLoadingState,
-  errorComponent: ChatErrorState,
+  // 「もう一度」はこの声の画面の読み直し（会話の画面の loader ではない）。
+  errorComponent: () => <RouteErrorState routeId="/characters/$id_/voice" />,
   notFoundComponent: ChatUnavailableState,
   component: VoicePage,
 });

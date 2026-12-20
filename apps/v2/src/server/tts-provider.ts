@@ -35,7 +35,8 @@ export class TtsFailure extends Error {
 
 export interface TtsProvider {
   synthesize: (input: SynthesizeInput, signal: AbortSignal) => Promise<Response>;
-  status: (signal: AbortSignal) => Promise<TtsStatus>;
+  // engines は声の種類の話者が使う読み上げ機。合成が選ぶ接続先と同じ物を確かめる。
+  status: (engines: VoiceEngine[], signal: AbortSignal) => Promise<TtsStatus>;
 }
 
 export interface TtsEnv {
@@ -62,13 +63,15 @@ const baseUrlOf = (env: TtsEnv, engine: VoiceEngine): string | null => {
 };
 
 // 読み上げ機を Cloudflare Access の内側に置く時の鍵。在る時だけ付ける。
-const accessHeaders = (env: TtsEnv): Record<string, string> =>
-  env.V2_TTS_ACCESS_CLIENT_ID && env.V2_TTS_ACCESS_CLIENT_SECRET
-    ? {
-        "CF-Access-Client-Id": env.V2_TTS_ACCESS_CLIENT_ID,
-        "CF-Access-Client-Secret": env.V2_TTS_ACCESS_CLIENT_SECRET,
-      }
-    : {};
+// 鍵を平文で流さないよう、鍵を付ける接続先は https だけを許す（http の誤設定は未設定と同じに扱う）。
+const accessHeaders = (env: TtsEnv, baseUrl: string): Record<string, string> => {
+  if (!env.V2_TTS_ACCESS_CLIENT_ID || !env.V2_TTS_ACCESS_CLIENT_SECRET) return {};
+  if (!baseUrl.startsWith("https://")) throw new TtsFailure("tts_not_configured");
+  return {
+    "CF-Access-Client-Id": env.V2_TTS_ACCESS_CLIENT_ID,
+    "CF-Access-Client-Secret": env.V2_TTS_ACCESS_CLIENT_SECRET,
+  };
+};
 
 const isAbort = (error: unknown): boolean =>
   error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
@@ -86,7 +89,7 @@ const voicevoxProvider = (env: TtsEnv): TtsProvider => ({
   synthesize: async (input, signal) => {
     const baseUrl = baseUrlOf(env, input.engine);
     if (baseUrl === null) throw new TtsFailure("tts_not_configured");
-    const headers = accessHeaders(env);
+    const headers = accessHeaders(env, baseUrl);
     const speaker = encodeURIComponent(input.speakerId);
     // 2 段の合成（audio_query→synthesis）。音声は毎回作り、どこにも残さない。
     const queryRes = await engineFetch(
@@ -112,24 +115,51 @@ const voicevoxProvider = (env: TtsEnv): TtsProvider => ({
       },
       signal,
     );
-    if (!synthRes.ok || synthRes.body === null) throw new TtsFailure("tts_engine_failed");
-    return new Response(synthRes.body, {
+    if (!synthRes.ok) throw new TtsFailure("tts_engine_failed");
+    // 本文を読み切ってから 200 を返す。流しながら返すと、途中の打ち切りが 504 にならず壊れた音声になる。
+    let audio: ArrayBuffer;
+    try {
+      audio = await synthRes.arrayBuffer();
+    } catch (error) {
+      throw new TtsFailure(isAbort(error) || signal.aborted ? "tts_timeout" : "tts_engine_failed");
+    }
+    return new Response(audio, {
       status: 200,
       headers: { "content-type": "audio/wav", "cache-control": "no-store" },
     });
   },
-  status: async (signal) => {
-    const baseUrl = baseUrlOf(env, "voicevox");
-    if (baseUrl === null) return { available: false, reason: "not_configured" };
-    try {
-      const res = await engineFetch(`${baseUrl}/version`, { headers: accessHeaders(env) }, signal);
-      void res.body?.cancel().catch(() => {});
-      return res.ok ? { available: true } : { available: false, reason: "engine_failed" };
-    } catch {
-      return { available: false, reason: "unreachable" };
-    }
+  status: async (engines, signal) => {
+    const results = await Promise.all(
+      [...new Set(engines)].map((engine) => engineStatus(env, engine, signal)),
+    );
+    return results.find((result) => !result.available) ?? { available: true };
   },
 });
+
+const engineStatus = async (
+  env: TtsEnv,
+  engine: VoiceEngine,
+  signal: AbortSignal,
+): Promise<TtsStatus> => {
+  const baseUrl = baseUrlOf(env, engine);
+  if (baseUrl === null) return { available: false, reason: "not_configured" };
+  try {
+    const headers = accessHeaders(env, baseUrl);
+    const res = await engineFetch(`${baseUrl}/version`, { headers }, signal);
+    void res.body?.cancel().catch(() => {});
+    return res.ok ? { available: true } : { available: false, reason: "engine_failed" };
+  } catch (error) {
+    const notConfigured = error instanceof TtsFailure && error.code === "tts_not_configured";
+    return { available: false, reason: notConfigured ? "not_configured" : "unreachable" };
+  }
+};
+
+// 打ち切りの合図。AbortSignal.timeout は試験の偽の時計で進まないので、setTimeout で作る。
+export const deadlineSignal = (ms: number): AbortSignal => {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
+  return controller.signal;
+};
 
 export const ttsProviderFor = (env: TtsEnv): TtsProvider =>
   env.V2_TTS_PROVIDER?.trim() === "voicevox" ? voicevoxProvider(env) : noneProvider;

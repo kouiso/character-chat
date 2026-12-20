@@ -355,7 +355,8 @@
 .v2-voice-sheet-overlay {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  /* 保存の知らせ（70）より前に出す。確かめのボタンが知らせに隠れないため。 */
+  z-index: 80;
   background: var(--color-scrim);
   display: flex;
   flex-direction: column;

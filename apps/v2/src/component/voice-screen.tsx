@@ -273,10 +273,18 @@ const LeaveSheet = ({ onDiscard, onStay }: { onDiscard: () => void; onStay: () =
     onStayRef.current = onStay;
   });
   useEffect(() => {
-    const overlay = sheetRef.current;
-    const siblings = Array.from(overlay?.parentElement?.children ?? []).filter(
-      (element) => element !== overlay && !element.hasAttribute("inert"),
-    );
+    // 画面の外（#root の外に出るタブ帯など）も外すため、body まで上りながら各段の兄弟を外す。
+    const siblings: Element[] = [];
+    for (
+      let node: Element | null = sheetRef.current;
+      node?.parentElement;
+      node = node.parentElement
+    ) {
+      for (const element of node.parentElement.children) {
+        if (element !== node && !element.hasAttribute("inert")) siblings.push(element);
+      }
+      if (node.parentElement === document.body) break;
+    }
     for (const element of siblings) element.setAttribute("inert", "");
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     stayRef.current?.focus();
@@ -320,21 +328,60 @@ export type VoiceScreenProps = {
   characterName: string;
   greeting?: string | null;
   onBack: () => void;
+  // 端末やブラウザの戻る操作を止める口（画面の外の router が持つ）。止めるかを返す関数を渡す。
+  useLeaveGuard?: (shouldBlock: () => Promise<boolean>) => void;
 };
 
-export const VoiceScreen = ({ characterId, characterName, greeting, onBack }: VoiceScreenProps) => {
+const useNoLeaveGuard = () => {};
+
+export const VoiceScreen = ({
+  characterId,
+  characterName,
+  greeting,
+  onBack,
+  useLeaveGuard = useNoLeaveGuard,
+}: VoiceScreenProps) => {
   const editor = useVoiceEditor(characterId, greeting);
   const [leaving, setLeaving] = useState(false);
-  const leave = () => {
+  // 確かめの答え（true: 保存せずに閉じる）。戻るの道が 2 つ（見出しの戻る・端末の戻る）あるので約束で待つ。
+  const answer = useRef<((discard: boolean) => void) | null>(null);
+  // 閉じると決めた後の移動は、端末の戻るの見張りに止めさせない。
+  const allowLeave = useRef(false);
+  const latest = useRef({ dirty: editor.dirty, saving: editor.save === "saving" });
+  useEffect(() => {
+    latest.current = { dirty: editor.dirty, saving: editor.save === "saving" };
+  });
+  const ask = () =>
+    new Promise<boolean>((resolve) => {
+      answer.current = resolve;
+      setLeaving(true);
+    });
+  const settle = (discard: boolean) => {
+    setLeaving(false);
+    answer.current?.(discard);
+    answer.current = null;
+    if (!discard) return;
+    allowLeave.current = true;
+    editor.stopPreview();
+  };
+  // 保存中は離れない（書き込みは打ち切れないので、確かめを出しても「保存せずに」にならない）。
+  useLeaveGuard(async () => {
+    if (allowLeave.current) return false;
+    if (latest.current.saving) return true;
+    if (!latest.current.dirty) return false;
+    return !(await ask());
+  });
+  const back = async () => {
+    if (latest.current.saving) return;
+    if (latest.current.dirty && !(await ask())) return;
+    allowLeave.current = true;
     editor.stopPreview();
     onBack();
   };
-  // 保存していない変更がある時は、戻る前に確かめる。
-  const back = () => (editor.dirty ? setLeaving(true) : leave());
 
   return (
     <div className="v2-voice-page">
-      <Header name={characterName} onBack={back} />
+      <Header name={characterName} onBack={() => void back()} />
       {editor.choice === null ? (
         <>
           <h2 className="v2-voice-section">声の種類</h2>
@@ -351,15 +398,7 @@ export const VoiceScreen = ({ characterId, characterName, greeting, onBack }: Vo
           </button>
         </div>
       )}
-      {leaving && (
-        <LeaveSheet
-          onDiscard={() => {
-            setLeaving(false);
-            leave();
-          }}
-          onStay={() => setLeaving(false)}
-        />
-      )}
+      {leaving && <LeaveSheet onDiscard={() => settle(true)} onStay={() => settle(false)} />}
     </div>
   );
 };
