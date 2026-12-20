@@ -1,12 +1,14 @@
 // RIT-204: メッセージ単位のアクション行（コピー・声で聞く・共有・ブックマーク・いいね）。
+import { stripToneTags } from "@v2/judge";
 import { useState, type ReactNode } from "react";
 
 import type { MessageMark } from "../lib/marks";
 import { TalkIcon } from "./talk-icon";
 import { TalkSheet } from "./talk-sheet";
 
+// 声の調子のしるし（RIT-212）は声のためだけの札。外へ出す文に「whisper」等を残さん。
 const copyText = async (text: string): Promise<void> => {
-  await navigator.clipboard.writeText(text);
+  await navigator.clipboard.writeText(stripToneTags(text));
 };
 
 const shareText = async (text: string): Promise<void> => {
@@ -14,7 +16,7 @@ const shareText = async (text: string): Promise<void> => {
   // （Linear の「共有（コピー保存）」の括弧書きどおり）。
   if (typeof navigator.share === "function") {
     try {
-      await navigator.share({ text });
+      await navigator.share({ text: stripToneTags(text) });
       return;
     } catch {
       // キャンセルもコピーへ倒す（コピーされてさえいれば目的は果たせる）。

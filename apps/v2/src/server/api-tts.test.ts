@@ -290,3 +290,76 @@ describe("読み上げ機に届くか", () => {
     expect(await (await pending).json()).toEqual({ available: false, reason: "unreachable" });
   });
 });
+
+describe("読み上げ API の声の調子（RIT-212）", () => {
+  const preview = { voiceType: "calm", speedStep: 3, pitchStep: 3, intonationStep: 3 };
+
+  it("sorrow は 速さ 1.0・高さ 0・抑揚 1.0 の声を 0.9・-0.03・0.8 にする", async () => {
+    const res = await handleTtsRequest(
+      post({ characterId: "c1", text: "行っちゃうの？", tone: "sorrow", preview }),
+    );
+    expect(res.status).toBe(200);
+    expect(synthBody()).toMatchObject({ speedScale: 0.9, pitchScale: -0.03, intonationScale: 0.8 });
+  });
+
+  it("normal と調子無しは差分 0", async () => {
+    await handleTtsRequest(post({ characterId: "c1", text: "a", tone: "normal", preview }));
+    expect(synthBody()).toMatchObject({ speedScale: 1, pitchScale: 0, intonationScale: 1 });
+    calls = [];
+    await handleTtsRequest(post({ characterId: "c1", text: "a", preview }));
+    expect(synthBody()).toMatchObject({ speedScale: 1, pitchScale: 0, intonationScale: 1 });
+  });
+
+  it("toneSpeakers に調子の話者が在れば、その番号で audio_query を呼ぶ", async () => {
+    state.env = {
+      ...state.env,
+      V2_TTS_VOICE_PRESETS: JSON.stringify({
+        calm: { engine: "voicevox", speakerId: "8", toneSpeakers: { whisper: "36" } },
+      }),
+    };
+    await handleTtsRequest(post({ characterId: "c1", text: "a", tone: "whisper", preview }));
+    expect(calls[0]?.url).toContain("speaker=36");
+    expect(calls.find((call) => call.url.includes("/synthesis"))?.url).toContain("speaker=36");
+    // 話者の型が調子を出すので、差分は重ねない。
+    expect(synthBody()).toMatchObject({ speedScale: 1, pitchScale: 0, intonationScale: 1 });
+  });
+
+  it("toneSpeakers に無い調子は元の話者に差分を当てる", async () => {
+    state.env = {
+      ...state.env,
+      V2_TTS_VOICE_PRESETS: JSON.stringify({
+        calm: { engine: "voicevox", speakerId: "8", toneSpeakers: { whisper: "36" } },
+      }),
+    };
+    await handleTtsRequest(post({ characterId: "c1", text: "a", tone: "joy", preview }));
+    expect(calls[0]?.url).toContain("speaker=8");
+    expect(synthBody()).toMatchObject({
+      speedScale: 1.05,
+      pitchScale: 0.02,
+      intonationScale: 1.15,
+    });
+  });
+
+  it("差分を当てた後に範囲へ切り詰める（速さ 1.2 の声に fun で 1.296、2.0 を超えない）", async () => {
+    await handleTtsRequest(
+      post({
+        characterId: "c1",
+        text: "a",
+        tone: "fun",
+        preview: { voiceType: "calm", speedStep: 5, pitchStep: 5, intonationStep: 5 },
+      }),
+    );
+    const body = synthBody();
+    expect(body.speedScale).toBeCloseTo(1.296, 6);
+    expect(body.pitchScale).toBeCloseTo(0.09, 6);
+    expect(body.intonationScale).toBeCloseTo(1.56, 6);
+  });
+
+  it("古い画面が送る layer は無視して合成する（400 にしない）", async () => {
+    const res = await handleTtsRequest(
+      post({ characterId: "c1", text: "a", layer: "inner", tone: "sorrow", preview }),
+    );
+    expect(res.status).toBe(200);
+    expect(synthBody()).toMatchObject({ speedScale: 0.9, pitchScale: -0.03, intonationScale: 0.8 });
+  });
+});

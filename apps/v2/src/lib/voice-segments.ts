@@ -2,6 +2,11 @@
 // 一節を短くすると最初の音が早く出る。読み上げ機の合成が目標の 3 秒に収まる長さで頭打ちにする。
 import { messageLayers } from "./message-layers";
 
+import type { Tone } from "@v2/judge";
+
+// tone は台詞の声の調子（RIT-212）。normal は声の差分が 0 なので付けず、送る量を増やさん。
+export type VoiceLine = { text: string; tone?: Tone };
+
 export const MAX_SEGMENT_LENGTH = 120;
 
 const stripTags = (text: string): string => text.replace(/<[^>]*>/g, "");
@@ -41,10 +46,15 @@ const chop = (sentence: string): string[] => {
   return pieces;
 };
 
-export const splitVoiceSegments = (text: string): string[] =>
+export const splitVoiceSegments = (text: string): VoiceLine[] =>
   messageLayers(text, false)
     .filter((layer) => layer.kind === "dialogue")
-    .flatMap((layer) => sentencesOf(stripTags(layer.text)))
-    .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence.length > 0)
-    .flatMap(chop);
+    .flatMap((layer) => {
+      // normal も渡す。差分は 0 でも、toneSpeakers.normal の話者を選ぶのに要るため。
+      const tone = layer.tone ? { tone: layer.tone } : {};
+      return sentencesOf(stripTags(layer.text))
+        .map((sentence) => sentence.trim())
+        .filter((sentence) => sentence.length > 0)
+        .flatMap(chop)
+        .map((piece) => ({ text: piece, ...tone }));
+    });

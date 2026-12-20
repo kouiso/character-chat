@@ -3,6 +3,7 @@
 // 手元の Node（script/summary-check.ts）からも呼ばれるので、cloudflare:workers に
 // 届く import（platform.ts・log.ts・engine.ts・character-data.server.ts）を持ち込まん。
 import { HumanMessage } from "@langchain/core/messages";
+import { stripToneTags } from "@v2/judge";
 import { appendForgottenInstruction } from "@v2/prompt";
 import {
   buildConversationContext,
@@ -306,9 +307,9 @@ const takeSummaryChunk = (rows: SummarySourceRow[]): SummaryChunk => {
 const formatSummaryBody = (chunk: SummaryChunk, characterName: string): string =>
   chunk.rows
     .map((row) => {
-      const content = chunk.truncate
-        ? row.content.slice(0, SUMMARY_TRUNCATED_MESSAGE_CHARACTERS)
-        : row.content;
+      // 声の調子のしるし（RIT-212）は本文やない。残すと要約に「whisper」等が混ざる。
+      const body = stripToneTags(row.content);
+      const content = chunk.truncate ? body.slice(0, SUMMARY_TRUNCATED_MESSAGE_CHARACTERS) : body;
       return `${row.role === "user" ? "相手" : characterName}: ${content}`;
     })
     .join("\n");

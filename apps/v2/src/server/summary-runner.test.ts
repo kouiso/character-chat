@@ -4,6 +4,7 @@
 // 元の hash が合わん要約は使わず無効化・止めの合図で保存せず終わる・失敗を数える。
 // drizzle の下準備は @v2/db の関数経由か D1 の素の SQL でやる（apps/v2 と packages/db で
 // drizzle-orm の写像先が違うので、helper 関数を直接は混ぜん・chat-room.test.ts と同じやり方）。
+import { BaseMessage } from "@langchain/core/messages";
 import { FakeListChatModel } from "@langchain/core/utils/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -207,6 +208,44 @@ describe("summarizeConversation（RIT-72）", { timeout: 30_000 }, () => {
     } finally {
       infos.mockRestore();
     }
+  });
+
+  it("要約に渡す本文に声の調子のしるしを残さん（RIT-212）", async () => {
+    const store = createD1TurnStore(local.db, {
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0003",
+    });
+    const conversationId = `summary-test-${crypto.randomUUID()}`;
+    conversationIds.push(conversationId);
+    for (let turn = 1; turn <= 12; turn += 1) {
+      await store.saveTurn({
+        conversationId,
+        turn,
+        userText: `user ${turn}`,
+        events: makeTurn(`<tone>whisper</tone><dialogue>あ${turn}</dialogue>`),
+        ledger: LEDGER,
+      });
+    }
+    const model = new FakeListChatModel({ responses: ["範囲の要約"] });
+    const invoke = vi.spyOn(model, "invoke");
+    const infos = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    try {
+      const outcome = await summarizeConversation(
+        ENV,
+        { userId: "vitest", characterId, conversationId },
+        { models: [{ name: "fake", model }], db: local.db },
+      );
+      expect(outcome).toBe("saved");
+    } finally {
+      infos.mockRestore();
+    }
+    const request = invoke.mock.calls[0]?.[0];
+    const last = Array.isArray(request) ? request.at(-1) : undefined;
+    const body = last instanceof BaseMessage ? String(last.content) : "";
+    expect(body).toContain("あ1");
+    expect(body).not.toContain("<tone>");
+    expect(body).not.toContain("whisper");
   });
 
   // 植える要約の source_hash はその場の本物の並びから作る。嘘の hash だと

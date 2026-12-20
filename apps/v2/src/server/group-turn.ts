@@ -5,7 +5,7 @@ import {
   rememberGroupEvent,
   saveGroupMessage,
 } from "@v2/db";
-import { extractVoice, voiceCheck } from "@v2/judge";
+import { extractVoice, stripToneTags, voiceCheck } from "@v2/judge";
 
 import { resolveProvider } from "./openrouter-lookup";
 
@@ -45,8 +45,10 @@ export type GroupTurnDeps = {
   now?: () => number;
 };
 
+// 声の調子のしるし（RIT-212）は先に札ごと剥がす。下の正規表現は札だけを消して中身を残すので、
+// tone を足すだけでは「whisper」が本文に残る。
 const stripTags = (raw: string): string =>
-  raw
+  stripToneTags(raw)
     .replace(/<\/?(?:response|action|dialogue|inner|think)[^>]*>/g, "")
     .trim()
     .slice(0, 2000);

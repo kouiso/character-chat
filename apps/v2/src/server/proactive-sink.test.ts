@@ -87,6 +87,20 @@ describe("話しかけの生成と保存", () => {
     expect(prompt).toContain("話しかける一言");
   });
 
+  it("声の調子のしるしは保存する一言に残らん（RIT-212）", async () => {
+    const db = createDb(local.d1);
+    const key = uniqueKey();
+    const sink = createProactiveSink({
+      model: new FakeListChatModel({ responses: ["<tone>whisper</tone><dialogue>あ</dialogue>"] }),
+      db,
+    });
+    await sink.send({ alarmId: "a-tone", characterId, idempotencyKey: key });
+    const [message] = await selectByKey(local.d1, key);
+    expect(message?.content).toBe("あ");
+    expect(message?.content).not.toContain("tone");
+    expect(message?.content).not.toContain("whisper");
+  });
+
   // 共有 store への並行書込みで SQLITE_BUSY が起き得る。中身の断言は変えずにだけ再試行する。
   it("既存の会話と記憶を踏まえて生成する", { retry: 2 }, async () => {
     const db = createDb(local.d1);

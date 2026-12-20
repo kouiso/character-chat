@@ -8,6 +8,8 @@
 import type { TextToSpeechPlugin } from "@capacitor-community/text-to-speech";
 import { registerPlugin } from "@capacitor/core";
 
+import type { Tone } from "@v2/judge";
+
 import { messageLayers } from "./message-layers";
 import { nativePluginAvailable } from "./native-platform";
 
@@ -32,6 +34,7 @@ let serverTtsDownUntil = 0;
 const requestServerClip = async (
   characterId: string,
   text: string,
+  tone: Tone | undefined,
   onEnded: ClipEnded,
 ): Promise<Clip | null> => {
   if (Date.now() < serverTtsDownUntil) return null;
@@ -40,7 +43,8 @@ const requestServerClip = async (
     res = await fetch("/api/tts", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ characterId, text: stripTags(text).slice(0, 500) }),
+      // 通話でも台詞の声の調子（RIT-212）で声色を変える。
+      body: JSON.stringify({ characterId, text: stripTags(text).slice(0, 500), tone }),
     });
   } catch {
     serverTtsDownUntil = Date.now() + SERVER_TTS_RETRY_MS;
@@ -163,9 +167,10 @@ const nativeClip = (text: string, onEnded: ClipEnded): Clip | null => {
 const requestVoiceClip = (
   characterId: string,
   text: string,
+  tone: Tone | undefined,
   onEnded: ClipEnded,
 ): Promise<Clip | null> =>
-  requestServerClip(characterId, text, onEnded).then(
+  requestServerClip(characterId, text, tone, onEnded).then(
     (clip) => clip ?? nativeClip(text, onEnded) ?? browserClip(text, onEnded),
   );
 
@@ -212,7 +217,7 @@ export const playVoiceText = (
     }
     try {
       const layer = layers[index];
-      const clip = await requestVoiceClip(characterId, layer.text, (result) =>
+      const clip = await requestVoiceClip(characterId, layer.text, layer.tone, (result) =>
         result === "failed" ? finish("failed") : void playNext(index + 1),
       );
       if (stopped) {
