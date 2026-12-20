@@ -836,3 +836,11 @@
   background: var(--color-well);
   color: var(--color-text);
 }
+
+/* 選ぶ所の囲み。始められなかった後に選び直せなくするためだけの枠で、並びには関わらない。 */
+.v2-start-choices {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { readChatSession, writeChatSession } from "../lib/chat-session";
 
@@ -3157,7 +3158,8 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
           return new Response(JSON.stringify(openingsBody), { status: 200 });
         }
         if (init?.method === "POST") {
-          posts.push(String(init.body));
+          // 数えるのは会話の送り（初手）だけ。候補・分かれ道の取得は別の口。
+          if (path === "/api/chat/a") posts.push(String(init.body));
           return new Response(
             'id: 1\nevent: done\ndata: {"conversationId":"conversation-new","turn":1,"generationId":null}\n\n',
           );
@@ -3186,6 +3188,8 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
     await waitFor(() => expect(posts.length).toBeGreaterThan(0));
     expect(posts[0]).toContain("（夜勤明けの朝、駅前のベンチで。ふたりの関係は初めて会う人）");
     await waitFor(() => expect(screen.queryByText("始まり方を選ぶ")).toBeNull());
+    // 1 回の「話す」で送る初手は 1 つだけ。
+    expect(posts).toHaveLength(1);
   });
 
   it("ふつうに話しかける: シートは閉じるが初手は送らない", async () => {
@@ -3229,6 +3233,8 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
   it("始められなかった時: 直るともう一度で始められる（板 Start）", async () => {
     let fail = true;
     const posts: string[] = [];
+    // 失敗した送りも数える。もう一度が同じ受付を送り直したかを確かめるため。
+    const attempts: unknown[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -3236,7 +3242,8 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
         if (init?.method === "POST" && path.includes("/openings")) {
           return new Response(JSON.stringify(openingsBody), { status: 200 });
         }
-        if (init?.method === "POST") {
+        if (init?.method === "POST" && path === "/api/chat/a") {
+          attempts.push(JSON.parse(String(init.body)));
           if (fail) throw new TypeError("fetch failed");
           posts.push(String(init.body));
           return new Response(
@@ -3257,9 +3264,20 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
     fail = false;
     const sheet = document.querySelector("dialog");
     expect(sheet).not.toBeNull();
+    // 失敗の後は選び直せない（違う文を送ると二重の受付になる）。
+    expect(
+      within(sheet as HTMLElement)
+        .getByText("ふつうに話しかける")
+        .closest("button"),
+    ).toBeDisabled();
     fireEvent.click(within(sheet as HTMLElement).getByText("もう一度"));
     await waitFor(() => expect(posts.length).toBeGreaterThan(0));
     await waitFor(() => expect(screen.queryByText("始まり方を選ぶ")).toBeNull());
+    expect(attempts).toHaveLength(2);
+    const [first, retried] = attempts.map((body) =>
+      z.object({ requestId: z.string(), conversationId: z.string(), text: z.string() }).parse(body),
+    );
+    expect(retried).toEqual(first);
   });
 
   it("鍵が使い済みの会話ではシートは出ない", async () => {

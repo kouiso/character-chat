@@ -27,8 +27,29 @@ const openingsResponseSchema = z.object({
 type Opening = z.infer<typeof openingsResponseSchema>["openings"][number];
 
 // 始まり方の生成はモデルを呼ぶ（課金）。同じ子のシートを開き直すたびに作り直さないよう、
-// 画面を開いている間は読めた物を使い回す。「もう一度」の時だけ作り直す。
-const openingsCache = new Map<string, Opening[]>();
+// 画面を開いている間は読めた物（読んでいる途中の物も）を使い回す。失敗した時だけ捨てて、
+// 「もう一度」で作り直せるようにする。
+const openingsCache = new Map<string, Promise<Opening[]>>();
+
+class OpeningsLoadError extends Error {}
+
+const loadOpenings = async (characterId: string): Promise<Opening[]> => {
+  const response = await fetch(`/api/characters/${characterId}/openings`, { method: "POST" });
+  if (!response.ok) throw new OpeningsLoadError();
+  // 形の崩れた答えは「読み込めなかった」に倒す（黙って空にすると、用意が無い子と見分けがつかない）。
+  const parsed = openingsResponseSchema.safeParse(await response.json());
+  if (!parsed.success) throw new OpeningsLoadError();
+  return parsed.data.openings;
+};
+
+const sharedOpenings = (characterId: string): Promise<Opening[]> => {
+  const cached = openingsCache.get(characterId);
+  if (cached) return cached;
+  const loading = loadOpenings(characterId);
+  openingsCache.set(characterId, loading);
+  loading.catch(() => openingsCache.delete(characterId));
+  return loading;
+};
 // 試験は子ごとに違う答えを返すので、前の試験で読めた物を持ち越さないよう捨てる口を出す。
 export const clearOpeningsCache = (): void => openingsCache.clear();
 
@@ -55,6 +76,8 @@ type LoadState =
   | { phase: "ready"; openings: Opening[] };
 
 // 板の語のまま。立場の選択肢。
+const FREE_POSITION_MAX = 40;
+
 const POSITIONS = ["おまかせ", "王様", "社長", "先輩", "ご主人さま", "自由に書く"] as const;
 const LEADS = [
   { value: null, label: "おまかせ" },
@@ -105,29 +128,15 @@ export const StartSheet = ({
   const fetchOpenings = useCallback(async () => {
     setLoad({ phase: "loading" });
     try {
-      const response = await fetch(`/api/characters/${characterId}/openings`, { method: "POST" });
-      if (!response.ok) {
-        setLoad({ phase: "error" });
-        return;
-      }
-      // 形の崩れた答えは「読み込めなかった」に倒す（黙って空にすると、用意が無い子と見分けがつかない）。
-      const parsed = openingsResponseSchema.safeParse(await response.json());
-      if (!parsed.success) {
-        setLoad({ phase: "error" });
-        return;
-      }
-      openingsCache.set(characterId, parsed.data.openings);
-      showOpenings(parsed.data.openings);
+      showOpenings(await sharedOpenings(characterId));
     } catch {
       setLoad({ phase: "error" });
     }
   }, [characterId, showOpenings]);
 
   useEffect(() => {
-    const cached = openingsCache.get(characterId);
-    if (cached) showOpenings(cached);
-    else void fetchOpenings();
-  }, [characterId, fetchOpenings, showOpenings]);
+    void fetchOpenings();
+  }, [fetchOpenings]);
 
   const resolveChoice = (): StartChoice | null => {
     if (!customOpen) return selected;
@@ -182,65 +191,74 @@ export const StartSheet = ({
       )}
       {load.phase === "ready" && (
         <div className="v2-start-body">
-          {load.openings.map((opening) => (
+          {/* 始められなかった後は選び直せないようにする。送った受付が残っているので、違う文を
+              送ると二重の受付になる。「もう一度」は同じ受付を送り直し、選び直しは閉じて
+              トークの「入力に戻す」から（受付の取り下げを部屋に確かめてから）始める。 */}
+          <fieldset className="v2-start-choices" disabled={startFailed !== null}>
+            {load.openings.map((opening) => (
+              <button
+                key={`${opening.scene}:${opening.relation}`}
+                type="button"
+                className="v2-start-card"
+                aria-pressed={selected.kind === "opening" && selected.scene === opening.scene}
+                onClick={() => {
+                  setSelected({
+                    kind: "opening",
+                    scene: opening.scene,
+                    relation: opening.relation,
+                  });
+                  setCustomOpen(false);
+                }}
+              >
+                <span className="v2-start-card-title">{opening.scene}</span>
+                <span className="v2-start-card-note">ふたりの関係　{opening.relation}</span>
+              </button>
+            ))}
             <button
-              key={`${opening.scene}:${opening.relation}`}
               type="button"
               className="v2-start-card"
-              aria-pressed={selected.kind === "opening" && selected.scene === opening.scene}
+              aria-pressed={selected.kind === "plain" && !customOpen}
               onClick={() => {
-                setSelected({ kind: "opening", scene: opening.scene, relation: opening.relation });
+                setSelected({ kind: "plain" });
                 setCustomOpen(false);
               }}
             >
-              <span className="v2-start-card-title">{opening.scene}</span>
-              <span className="v2-start-card-note">ふたりの関係　{opening.relation}</span>
+              <span className="v2-start-card-title">ふつうに話しかける</span>
+              <span className="v2-start-card-note">関係は決めずに。あとから決められます</span>
             </button>
-          ))}
-          <button
-            type="button"
-            className="v2-start-card"
-            aria-pressed={selected.kind === "plain" && !customOpen}
-            onClick={() => {
-              setSelected({ kind: "plain" });
-              setCustomOpen(false);
-            }}
-          >
-            <span className="v2-start-card-title">ふつうに話しかける</span>
-            <span className="v2-start-card-note">関係は決めずに。あとから決められます</span>
-          </button>
-          <button
-            type="button"
-            className="v2-start-card"
-            aria-expanded={customOpen}
-            onClick={() => {
-              setCustomOpen((open) => !open);
-              setSelected({ kind: "plain" });
-            }}
-          >
-            <span className="v2-start-card-title">自分で決める</span>
-            <span className="v2-start-card-note">立場・主導・態度</span>
-          </button>
-          {customOpen && (
-            <CustomStartPanel
-              characterName={characterName}
-              position={position}
-              freePosition={freePosition}
-              positionError={positionError}
-              lead={lead}
-              attitude={attitude}
-              onPosition={(next) => {
-                setPosition((current) => (current === next ? null : next));
-                setPositionError(false);
+            <button
+              type="button"
+              className="v2-start-card"
+              aria-expanded={customOpen}
+              onClick={() => {
+                setCustomOpen((open) => !open);
+                setSelected({ kind: "plain" });
               }}
-              onFreePosition={(value) => {
-                setFreePosition(value);
-                setPositionError(false);
-              }}
-              onLead={(next) => setLead((current) => (current === next ? null : next))}
-              onAttitude={(next) => setAttitude((current) => (current === next ? null : next))}
-            />
-          )}
+            >
+              <span className="v2-start-card-title">自分で決める</span>
+              <span className="v2-start-card-note">立場・主導・態度</span>
+            </button>
+            {customOpen && (
+              <CustomStartPanel
+                characterName={characterName}
+                position={position}
+                freePosition={freePosition}
+                positionError={positionError}
+                lead={lead}
+                attitude={attitude}
+                onPosition={(next) => {
+                  setPosition((current) => (current === next ? null : next));
+                  setPositionError(false);
+                }}
+                onFreePosition={(value) => {
+                  setFreePosition(value);
+                  setPositionError(false);
+                }}
+                onLead={(next) => setLead((current) => (current === next ? null : next))}
+                onAttitude={(next) => setAttitude((current) => (current === next ? null : next))}
+              />
+            )}
+          </fieldset>
           {startFailed !== null && (
             <div role="alert">
               {startFailed === "offline" ? (
@@ -315,6 +333,8 @@ const CustomStartPanel = ({
       {position === "自由に書く" && (
         <input
           aria-label="立場を自由に書く"
+          // 立場は短い名詞。畳んだ初手がメッセージの上限を超えて送れなくならないよう抑える。
+          maxLength={FREE_POSITION_MAX}
           value={freePosition}
           onChange={(event) => onFreePosition(event.target.value)}
         />

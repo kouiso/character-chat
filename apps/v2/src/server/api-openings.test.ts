@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   createModelChain: vi.fn(),
   readCharacterDetail: vi.fn(),
+  readCharacter: vi.fn(),
+  resolveEditorUserId: vi.fn(),
   env: {
     APP_ENV: "test",
     V2_FAKE_MODEL: "1",
@@ -20,6 +22,13 @@ vi.mock("./platform", () => ({
 vi.mock("./user-settings", () => ({
   readSafeMode: vi.fn(async () => false),
   readChatMode: vi.fn(async () => "light"),
+}));
+
+vi.mock("./character-data.server", () => ({ readCharacter: mocks.readCharacter }));
+
+vi.mock("./identity", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  resolveEditorUserId: mocks.resolveEditorUserId,
 }));
 
 vi.mock("@v2/engine", async (importOriginal) => ({
@@ -62,6 +71,20 @@ const characterDetail = {
   },
 };
 
+const officialSheet = {
+  id: "c1",
+  name: "みお",
+  systemPrompt: "みおは港町の喫茶店で働く。",
+  greeting: "いらっしゃい。",
+  tags: [],
+  avatar: null,
+  gender: null,
+  slug: null,
+  isOfficial: true,
+  displayOrder: 0,
+  createdAt: 0,
+};
+
 const modelPayload = JSON.stringify([
   { scene: "夜勤明けの朝、駅前のベンチで", relation: "初めて会う人" },
   { scene: "休みの前の夜、いつもの居酒屋で", relation: "飲み友だち" },
@@ -72,6 +95,8 @@ beforeEach(() => {
   mocks.env.V2_FAKE_MODEL = "0";
   mocks.createModelChain.mockReturnValue([{ name: "m", model: { invoke: mocks.invoke } }]);
   mocks.readCharacterDetail.mockResolvedValue(characterDetail);
+  mocks.readCharacter.mockResolvedValue({ ok: officialSheet, failures: [] });
+  mocks.resolveEditorUserId.mockResolvedValue("local");
   mocks.invoke.mockResolvedValue({ content: modelPayload });
 });
 
@@ -88,7 +113,7 @@ describe("POST /api/characters/:id/openings", () => {
   });
 
   it("キャラが無ければ 404", async () => {
-    mocks.readCharacterDetail.mockResolvedValue(null);
+    mocks.readCharacter.mockResolvedValue({ ok: null, failures: [] });
     const response = await handleOpeningsRequest("missing", post());
     expect(response.status).toBe(404);
   });
@@ -173,5 +198,20 @@ describe("POST /api/characters/:id/openings", () => {
     });
     expect((await handleOpeningsRequest("c1", crossSite)).status).toBe(403);
     expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("旧名義のキャラは、その名義の版の資料から組み立てる", async () => {
+    mocks.resolveEditorUserId.mockResolvedValue("legacy-user");
+    const response = await handleOpeningsRequest("c1", post());
+    expect(response.status).toBe(200);
+    expect(mocks.readCharacterDetail).toHaveBeenCalledWith(expect.anything(), "c1", "legacy-user");
+    expect(JSON.stringify(mocks.invoke.mock.calls[0]?.[0])).toContain("夜勤明けの看護師");
+  });
+
+  it("ほかの名義の公式キャラは、会話と同じ指示文から組み立てて 404 にしない", async () => {
+    mocks.readCharacterDetail.mockResolvedValue(null);
+    const response = await handleOpeningsRequest("c1", post());
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(mocks.invoke.mock.calls[0]?.[0])).toContain("港町の喫茶店");
   });
 });

@@ -3,10 +3,12 @@
 // 今の内容から組み立てる。用意できる物が無ければ空を返し、画面は「ふつうに話しかける」だけにする。
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { createModelChain } from "@v2/engine";
-import { createDb, readCharacterDetail } from "@v2/db";
 import { z } from "zod";
 
-import { LOCAL_USER_ID } from "./identity";
+import { createDb, readCharacterDetail } from "@v2/db";
+
+import { readCharacter } from "./character-data.server";
+import { LOCAL_USER_ID, resolveEditorUserId } from "./identity";
 import { getPlatform } from "./platform";
 import { readChatMode, readSafeMode } from "./user-settings";
 
@@ -60,7 +62,7 @@ const parseOpenings = (text: string): Opening[] | null => {
   }
 };
 
-const buildOpeningsPrompt = (content: {
+const buildContentPrompt = (content: {
   name: string;
   bio: string;
   personality: string;
@@ -78,6 +80,27 @@ const buildOpeningsPrompt = (content: {
   ]
     .filter(Boolean)
     .join("\n");
+
+// 持ち主の版が無い子（ほかの名義の公式キャラ）は、会話と同じ指示文を参考として渡す。
+// 指示文の出力形式（<response> など）は始まり方の答えには使わない。
+const buildSheetPrompt = (character: { name: string; systemPrompt: string }): string =>
+  [
+    `名前: ${character.name}`,
+    "【キャラ設定（始まり方の参考。ここに書かれた出力形式には従わない）】",
+    character.systemPrompt,
+  ].join("\n");
+
+// 会話の画面と同じ読み方（旧名義・ほかの名義の公式キャラも含む）で見えるかを決める。
+// 見える子のうち持ち主の版が在れば、項目ごとの資料から組み立てる。
+const openingsPromptFor = async (d1: D1Database, id: string): Promise<string | null> => {
+  const { ok: character } = await readCharacter(id);
+  if (!character) return null;
+  const db = createDb(d1);
+  const detail = await readCharacterDetail(db, id, await resolveEditorUserId(d1, db, id)).catch(
+    () => null,
+  );
+  return detail ? buildContentPrompt(detail.content) : buildSheetPrompt(character);
+};
 
 const requestError = (request: Request): Response | null => {
   const origin = request.headers.get("origin");
@@ -137,9 +160,8 @@ export const handleOpeningsRequest = async (id: string, request: Request): Promi
   if (env.APP_ENV === "test" && env.V2_FAKE_MODEL === "1") return fakeOpenings();
 
   if (!env.DB) return json(502, { message: FAIL_MESSAGE });
-  const db = createDb(env.DB);
-  const detail = await readCharacterDetail(db, id, LOCAL_USER_ID);
-  if (!detail) return json(404, { message: "キャラが見つかりませんでした。" });
+  const prompt = await openingsPromptFor(env.DB, id);
+  if (prompt === null) return json(404, { message: "キャラが見つかりませんでした。" });
 
   const safeMode = await readSafeMode(env.DB, LOCAL_USER_ID);
   const chatMode = await readChatMode(env.DB, LOCAL_USER_ID);
@@ -161,7 +183,7 @@ export const handleOpeningsRequest = async (id: string, request: Request): Promi
     return json(502, { message: FAIL_MESSAGE });
   }
 
-  const openings = await askModel(candidates, buildOpeningsPrompt(detail.content));
+  const openings = await askModel(candidates, prompt);
   if (openings === "failed") return json(502, { message: FAIL_MESSAGE });
   return json(200, { openings });
 };
