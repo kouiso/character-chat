@@ -237,6 +237,38 @@ export class ConversationAccessError extends Error {
   }
 }
 
+// INSERT の値の構築。storyId の条件 SQL が複雑さを押し上げるので本体から分ける。
+const conversationInsertValues = (
+  input: {
+    conversationId: string;
+    userId: string;
+    characterId: string;
+    promptVersion: string;
+    versionId: string;
+    storyId?: string;
+    openingScene?: string;
+    openingRelation?: string;
+  },
+  now: number,
+) => ({
+  id: input.conversationId,
+  userId: input.userId,
+  characterId: input.characterId,
+  title: "",
+  threadId: input.conversationId,
+  promptVersion: input.promptVersion,
+  characterVersionId: input.versionId,
+  // 受付からジョブ実行までにストーリーが消えても外部キー違反で初回送信を落とさない。
+  // INSERT と同じ SQL で所有者つきの存在を引き、消えていれば NULL で会話を残す。
+  storyId: input.storyId
+    ? sql`(select ${v2StoryTable.id} from ${v2StoryTable} where ${v2StoryTable.id} = ${input.storyId} and ${v2StoryTable.userId} = ${input.userId} and ${v2StoryTable.characterId} = ${input.characterId} limit 1)`
+    : null,
+  openingScene: input.openingScene ?? null,
+  openingRelation: input.openingRelation ?? null,
+  createdAt: now,
+  updatedAt: now,
+});
+
 export const ensureConversationVersion = async (
   db: V2Db,
   input: {
@@ -253,24 +285,7 @@ export const ensureConversationVersion = async (
   const now = Date.now();
   await db
     .insert(v2ConversationTable)
-    .values({
-      id: input.conversationId,
-      userId: input.userId,
-      characterId: input.characterId,
-      title: "",
-      threadId: input.conversationId,
-      promptVersion: input.promptVersion,
-      characterVersionId: input.versionId,
-      // 受付からジョブ実行までにストーリーが消えても外部キー違反で初回送信を落とさない。
-      // INSERT と同じ SQL で所有者つきの存在を引き、消えていれば NULL で会話を残す。
-      storyId: input.storyId
-        ? sql`(select ${v2StoryTable.id} from ${v2StoryTable} where ${v2StoryTable.id} = ${input.storyId} and ${v2StoryTable.userId} = ${input.userId} and ${v2StoryTable.characterId} = ${input.characterId} limit 1)`
-        : null,
-      openingScene: input.openingScene ?? null,
-      openingRelation: input.openingRelation ?? null,
-      createdAt: now,
-      updatedAt: now,
-    })
+    .values(conversationInsertValues(input, now))
     .onConflictDoNothing();
   let [row] = await db
     .select({
