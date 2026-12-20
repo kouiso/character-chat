@@ -710,6 +710,39 @@ describe("createD1TurnStore", () => {
     });
   });
 
+  it("開き口の場面と関係を会話へ残し、無ければ NULL のままにする", async () => {
+    const withOpening = newConversationId();
+    await ensureConversationVersion(local.db, {
+      conversationId: withOpening,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${withOpening}`,
+      openingScene: "朝・駅前のベンチ",
+      openingRelation: "初対面",
+    });
+    const plain = newConversationId();
+    await ensureConversationVersion(local.db, {
+      conversationId: plain,
+      userId: "vitest",
+      characterId,
+      promptVersion: "v0001",
+      versionId: `ver-${plain}`,
+    });
+    const rows = await local.db
+      .select({
+        id: v2ConversationTable.id,
+        openingScene: v2ConversationTable.openingScene,
+        openingRelation: v2ConversationTable.openingRelation,
+      })
+      .from(v2ConversationTable)
+      .where(inArray(v2ConversationTable.id, [withOpening, plain]));
+    expect(Object.fromEntries(rows.map((row) => [row.id, [row.openingScene, row.openingRelation]]))).toEqual({
+      [withOpening]: ["朝・駅前のベンチ", "初対面"],
+      [plain]: [null, null],
+    });
+  });
+
   it("saveTurn は有効な伏線の解放だけを本文と同じ batch で記録し、再送で重複させない", async () => {
     const storyId = `story-unlock-${crypto.randomUUID()}`;
     const otherStoryId = `story-unlock-other-${crypto.randomUUID()}`;

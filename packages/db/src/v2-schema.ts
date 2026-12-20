@@ -34,6 +34,9 @@ export const v2ConversationTable = sqliteTable(
     storyId: text("story_id").references((): AnySQLiteColumn => v2StoryTable.id, {
       onDelete: "set null",
     }),
+    // 開き口で始めた会話の場面と関係（板 TalkFirst のヘッダ）。ふつうに話しかけた会話は NULL。
+    openingScene: text("opening_scene"),
+    openingRelation: text("opening_relation"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

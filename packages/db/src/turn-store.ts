@@ -230,6 +230,8 @@ export const ensureConversationVersion = async (
     promptVersion: string;
     versionId: string;
     storyId?: string;
+    openingScene?: string;
+    openingRelation?: string;
   },
 ): Promise<string> => {
   const now = Date.now();
@@ -248,6 +250,8 @@ export const ensureConversationVersion = async (
       storyId: input.storyId
         ? sql`(select ${v2StoryTable.id} from ${v2StoryTable} where ${v2StoryTable.id} = ${input.storyId} and ${v2StoryTable.userId} = ${input.userId} and ${v2StoryTable.characterId} = ${input.characterId} limit 1)`
         : null,
+      openingScene: input.openingScene ?? null,
+      openingRelation: input.openingRelation ?? null,
       createdAt: now,
       updatedAt: now,
     })

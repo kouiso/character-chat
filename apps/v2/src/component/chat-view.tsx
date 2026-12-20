@@ -1911,7 +1911,10 @@ const ChatViewInner = ({
   ]);
 
   // RIT-203: 候補チップからも同じ送信経路を使えるよう本文だけ受ける形に分ける。
-  const sendText = async (text: string): Promise<SendOutcome> => {
+  const sendText = async (
+    text: string,
+    opening?: { scene: string; relation: string },
+  ): Promise<SendOutcome> => {
     if (!text || busy || pending) return "skipped";
     // 上限超えはカウンタの行（入力欄の上）が文を出しているので、ここでは止めるだけ。
     if (text.length > MAX_MESSAGE_LENGTH) return "skipped";
@@ -1927,6 +1930,8 @@ const ChatViewInner = ({
       storyId,
       requestId: crypto.randomUUID(),
       text,
+      openingScene: opening?.scene,
+      openingRelation: opening?.relation,
       baseTurn: nextTurn.current,
       accepted: false,
     };
@@ -1979,7 +1984,7 @@ const ChatViewInner = ({
         ? (await retryTurn())
           ? "sent"
           : "skipped"
-        : await sendText(text);
+        : await sendText(text, choice.kind === "opening" ? choice : undefined);
     // sendText は部屋の失敗（送れなかった・届かなかった・拒否）でも "sent" で解けるので、
     // 解けた時点の段を見る。cut_off は返事が途中まで届いた=会話は始まっているので閉じる。
     const phase = phaseRef.current;

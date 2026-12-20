@@ -156,6 +156,8 @@ export type StartTurnInput = {
   characterId: string;
   conversationId: string | null;
   storyId?: string;
+  openingScene?: string;
+  openingRelation?: string;
   text: string;
   expectedTurn?: number;
   // 実行先の遅延解決用（RIT-100）。呼び出し側の ExecutionContext.waitUntil を渡すと、
@@ -213,7 +215,13 @@ const applyCharacterVersion = (
 // 会話が固定した版のキャラを返す。旧会話も最初のターン前に現在版を固定する。
 const resolveConversationCharacter = async (
   db: V2Db,
-  input: { characterId: string; conversationId: string | null; storyId?: string },
+  input: {
+    characterId: string;
+    conversationId: string | null;
+    storyId?: string;
+    openingScene?: string;
+    openingRelation?: string;
+  },
 ): Promise<{ character: CharacterSheet; versionId: string | null }> => {
   const sheet = await loadValidCharacter(input.characterId);
   // キャラの名義は v1 移行の旧ユーザーのまま残る（会話名義は常に local）。
@@ -229,6 +237,8 @@ const resolveConversationCharacter = async (
         promptVersion: PROMPT_VERSION,
         versionId: ensured.versionId,
         storyId: input.storyId,
+        openingScene: input.openingScene,
+        openingRelation: input.openingRelation,
       })
     : ensured.versionId;
   const version = await loadVersionedCharacter(db, {
@@ -286,6 +296,8 @@ export const startTurn = async (
     characterId: input.characterId,
     conversationId,
     storyId: input.storyId,
+    openingScene: input.openingScene,
+    openingRelation: input.openingRelation,
   });
   // graph はターンごとに組む。前ターンの状態は intake が D1 から読み直すので checkpointer に
   // 残す必要が無く、character ごとの store を持つ graph をプロセスに溜め込まん方が単純。

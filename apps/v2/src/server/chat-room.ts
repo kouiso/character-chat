@@ -81,6 +81,8 @@ type Job = {
   character_id: string;
   conversation_id: string;
   story_id: string | null;
+  opening_scene: string | null;
+  opening_relation: string | null;
   text: string;
   digest: string;
   turn: number;
@@ -102,6 +104,9 @@ export type SubmitTurn = {
   characterId: string;
   conversationId: string;
   storyId?: string;
+  // 開き口で始めた初手だけ付く。会話の作成で列へ残し、板 TalkFirst のヘッダに出す。
+  openingScene?: string;
+  openingRelation?: string;
   // 重複受付の digest だけに使う、画面が送った元の storyId。
   // DB 解決後の storyId が削除で undefined へ変わっても、同じ送信の retry を conflict にしない。
   requestedStoryId?: string;
@@ -223,6 +228,8 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
       "ALTER TABLE jobs ADD COLUMN failure_code TEXT",
       "ALTER TABLE jobs ADD COLUMN branch_base INTEGER",
       "ALTER TABLE jobs ADD COLUMN story_id TEXT",
+      "ALTER TABLE jobs ADD COLUMN opening_scene TEXT",
+      "ALTER TABLE jobs ADD COLUMN opening_relation TEXT",
     ]) {
       const name = ddl.match(/ADD COLUMN (\w+)/)?.[1];
       if (name && !columns.has(name)) this.ctx.storage.sql.exec(ddl);
@@ -441,11 +448,13 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
   // 遅れて届いた送信に返事を付けんため（入力に戻した文と二重になる）。
   private admitWithdrawn(input: SubmitTurn, digest: string, turn: number): TurnReceipt {
     this.ctx.storage.sql.exec(
-      "INSERT INTO jobs (id,character_id,conversation_id,story_id,text,digest,turn,attempts,status,kind,failure_code,finished_at,created_at) VALUES (?,?,?,?,?,?,?,?,'failed',?,'withdrawn',?,?)",
+      "INSERT INTO jobs (id,character_id,conversation_id,story_id,opening_scene,opening_relation,text,digest,turn,attempts,status,kind,failure_code,finished_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,'failed',?,'withdrawn',?,?)",
       input.requestId,
       input.characterId,
       input.conversationId,
       input.storyId ?? null,
+      input.openingScene ?? null,
+      input.openingRelation ?? null,
       input.text,
       digest,
       turn,
@@ -502,11 +511,13 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
   private insertQueuedJob(input: SubmitTurn, digest: string, turn: number): void {
     const regenerate = input.kind === "regenerate";
     this.ctx.storage.sql.exec(
-      "INSERT INTO jobs (id,character_id,conversation_id,story_id,text,digest,turn,status,kind,branch_base,created_at) VALUES (?,?,?,?,?,?,?,'queued',?,?,?)",
+      "INSERT INTO jobs (id,character_id,conversation_id,story_id,opening_scene,opening_relation,text,digest,turn,status,kind,branch_base,created_at) VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?,?)",
       input.requestId,
       input.characterId,
       input.conversationId,
       input.storyId ?? null,
+      input.openingScene ?? null,
+      input.openingRelation ?? null,
       input.text,
       digest,
       regenerate ? (input.turn ?? turn) : turn,
@@ -948,6 +959,8 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
       characterId: job.character_id,
       conversationId: job.conversation_id,
       storyId: storyIdOf(job),
+      openingScene: job.opening_scene ?? undefined,
+      openingRelation: job.opening_relation ?? undefined,
       text: job.text,
       expectedTurn: job.turn,
       branch: job.kind === "regenerate",

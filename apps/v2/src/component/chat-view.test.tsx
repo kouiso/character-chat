@@ -3217,6 +3217,21 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
     await waitFor(() => expect(screen.queryByText("始まり方を選ぶ")).toBeNull());
   });
 
+  it("場面を選んで始めた初手は、場面と関係が POST の本体に乗る（板 TalkFirst のヘッダ用）", async () => {
+    const posts: string[] = [];
+    stubChatFetch(posts);
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() => expect(posts.length).toBeGreaterThan(0));
+    const body = JSON.parse(posts[0]) as Record<string, unknown>;
+    expect(body.openingScene).toBe("夜勤明けの朝、駅前のベンチで");
+    expect(body.openingRelation).toBe("初めて会う人");
+  });
+
   it("初手の返事が届かなかった時は「はじまりを書けませんでした。」を出す（板 TalkFirst）", async () => {
     vi.stubGlobal(
       "fetch",

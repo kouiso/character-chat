@@ -8,6 +8,9 @@ const pendingSchema = z.object({
   requestId: z.string(),
   conversationId: z.string(),
   storyId: z.string().optional(),
+  // 開き口で始めた初手だけ付く（板 TalkFirst のヘッダ）。会話の作成で列へ残る。
+  openingScene: z.string().optional(),
+  openingRelation: z.string().optional(),
   characterId: z.string(),
   text: z.string(),
   baseTurn: z.number().int().positive(),
@@ -578,6 +581,8 @@ export const connectChatTurn = async (
       body: JSON.stringify({
         conversationId: pending.conversationId,
         storyId: pending.storyId,
+        openingScene: pending.openingScene,
+        openingRelation: pending.openingRelation,
         requestId: pending.requestId,
         text: pending.text,
         retry,

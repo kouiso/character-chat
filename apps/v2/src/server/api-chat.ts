@@ -24,6 +24,9 @@ import type { ChatRoom, JobPeek, TurnReceipt } from "./chat-room";
 const BodySchema = z.object({
   conversationId: z.string().min(1).max(120),
   storyId: z.string().min(1).max(120).optional(),
+  // 開き口で始めた初手だけ付く。板 TalkFirst のヘッダに出す場面と関係。
+  openingScene: z.string().min(1).max(80).optional(),
+  openingRelation: z.string().min(1).max(40).optional(),
   requestId: z.string().min(1).max(120),
   text: z.string().min(1).max(MAX_MESSAGE_LENGTH),
   retry: z.boolean().optional(),
