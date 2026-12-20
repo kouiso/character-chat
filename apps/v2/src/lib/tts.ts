@@ -119,6 +119,7 @@ const TextToSpeech = registerPlugin<TextToSpeechPlugin>("TextToSpeech");
 // アプリの読み上げ。speak は読み終えた時に解決する。
 const nativeClip = (text: string, onEnded: () => void): Clip | null => {
   if (!nativePluginAvailable("TextToSpeech")) return null;
+  let started = false;
   let finished = false;
   const finish = () => {
     if (finished) return;
@@ -127,6 +128,7 @@ const nativeClip = (text: string, onEnded: () => void): Clip | null => {
   };
   return {
     play: () => {
+      started = true;
       void TextToSpeech.speak({
         text: stripTags(text).slice(0, 500),
         lang: "ja-JP",
@@ -134,8 +136,11 @@ const nativeClip = (text: string, onEnded: () => void): Clip | null => {
       return Promise.resolve();
     },
     stop: () => {
+      // 端末の読み上げは 1 つを共有する。まだ鳴らしていない札を止める時に stop を呼ぶと、
+      // 後から鳴り始めた別の台詞まで止めてしまうので、鳴らした札だけが止める。
+      const speaking = started && !finished;
       finished = true;
-      void TextToSpeech.stop().catch(() => {});
+      if (speaking) void TextToSpeech.stop().catch(() => {});
     },
   };
 };
