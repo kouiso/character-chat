@@ -2405,7 +2405,7 @@ describe("ChatView", () => {
     );
     render(<ChatView characterId="a" characterName="案内役" />);
     fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
-    const tray = document.querySelector(".v2-talk-tray");
+    const tray = screen.getByRole("region", { name: "トークの操作" });
     expect(tray).toHaveTextContent("よく使う");
     expect(tray).toHaveTextContent("画像をもらう");
     // 非対応端末でも「電話する」の札は出し、押した先の通話の画面で使えないと伝える（板 Call）。
@@ -2413,7 +2413,7 @@ describe("ChatView", () => {
     expect(tray).toHaveTextContent("この会話");
     expect(tray).toHaveTextContent("雰囲気");
     expect(tray).toHaveTextContent("心の声");
-    const suggestRow = within(tray as HTMLElement).getByRole("button", {
+    const suggestRow = within(tray).getByRole("button", {
       name: /返事の候補/,
     });
     expect(suggestRow).toHaveTextContent("オン");
@@ -2440,7 +2440,7 @@ describe("ChatView", () => {
     const first = render(<ChatView characterId="a" characterName="案内役" />);
     fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
     const row = () =>
-      within(document.querySelector(".v2-talk-tray") as HTMLElement).getByRole("button", {
+      within(screen.getByRole("region", { name: "トークの操作" })).getByRole("button", {
         name: /心の声/,
       });
     expect(row()).toHaveTextContent("オン");
@@ -2473,10 +2473,9 @@ describe("ChatView", () => {
     try {
       render(<ChatView characterId="a" characterName="案内役" />);
       fireEvent.click(screen.getByRole("button", { name: /ひらく/ }));
-      const row = within(document.querySelector(".v2-talk-tray") as HTMLElement).getByRole(
-        "button",
-        { name: /心の声/ },
-      );
+      const row = within(screen.getByRole("region", { name: "トークの操作" })).getByRole("button", {
+        name: /心の声/,
+      });
       expect(row).toHaveTextContent("オン");
       fireEvent.click(row);
       expect(row).toHaveTextContent("オフ");
