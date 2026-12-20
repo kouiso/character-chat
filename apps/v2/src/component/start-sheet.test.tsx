@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { StartSheet } from "./start-sheet";
+
+const openings = {
+  openings: [
+    { scene: "夜勤明けの朝、駅前のベンチで", relation: "初めて会う人" },
+    { scene: "休みの前の夜、いつもの居酒屋で", relation: "飲み友だち" },
+  ],
+};
+
+const renderSheet = (onStart = vi.fn(async () => true)) => {
+  const utils = render(
+    <StartSheet characterId="c1" characterName="ひなた" onStart={onStart} onClose={() => {}} />,
+  );
+  return { onStart, ...utils };
+};
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+});
+
+afterEach(cleanup);
+
+describe("StartSheet（板 Start）", () => {
+  it("開いた時: 読み込み中のあと、場面とふつうに話しかけると自分で決めるが出る", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(openings), { status: 200 }),
+    );
+    renderSheet();
+    expect(screen.getByRole("status")).toBeTruthy();
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    expect(screen.getByText("ふたりの関係 初めて会う人")).toBeTruthy();
+    expect(screen.getByText("ふつうに話しかける")).toBeTruthy();
+    expect(screen.getByText("自分で決める")).toBeTruthy();
+  });
+
+  it("読み込めなかった時: 板の文言ともう一度が出て、押すと取り直す", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(null, { status: 502 }))
+      .mockResolvedValue(new Response(JSON.stringify(openings), { status: 200 }));
+    renderSheet();
+    await waitFor(() => screen.getByText("始まり方を読み込めませんでした。"));
+    fireEvent.click(screen.getByText("もう一度"));
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("用意した始まり方が無い子の時: 場面が無くてもふつうに話しかけるは出る", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ openings: [] }), { status: 200 }),
+    );
+    renderSheet();
+    await waitFor(() => screen.getByText("ふつうに話しかける"));
+    expect(screen.queryByText("ふたりの関係 初めて会う人")).toBeNull();
+  });
+
+  it("場面を選んで話すと opening の選択が親へ渡る", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(openings), { status: 200 }),
+    );
+    const { onStart } = renderSheet();
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() =>
+      expect(onStart).toHaveBeenCalledWith({
+        kind: "opening",
+        scene: "夜勤明けの朝、駅前のベンチで",
+        relation: "初めて会う人",
+      }),
+    );
+  });
+
+  it("自分で決める: 自由に書くで空のまま進むと板の文言が出て始めない", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(openings), { status: 200 }),
+    );
+    const { onStart } = renderSheet();
+    await waitFor(() => screen.getByText("自分で決める"));
+    fireEvent.click(screen.getByText("自分で決める"));
+    fireEvent.click(screen.getByText("自由に書く"));
+    fireEvent.click(screen.getByText("これで話す"));
+    await waitFor(() => screen.getByText("立場を書くか、ほかの立場を選んでください。"));
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("自分で決める: 立場と主導と態度が custom の選択として親へ渡る", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(openings), { status: 200 }),
+    );
+    const { onStart } = renderSheet();
+    await waitFor(() => screen.getByText("自分で決める"));
+    fireEvent.click(screen.getByText("自分で決める"));
+    fireEvent.click(screen.getByText("王様"));
+    fireEvent.click(screen.getByText("ひなたが主導"));
+    fireEvent.click(screen.getByText("従順"));
+    fireEvent.click(screen.getByText("これで話す"));
+    await waitFor(() =>
+      expect(onStart).toHaveBeenCalledWith({
+        kind: "custom",
+        position: "王様",
+        lead: "character",
+        attitude: "従順",
+      }),
+    );
+  });
+
+  it("話し始められなかった時: 板の文言が出て入力は残る", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(openings), { status: 200 }),
+    );
+    const { onStart } = renderSheet(vi.fn(async () => false));
+    await waitFor(() => screen.getByText("自分で決める"));
+    fireEvent.click(screen.getByText("自分で決める"));
+    fireEvent.click(screen.getByText("王様"));
+    fireEvent.click(screen.getByText("これで話す"));
+    await waitFor(() =>
+      screen.getByText("会話を始められませんでした。入れた内容は残っています。"),
+    );
+    // 入力が残っている（板「入れた内容は残っています」）ことを、選んだ立場で確かめる。
+    expect(screen.getByText("王様").getAttribute("aria-pressed")).toBe("true");
+  });
+});

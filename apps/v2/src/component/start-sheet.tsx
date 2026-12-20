@@ -1,0 +1,255 @@
+// 始まり方を選ぶシート（板 Start）。その子に用意された始まり方 2〜3 個と
+// 「ふつうに話しかける」と「自分で決める」を並べ、選んだ始め方で会話を始める。
+// 文言は板と WORDING.md のまま。状態は板の 9 つ:
+// 開いた時 / 自分で決めるを開いた時 / 自由に書くを選んだ時 / 立場を書かずに進もうとした時 /
+// 読み込んでいる時 / 読み込めなかった時 / 用意した始まり方が無い子の時 /
+// 話すを押したあと / 話し始められなかった時。
+import { useCallback, useEffect, useState } from "react";
+
+import { TalkSheet } from "./talk-sheet";
+
+export type StartChoice =
+  | { kind: "plain" }
+  | { kind: "opening"; scene: string; relation: string }
+  | {
+      kind: "custom";
+      position: string | null;
+      lead: "user" | "character" | null;
+      attitude: string | null;
+    };
+
+type Opening = { scene: string; relation: string };
+
+type LoadState =
+  | { phase: "loading" }
+  | { phase: "error" }
+  | { phase: "ready"; openings: Opening[] };
+
+// 板の語のまま。立場の選択肢。
+const POSITIONS = ["おまかせ", "王様", "社長", "先輩", "ご主人さま", "自由に書く"] as const;
+const LEADS = [
+  { value: null, label: "おまかせ" },
+  { value: "user", label: "あなたが主導" },
+  { value: "character", label: "ひなたが主導" },
+] as const;
+const ATTITUDES = [
+  "性格はそのまま",
+  "おまかせ",
+  "甘々",
+  "ツンデレ",
+  "そっけない",
+  "強気",
+  "受け身",
+  "従順",
+] as const;
+
+export const StartSheet = ({
+  characterId,
+  characterName,
+  onStart,
+  onClose,
+}: {
+  characterId: string;
+  characterName: string;
+  // 始める処理は親が持つ。失敗した時は false を返し、シートは失敗の状態に写る。
+  onStart: (choice: StartChoice) => Promise<boolean>;
+  onClose: () => void;
+}) => {
+  const [load, setLoad] = useState<LoadState>({ phase: "loading" });
+  const [selected, setSelected] = useState<StartChoice>({ kind: "plain" });
+  const [customOpen, setCustomOpen] = useState(false);
+  const [position, setPosition] = useState<string | null>(null);
+  const [freePosition, setFreePosition] = useState("");
+  const [lead, setLead] = useState<"user" | "character" | null>(null);
+  const [attitude, setAttitude] = useState<string | null>(null);
+  const [positionError, setPositionError] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [startFailed, setStartFailed] = useState<"offline" | "error" | null>(null);
+
+  const fetchOpenings = useCallback(async () => {
+    setLoad({ phase: "loading" });
+    try {
+      const response = await fetch(`/api/characters/${characterId}/openings`, { method: "POST" });
+      if (!response.ok) {
+        setLoad({ phase: "error" });
+        return;
+      }
+      const body = (await response.json()) as { openings?: Opening[] };
+      setLoad({ phase: "ready", openings: Array.isArray(body.openings) ? body.openings : [] });
+    } catch {
+      setLoad({ phase: "error" });
+    }
+  }, [characterId]);
+
+  useEffect(() => {
+    void fetchOpenings();
+  }, [fetchOpenings]);
+
+  const resolveChoice = (): StartChoice | null => {
+    if (!customOpen) return selected;
+    if (position === "自由に書く" && freePosition.trim().length === 0) return null;
+    const resolvedPosition =
+      position === null || position === "おまかせ"
+        ? null
+        : position === "自由に書く"
+          ? freePosition.trim()
+          : position;
+    return {
+      kind: "custom",
+      position: resolvedPosition,
+      lead,
+      attitude: attitude === null || attitude === "おまかせ" || attitude === "性格はそのまま" ? null : attitude,
+    };
+  };
+
+  const handleStart = async () => {
+    const choice = resolveChoice();
+    if (choice === null) {
+      // 板 Start「立場を書かずに進もうとした時」。
+      setPositionError(true);
+      return;
+    }
+    setPositionError(false);
+    setStartFailed(null);
+    setStarting(true);
+    try {
+      const ok = await onStart(choice);
+      if (!ok) setStartFailed(navigator.onLine === false ? "offline" : "error");
+    } catch {
+      setStartFailed(navigator.onLine === false ? "offline" : "error");
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const leadLabel = (value: "user" | "character" | null, label: string) =>
+    // 「ひなたが主導」の名はその子の名前に写す（板は例としてキャラ名を使う）。
+    value === "character" ? `${characterName}が主導` : label;
+
+  return (
+    <TalkSheet title="始まり方を選ぶ" onClose={onClose}>
+      {load.phase === "loading" && <p role="status">読み込んでいます</p>}
+      {load.phase === "error" && (
+        <div role="alert">
+          <p>始まり方を読み込めませんでした。</p>
+          <button type="button" onClick={() => void fetchOpenings()}>
+            もう一度
+          </button>
+        </div>
+      )}
+      {load.phase === "ready" && (
+        <>
+          {load.openings.map((opening) => (
+            <button
+              key={`${opening.scene}:${opening.relation}`}
+              type="button"
+              aria-pressed={
+                selected.kind === "opening" && selected.scene === opening.scene
+              }
+              onClick={() => {
+                setSelected({ kind: "opening", scene: opening.scene, relation: opening.relation });
+                setCustomOpen(false);
+              }}
+            >
+              <span>{opening.scene}</span>
+              <span>ふたりの関係 {opening.relation}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            aria-pressed={selected.kind === "plain" && !customOpen}
+            onClick={() => {
+              setSelected({ kind: "plain" });
+              setCustomOpen(false);
+            }}
+          >
+            ふつうに話しかける
+            <span>関係は決めずに。あとから決められます</span>
+          </button>
+          <button
+            type="button"
+            aria-expanded={customOpen}
+            onClick={() => {
+              setCustomOpen((open) => !open);
+              setSelected({ kind: "plain" });
+            }}
+          >
+            自分で決める
+            <span>立場・主導・態度</span>
+          </button>
+          {customOpen && (
+            <div>
+              <fieldset>
+                <legend>あなたの立場</legend>
+                {POSITIONS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-pressed={position === item}
+                    onClick={() => {
+                      setPosition((current) => (current === item ? null : item));
+                      setPositionError(false);
+                    }}
+                  >
+                    {item}
+                  </button>
+                ))}
+                {position === "自由に書く" && (
+                  <input
+                    aria-label="立場を自由に書く"
+                    value={freePosition}
+                    onChange={(event) => {
+                      setFreePosition(event.target.value);
+                      setPositionError(false);
+                    }}
+                  />
+                )}
+                {positionError && (
+                  <p role="alert">立場を書くか、ほかの立場を選んでください。</p>
+                )}
+              </fieldset>
+              <fieldset>
+                <legend>この場の主導</legend>
+                {LEADS.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    aria-pressed={lead === item.value}
+                    onClick={() => setLead((current) => (current === item.value ? null : item.value))}
+                  >
+                    {leadLabel(item.value, item.label)}
+                  </button>
+                ))}
+              </fieldset>
+              <fieldset>
+                <legend>この場での{characterName}の態度</legend>
+                {ATTITUDES.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-pressed={attitude === item}
+                    onClick={() => setAttitude((current) => (current === item ? null : item))}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </fieldset>
+            </div>
+          )}
+          {startFailed !== null && (
+            <div role="alert">
+              {startFailed === "offline" ? (
+                <p>オフラインです。入れた内容は残っています。つながったら、もう一度始められます。</p>
+              ) : (
+                <p>会話を始められませんでした。入れた内容は残っています。</p>
+              )}
+            </div>
+          )}
+          <button type="button" disabled={starting} onClick={() => void handleStart()}>
+            {starting ? "始めています" : customOpen ? "これで話す" : "話す"}
+          </button>
+        </>
+      )}
+    </TalkSheet>
+  );
+};
