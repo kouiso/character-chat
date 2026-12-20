@@ -227,6 +227,15 @@ describe("読み上げ機に届くか", () => {
     });
   });
 
+  it("声の種類の話者が欠けていれば、届いても使えないと答える", async () => {
+    state.env = { ...state.env, V2_TTS_VOICE_PRESETS: undefined };
+    expect(await (await handleTtsStatus()).json()).toEqual({
+      available: false,
+      reason: "not_configured",
+    });
+    expect(calls).toHaveLength(0);
+  });
+
   it("3 秒で答えなければ届かないとする", async () => {
     engine = "hang";
     vi.useFakeTimers();

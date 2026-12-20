@@ -60,9 +60,9 @@ const requestServerClip = async (
     // tts_not_configured = サーバに読み上げ機が置かれていない（本番の今の状態、RIT-210）。
     // 以後このセッションでは /api/tts を叩かず端末の読み上げへ直行する。届かない・失敗・打ち切り
     // だけがクールダウン再試行の対象（手元の読み上げ機を後から起動した時を拾うため）。
-    serverTtsDownUntil = (await notConfigured(res))
-      ? Number.POSITIVE_INFINITY
-      : Date.now() + SERVER_TTS_RETRY_MS;
+    // 400・404（空の文・見えない子）はこの文だけの事なので、次の文はまたサーバへ投げる。
+    if (await notConfigured(res)) serverTtsDownUntil = Number.POSITIVE_INFINITY;
+    else if (res.status >= 500) serverTtsDownUntil = Date.now() + SERVER_TTS_RETRY_MS;
     return null;
   }
   const url = URL.createObjectURL(await res.blob());

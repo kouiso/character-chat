@@ -1,6 +1,6 @@
 // 「〈名前〉 の声」の画面（RIT-210、板 Voice の 13 状態）。5 つの声の種類と 3 本の 5 段のつまみを選び、
 // 試し聞きで確かめてから保存する。選んでいる間は保存した値を変えない。
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   useVoiceEditor,
@@ -51,9 +51,11 @@ const CheckIcon = () => (
 
 const VoiceTypeList = ({
   value,
+  disabled,
   onChange,
 }: {
   value: VoiceChoice["voiceType"];
+  disabled: boolean;
   onChange: (next: VoiceChoice["voiceType"]) => void;
 }) => (
   <div className="v2-voice-types" role="radiogroup" aria-label="声の種類">
@@ -64,6 +66,7 @@ const VoiceTypeList = ({
         role="radio"
         aria-checked={value === type}
         className="v2-voice-type"
+        disabled={disabled}
         onClick={() => onChange(type)}
       >
         <span>{VOICE_TYPE_LABELS[type]}</span>
@@ -81,11 +84,13 @@ const StepSlider = ({
   label,
   steps,
   value,
+  disabled,
   onChange,
 }: {
   label: string;
   steps: readonly string[];
   value: number;
+  disabled: boolean;
   onChange: (next: number) => void;
 }) => (
   <div className="v2-voice-slider">
@@ -95,6 +100,7 @@ const StepSlider = ({
     </span>
     <input
       type="range"
+      disabled={disabled}
       aria-label={label}
       min={1}
       max={5}
@@ -129,7 +135,7 @@ const Header = ({ name, onBack }: { name: string; onBack: () => void }) => (
 
 // ボタンの列の上の知らせ。試し聞き・保存の失敗・通信の無い時。
 const Notice = ({ preview, save }: { preview: PreviewState; save: SaveState }) => {
-  if (save === "offline") {
+  if (save === "offline" || preview === "offline") {
     return (
       <p className="v2-voice-notice" role="alert">
         オフラインです。 入れた内容は残っています。
@@ -153,6 +159,7 @@ const Notice = ({ preview, save }: { preview: PreviewState; save: SaveState }) =
     );
   }
   if (preview === "idle") return null;
+  // ここへ来る preview は待つ・鳴っているの 3 つ。
   return (
     <p className="v2-voice-notice" role="status">
       {preview === "playing" ? "いまの設定で読み上げています" : "声を用意しています"}
@@ -232,8 +239,10 @@ const Editor = ({ editor, choice }: { editor: VoiceEditor; choice: VoiceChoice }
       </p>
     )}
     <h2 className="v2-voice-section">声の種類</h2>
+    {/* 保存の間は選び直せない（保存が終わった時に、間に動かした値が消えるため）。 */}
     <VoiceTypeList
       value={choice.voiceType}
+      disabled={editor.save === "saving"}
       onChange={(voiceType) => editor.setChoice({ ...choice, voiceType })}
     />
     <h2 className="v2-voice-section">話し方</h2>
@@ -244,6 +253,7 @@ const Editor = ({ editor, choice }: { editor: VoiceEditor; choice: VoiceChoice }
           label={slider.label}
           steps={slider.steps}
           value={choice[slider.key]}
+          disabled={editor.save === "saving"}
           onChange={(value) => editor.setChoice({ ...choice, [slider.key]: value })}
         />
       ))}
@@ -253,28 +263,57 @@ const Editor = ({ editor, choice }: { editor: VoiceEditor; choice: VoiceChoice }
   </div>
 );
 
-const LeaveSheet = ({ onDiscard, onStay }: { onDiscard: () => void; onStay: () => void }) => (
-  <div className="v2-voice-sheet-overlay">
-    <section
-      className="v2-voice-sheet"
-      role="alertdialog"
-      aria-labelledby="voice-leave-title"
-      aria-describedby="voice-leave-text"
-    >
-      <span className="v2-voice-sheet-grabber" aria-hidden="true" />
-      <h2 id="voice-leave-title">保存せずに閉じますか？</h2>
-      <p id="voice-leave-text">保存していない変更が消えます。</p>
-      <div className="v2-voice-sheet-actions">
-        <button type="button" className="v2-voice-discard" onClick={onDiscard}>
-          保存せずに閉じる
-        </button>
-        <button type="button" className="v2-voice-save" onClick={onStay}>
-          編集に戻る
-        </button>
-      </div>
-    </section>
-  </div>
-);
+// 保存せずに戻る時の確かめ。開いている間は下の画面を操作の対象から外し、手元を「編集に戻る」へ
+// 移す。Escape は「編集に戻る」と同じ（消す方を目立たせない決まりに合わせる）。
+const LeaveSheet = ({ onDiscard, onStay }: { onDiscard: () => void; onStay: () => void }) => {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const stayRef = useRef<HTMLButtonElement>(null);
+  const onStayRef = useRef(onStay);
+  useEffect(() => {
+    onStayRef.current = onStay;
+  });
+  useEffect(() => {
+    const overlay = sheetRef.current;
+    const siblings = Array.from(overlay?.parentElement?.children ?? []).filter(
+      (element) => element !== overlay && !element.hasAttribute("inert"),
+    );
+    for (const element of siblings) element.setAttribute("inert", "");
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    stayRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onStayRef.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      for (const element of siblings) element.removeAttribute("inert");
+      previous?.focus();
+    };
+  }, []);
+  return (
+    <div className="v2-voice-sheet-overlay" ref={sheetRef}>
+      <section
+        className="v2-voice-sheet"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="voice-leave-title"
+        aria-describedby="voice-leave-text"
+      >
+        <span className="v2-voice-sheet-grabber" aria-hidden="true" />
+        <h2 id="voice-leave-title">保存せずに閉じますか？</h2>
+        <p id="voice-leave-text">保存していない変更が消えます。</p>
+        <div className="v2-voice-sheet-actions">
+          <button type="button" className="v2-voice-discard" onClick={onDiscard}>
+            保存せずに閉じる
+          </button>
+          <button ref={stayRef} type="button" className="v2-voice-save" onClick={onStay}>
+            編集に戻る
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+};
 
 export type VoiceScreenProps = {
   characterId: string;

@@ -96,6 +96,7 @@ const voicevoxProvider = (env: TtsEnv): TtsProvider => ({
     );
     if (!queryRes.ok) throw new TtsFailure("tts_engine_failed");
     const query: unknown = await queryRes.json().catch(() => null);
+    if (signal.aborted) throw new TtsFailure("tts_timeout");
     if (typeof query !== "object" || query === null) throw new TtsFailure("tts_engine_failed");
     const synthRes = await engineFetch(
       `${baseUrl}/synthesis?speaker=${speaker}`,
@@ -122,6 +123,7 @@ const voicevoxProvider = (env: TtsEnv): TtsProvider => ({
     if (baseUrl === null) return { available: false, reason: "not_configured" };
     try {
       const res = await engineFetch(`${baseUrl}/version`, { headers: accessHeaders(env) }, signal);
+      void res.body?.cancel().catch(() => {});
       return res.ok ? { available: true } : { available: false, reason: "engine_failed" };
     } catch {
       return { available: false, reason: "unreachable" };

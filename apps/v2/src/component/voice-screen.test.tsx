@@ -298,4 +298,62 @@ describe("声の画面", () => {
     expect(screen.getByRole("button", { name: "保存しています" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: "試し聞き" })).toHaveProperty("disabled", true);
   });
+
+  it("試し聞きで通信が無い時: オフラインの文を出すが、保存は失敗にしない", async () => {
+    renderScreen();
+    await screen.findByRole("radio", { name: "やわらかい" });
+    vi.stubGlobal("navigator", { ...navigator, onLine: false });
+    fireEvent.click(screen.getByRole("button", { name: "試し聞き" }));
+    expect(await screen.findByText("オフラインです。", { exact: false })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "保存" })).toBeTruthy();
+  });
+
+  it("元に戻すが失敗した時: もう一度は戻す方をやり直す（選んだ値を保存し直さない）", async () => {
+    let stored: Stored = decided;
+    let failUndo = true;
+    route = async (_url, init) => {
+      const method = init?.method ?? "GET";
+      if (method !== "PUT") return json(stored);
+      const body = JSON.parse(String(init?.body));
+      if (body.voiceType === "soft" && failUndo) return json({ error: "x" }, 500);
+      stored = { ...body, isDecided: true, updatedAt: 3 };
+      return json(stored);
+    };
+    renderScreen();
+    fireEvent.click(await screen.findByRole("radio", { name: "低め" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    fireEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
+    expect(await screen.findByText("声を保存できませんでした。", { exact: false })).toBeTruthy();
+    failUndo = false;
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "やわらかい" }).getAttribute("aria-checked")).toBe(
+        "true",
+      ),
+    );
+    const puts = calls
+      .filter((c) => c.init?.method === "PUT")
+      .map((c) => JSON.parse(String(c.init?.body)).voiceType);
+    expect(puts).toEqual(["low", "soft", "soft"]);
+  });
+
+  it("保存の間は選び直せない", async () => {
+    route = async (_url, init) =>
+      (init?.method ?? "GET") === "PUT" ? new Promise<Response>(() => {}) : json(decided);
+    renderScreen();
+    fireEvent.click(await screen.findByRole("radio", { name: "明るい" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(screen.getByRole("radio", { name: "低め" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("slider", { name: "抑揚" })).toHaveProperty("disabled", true);
+  });
+
+  it("確かめのシートは手元を編集に戻るへ移し、Escape で編集に戻る", async () => {
+    const { onBack } = renderScreen();
+    fireEvent.click(await screen.findByRole("radio", { name: "明るい" }));
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    expect(document.activeElement?.textContent).toBe("編集に戻る");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onBack).not.toHaveBeenCalled();
+  });
 });

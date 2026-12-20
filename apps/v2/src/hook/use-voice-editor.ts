@@ -33,8 +33,8 @@ export const sampleTextOf = (greeting: string | null | undefined): string => {
   return layer ? plain(layer.text).slice(0, SAMPLE_MAX) : FALLBACK_SAMPLE;
 };
 
-// 試し聞きの段。failed は「声を出せませんでした」。
-export type PreviewState = "idle" | "waiting" | "slow" | "playing" | "failed";
+// 試し聞きの段。failed は「声を出せませんでした」、offline は試し聞きを押した時に通信が無かった。
+export type PreviewState = "idle" | "waiting" | "slow" | "playing" | "failed" | "offline";
 // 保存の段。offline は「オフラインです」。
 export type SaveState = "idle" | "saving" | "failed" | "offline";
 
@@ -151,40 +151,48 @@ export const useVoiceEditor = (characterId: string, greeting: string | null | un
         if (abort.signal.aborted) return;
         endRound();
         const offline = error instanceof VoiceRequestError && error.offline;
-        setPreview(offline ? "idle" : "failed");
-        if (offline) setSave("offline");
+        setPreview(offline ? "offline" : "failed");
       });
   };
 
-  // 保存か、行ごと消す（元に戻す先が「決めていない」の時）。
-  const commit = async (next: VoiceChoice | null): Promise<StoredVoice | null> => {
+  // 失敗した「元に戻す」の戻し先。「もう一度」はそれをやり直す（選んでいる値＝戻す前の値を
+  // 保存し直して、戻したつもりの声が残らんため）。保存の失敗の「もう一度」は今の値を保存する。
+  const failedUndo = useRef<{ next: VoiceChoice | null } | null>(null);
+
+  // 保存か、行ごと消す（元に戻す先が「決めていない」の時）。before が在れば、成功で元に戻すを出す。
+  const commit = async (next: VoiceChoice | null, before: StoredVoice | null) => {
     setSave("saving");
+    setUndo(null);
     try {
       const stored =
         next === null ? await deleteVoice(characterId) : await putVoice(characterId, next);
+      failedUndo.current = null;
       setSaved(stored);
       setChoice(choiceOf(stored));
       setSave("idle");
-      return stored;
+      if (before !== null) setUndo(before);
     } catch (error) {
+      failedUndo.current = before === null ? { next } : null;
       setSave(error instanceof VoiceRequestError && error.offline ? "offline" : "failed");
-      return null;
     }
   };
 
   const saveChoice = async () => {
     if (choice === null || saved === null) return;
     stopPreview();
-    setUndo(null);
-    const before = saved;
-    if ((await commit(choice)) !== null) setUndo(before);
+    const retryUndo = failedUndo.current;
+    if (retryUndo !== null && save !== "idle") {
+      await commit(retryUndo.next, null);
+      return;
+    }
+    await commit(choice, saved);
   };
 
   const undoSave = async () => {
     const before = undo;
     if (before === null) return;
-    setUndo(null);
-    await commit(before.isDecided ? choiceOf(before) : null);
+    stopPreview();
+    await commit(before.isDecided ? choiceOf(before) : null, null);
   };
 
   return {
