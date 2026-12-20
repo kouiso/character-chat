@@ -68,6 +68,7 @@ import { VoiceButton } from "./voice-button";
 import { CallScreen, type CallScreenProps } from "./call-screen";
 import { TalkIcon } from "./talk-icon";
 import { TalkSheet } from "./talk-sheet";
+import { StartSheet, composeStartText, type StartChoice } from "./start-sheet";
 import { TalkSceneBar } from "./talk-scene-bar";
 import { TalkMood } from "./talk-mood";
 import { ProactiveToggle } from "./proactive-toggle";
@@ -1054,6 +1055,8 @@ const ChatViewInner = ({
   }, []);
   // 「ここで止めました」の行は、止めた画面を開いている間だけ出す（次の送信で消える）。
   const [stoppedNotice, setStoppedNotice] = useState(false);
+  // 始まり方を選ぶシート（板 Start）。新しい会話の鍵で開いた時だけ立つ。
+  const [startOpen, setStartOpen] = useState(false);
   // 1 日の上限（429）の時だけ、部品 B の副の文をサーバの文へ差し替える。
   const [dailyLimitMessage, setDailyLimitMessage] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -1843,7 +1846,12 @@ const ChatViewInner = ({
         setError("この端末に保存した会話を確認できません。保存設定を確認してください。");
         return;
       }
-      if (resolved.missingKey) return;
+      if (resolved.missingKey) {
+        // 新しい会話は、始まり方を選ぶシートから始める（板 Start）。
+        // 閉じた時は自分で書いて始める従来どおりの入口が残る。
+        setStartOpen(true);
+        return;
+      }
       const targetConversationId = resolved.conversationId;
       const saved = readChatSession(characterId, targetConversationId);
       conversationId.current = saved.conversationId;
@@ -1951,6 +1959,23 @@ const ChatViewInner = ({
     await consume(turn, abort.signal);
     void maybeAutoplay();
     return "sent";
+  };
+
+  // 板 Start: 選んだ始まり方で会話を始める。場面・自分で決めるは文を畳んで初手にし、
+  // ふつうに話しかける（文を組まない）はシートを閉じるだけで、自分で書いて始める。
+  // 送れなかった時は false を返し、シート側が「始められなかった時」の状態に写る。
+  const handleStartChoice = async (choice: StartChoice): Promise<boolean> => {
+    const text = composeStartText(choice);
+    if (text === null) {
+      setStartOpen(false);
+      return true;
+    }
+    const outcome = await sendText(text);
+    if (outcome === "sent") {
+      setStartOpen(false);
+      return true;
+    }
+    return false;
   };
 
   // RIT-213: 通話の画面へ渡す送信・読み上げの口。返事の失敗はトークと同じ段で見る。
@@ -2159,6 +2184,14 @@ const ChatViewInner = ({
           </button>
         </div>
       </header>
+      <ShowWhen when={startOpen}>
+        <StartSheet
+          characterId={characterId}
+          characterName={characterName}
+          onStart={handleStartChoice}
+          onClose={() => setStartOpen(false)}
+        />
+      </ShowWhen>
       <ShowWhen when={menuOpen}>
         <TalkMenuSheet
           characterId={characterId}

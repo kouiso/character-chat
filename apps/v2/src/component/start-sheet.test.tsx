@@ -113,7 +113,7 @@ describe("StartSheet（板 Start）", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify(openings), { status: 200 }),
     );
-    const { onStart } = renderSheet(vi.fn(async () => false));
+    renderSheet(vi.fn(async () => false));
     await waitFor(() => screen.getByText("自分で決める"));
     fireEvent.click(screen.getByText("自分で決める"));
     fireEvent.click(screen.getByText("王様"));
@@ -123,5 +123,38 @@ describe("StartSheet（板 Start）", () => {
     );
     // 入力が残っている（板「入れた内容は残っています」）ことを、選んだ立場で確かめる。
     expect(screen.getByText("王様").getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("composeStartText（初手へ渡す文）", () => {
+  it("場面を選んだ時: 場面と関係がカッコ書きの一文になる", async () => {
+    const { composeStartText } = await import("./start-sheet");
+    expect(
+      composeStartText({
+        kind: "opening",
+        scene: "夜勤明けの朝、駅前のベンチで",
+        relation: "初めて会う人",
+      }),
+    ).toBe("（夜勤明けの朝、駅前のベンチで。ふたりの関係は初めて会う人）");
+  });
+
+  it("ふつうに話しかける: 文は組まない（null）。自分で書いて始める", async () => {
+    const { composeStartText } = await import("./start-sheet");
+    expect(composeStartText({ kind: "plain" })).toBeNull();
+  });
+
+  it("自分で決める: 立場・主導・態度の入った分だけ並ぶ", async () => {
+    const { composeStartText } = await import("./start-sheet");
+    expect(
+      composeStartText({ kind: "custom", position: "王様", lead: "character", attitude: "甘々" }),
+    ).toBe("（わたしの立場は王様。この場はあなたが主導。この場でのあなたの態度は甘々）");
+    expect(composeStartText({ kind: "custom", position: null, lead: "user", attitude: null })).toBe(
+      "（この場はわたしが主導）",
+    );
+  });
+
+  it("自分で決めるで何も決めなかった時: 文は組まない（null）", async () => {
+    const { composeStartText } = await import("./start-sheet");
+    expect(composeStartText({ kind: "custom", position: null, lead: null, attitude: null })).toBeNull();
   });
 });

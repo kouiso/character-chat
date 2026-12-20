@@ -20,6 +20,23 @@ export type StartChoice =
 
 type Opening = { scene: string; relation: string };
 
+// 選んだ始まり方を、初手の生成へ渡す一文へ畳む。カッコ書きの場面書きは
+// キャラチャットの約束事で、履歴に残るので後のターンにも場面が効く。
+// ふつうに話しかける・自分で決めて何も入れなかった時は文を組まず、
+// 自分で書いて始める（null）。
+export const composeStartText = (choice: StartChoice): string | null => {
+  if (choice.kind === "plain") return null;
+  if (choice.kind === "opening") {
+    return `（${choice.scene}。ふたりの関係は${choice.relation}）`;
+  }
+  const parts: string[] = [];
+  if (choice.position !== null) parts.push(`わたしの立場は${choice.position}`);
+  if (choice.lead === "user") parts.push("この場はわたしが主導");
+  if (choice.lead === "character") parts.push("この場はあなたが主導");
+  if (choice.attitude !== null) parts.push(`この場でのあなたの態度は${choice.attitude}`);
+  return parts.length === 0 ? null : `（${parts.join("。")}）`;
+};
+
 type LoadState =
   | { phase: "loading" }
   | { phase: "error" }
@@ -122,10 +139,6 @@ export const StartSheet = ({
     }
   };
 
-  const leadLabel = (value: "user" | "character" | null, label: string) =>
-    // 「ひなたが主導」の名はその子の名前に写す（板は例としてキャラ名を使う）。
-    value === "character" ? `${characterName}が主導` : label;
-
   return (
     <TalkSheet title="始まり方を選ぶ" onClose={onClose}>
       {load.phase === "loading" && <p role="status">読み込んでいます</p>}
@@ -178,63 +191,24 @@ export const StartSheet = ({
             <span>立場・主導・態度</span>
           </button>
           {customOpen && (
-            <div>
-              <fieldset>
-                <legend>あなたの立場</legend>
-                {POSITIONS.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    aria-pressed={position === item}
-                    onClick={() => {
-                      setPosition((current) => (current === item ? null : item));
-                      setPositionError(false);
-                    }}
-                  >
-                    {item}
-                  </button>
-                ))}
-                {position === "自由に書く" && (
-                  <input
-                    aria-label="立場を自由に書く"
-                    value={freePosition}
-                    onChange={(event) => {
-                      setFreePosition(event.target.value);
-                      setPositionError(false);
-                    }}
-                  />
-                )}
-                {positionError && (
-                  <p role="alert">立場を書くか、ほかの立場を選んでください。</p>
-                )}
-              </fieldset>
-              <fieldset>
-                <legend>この場の主導</legend>
-                {LEADS.map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    aria-pressed={lead === item.value}
-                    onClick={() => setLead((current) => (current === item.value ? null : item.value))}
-                  >
-                    {leadLabel(item.value, item.label)}
-                  </button>
-                ))}
-              </fieldset>
-              <fieldset>
-                <legend>この場での{characterName}の態度</legend>
-                {ATTITUDES.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    aria-pressed={attitude === item}
-                    onClick={() => setAttitude((current) => (current === item ? null : item))}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </fieldset>
-            </div>
+            <CustomStartPanel
+              characterName={characterName}
+              position={position}
+              freePosition={freePosition}
+              positionError={positionError}
+              lead={lead}
+              attitude={attitude}
+              onPosition={(next) => {
+                setPosition((current) => (current === next ? null : next));
+                setPositionError(false);
+              }}
+              onFreePosition={(value) => {
+                setFreePosition(value);
+                setPositionError(false);
+              }}
+              onLead={(next) => setLead((current) => (current === next ? null : next))}
+              onAttitude={(next) => setAttitude((current) => (current === next ? null : next))}
+            />
           )}
           {startFailed !== null && (
             <div role="alert">
@@ -253,3 +227,79 @@ export const StartSheet = ({
     </TalkSheet>
   );
 };
+
+// 「自分で決める」の段（板 Start の立場・主導・態度）。シート本体から切り出して
+// それぞれの複雑さを板の段ごとに閉じ込める。
+const CustomStartPanel = ({
+  characterName,
+  position,
+  freePosition,
+  positionError,
+  lead,
+  attitude,
+  onPosition,
+  onFreePosition,
+  onLead,
+  onAttitude,
+}: {
+  characterName: string;
+  position: string | null;
+  freePosition: string;
+  positionError: boolean;
+  lead: "user" | "character" | null;
+  attitude: string | null;
+  onPosition: (next: string) => void;
+  onFreePosition: (value: string) => void;
+  onLead: (next: "user" | "character" | null) => void;
+  onAttitude: (next: string) => void;
+}) => (
+  <div>
+    <fieldset>
+      <legend>あなたの立場</legend>
+      {POSITIONS.map((item) => (
+        <button
+          key={item}
+          type="button"
+          aria-pressed={position === item}
+          onClick={() => onPosition(item)}
+        >
+          {item}
+        </button>
+      ))}
+      {position === "自由に書く" && (
+        <input
+          aria-label="立場を自由に書く"
+          value={freePosition}
+          onChange={(event) => onFreePosition(event.target.value)}
+        />
+      )}
+      {positionError && <p role="alert">立場を書くか、ほかの立場を選んでください。</p>}
+    </fieldset>
+    <fieldset>
+      <legend>この場の主導</legend>
+      {LEADS.map((item) => (
+        <button
+          key={item.label}
+          type="button"
+          aria-pressed={lead === item.value}
+          onClick={() => onLead(item.value)}
+        >
+          {item.value === "character" ? `${characterName}が主導` : item.label}
+        </button>
+      ))}
+    </fieldset>
+    <fieldset>
+      <legend>この場での{characterName}の態度</legend>
+      {ATTITUDES.map((item) => (
+        <button
+          key={item}
+          type="button"
+          aria-pressed={attitude === item}
+          onClick={() => onAttitude(item)}
+        >
+          {item}
+        </button>
+      ))}
+    </fieldset>
+  </div>
+);
