@@ -115,7 +115,10 @@ export const StartSheet = ({
       kind: "custom",
       position: resolvedPosition,
       lead,
-      attitude: attitude === null || attitude === "おまかせ" || attitude === "性格はそのまま" ? null : attitude,
+      attitude:
+        attitude === null || attitude === "おまかせ" || attitude === "性格はそのまま"
+          ? null
+          : attitude,
     };
   };
 
@@ -157,9 +160,7 @@ export const StartSheet = ({
               key={`${opening.scene}:${opening.relation}`}
               type="button"
               className="v2-start-card"
-              aria-pressed={
-                selected.kind === "opening" && selected.scene === opening.scene
-              }
+              aria-pressed={selected.kind === "opening" && selected.scene === opening.scene}
               onClick={() => {
                 setSelected({ kind: "opening", scene: opening.scene, relation: opening.relation });
                 setCustomOpen(false);
@@ -216,7 +217,9 @@ export const StartSheet = ({
           {startFailed !== null && (
             <div role="alert">
               {startFailed === "offline" ? (
-                <p>オフラインです。入れた内容は残っています。つながったら、もう一度始められます。</p>
+                <p>
+                  オフラインです。入れた内容は残っています。つながったら、もう一度始められます。
+                </p>
               ) : (
                 <p>会話を始められませんでした。入れた内容は残っています。</p>
               )}

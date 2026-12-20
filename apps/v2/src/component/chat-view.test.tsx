@@ -1182,9 +1182,7 @@ describe("ChatView", () => {
     );
     // 前の会話の履歴（GET）は読まない。始まり方を読む口（POST openings・板 Start）は呼ばれてよい。
     expect(
-      fetchMock.mock.calls.every(
-        (call) => (call[1] as RequestInit | undefined)?.method === "POST",
-      ),
+      fetchMock.mock.calls.every((call) => (call[1] as RequestInit | undefined)?.method === "POST"),
     ).toBe(true);
     fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
       target: { value: "新しい会話" },
@@ -3198,14 +3196,18 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
 
   it("新しい会話の鍵で開いた時: 始まり方を選ぶシートが出る", async () => {
     stubChatFetch([]);
-    render(<ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />);
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
     await waitFor(() => screen.getByText("始まり方を選ぶ"));
   });
 
   it("場面を選んで話すと、場面を畳んだ文が初手として送られる", async () => {
     const posts: string[] = [];
     stubChatFetch(posts);
-    render(<ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />);
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
     await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
     fireEvent.click(screen.getByText("夜勤明けの朝、駅前のベンチで"));
     fireEvent.click(screen.getByText("話す"));
@@ -3217,7 +3219,9 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
   it("ふつうに話しかける: シートは閉じるが初手は送らない", async () => {
     const posts: string[] = [];
     stubChatFetch(posts);
-    render(<ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />);
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
     await waitFor(() => screen.getByText("ふつうに話しかける"));
     fireEvent.click(screen.getByText("ふつうに話しかける"));
     fireEvent.click(screen.getByText("話す"));
@@ -3238,7 +3242,9 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
   it("鍵が無い時（保存済みの会話）もシートは出ない", async () => {
     writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
     stubChatFetch([]);
-    render(<ChatView characterId="a" characterName="ひなた" initialConversationId="conversation-a" />);
+    render(
+      <ChatView characterId="a" characterName="ひなた" initialConversationId="conversation-a" />,
+    );
     await act(async () => Promise.resolve());
     expect(screen.queryByText("始まり方を選ぶ")).toBeNull();
   });

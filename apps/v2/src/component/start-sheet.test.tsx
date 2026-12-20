@@ -118,9 +118,7 @@ describe("StartSheet（板 Start）", () => {
     fireEvent.click(screen.getByText("自分で決める"));
     fireEvent.click(screen.getByText("王様"));
     fireEvent.click(screen.getByText("これで話す"));
-    await waitFor(() =>
-      screen.getByText("会話を始められませんでした。入れた内容は残っています。"),
-    );
+    await waitFor(() => screen.getByText("会話を始められませんでした。入れた内容は残っています。"));
     // 入力が残っている（板「入れた内容は残っています」）ことを、選んだ立場で確かめる。
     expect(screen.getByText("王様").getAttribute("aria-pressed")).toBe("true");
   });
@@ -155,6 +153,8 @@ describe("composeStartText（初手へ渡す文）", () => {
 
   it("自分で決めるで何も決めなかった時: 文は組まない（null）", async () => {
     const { composeStartText } = await import("./start-sheet");
-    expect(composeStartText({ kind: "custom", position: null, lead: null, attitude: null })).toBeNull();
+    expect(
+      composeStartText({ kind: "custom", position: null, lead: null, attitude: null }),
+    ).toBeNull();
   });
 });
