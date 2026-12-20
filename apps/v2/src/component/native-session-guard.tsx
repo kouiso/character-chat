@@ -7,16 +7,22 @@ import { Capacitor } from "@capacitor/core";
 import { useEffect } from "react";
 
 import { nativePluginAvailable } from "../lib/native-platform";
-import { readTokenExpiry, SESSION_EXPIRY_MARGIN_MS } from "../native/handoff-client";
+import {
+  ACCESS_COOKIE,
+  readTokenExpiry,
+  SESSION_EXPIRY_MARGIN_MS,
+} from "../lib/native-handoff-protocol";
 
-// 最初の画面が Cookie に置く Access の印の名前（native/main.ts と同じ）。
-const ACCESS_COOKIE = "CF_Authorization";
-// 開いたままの間に切れるのに備えて見る間隔。
-export const SESSION_CHECK_INTERVAL_MS = 60 * 1000;
+// 開いたままの間に切れるのに備えて見る間隔。余白（1 分）より短くし、見落とさんようにする。
+export const SESSION_CHECK_INTERVAL_MS = 15 * 1000;
 
-// 同梱の最初の画面の場所。Capacitor 8 の既定（Android は https、iOS は capacitor の localhost）。
-const shellUrl = (platform: string): string =>
-  platform === "ios" ? "capacitor://localhost/" : "https://localhost/";
+// 同梱の最初の画面の場所。Capacitor が画面へ入れる WEBVIEW_SERVER_URL を先に使い、
+// 無い時は Capacitor 8 の既定（Android は https、iOS は capacitor の localhost）に倒す。
+const shellUrl = (platform: string): string => {
+  const injected: unknown = Reflect.get(window, "WEBVIEW_SERVER_URL");
+  if (typeof injected === "string" && injected) return `${injected.replace(/\/$/, "")}/`;
+  return platform === "ios" ? "capacitor://localhost/" : "https://localhost/";
+};
 
 export const readAccessCookie = (cookie: string): string | undefined =>
   cookie

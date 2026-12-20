@@ -56,10 +56,11 @@ v2 を Android・iOS のアプリとして動かす土台。親の課題は #462
 
 ## ログインの期限
 
-使っている間に Access の印の期限が来ると、本番の画面は Access のログイン画面へ移ろうとし、外のブラウザが開いてアプリの画面は止まったまま残る。そうなる前に同梱の最初の画面（Android は `https://localhost/`、iOS は `capacitor://localhost/`）へ戻す（`apps/v2/src/component/native-session-guard.tsx`）。最初の画面は期限切れを見ると、自分で受け渡しをやり直す。
+使っている間に Access の印の期限が来ると、本番の画面は Access のログイン画面へ移ろうとし、外のブラウザが開いてアプリの画面は止まったまま残る。そうなる前に同梱の最初の画面（Capacitor が画面へ入れる `WEBVIEW_SERVER_URL`。既定は Android が `https://localhost/`、iOS が `capacitor://localhost/`）へ戻す（`apps/v2/src/component/native-session-guard.tsx`）。最初の画面は期限切れを見ると、自分で受け渡しをやり直す。
 
 - 本番の画面は、最初の画面が置いた `CF_Authorization` の Cookie を読み、印の期限（`exp`）を見る。最初の画面と同じく、残り 1 分を切ったら切れたとみなす（`SESSION_EXPIRY_MARGIN_MS`）。
-- 見るのは、開いた時、開いている間の 1 分ごと、畳んでから戻った時。
+- 見るのは、開いた時、開いている間の 15 秒ごと（余白の 1 分より短く）、畳んでから戻った時。
+- 最初の画面は Cookie を印の期限の 7 日後まで残す。期限ちょうどで消すと、期限を過ぎて戻った時に本番の画面が印を読めず、戻せないため。期限切れの印は Access が自分で断る。
 - 印が読めない時（Access が自分で置いた Cookie など）は判断せず、何もしない。
 
 ## 戻る操作と端の安全領域

@@ -2,13 +2,8 @@
 import { describe, expect, it } from "vitest";
 
 import { handleNativeHandoff } from "../server/native-handoff";
-import {
-  createHandoff,
-  openToken,
-  pendingHandoffSchema,
-  readCallback,
-  readTokenExpiry,
-} from "./handoff-client";
+import { readTokenExpiry } from "../lib/native-handoff-protocol";
+import { createHandoff, openToken, pendingHandoffSchema, readCallback } from "./handoff-client";
 
 const ORIGIN = "https://example.com";
 const NOW = 1_800_000_000_000;

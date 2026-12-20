@@ -1,5 +1,8 @@
 // スマホアプリへ Access の印を受け渡す手順（#462）の、Worker とアプリで食い違ってはならん部分。
 // 片方だけ変えると印が解けなくなるので、両方がここを読む。
+// 印の期限の読み方も、アプリの最初の画面と本番の画面（native-session-guard）で食い違わんようここに置く。
+
+import { z } from "zod";
 
 export const NATIVE_HANDOFF_PATH = "/native/handoff";
 
@@ -75,6 +78,28 @@ export const importPublicKey = async (
     );
   } catch {
     // 曲線上に無い点など、鍵として読めん値は相手の不具合として断る。
+    return undefined;
+  }
+};
+
+// 最初の画面が本番の画面のために置く、Cloudflare Access の印の Cookie の名前。
+export const ACCESS_COOKIE = "CF_Authorization";
+
+const tokenPayloadSchema = z.object({ exp: z.number().finite() });
+
+// 期限ぎりぎりの印で入ると、本番の画面を開いた直後に切れて外のブラウザへ飛ばされる。
+// 本番の画面の側（native-session-guard）も同じ余白で「切れた」とみなし、最初の画面と食い違わんようにする。
+export const SESSION_EXPIRY_MARGIN_MS = 60 * 1000;
+
+// 印の有効期限（JWT の exp、秒）をミリ秒で返す。署名は Access が確かめるので、ここでは読むだけ。
+export const readTokenExpiry = (token: string): number | undefined => {
+  const payload = fromBase64Url(token.split(".")[1] ?? "");
+  if (!payload) return undefined;
+  try {
+    const decoded: unknown = JSON.parse(new TextDecoder().decode(payload));
+    const parsed = tokenPayloadSchema.safeParse(decoded);
+    return parsed.success ? parsed.data.exp * 1000 : undefined;
+  } catch {
     return undefined;
   }
 };

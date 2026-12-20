@@ -35,7 +35,7 @@ vi.mock("../lib/native-platform", () => ({
 }));
 
 import { toBase64Url } from "../lib/native-handoff-protocol";
-import { SESSION_EXPIRY_MARGIN_MS } from "../native/handoff-client";
+import { SESSION_EXPIRY_MARGIN_MS } from "../lib/native-handoff-protocol";
 import {
   accessSessionEnded,
   NativeSessionGuard,
@@ -50,9 +50,12 @@ const jwtExpiringAt = (ms: number): string => {
   return `${part({ alg: "RS256" })}.${part({ exp: Math.floor(ms / 1000) })}.sig`;
 };
 
-const setAccessCookie = (token: string) => {
-  // 期限は印の中だけで見るので、Cookie 自体には期限を付けない。
-  document.cookie = `CF_Authorization=${token}; path=/`;
+// 最初の画面（native/main.ts）と同じく、Cookie は印の期限の 7 日後まで残す。
+const COOKIE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
+const setAccessCookie = (expiresAt: number) => {
+  const expires = new Date(expiresAt + COOKIE_GRACE_MS).toUTCString();
+  document.cookie = `CF_Authorization=${jwtExpiringAt(expiresAt)}; expires=${expires}; path=/`;
 };
 
 const clearCookies = () => {
@@ -101,16 +104,26 @@ describe("アプリの中でログインが切れた時", () => {
   };
 
   it("開いた時に切れていれば、Android の最初の画面へ戻す", async () => {
-    setAccessCookie(jwtExpiringAt(NOW - 1000));
+    setAccessCookie(NOW - 1000);
     const leave = vi.fn();
     render(<NativeSessionGuard leave={leave} />);
 
     expect(leave).toHaveBeenCalledWith("https://localhost/");
   });
 
+  it("Capacitor が入れた最初の画面の場所があれば、そこへ戻す", async () => {
+    vi.stubGlobal("WEBVIEW_SERVER_URL", "https://app.local");
+    setAccessCookie(NOW - 1000);
+    const leave = vi.fn();
+    render(<NativeSessionGuard leave={leave} />);
+    vi.unstubAllGlobals();
+
+    expect(leave).toHaveBeenCalledWith("https://app.local/");
+  });
+
   it("iOS では iOS の最初の画面へ戻す", async () => {
     app.platform = "ios";
-    setAccessCookie(jwtExpiringAt(NOW - 1000));
+    setAccessCookie(NOW - 1000);
     const leave = vi.fn();
     render(<NativeSessionGuard leave={leave} />);
 
@@ -118,7 +131,7 @@ describe("アプリの中でログインが切れた時", () => {
   });
 
   it("開いたままの間に切れたら戻す。一度だけ", async () => {
-    setAccessCookie(jwtExpiringAt(NOW + SESSION_EXPIRY_MARGIN_MS + 30_000));
+    setAccessCookie(NOW + SESSION_EXPIRY_MARGIN_MS + 30_000);
     const leave = vi.fn();
     render(<NativeSessionGuard leave={leave} />);
     expect(leave).not.toHaveBeenCalled();
@@ -130,13 +143,15 @@ describe("アプリの中でログインが切れた時", () => {
     expect(leave).toHaveBeenCalledTimes(1);
   });
 
-  it("畳んでいる間に切れて戻ってきた時も戻す", async () => {
-    setAccessCookie(jwtExpiringAt(NOW + SESSION_EXPIRY_MARGIN_MS + 30_000));
+  it("畳んでいる間に期限を何時間も過ぎて戻ってきた時も戻す", async () => {
+    setAccessCookie(NOW + SESSION_EXPIRY_MARGIN_MS + 30_000);
     const leave = vi.fn();
     render(<NativeSessionGuard leave={leave} />);
     await flush();
 
-    vi.setSystemTime(NOW + 60_000);
+    // 畳んでいる間は時計が進まないので、戻った時の知らせだけが頼り。Cookie はまだ読める。
+    vi.setSystemTime(NOW + 6 * 60 * 60 * 1000);
+    expect(document.cookie).toContain("CF_Authorization=");
     app.resume?.();
 
     expect(leave).toHaveBeenCalledTimes(1);
@@ -144,7 +159,7 @@ describe("アプリの中でログインが切れた時", () => {
 
   it("ウェブ版では何もしない", async () => {
     app.native = false;
-    setAccessCookie(jwtExpiringAt(NOW - 1000));
+    setAccessCookie(NOW - 1000);
     const leave = vi.fn();
     render(<NativeSessionGuard leave={leave} />);
     await flush();
