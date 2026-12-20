@@ -52,6 +52,11 @@ v2 を Android・iOS のアプリとして動かす土台。親の課題は #462
 - 許可の説明文は iOS の `Info.plist`（`NSMicrophoneUsageDescription`・`NSSpeechRecognitionUsageDescription`）。Android の `RECORD_AUDIO` と、聞き取り・読み上げの部品を探すための `queries` は、部品の `AndroidManifest.xml` から合わさる。
 - 聞き取りは iOS・Android とも既定で端末の外（Apple・Google）へ音声を送って文字にする。ウェブ版の Chrome も同じ。
 
+## 戻る操作と端の安全領域
+
+- Android の戻る操作は、画面の履歴を戻れる時は戻し、最初の画面ではアプリを畳む（`apps/v2/src/component/native-back-button.tsx`）。Capacitor の既定は「戻れる時だけ戻す」で、最初の画面では何も起きずアプリを閉じられないため。最初の画面（`native-shell`）は本番の画面へ移る時に履歴を置き換えるので、戻る操作で戻ってこない。
+- 端の安全領域（ノッチ・ジェスチャーの帯）は、デザインの板の `--safe-top`・`--safe-bottom`（`env(safe-area-inset-*)`）で今も避けている。Capacitor 8 の Android は既定（`SystemBars` の `insetsHandling: "css"`）で、古い WebView（Chromium 140 より前）では WebView を枠の内側へ置き、新しい WebView では `viewport-fit=cover` に従って正しい値を `env()` に入れるので、足す設定は無い。
+
 ## 手元でアプリを作る
 
 Mac で、リポジトリの直下から。
@@ -74,6 +79,7 @@ pnpm --filter @v2/app exec cap open ios       # Xcode が開く
 - 電話のボタンを押すと、初回にマイク（iOS は音声認識も）の許可を求め、断ると理由が出て通話が止まること。
 - 聞き取り→返事→読み上げの往復を 10 回続けて回せ、途中で音が止まらないこと。iOS は聞き取りの後の読み上げが小さくならず、受話口でなくスピーカーから出ること。
 - 黙っていても 10 秒ごとに聞き直し、通話が止まらないこと。
+- Android の戻る操作で、会話の画面から一覧へ戻り、最初の画面ではアプリが畳まれること。上と下の端で、文字やボタンがノッチや帯に隠れないこと。
 
 ## 持ち主の端末へ配る（Firebase App Distribution）
 
