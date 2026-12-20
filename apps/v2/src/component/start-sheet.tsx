@@ -151,11 +151,12 @@ export const StartSheet = ({
         </div>
       )}
       {load.phase === "ready" && (
-        <>
+        <div className="v2-start-body">
           {load.openings.map((opening) => (
             <button
               key={`${opening.scene}:${opening.relation}`}
               type="button"
+              className="v2-start-card"
               aria-pressed={
                 selected.kind === "opening" && selected.scene === opening.scene
               }
@@ -164,31 +165,33 @@ export const StartSheet = ({
                 setCustomOpen(false);
               }}
             >
-              <span>{opening.scene}</span>
-              <span>ふたりの関係 {opening.relation}</span>
+              <span className="v2-start-card-title">{opening.scene}</span>
+              <span className="v2-start-card-note">ふたりの関係　{opening.relation}</span>
             </button>
           ))}
           <button
             type="button"
+            className="v2-start-card"
             aria-pressed={selected.kind === "plain" && !customOpen}
             onClick={() => {
               setSelected({ kind: "plain" });
               setCustomOpen(false);
             }}
           >
-            ふつうに話しかける
-            <span>関係は決めずに。あとから決められます</span>
+            <span className="v2-start-card-title">ふつうに話しかける</span>
+            <span className="v2-start-card-note">関係は決めずに。あとから決められます</span>
           </button>
           <button
             type="button"
+            className="v2-start-card"
             aria-expanded={customOpen}
             onClick={() => {
               setCustomOpen((open) => !open);
               setSelected({ kind: "plain" });
             }}
           >
-            自分で決める
-            <span>立場・主導・態度</span>
+            <span className="v2-start-card-title">自分で決める</span>
+            <span className="v2-start-card-note">立場・主導・態度</span>
           </button>
           {customOpen && (
             <CustomStartPanel
@@ -219,10 +222,15 @@ export const StartSheet = ({
               )}
             </div>
           )}
-          <button type="button" disabled={starting} onClick={() => void handleStart()}>
+          <button
+            type="button"
+            className="v2-start-submit"
+            disabled={starting}
+            onClick={() => void handleStart()}
+          >
             {starting ? "始めています" : customOpen ? "これで話す" : "話す"}
           </button>
-        </>
+        </div>
       )}
     </TalkSheet>
   );
@@ -253,13 +261,14 @@ const CustomStartPanel = ({
   onLead: (next: "user" | "character" | null) => void;
   onAttitude: (next: string) => void;
 }) => (
-  <div>
-    <fieldset>
+  <div className="v2-start-custom">
+    <fieldset className="v2-start-field">
       <legend>あなたの立場</legend>
       {POSITIONS.map((item) => (
         <button
           key={item}
           type="button"
+          className="v2-start-chip"
           aria-pressed={position === item}
           onClick={() => onPosition(item)}
         >
@@ -275,12 +284,13 @@ const CustomStartPanel = ({
       )}
       {positionError && <p role="alert">立場を書くか、ほかの立場を選んでください。</p>}
     </fieldset>
-    <fieldset>
+    <fieldset className="v2-start-field">
       <legend>この場の主導</legend>
       {LEADS.map((item) => (
         <button
           key={item.label}
           type="button"
+          className="v2-start-chip"
           aria-pressed={lead === item.value}
           onClick={() => onLead(item.value)}
         >
@@ -288,12 +298,13 @@ const CustomStartPanel = ({
         </button>
       ))}
     </fieldset>
-    <fieldset>
+    <fieldset className="v2-start-field">
       <legend>この場での{characterName}の態度</legend>
       {ATTITUDES.map((item) => (
         <button
           key={item}
           type="button"
+          className="v2-start-chip"
           aria-pressed={attitude === item}
           onClick={() => onAttitude(item)}
         >
