@@ -743,3 +743,104 @@
   background: transparent;
   color: var(--color-danger, #c95c4d);
 }
+
+/* 始まり方を選ぶシート（板 Start）。場面カード・ふつうに話しかける・自分で決めるの
+   縦積みと、立場・主導・態度のチップ、桃の主ボタン。 */
+.v2-start-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+.v2-talk-sheet .v2-start-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  color: var(--color-text);
+  text-align: left;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+.v2-talk-sheet .v2-start-card[aria-pressed="true"] {
+  background: linear-gradient(180deg, var(--color-selected-from), var(--color-selected-to));
+}
+.v2-start-card-title {
+  font-weight: 700;
+}
+.v2-start-card-note {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+.v2-talk-sheet .v2-start-submit {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, var(--color-peach-from), var(--color-peach-to));
+  color: var(--color-on-peach);
+  font-size: var(--text-row-size);
+  font-weight: 700;
+}
+.v2-talk-sheet .v2-start-submit:disabled {
+  opacity: 0.6;
+}
+.v2-start-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px;
+}
+.v2-start-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.v2-start-field legend {
+  width: 100%;
+  margin-bottom: 2px;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+.v2-start-chip {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  color: var(--color-text);
+  font-size: var(--text-note-size);
+}
+.v2-start-chip[aria-pressed="true"] {
+  background: linear-gradient(180deg, var(--color-peach-from), var(--color-peach-to));
+  color: var(--color-on-peach);
+  font-weight: 700;
+}
+.v2-start-field input {
+  flex: 1 1 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-well-border);
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  color: var(--color-text);
+}
+
+/* 選ぶ所の囲み。始められなかった後に選び直せなくするためだけの枠で、並びには関わらない。 */
+.v2-start-choices {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

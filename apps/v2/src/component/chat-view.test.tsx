@@ -3,13 +3,16 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { readChatSession, writeChatSession } from "../lib/chat-session";
 
 import { ChatView, hasVisibleCurrentReply } from "./chat-view";
+import { clearOpeningsCache } from "./start-sheet";
 
 describe("ChatView", () => {
   afterEach(() => {
+    clearOpeningsCache();
     cleanup();
     localStorage.clear();
     vi.unstubAllGlobals();
@@ -1134,7 +1137,11 @@ describe("ChatView", () => {
 
   it("新規会話の入口では前の会話を再開せず、再読込時は新しい保留を復元する", async () => {
     writeChatSession("a", { version: 1, conversationId: "old", pending: null });
-    const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      // 始まり方を読む口（板 Start）は送信失敗の検査と分けるため、空で応える。
+      if (init?.method === "POST" && String(url).includes("/openings")) {
+        return new Response(JSON.stringify({ openings: [] }), { status: 200 });
+      }
       if (init?.method === "POST") return new Response(null, { status: 503 });
       return Response.json({ turn: 1, history: [] });
     });
@@ -1142,7 +1149,11 @@ describe("ChatView", () => {
     const first = render(
       <ChatView characterId="a" characterName="案内役" newConversationKey="fresh" />,
     );
-    expect(fetchMock).not.toHaveBeenCalled();
+    // 開いた時に呼ぶのは、この子の始まり方を読む口（板 Start）だけ。前の会話の履歴や送信は呼ばない。
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
+      ["/api/characters/a/openings", "POST"],
+    ]);
     fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
       target: { value: "新しい会話" },
     });
@@ -2574,6 +2585,7 @@ describe("ChatView", () => {
 
 describe("ChatView 小出しの最中の送信（#196）", () => {
   afterEach(() => {
+    clearOpeningsCache();
     cleanup();
     localStorage.clear();
     vi.unstubAllGlobals();
@@ -3098,6 +3110,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
 
 describe("ChatView 全画面の通話（RIT-213）", () => {
   afterEach(() => {
+    clearOpeningsCache();
     cleanup();
     vi.unstubAllGlobals();
   });
@@ -3120,5 +3133,170 @@ describe("ChatView 全画面の通話（RIT-213）", () => {
     expect(dialog).toHaveTextContent("ここでは通話を使えません");
     fireEvent.click(within(dialog).getByRole("button", { name: "トークに戻る" }));
     expect(onCallClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("始まり方を選ぶシートの配線（板 Start）", () => {
+  afterEach(() => {
+    clearOpeningsCache();
+    cleanup();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const openingsBody = {
+    openings: [{ scene: "夜勤明けの朝、駅前のベンチで", relation: "初めて会う人" }],
+  };
+
+  const stubChatFetch = (posts: string[]) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.includes("/openings")) {
+          return new Response(JSON.stringify(openingsBody), { status: 200 });
+        }
+        if (init?.method === "POST") {
+          // 数えるのは会話の送り（初手）だけ。候補・分かれ道の取得は別の口。
+          if (path === "/api/chat/a") posts.push(String(init.body));
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-new","turn":1,"generationId":null}\n\n',
+          );
+        }
+        return Response.json({ turn: 1, history: [] });
+      }),
+    );
+
+  it("新しい会話の鍵で開いた時: 始まり方を選ぶシートが出る", async () => {
+    stubChatFetch([]);
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
+    await waitFor(() => screen.getByText("始まり方を選ぶ"));
+  });
+
+  it("場面を選んで話すと、場面を畳んだ文が初手として送られる", async () => {
+    const posts: string[] = [];
+    stubChatFetch(posts);
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() => expect(posts.length).toBeGreaterThan(0));
+    expect(posts[0]).toContain("（夜勤明けの朝、駅前のベンチで。ふたりの関係は初めて会う人）");
+    await waitFor(() => expect(screen.queryByText("始まり方を選ぶ")).toBeNull());
+    // 1 回の「話す」で送る初手は 1 つだけ。
+    expect(posts).toHaveLength(1);
+  });
+
+  it("ふつうに話しかける: シートは閉じるが初手は送らない", async () => {
+    const posts: string[] = [];
+    stubChatFetch(posts);
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
+    await waitFor(() => screen.getByText("ふつうに話しかける"));
+    fireEvent.click(screen.getByText("ふつうに話しかける"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() => expect(screen.queryByText("始まり方を選ぶ")).toBeNull());
+    expect(posts).toHaveLength(0);
+  });
+
+  it("初手が送れなかった時: シートは閉じず「始められなかった時」の文が出る（板 Start）", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.includes("/openings")) {
+          return new Response(JSON.stringify(openingsBody), { status: 200 });
+        }
+        if (init?.method === "POST") {
+          // 受付前の接続失敗。送れなかった時（板 Start「話し始められなかった時」）へ。
+          throw new TypeError("fetch failed");
+        }
+        return Response.json({ turn: 1, history: [] });
+      }),
+    );
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() => screen.getByText("会話を始められませんでした。入れた内容は残っています。"));
+    expect(screen.queryByText("始まり方を選ぶ")).not.toBeNull();
+  });
+
+  it("始められなかった時: 直るともう一度で始められる（板 Start）", async () => {
+    let fail = true;
+    const posts: string[] = [];
+    // 失敗した送りも数える。もう一度が同じ受付を送り直したかを確かめるため。
+    const attempts: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.includes("/openings")) {
+          return new Response(JSON.stringify(openingsBody), { status: 200 });
+        }
+        if (init?.method === "POST" && path === "/api/chat/a") {
+          attempts.push(JSON.parse(String(init.body)));
+          if (fail) throw new TypeError("fetch failed");
+          posts.push(String(init.body));
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-new","turn":1,"generationId":null}\n\n',
+          );
+        }
+        return Response.json({ turn: 1, history: [] });
+      }),
+    );
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() => screen.getByText("会話を始められませんでした。入れた内容は残っています。"));
+    // 板 Start「話し始められなかった時」のボタンは「もう一度」（シートの側。後ろのトークの枠と区別する）
+    fail = false;
+    const sheet = document.querySelector("dialog");
+    expect(sheet).not.toBeNull();
+    // 失敗の後は選び直せない（違う文を送ると二重の受付になる）。
+    expect(
+      within(sheet as HTMLElement)
+        .getByText("ふつうに話しかける")
+        .closest("button"),
+    ).toBeDisabled();
+    fireEvent.click(within(sheet as HTMLElement).getByText("もう一度"));
+    await waitFor(() => expect(posts.length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.queryByText("始まり方を選ぶ")).toBeNull());
+    expect(attempts).toHaveLength(2);
+    const [first, retried] = attempts.map((body) =>
+      z.object({ requestId: z.string(), conversationId: z.string(), text: z.string() }).parse(body),
+    );
+    expect(retried).toEqual(first);
+  });
+
+  it("鍵が使い済みの会話ではシートは出ない", async () => {
+    const key = crypto.randomUUID();
+    localStorage.setItem(`v2-new-chat:a:${key}`, "conversation-a");
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    stubChatFetch([]);
+    render(<ChatView characterId="a" characterName="ひなた" newConversationKey={key} />);
+    await act(async () => Promise.resolve());
+    expect(screen.queryByText("始まり方を選ぶ")).toBeNull();
+  });
+
+  it("鍵が無い時（保存済みの会話）もシートは出ない", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    stubChatFetch([]);
+    render(
+      <ChatView characterId="a" characterName="ひなた" initialConversationId="conversation-a" />,
+    );
+    await act(async () => Promise.resolve());
+    expect(screen.queryByText("始まり方を選ぶ")).toBeNull();
   });
 });
