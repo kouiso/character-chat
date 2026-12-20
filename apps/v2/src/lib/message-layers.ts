@@ -64,8 +64,9 @@ const readToneTag = (state: LayerState, index: number, closing: boolean) => {
   }
   append(state, index);
   state.insideTone = true;
-  state.insideLayer = false;
-  state.kind = "dialogue";
+  // 描写や心の声の中に置かれたしるしは効く先が無い。層の種類は変えず、しるしだけ捨てる
+  //（台詞へ変えると心の声が台詞として見え、読み上げられてしまう）。
+  if (!state.insideLayer) state.kind = "dialogue";
 };
 
 const readLayerTag = (state: LayerState, tag: string, index: number, closing: boolean) => {

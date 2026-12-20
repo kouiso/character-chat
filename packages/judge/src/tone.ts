@@ -8,7 +8,10 @@ export type Tone = (typeof TONES)[number];
 export const TONE_BLOCK = /<tone>([^<]*)<\/tone>/g;
 
 // 札は声の調子のしるしで本文やない。コピー・要約・画像の指示など文を外へ出す所で剥がす。
-export const stripToneTags = (text: string): string => text.replace(TONE_BLOCK, "");
+// 閉じていない札（途中で切れた返事）も、中身ごと次の札か文末まで剥がす。
+const UNCLOSED_TONE = /<tone>[^<]*(?=<|$)|<\/tone>/g;
+export const stripToneTags = (text: string): string =>
+  text.replace(TONE_BLOCK, "").replace(UNCLOSED_TONE, "");
 
 const isTone = (value: string): value is Tone => TONES.some((tone) => tone === value);
 

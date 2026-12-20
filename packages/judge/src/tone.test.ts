@@ -50,4 +50,9 @@ describe("stripToneTags", () => {
   it("札の無い文はそのまま", () => {
     expect(stripToneTags("<action>笑う。</action>")).toBe("<action>笑う。</action>");
   });
+
+  it("閉じていない札も中身ごと剥がす", () => {
+    expect(stripToneTags("<tone>whisper<dialogue>あ</dialogue>")).toBe("<dialogue>あ</dialogue>");
+    expect(stripToneTags("あ<tone>whi")).toBe("あ");
+  });
 });
