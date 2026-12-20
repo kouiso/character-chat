@@ -92,6 +92,18 @@ describe("chat route state exits", () => {
     expect(screen.queryByText(fixture.name)).not.toBeInTheDocument();
   });
 
+  it("読み込みが長引くと「時間がかかっています。」と「もう一度」を出す", async () => {
+    vi.useFakeTimers();
+    getCharacter.mockReturnValue(new Promise(() => {}));
+    renderChat();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5100);
+    });
+    expect(screen.getByText("時間がかかっています。")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "もう一度" })).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
   it("読み込み失敗から再試行し会話が表示される", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -99,7 +111,7 @@ describe("chat route state exits", () => {
       .mockRejectedValueOnce(new Error("synthetic-internal-detail"))
       .mockResolvedValue(fixture);
     renderChat();
-    await screen.findByRole("heading", { name: "会話を読み込めませんでした" });
+    await screen.findByRole("heading", { name: "会話を読み込めませんでした。" });
     expect(screen.queryByText("synthetic-internal-detail")).not.toBeInTheDocument();
     expectBack();
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
@@ -112,9 +124,9 @@ describe("chat route state exits", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     getCharacter.mockRejectedValue(new Error("synthetic failure"));
     renderChat();
-    await screen.findByRole("heading", { name: "会話を読み込めませんでした" });
+    await screen.findByRole("heading", { name: "会話を読み込めませんでした。" });
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
-    await screen.findByRole("heading", { name: "会話を読み込めませんでした" });
+    await screen.findByRole("heading", { name: "会話を読み込めませんでした。" });
     expectBack();
     expect(screen.getByRole("button", { name: "もう一度" })).toBeEnabled();
   });
@@ -122,7 +134,7 @@ describe("chat route state exits", () => {
   it("利用不能にも一覧への出口がある", async () => {
     getCharacter.mockResolvedValue(null);
     renderChat();
-    await screen.findByRole("heading", { name: "このキャラクターは利用できません" });
+    await screen.findByRole("heading", { name: "この子は、もういません" });
     expectBack();
     expect(screen.queryByText(fixture.name)).not.toBeInTheDocument();
   });
@@ -131,7 +143,7 @@ describe("chat route state exits", () => {
     getCharacter.mockImplementation(() => new Promise(() => {}));
     setOnline(false);
     renderChat();
-    await screen.findByRole("heading", { name: "オフラインです" });
+    await screen.findByRole("heading", { name: "オフラインです。" });
     expectBack();
     setOnline(true);
     expect(
@@ -148,7 +160,7 @@ describe("chat route state exits", () => {
     setOnline(false);
     renderChat();
     await screen.findByRole("button", { name: "もう一度" });
-    expect(screen.getByRole("heading", { name: "オフラインです" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "オフラインです。" })).toBeInTheDocument();
     expectBack();
     setOnline(true);
     expect(getCharacter).toHaveBeenCalledTimes(1);
@@ -166,7 +178,7 @@ describe("chat route state exits", () => {
     expect(page).toContainElement(expectBack());
     setOnline(false);
     // 会話が出とる間は 1 画面の知らせに切り替えん。圏外の知らせは送った失敗の枠にだけ出す。
-    expect(screen.queryByRole("heading", { name: "オフラインです" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "オフラインです。" })).not.toBeInTheDocument();
     expectBack();
     expect(input).toHaveValue("合成の未送信文");
     setOnline(true);
