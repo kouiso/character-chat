@@ -33,18 +33,21 @@ describe("通話の画面", () => {
 
   beforeEach(() => {
     recognitions = [];
-    (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = class {
-      constructor() {
-        const rec = new FakeRecognition();
-        recognitions.push(rec);
-        return rec;
-      }
-    };
+    vi.stubGlobal(
+      "SpeechRecognition",
+      class {
+        constructor() {
+          const rec = new FakeRecognition();
+          recognitions.push(rec);
+          return rec;
+        }
+      },
+    );
   });
 
   afterEach(() => {
     cleanup();
-    delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+    vi.unstubAllGlobals();
   });
 
   it("聞いている間は呼び名で消音を案内し、通話中の札と 2 つのボタンを出す", async () => {
@@ -96,7 +99,7 @@ describe("通話の画面", () => {
   });
 
   it("使えない端末では、トークに戻るだけを出す", () => {
-    delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+    vi.stubGlobal("SpeechRecognition", undefined);
     const onClose = vi.fn();
     render(<CallScreen characterName="霜月 鈴" deps={deps()} onClose={onClose} />);
     expect(screen.getByRole("status").textContent).toContain("ここでは通話を使えません");

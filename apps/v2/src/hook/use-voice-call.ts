@@ -75,10 +75,16 @@ const countAudioOutputs = async (): Promise<number | null> => {
 const MUTE_ACTIONS = ["togglemicrophone", "pause"];
 const END_ACTIONS = ["hangup", "stop"];
 
+// TypeScript の型は togglemicrophone・hangup をまだ知らないので、動作名を文字列で渡せる形で受ける。
+type MediaActionSink = {
+  setActionHandler(action: string, handler: (() => void) | null): void;
+};
+
 // 車やイヤホンのボタン。対応しない動作名は例外で断られるので、一つずつ試す。
 const setMediaAction = (action: string, handler: (() => void) | null) => {
+  const session: MediaActionSink | undefined = navigator.mediaSession;
   try {
-    navigator.mediaSession?.setActionHandler(action as MediaSessionAction, handler);
+    session?.setActionHandler(action, handler);
   } catch {
     // この端末では使えない動作。
   }
@@ -298,8 +304,8 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
   const hangUp = useCallback(() => {
     if (!active.current) return;
     active.current = false;
-    for (const name of Object.keys(timers.current) as Array<keyof Timers>) {
-      for (const id of timers.current[name] ?? []) window.clearTimeout(id);
+    for (const ids of Object.values(timers.current)) {
+      for (const id of ids ?? []) window.clearTimeout(id);
     }
     timers.current = {};
     listenToken.current += 1;

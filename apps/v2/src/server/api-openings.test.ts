@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -85,6 +86,10 @@ const officialSheet = {
   createdAt: 0,
 };
 
+const openingsBody = z.object({
+  openings: z.array(z.object({ scene: z.string(), relation: z.string() })),
+});
+
 const modelPayload = JSON.stringify([
   { scene: "夜勤明けの朝、駅前のベンチで", relation: "初めて会う人" },
   { scene: "休みの前の夜、いつもの居酒屋で", relation: "飲み友だち" },
@@ -105,7 +110,7 @@ describe("POST /api/characters/:id/openings", () => {
     mocks.env.V2_FAKE_MODEL = "1";
     const response = await handleOpeningsRequest("c1", post());
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { openings: { scene: string; relation: string }[] };
+    const body = openingsBody.parse(await response.json());
     expect(body.openings.length).toBeGreaterThanOrEqual(2);
     expect(body.openings[0]?.scene.length).toBeGreaterThan(0);
     expect(body.openings[0]?.relation.length).toBeGreaterThan(0);
@@ -121,7 +126,7 @@ describe("POST /api/characters/:id/openings", () => {
   it("モデルの出力を openings へ写す", async () => {
     const response = await handleOpeningsRequest("c1", post());
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { openings: { scene: string; relation: string }[] };
+    const body = openingsBody.parse(await response.json());
     expect(body.openings).toHaveLength(2);
     expect(body.openings[0]?.scene).toBe("夜勤明けの朝、駅前のベンチで");
     expect(body.openings[0]?.relation).toBe("初めて会う人");
@@ -131,7 +136,7 @@ describe("POST /api/characters/:id/openings", () => {
     mocks.invoke.mockRejectedValue(new Error("upstream down"));
     const response = await handleOpeningsRequest("c1", post());
     expect(response.status).toBe(502);
-    const body = (await response.json()) as { message: string };
+    const body = z.object({ message: z.string() }).parse(await response.json());
     expect(body.message).toBe("始まり方を読み込めませんでした。");
   });
 
@@ -139,7 +144,7 @@ describe("POST /api/characters/:id/openings", () => {
     mocks.invoke.mockResolvedValue({ content: "[]" });
     const response = await handleOpeningsRequest("c1", post());
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { openings: unknown[] };
+    const body = z.object({ openings: z.array(z.unknown()) }).parse(await response.json());
     expect(body.openings).toEqual([]);
   });
 
