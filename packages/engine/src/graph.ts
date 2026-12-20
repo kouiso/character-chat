@@ -44,7 +44,7 @@ import {
   type MemoryRetrievalResult,
 } from "./memory-context";
 import { hardRefusalDetect } from "./refusal-detect";
-import { TurnState, type JudgedChunk } from "./state";
+import { TurnState, type JudgedChunk, type TurnStateValue } from "./state";
 
 import type {
   CharacterSheet,
@@ -897,6 +897,52 @@ export const regenReasonLines = (judge: JudgeResult, voice: Voice, selfName: str
   return lines;
 };
 
+// 検索の段の本体。ノードの器から切り出して複雑さの上限（oxlint）を守る。
+const runRetrieve = async (
+  deps: TurnGraphDeps,
+  retrieveForeshadows: NonNullable<TurnGraphDeps["retrieveForeshadows"]>,
+  state: TurnStateValue,
+) => {
+  const memory = await deps.retrieveMemories?.(
+    state.conversationId,
+    buildMemoryQuery(state.userText, state.history),
+  );
+  const packed = packMemoryContext(memory?.entries ?? []);
+  return {
+    retrieved: packed.lines,
+    // 指示文へ入った分だけ使った記憶として persist へ渡す（枠から溢れた分は「使った」に数えん）。
+    retrievedMemories: packed.used,
+    // 検索の終わり方の印（RIT-84）。取り出しの注入が無い時は null のまま。
+    memoryRetrieval: memory?.status ?? null,
+    retrievedDocuments: await retrieveDocContext(deps, state.userText, state.history),
+    foreshadowContext: await retrieveForeshadows(state.conversationId, state.turn),
+    // 初手だけ。履歴があるターンでは前の会話は混ぜん（会話はもう自分の流れを持っとる）。
+    continuationTail: await retrieveContinuationTail(
+      deps,
+      state.conversationId,
+      state.history.length,
+    ),
+  };
+};
+
+// キャラの設定資料とロアブックの検索を1つの文脈へ束ねる。複雑さの上限の切り分け。
+const retrieveDocContext = async (
+  deps: TurnGraphDeps,
+  userText: string,
+  history: HistoryMessage[],
+) =>
+  packDocumentContext([
+    ...((await deps.retrieveLoreEntries?.(buildLoreQuery(userText, history))) ?? []),
+    ...((await deps.retrieveDocuments?.(userText)) ?? []),
+  ]);
+
+// 初手（履歴が空）だけ前の会話のおわりを返す。複雑さの上限の切り分け。
+const retrieveContinuationTail = async (
+  deps: TurnGraphDeps,
+  conversationId: string,
+  historyLength: number,
+) => (historyLength === 0 ? ((await deps.retrieveContinuation?.(conversationId)) ?? []) : []);
+
 export const createTurnGraph = (deps: TurnGraphDeps) => {
   const id = deps.id ?? (() => crypto.randomUUID());
   const now = deps.now ?? (() => Date.now());
@@ -921,31 +967,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
         const phase = state.phase ?? state.ledger.phase;
         return { ledger: { ...state.ledger, lastEvents, phase } };
       })
-      .addNode("retrieve", async (state) => {
-        const memory = await deps.retrieveMemories?.(
-          state.conversationId,
-          buildMemoryQuery(state.userText, state.history),
-        );
-        const packed = packMemoryContext(memory?.entries ?? []);
-        return {
-          retrieved: packed.lines,
-          // 指示文へ入った分だけ使った記憶として persist へ渡す（枠から溢れた分は「使った」に数えん）。
-          retrievedMemories: packed.used,
-          // 検索の終わり方の印（RIT-84）。取り出しの注入が無い時は null のまま。
-          memoryRetrieval: memory?.status ?? null,
-          retrievedDocuments: packDocumentContext([
-            ...((await deps.retrieveLoreEntries?.(buildLoreQuery(state.userText, state.history))) ??
-              []),
-            ...((await deps.retrieveDocuments?.(state.userText)) ?? []),
-          ]),
-          foreshadowContext: await retrieveForeshadows(state.conversationId, state.turn),
-          // 初手だけ。履歴があるターンでは前の会話は混ぜん（会話はもう自分の流れを持っとる）。
-          continuationTail:
-            state.history.length === 0
-              ? ((await deps.retrieveContinuation?.(state.conversationId)) ?? [])
-              : [],
-        };
-      })
+      .addNode("retrieve", (state) => runRetrieve(deps, retrieveForeshadows, state))
       .addNode("compose", async (state) => {
         const voice = extractVoice(state.character.systemPrompt);
         const system = composeSystemPrompt({
