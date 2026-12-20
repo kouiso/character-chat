@@ -76,17 +76,23 @@ describe("playVoiceText fallback", () => {
     expect(utterances.map((u) => u.text)).toEqual(["一つ目", "二つ目"]);
   });
 
-  it("treats 501 (engine not configured) as permanent and never retries /api/tts", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 501 }));
+  it("treats tts_not_configured like other 5xx: waits the cooldown, then asks /api/tts again", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({ error: "tts_not_configured" }, { status: 503 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const { playVoiceText } = await loadTts();
     playVoiceText("char-1", "<dialogue>一発目</dialogue>", () => {});
     await vi.advanceTimersByTimeAsync(10);
     playVoiceText("char-1", "<dialogue>二発目</dialogue>", () => {});
-    await vi.advanceTimersByTimeAsync(60_000);
-    // 501 を受けた後はクールダウン切れを待たずに以後一切サーバへ投げない
+    await vi.advanceTimersByTimeAsync(10);
+    // 声の種類 1 つの話者が欠けただけでも返るので、ずっとは止めない。
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(utterances.map((u) => u.text)).toEqual(["一発目", "二発目"]);
+    await vi.advanceTimersByTimeAsync(30_000);
+    playVoiceText("char-1", "<dialogue>三発目</dialogue>", () => {});
+    await vi.advanceTimersByTimeAsync(10);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(utterances.map((u) => u.text)).toEqual(["一発目", "二発目", "三発目"]);
   });
 
   it("does not speak narration or inner layers", async () => {
