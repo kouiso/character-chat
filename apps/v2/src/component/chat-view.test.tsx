@@ -3254,6 +3254,42 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
     expect(screen.queryByText("始まり方を選ぶ")).not.toBeNull();
   });
 
+  it("始められなかった時: 直るともう一度で始められる（板 Start）", async () => {
+    let fail = true;
+    const posts: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.includes("/openings")) {
+          return new Response(JSON.stringify(openingsBody), { status: 200 });
+        }
+        if (init?.method === "POST") {
+          if (fail) throw new TypeError("fetch failed");
+          posts.push(String(init.body));
+          return new Response(
+            'id: 1\nevent: done\ndata: {"conversationId":"conversation-new","turn":1,"generationId":null}\n\n',
+          );
+        }
+        return Response.json({ turn: 1, history: [] });
+      }),
+    );
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() => screen.getByText("会話を始められませんでした。入れた内容は残っています。"));
+    // 板 Start「話し始められなかった時」のボタンは「もう一度」（シートの側。後ろのトークの枠と区別する）
+    fail = false;
+    const sheet = document.querySelector("dialog");
+    expect(sheet).not.toBeNull();
+    fireEvent.click(within(sheet as HTMLElement).getByText("もう一度"));
+    await waitFor(() => expect(posts.length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.queryByText("始まり方を選ぶ")).toBeNull());
+  });
+
   it("鍵が使い済みの会話ではシートは出ない", async () => {
     const key = crypto.randomUUID();
     localStorage.setItem(`v2-new-chat:a:${key}`, "conversation-a");

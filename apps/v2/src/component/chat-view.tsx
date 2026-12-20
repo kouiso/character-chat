@@ -1970,7 +1970,14 @@ const ChatViewInner = ({
       setStartOpen(false);
       return true;
     }
-    const outcome = await sendText(text);
+    // 前の始め方が送れなかった時は受付が残っているので、新しく送らず
+    // トークの「もう一度」と同じ道で送り直す（二重の受付を作らない）。
+    const outcome =
+      pending !== null && pending.text === text
+        ? (await retryTurn())
+          ? "sent"
+          : "skipped"
+        : await sendText(text);
     // sendText は部屋の失敗（送れなかった・届かなかった・拒否）でも "sent" で解けるので、
     // 解けた時点の段を見る。cut_off は返事が途中まで届いた=会話は始まっているので閉じる。
     const phase = phaseRef.current;

@@ -236,7 +236,13 @@ export const StartSheet = ({
             disabled={starting}
             onClick={() => void handleStart()}
           >
-            {starting ? "始めています" : customOpen ? "これで話す" : "話す"}
+            {starting
+              ? "始めています"
+              : startFailed !== null
+                ? "もう一度"
+                : customOpen
+                  ? "これで話す"
+                  : "話す"}
           </button>
         </div>
       )}
