@@ -3,7 +3,7 @@ import type { AIMessageChunk } from "@langchain/core/messages";
 import { FakeListChatModel } from "@langchain/core/utils/testing";
 import { createMemorySummaryStore } from "@v2/db";
 import { chunkGapMs } from "@v2/db/chunk-schedule";
-import { splitChunks } from "@v2/judge";
+import { splitChunks, TONES } from "@v2/judge";
 import { BURST_MAX_BUBBLES, emptyLedger, exemplarForPhase } from "@v2/prompt";
 
 import {
@@ -73,7 +73,7 @@ const expectFirstTurnSaved = (store: MemoryTurnStore, streamed: TurnEvent[]): vo
   const generation = savedEvents.find(isGenerationEvent);
   expect(generation).toMatchObject({
     model: "fake-list",
-    promptVersion: "v0002",
+    promptVersion: "v0003",
     rawOutput: VALID_XML,
     status: "ok",
     request: [{ role: "user", content: "こんにちは" }],
@@ -1449,6 +1449,9 @@ describe("createTurnGraph", () => {
     const last = Array.isArray(sent) ? sent[sent.length - 1] : undefined;
     const instruction = last instanceof BaseMessage ? String(last.content) : "";
     expect(instruction).toContain("350 字に足りん");
+    // RIT-212: 続きの台詞にも声の調子のしるしを付けられるよう、札の形と 6 語を渡す。
+    expect(instruction).toContain("<tone>…</tone>");
+    for (const tone of TONES) expect(instruction).toContain(tone);
     const chunkEvents = events.filter(isChunkEvent);
     expect(chunkEvents).toHaveLength(4);
     // extend が追記した分は生の出力の末尾に付くので、先頭 2 塊（初回生成分）だけが

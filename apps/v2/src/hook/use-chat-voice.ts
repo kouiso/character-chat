@@ -59,7 +59,7 @@ export const useChatVoice = ({
         splitVoiceSegments(text).map((segment, index) => ({
           key: `${replyKey}:${seq}:${index}`,
           characterId,
-          text: segment,
+          ...segment,
         })),
         { source },
       ),

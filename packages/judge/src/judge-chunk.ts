@@ -2,6 +2,7 @@ import { emptyCheck, type EmptyResult } from "./empty-check";
 import { formatCheck, type FormatResult } from "./format-check";
 import { nearDuplicateCheck, type NearDuplicateResult } from "./near-duplicate-check";
 import { ngramCheck, type NgramResult } from "./ngram-check";
+import { stripToneTags } from "./tone";
 import { toneCheck, type AiRun, type ToneResult } from "./tone-check";
 import { voiceCheck, type Voice, type VoicePov, type VoiceResult } from "./voice-check";
 
@@ -109,14 +110,18 @@ export const judgeChunk = async (
   ctx: JudgeContext,
   deps: JudgeDeps = {},
 ): Promise<JudgeResult> => {
-  const corpus = ctx.userText ? [...ctx.previousChunks, ctx.userText] : ctx.previousChunks;
+  // 声の調子のしるし（RIT-212）は本文やない。毎ターン同じしるしが出ても繰り返しに数えんよう、
+  // 形の検査のほかは剥がした文で見る。形の検査だけは札の開閉を見るので元の文を渡す。
+  const body = stripToneTags(text);
+  const previousChunks = ctx.previousChunks.map(stripToneTags);
+  const corpus = ctx.userText ? [...previousChunks, ctx.userText] : previousChunks;
   const format = formatCheck(text);
   const checks: JudgeResult["checks"] = {
-    ngram: ngramCheck(text, corpus),
-    nearDuplicate: nearDuplicateCheck(text, corpus),
-    voice: voiceCheck(text, ctx.voice, ctx.selfName, ctx.pov),
-    format: format.ok ? innerContractCheck(text, ctx.priorInnerCount ?? 0) : format,
-    empty: emptyCheck(text),
+    ngram: ngramCheck(body, corpus),
+    nearDuplicate: nearDuplicateCheck(body, corpus),
+    voice: voiceCheck(body, ctx.voice, ctx.selfName, ctx.pov),
+    format: format.ok ? innerContractCheck(body, ctx.priorInnerCount ?? 0) : format,
+    empty: emptyCheck(body),
   };
   // 規則の理由は表で引く。分岐で書くと理由が増えるたびに complexity の上限へ頭をぶつける。
   const ruleReasons: [JudgeReason, boolean][] = [
@@ -128,7 +133,7 @@ export const judgeChunk = async (
   const reasons = ruleReasons.filter(([, failed]) => failed).map(([reason]) => reason);
   const warnings: string[] = [];
   if (reasons.length === 0) {
-    applyToneJudgment(await judgeTone(text, ctx, deps), checks, reasons, warnings);
+    applyToneJudgment(await judgeTone(body, ctx, deps), checks, reasons, warnings);
   }
   // 語尾の齟齬は reasons に入れず再生成を強制せん（既存仕様どおり warning のまま）。
   if (checks.voice.endingsMismatch) warnings.push("voice: シートの語尾と合っとらん");

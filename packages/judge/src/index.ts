@@ -37,4 +37,4 @@ export type { NormalizedText } from "./normalize-text";
 export { chunk, splitChunks } from "./split-chunks";
 export { extractVoice, voiceCheck } from "./voice-check";
 export type { Voice, VoicePov, VoiceResult } from "./voice-check";
-export { TONES, type Tone } from "./tone";
+export { stripToneTags, TONE_BLOCK, TONES, toTone, type Tone } from "./tone";

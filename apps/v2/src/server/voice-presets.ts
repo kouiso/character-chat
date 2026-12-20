@@ -1,5 +1,6 @@
 // 声の種類と 5 段のつまみ（RIT-210、板 Voice）。画面は段だけを持ち、合成の値はここで決める。
 // 値は RIT-210 の「もと未決 4」の既定の案。VOICEVOX が受け付ける範囲の中で隣の段と聞き分けられる幅。
+import { TONES } from "@v2/judge";
 import { z } from "zod";
 
 export const VOICE_TYPES = ["calm", "soft", "bright", "low", "crisp"] as const;
@@ -54,6 +55,9 @@ export type VoiceEngine = (typeof VOICE_ENGINES)[number];
 const presetSchema = z.object({
   engine: z.enum(VOICE_ENGINES).default("voicevox"),
   speakerId: z.string().min(1).max(64),
+  // 声の調子ごとの別の話者（RIT-212）。VOICEVOX の 1 人の話者が持つ「ささやき」などの型は
+  // 別の番号なので、差分だけでは出せない声をここで選ぶ。無い調子は speakerId に差分を当てる。
+  toneSpeakers: z.partialRecord(z.enum(TONES), z.string().min(1).max(64)).optional(),
 });
 
 export type VoicePreset = z.infer<typeof presetSchema>;

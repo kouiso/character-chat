@@ -20,7 +20,7 @@ import type { HistoryMessage } from "@v2/db";
 
 export type CharacterSheet = { id: string; name: string; systemPrompt: string; greeting: string };
 export type ComposedPrompt = {
-  version: "v0001" | "v0002";
+  version: "v0001" | "v0002" | "v0003";
   system: string;
   messages: HistoryMessage[];
 };
