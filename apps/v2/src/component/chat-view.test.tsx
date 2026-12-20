@@ -4,9 +4,39 @@ import { resolve } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { ReactNode } from "react";
+
 import { readChatSession, writeChatSession } from "../lib/chat-session";
 
 import { ChatView, hasVisibleCurrentReply } from "./chat-view";
+
+// Link だけ素の a へ替える（params は $id へ埋める）。router 全体はこの部品の試験には要らない。
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    Link: ({
+      to,
+      params,
+      children,
+      className,
+      ...rest
+    }: {
+      to: string;
+      params?: Record<string, string>;
+      children: ReactNode;
+      className?: string;
+    }) => {
+      let href = to;
+      for (const [key, value] of Object.entries(params ?? {})) href = href.replace(`$${key}`, value);
+      return (
+        <a href={href} className={className} {...rest}>
+          {children}
+        </a>
+      );
+    },
+  };
+});
 
 describe("ChatView", () => {
   afterEach(() => {
@@ -3424,5 +3454,27 @@ describe("はじめての会話のヘッダ（板 TalkFirst）", () => {
     render(<ChatView characterId="a" characterName="ひなた" initialConversationId="conv-x" />);
     await waitFor(() => screen.getByText("おはようございます"));
     expect(screen.queryByText("# 初対面")).toBeNull();
+  });
+
+  it("前に話した子との会話は「ゆうべのつづき」カードが出て役割行は出ない（板 TalkFirst）", async () => {
+    stubHeaderFetch({
+      openingScene: "土曜の昼・鈴の部屋",
+      openingRelation: "知り合い",
+      characterBio: "絵を描く学生",
+      continuation: { conversationId: "conv-prev", preview: "起きてる？鍵、開けとくね" },
+    });
+    render(<ChatView characterId="a" characterName="すず" initialConversationId="conv-x" />);
+
+    await waitFor(() => screen.getByText("ゆうべのつづき"));
+    // 場面の行は開き口どおり出る
+    expect(screen.getByText("土曜の昼・鈴の部屋")).toBeInTheDocument();
+    // 前の会話の最後の文が見える
+    expect(screen.getByText(/起きてる/)).toBeInTheDocument();
+    // 役割行は出ない（板ではカードに置き換わる）
+    expect(screen.queryByText("絵を描く学生")).toBeNull();
+    expect(screen.queryByText("# 知り合い")).toBeNull();
+    // カードは前の会話へのリンク
+    const link = screen.getByRole("link", { name: /ゆうべのつづき/ });
+    expect(link.getAttribute("href")).toContain("conv-prev");
   });
 });

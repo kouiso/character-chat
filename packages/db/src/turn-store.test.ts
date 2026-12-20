@@ -21,6 +21,7 @@ import {
   loadLatestLedger,
   readD1StoredTurn,
   readConversationTurnState,
+  readPreviousConversationTail,
   readDisplayHistory,
   readDisplayHistoryPage,
   truncateAssistantReply,
@@ -743,6 +744,57 @@ describe("createD1TurnStore", () => {
       [withOpening]: ["朝・駅前のベンチ", "初対面"],
       [plain]: [null, null],
     });
+  });
+
+  it("前の会話と最後の文を読む。自分より前に作られ文のある会話だけが対象", async () => {
+    const base = Date.now();
+    // ほかの試験の会話と混ざらんよう userId は固有に（読み口は user+character で絞る）
+    const userId = `vitest-cont-${crypto.randomUUID()}`;
+    const mk = async (id: string, createdAt: number) => {
+      await ensureConversationVersion(local.db, {
+        conversationId: id,
+        userId,
+        characterId,
+        promptVersion: "v0001",
+        versionId: `ver-${id}`,
+      });
+      await local.db
+        .update(v2ConversationTable)
+        .set({ createdAt })
+        .where(eq(v2ConversationTable.id, id));
+    };
+    const putMessage = async (convId: string, turn: number, content: string) => {
+      await local.db.insert(v2MessageTable).values({
+        id: `msg-${convId}-${turn}`,
+        conversationId: convId,
+        turn,
+        role: "assistant",
+        content,
+        branchNo: 0,
+        active: 1,
+        createdAt: base + turn,
+      });
+    };
+    const prev = newConversationId();
+    const empty = newConversationId();
+    const current = newConversationId();
+    await mk(prev, base - 2000);
+    await mk(empty, base - 1000);
+    await mk(current, base);
+    await putMessage(prev, 1, "起きてる？鍵、開けとくね");
+    await putMessage(prev, 2, "最後の文");
+
+    expect(await readPreviousConversationTail(local.db, current)).toEqual({
+      conversationId: prev,
+      preview: "最後の文",
+    });
+    // 文の無い会話だけが前にある時は null（空の会話は対象外）
+    expect(await readPreviousConversationTail(local.db, empty)).toEqual({
+      conversationId: prev,
+      preview: "最後の文",
+    });
+    // 前に何も無い一番古い会話は null
+    expect(await readPreviousConversationTail(local.db, prev)).toBeNull();
   });
 
   it("saveTurn は有効な伏線の解放だけを本文と同じ batch で記録し、再送で重複させない", async () => {

@@ -230,6 +230,47 @@ export const readConversationOpening = async (
   return row ?? null;
 };
 
+// 板 TalkFirst「前に話した子と、新しく話し始めた時」の「ゆうべのつづき」カードに出す、
+// 同じキャラとの前の会話とその最後の文。自分より前に作られ・文のある一番新しい会話を返す。
+// 文の無い会話（開いてすぐ閉じた等）は対象外。無ければ null。
+export const readPreviousConversationTail = async (
+  db: V2Db,
+  conversationId: string,
+): Promise<{ conversationId: string; preview: string } | null> => {
+  const [self] = await db
+    .select({
+      userId: v2ConversationTable.userId,
+      characterId: v2ConversationTable.characterId,
+      createdAt: v2ConversationTable.createdAt,
+    })
+    .from(v2ConversationTable)
+    .where(eq(v2ConversationTable.id, conversationId))
+    .limit(1);
+  if (!self) return null;
+  const earlier = await db
+    .select({ id: v2ConversationTable.id })
+    .from(v2ConversationTable)
+    .where(
+      and(
+        eq(v2ConversationTable.userId, self.userId),
+        eq(v2ConversationTable.characterId, self.characterId),
+        lt(v2ConversationTable.createdAt, self.createdAt),
+        ne(v2ConversationTable.id, conversationId),
+      ),
+    )
+    .orderBy(desc(v2ConversationTable.createdAt));
+  for (const conv of earlier) {
+    const [last] = await db
+      .select({ content: v2MessageTable.content })
+      .from(v2MessageTable)
+      .where(and(eq(v2MessageTable.conversationId, conv.id), eq(v2MessageTable.active, 1)))
+      .orderBy(desc(v2MessageTable.turn), desc(v2MessageTable.createdAt))
+      .limit(1);
+    if (last) return { conversationId: conv.id, preview: last.content };
+  }
+  return null;
+};
+
 export class ConversationAccessError extends Error {
   constructor() {
     super("会話が見つかりません");

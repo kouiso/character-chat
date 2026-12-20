@@ -45,6 +45,8 @@ const historySchema = z.object({
   openingScene: z.string().optional(),
   openingRelation: z.string().optional(),
   characterBio: z.string().optional(),
+  // 板 TalkFirst「前に話した子と、新しく話し始めた時」のカード。前の会話がある時だけ入る。
+  continuation: z.object({ conversationId: z.string(), preview: z.string() }).optional(),
   storedTurn: storedTurnSchema.nullable().optional(),
   hasMore: z.boolean().optional(),
   nextBeforeTurn: z.number().int().positive().nullable().optional(),
@@ -286,6 +288,7 @@ export const loadChatHistory = async (
   openingScene?: string;
   openingRelation?: string;
   characterBio?: string;
+  continuation?: { conversationId: string; preview: string };
 }> => {
   const historyQuery = normalizeHistoryQuery(requestIdOrQuery);
   const query = writeHistoryQuery({ conversationId, ...historyQuery });
@@ -314,6 +317,7 @@ export const loadChatHistory = async (
     openingScene: history.openingScene,
     openingRelation: history.openingRelation,
     characterBio: history.characterBio,
+    continuation: history.continuation,
   };
 };
 

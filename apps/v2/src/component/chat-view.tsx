@@ -2235,7 +2235,7 @@ const ChatViewInner = ({
           </button>
         </div>
       </header>
-      <TalkOpeningHeader header={openingHeader} />
+      <TalkOpeningHeader header={openingHeader} characterName={characterName} />
       <ShowWhen when={startOpen}>
         <StartSheet
           characterId={characterId}

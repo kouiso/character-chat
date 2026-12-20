@@ -145,6 +145,46 @@ body {
   margin-top: 2px;
 }
 
+/* 板 TalkFirst「前に話した子と、新しく話し始めた時」のカード。
+   時計＋題＋前の会話の最後の文。色は板の dc.html から。 */
+.v2-talk-opening-continuation {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #262e49 0%, #212943 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 4px 12px rgba(4, 6, 14, 0.28);
+  color: #fbf6f1;
+  text-decoration: none;
+}
+.v2-talk-opening-continuation svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: #ffc9ac;
+}
+.v2-talk-opening-continuation-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.v2-talk-opening-continuation-title {
+  font-weight: 700;
+  font-size: 13px;
+}
+.v2-talk-opening-continuation-preview {
+  font-size: 12px;
+  color: #dcd3ce;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .v2-chat-header > :first-child {
   flex: 1;
   min-width: 0;

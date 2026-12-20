@@ -28,6 +28,13 @@ const paths = {
       <circle cx="12" cy="10" r="2" />
     </>
   ),
+  // 板 TalkFirst「ゆうべのつづき」カードの時計
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
   bookmark: <path d="M6 3h12v18l-6-4-6 4Z" />,
   heart: <path d="M20 5c-3-3-6-1-8 1-2-2-5-4-8-1-5 5 8 15 8 15S25 10 20 5Z" />,
   thumb: (

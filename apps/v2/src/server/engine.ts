@@ -14,6 +14,7 @@ import {
   readD1StoredTurn,
   readCharacterDetail,
   readConversationOpening,
+  readPreviousConversationTail,
   readForeshadowPromptContext,
   updateGenerationProvider,
   type CharacterContent,
@@ -34,6 +35,8 @@ import {
   type TurnStore,
 } from "@v2/engine";
 import { PROMPT_VERSION } from "@v2/prompt";
+
+import { messageLayers } from "../lib/message-layers";
 
 import { readCharacter } from "./character-data.server";
 import { fakeModelCandidates } from "./fake-model";
@@ -449,6 +452,9 @@ export type ConversationHistory = {
   openingRelation?: string;
   // ヘッダの役割の行（「夜勤明けの看護師」など）。キャラの bio をそのまま出す。
   characterBio?: string;
+  // 板 TalkFirst「前に話した子と、新しく話し始めた時」の「ゆうべのつづき」カード。
+  // 同じキャラとの前の会話がある時だけ入る。preview は前の会話の最後の文。
+  continuation?: { conversationId: string; preview: string };
   history: (HistoryMessage & {
     id: string;
     turn: number;
@@ -457,6 +463,20 @@ export type ConversationHistory = {
   })[];
   hasMore: boolean;
   nextBeforeTurn: number | null;
+};
+
+const continuationPreviewOf = (content: string): string => {
+  const layers = messageLayers(content, false);
+  const dialogue = layers
+    .filter((layer) => layer.kind === "dialogue")
+    .map((layer) => layer.text.trim())
+    .filter(Boolean)
+    .join(" ");
+  if (dialogue) return dialogue;
+  return layers
+    .map((layer) => layer.text.trim())
+    .filter(Boolean)
+    .join(" ");
 };
 
 // GET /api/chat/:id/history と ChatRoom の job.turn の両方がここを読む。履歴と次の番号は
@@ -483,12 +503,19 @@ export const loadHistory = async (input: {
   // 会話固定の版まで遡るとヘッダだけのために版解決が要るので、表示用は現行でよいと割り切る。
   const opening = await readConversationOpening(db, input.conversationId);
   const detail = await readCharacterDetail(db, input.characterId, LOCAL_USER_ID);
+  const previous = await readPreviousConversationTail(db, input.conversationId);
+  // カードの引用は台詞が正（板は「…起きてる？鍵、開」の形）。本文はタグつきで残っているので、
+  // 台詞の層だけを畳む。台詞が無い文（描写だけ等）は全層の文を使う。
+  const continuation = previous
+    ? { conversationId: previous.conversationId, preview: continuationPreviewOf(previous.preview) }
+    : null;
   return {
     conversationId: input.conversationId,
     turn: display.turn,
     ...(opening?.openingScene ? { openingScene: opening.openingScene } : {}),
     ...(opening?.openingRelation ? { openingRelation: opening.openingRelation } : {}),
     ...(detail?.content.bio ? { characterBio: detail.content.bio } : {}),
+    ...(continuation ? { continuation } : {}),
     history: display.history.map((row) => ({
       id: row.id,
       turn: row.turn,
