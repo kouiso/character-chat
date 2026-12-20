@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { generatedCharacterSchema } from "./character-generator";
+import { CHIP_CATEGORIES, generatedCharacterSchema } from "./character-generator";
 
 export const CHARACTER_DRAFT_KEY = "ou-character-draft-v1";
 
@@ -65,6 +65,24 @@ export const hasCharacterDraftContent = (draft: CharacterDraft): boolean =>
   ].some(Boolean) ||
   Object.values(draft.selections).some((value) => value.length > 0);
 
+// 前に保存した下書きに、今は選べない選択肢（外したタイプなど）が残っていると、
+// 画面に出ないまま生成の指示文へ入ってしまう。読む時に今の選択肢だけへ絞る。
+const keepCurrentChips = (selection: string[], key: string): string[] => {
+  const current = CHIP_CATEGORIES.find((category) => category.key === key)?.chips;
+  if (!current) return selection;
+  return selection.filter((chip) => current.some((c) => c === chip));
+};
+
+const pruneSelections = (
+  selections: CharacterDraft["selections"],
+): CharacterDraft["selections"] => ({
+  ...selections,
+  types: keepCurrentChips(selections.types, "types"),
+  relations: keepCurrentChips(selections.relations, "relations"),
+  personalities: keepCurrentChips(selections.personalities, "personalities"),
+  bodyTypes: keepCurrentChips(selections.bodyTypes, "bodyTypes"),
+});
+
 export const readCharacterDraft = (): CharacterDraft | null => {
   try {
     const raw = localStorage.getItem(CHARACTER_DRAFT_KEY);
@@ -72,6 +90,10 @@ export const readCharacterDraft = (): CharacterDraft | null => {
     const parsed = draftSchema.safeParse(JSON.parse(raw));
     if (!parsed.success) return null;
     if (parsed.data.step === "preview" && !parsed.data.result) parsed.data.step = "entry";
+    parsed.data.selections = pruneSelections(parsed.data.selections);
+    if (parsed.data.lastRequest) {
+      parsed.data.lastRequest.selections = pruneSelections(parsed.data.lastRequest.selections);
+    }
     return parsed.data;
   } catch {
     return null;

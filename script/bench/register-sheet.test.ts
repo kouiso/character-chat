@@ -26,7 +26,6 @@ const loadSheets = (): Map<string, string> => {
 // 同じシートの中で敬語が崩れる／場面で切り替わると書いてあるキャラ。
 const DRIFT_SPECIFIED_IDS: readonly string[] = [
   "char-azusa", // 九条あずさ: 仕事中は敬語、プライベートはタメ口混じり
-  "char-kaori", // 篠原かおり: 普段は敬語だが二人きりだと砕ける
   "char-chihaya", // 千早: 御神酒の酔いで敬語が崩れる
   "char-yuzuki", // 柚月: 公の場では丁寧語、親密な場では変わる
   "char-shiori-boss", // 宮下詩織: 敬語ベース、崩れると「〜だよ」

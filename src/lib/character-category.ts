@@ -25,14 +25,7 @@ const chipsOf = (key: (typeof CHIP_CATEGORIES)[number]["key"]): readonly string[
 
 // CHIP_CATEGORIES に無いが実データに複数回出るタグ。出現頻度で拾っとるので、
 // 語彙を増やすときは seed のタグ分布を数え直してから足す。
-const EXTRA_TYPES = [
-  "清楚ビッチ",
-  "大学生",
-  "OL",
-  "高校3年",
-  "筋トレ女子",
-  "アンドロイド",
-] as const;
+const EXTRA_TYPES = ["清楚ビッチ", "大学生", "OL", "筋トレ女子", "アンドロイド"] as const;
 const EXTRA_RELATIONS = ["年上", "女上司", "同棲彼女", "既婚", "双子"] as const;
 const EXTRA_PERSONALITIES = ["ギャップ", "純粋", "一途", "寂しがり", "葛藤", "発情期"] as const;
 const EXTRA_LOOKS = ["眼鏡", "ストッキング"] as const;
