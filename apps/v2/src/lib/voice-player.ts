@@ -169,27 +169,8 @@ export const createVoicePlayer = (deps: VoicePlayerDeps): VoicePlayer => {
     return created;
   };
 
-  const pump = async () => {
-    const head = queue[0];
-    if (head === undefined) {
-      set({ status: "idle" });
-      return;
-    }
-    const runGeneration = generation;
-    const current = synthesisOf(head);
-    // 鳴っている間に次の 1 節を先に作る（先読み 1）。
-    const next = queue[1];
-    if (next !== undefined) synthesisOf(next);
-    const replyKey = replyKeyOf(head.key);
-    set({ status: "preparing", key: head.key, replyKey, characterId: head.characterId });
-    let blob: Blob;
-    try {
-      blob = await current.blob;
-    } catch {
-      if (runGeneration === generation) fail(head);
-      return;
-    }
-    if (runGeneration !== generation) return;
+  // 合成し終えた一節を要素へ入れて鳴らす。止める・やり直すで世代が進んでいたら何もしない。
+  const playBlob = async (head: VoiceSegment, blob: Blob, runGeneration: number) => {
     const player = element();
     release();
     const url = deps.createObjectURL(blob);
@@ -203,10 +184,38 @@ export const createVoicePlayer = (deps: VoicePlayerDeps): VoicePlayer => {
       return;
     }
     if (runGeneration !== generation) return;
+    const replyKey = replyKeyOf(head.key);
     startedReplies.add(replyKey);
     // ごく短い一節は play の解決より先に鳴り終え、次の一節へ進んでいる事がある。
     if (active?.key !== head.key) return;
     set({ status: "playing", key: head.key, replyKey, characterId: head.characterId });
+  };
+
+  const pump = async () => {
+    const head = queue[0];
+    if (head === undefined) {
+      set({ status: "idle" });
+      return;
+    }
+    const runGeneration = generation;
+    const current = synthesisOf(head);
+    // 鳴っている間に次の 1 節を先に作る（先読み 1）。
+    const next = queue[1];
+    if (next !== undefined) synthesisOf(next);
+    set({
+      status: "preparing",
+      key: head.key,
+      replyKey: replyKeyOf(head.key),
+      characterId: head.characterId,
+    });
+    let blob: Blob;
+    try {
+      blob = await current.blob;
+    } catch {
+      if (runGeneration === generation) fail(head);
+      return;
+    }
+    if (runGeneration === generation) await playBlob(head, blob, runGeneration);
   };
 
   // 鳴り終えた知らせは、いま要素に入れている一節の物だけを受ける（無音の許し取りの終わりは捨てる）。
