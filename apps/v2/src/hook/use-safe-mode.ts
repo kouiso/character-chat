@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 // セーフモードの読み取り。保存は /api/settings（D1 が正本）。
 // 画面に心の声の層が並ぶので、呼び出しごとに打たず済むよう結果をモジュールで分け合う。
 // 試験で fetch を差し替えた時は読み直す（本番では変わらんので1回だけになる）。
-// 読めん時は false のまま進める（読み取りの失敗で機能そのものが消える方が害）。
-let shared: { fetchImpl: typeof fetch; promise: Promise<boolean> } | null = null;
+// 未取得と読み取りの失敗は undefined で、セーフかどうか分からん間は心の声を出さん
+// （塞ぐのが目的の機能なので、分からん時に出す方が害）。失敗は残さず次のマウントで読み直す。
+let shared: { fetchImpl: typeof fetch; promise: Promise<boolean | undefined> } | null = null;
 
-const readSafeMode = (): Promise<boolean> => {
+const readSafeMode = (): Promise<boolean | undefined> => {
   if (shared === null || shared.fetchImpl !== fetch) {
     const promise = fetch("/api/settings")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error("read failed"))))
@@ -15,14 +16,20 @@ const readSafeMode = (): Promise<boolean> => {
           ? body.safeMode === true
           : false,
       )
-      .catch(() => false);
-    shared = { fetchImpl: fetch, promise };
+      .catch(() => undefined);
+    const tracked = promise.then((value) => {
+      if (value === undefined && shared?.promise === tracked) {
+        shared = null;
+      }
+      return value;
+    });
+    shared = { fetchImpl: fetch, promise: tracked };
   }
   return shared.promise;
 };
 
-export const useSafeMode = (): boolean => {
-  const [safeMode, setSafeMode] = useState(false);
+export const useSafeMode = (): boolean | undefined => {
+  const [safeMode, setSafeMode] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     let alive = true;
     void readSafeMode().then((value) => {
@@ -33,4 +40,10 @@ export const useSafeMode = (): boolean => {
     };
   }, []);
   return safeMode;
+};
+
+// 保存に成功した時は正本（D1）が変わっているので、読み取りの分け合いも同じ値へそろえる。
+// そろえんと、塞ぐために切り替えた直後の画面で古い値のまま心の声が出続ける。
+export const writeSafeModeCache = (value: boolean): void => {
+  shared = { fetchImpl: fetch, promise: Promise.resolve(value) };
 };

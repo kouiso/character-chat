@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { writeSafeModeCache } from "../hook/use-safe-mode";
+
 // セーフ/アンリミテッドの切替（RIT-199）。保存先は /api/settings（D1 が正本）。
 // ON はアダルト応答を返さん安全側モデルチェーンへ切り替わる。次のターンから効く。
 export const SafeModeToggle = () => {
@@ -37,6 +39,8 @@ export const SafeModeToggle = () => {
     if (!res?.ok) {
       setSafeMode(!next);
       setFailed(true);
+    } else {
+      writeSafeModeCache(next);
     }
   };
 
