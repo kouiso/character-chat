@@ -1,9 +1,10 @@
-// sendText が返答確定を待つ契約に直した経緯がある（RIT-213 の読み上げ欠落）。
-// この検査が無いと、古い返事の読み直しや読み上げ欠落へ静かに戻る。
+// 通話の画面の動き（RIT-213）。sendText が返答確定を待つ契約に頼っているので、古い返事の
+// 読み直し・読み上げ欠落・切った後の読み上げへ静かに戻らんよう、聞く→送る→話す→聞くの順を見る。
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useVoiceCall } from "./use-voice-call";
+import type { VoiceResult } from "../lib/tts";
+import { useVoiceCall, type SendOutcome, type VoiceCallDeps } from "./use-voice-call";
 
 type Assistant = { text: string; id?: string; turn?: number } | undefined;
 
@@ -13,6 +14,7 @@ class FakeRecognition {
   interimResults = false;
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null =
     null;
+  onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
   onerror: ((event: { error?: string }) => void) | null = null;
   start = vi.fn();
@@ -22,7 +24,11 @@ class FakeRecognition {
 
 const transcriptEvent = (text: string) => ({ results: [[{ transcript: text }]] });
 
-describe("音声通話の送受話ループ", () => {
+const flush = async () => {
+  for (let i = 0; i < 5; i += 1) await Promise.resolve();
+};
+
+describe("通話の画面の動き", () => {
   let recognitions: FakeRecognition[];
 
   beforeEach(() => {
@@ -45,135 +51,284 @@ describe("音声通話の送受話ループ", () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
+    delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
   });
 
-  const startCall = async (deps: Parameters<typeof useVoiceCall>[0]) => {
+  const makeDeps = (overrides: Partial<VoiceCallDeps> = {}) => {
+    let assistant: Assistant = { text: "「ん、起きてる」", id: "m1", turn: 1 };
+    let failed = false;
+    const plays: Array<(result: VoiceResult) => void> = [];
+    const deps: VoiceCallDeps = {
+      sendText: vi.fn(async (): Promise<SendOutcome> => {
+        // 本物の sendText は consume 完了まで待つ。解決時には履歴へ新しい返事が載る。
+        assistant = { text: "「いいよ」<action>笑う</action>", id: "m2", turn: 2 };
+        return "sent";
+      }),
+      retryReply: vi.fn(async (): Promise<SendOutcome> => "sent"),
+      replyFailed: () => failed,
+      latestAssistant: () => assistant,
+      playVoice: vi.fn((_key: string, _text: string, onDone: (result: VoiceResult) => void) => {
+        plays.push(onDone);
+      }),
+      stopVoice: vi.fn(),
+      onRemoteHangUp: vi.fn(),
+      ...overrides,
+    };
+    return {
+      deps,
+      plays,
+      setAssistant: (next: Assistant) => {
+        assistant = next;
+      },
+      setFailed: (next: boolean) => {
+        failed = next;
+      },
+    };
+  };
+
+  const openCall = async (deps: VoiceCallDeps) => {
     const view = renderHook(() => useVoiceCall(deps));
     await act(async () => {
-      view.result.current.start();
+      view.result.current.open();
     });
     return view;
   };
 
-  it("返答が確定してから新しいアシスタント文を読み上げる", async () => {
-    let assistant: Assistant = { text: "前の返事", id: "m1", turn: 1 };
-    const sendText = vi.fn(async () => {
-      // 本物の sendText は consume 完了まで待つ。解決時には履歴へ新しい返事が載る。
-      assistant = { text: "新しい返事", id: "m2", turn: 2 };
+  const startListening = async (rec: FakeRecognition | undefined) => {
+    await act(async () => {
+      rec?.onstart?.();
     });
-    const playVoice = vi.fn();
-    const view = await startCall({
-      sendText,
-      latestAssistant: () => assistant,
-      playVoice,
+  };
+
+  const speak = async (rec: FakeRecognition | undefined, text: string) => {
+    await act(async () => {
+      rec?.onresult?.(transcriptEvent(text));
+      await flush();
     });
-    const rec = recognitions[0];
+  };
+
+  it("つないで聞き、返事が確定してから台詞を読み上げ、読み終えたら聞き直す", async () => {
+    const { deps, plays } = makeDeps();
+    const view = await openCall(deps);
+    expect(view.result.current.view).toBe("connecting");
+    expect(view.result.current.model.line).toBe("「ん、起きてる」");
+
+    await startListening(recognitions[0]);
+    expect(view.result.current.view).toBe("listening");
+
+    await speak(recognitions[0], "こんにちは");
+    expect(deps.sendText).toHaveBeenCalledWith("こんにちは");
+    expect(view.result.current.view).toBe("speaking");
+    // 画面には台詞だけ、読み上げには全文を渡す（台詞の選び出しは読み上げ側）。
+    expect(view.result.current.model.line).toBe("「いいよ」");
+    expect(vi.mocked(deps.playVoice).mock.calls[0]?.[1]).toBe("「いいよ」<action>笑う</action>");
 
     await act(async () => {
-      rec.onresult?.(transcriptEvent("こんにちは"));
-      await Promise.resolve();
+      plays[0]?.("ended");
     });
-
-    expect(sendText).toHaveBeenCalledWith("こんにちは");
-    expect(playVoice).toHaveBeenCalledTimes(1);
-    expect(playVoice.mock.calls[0][1]).toBe("新しい返事");
-    expect(view.result.current.state).toBe("speaking");
-    view.unmount();
+    expect(view.result.current.view).toBe("listening");
+    expect(recognitions).toHaveLength(2);
   });
 
-  it("返答が載らず終わった時は古い返事を読み直さず聞き返しへ戻る", async () => {
-    const assistant: Assistant = { text: "前の返事", id: "m1", turn: 1 };
-    const sendText = vi.fn(async () => {});
-    const playVoice = vi.fn();
-    const view = await startCall({
-      sendText,
-      latestAssistant: () => assistant,
-      playVoice,
-    });
-    const rec = recognitions[0];
-
-    await act(async () => {
-      rec.onresult?.(transcriptEvent("こんにちは"));
-      await Promise.resolve();
-    });
-
-    expect(playVoice).not.toHaveBeenCalled();
-    expect(view.result.current.state).toBe("listening");
-    // 聞き返しのために新しい認識が張り直される。
-    expect(recognitions.length).toBe(2);
-    view.unmount();
+  it("新しい返事が無ければ読み上げず、そのまま聞き直す", async () => {
+    const { deps } = makeDeps({ sendText: vi.fn(async (): Promise<SendOutcome> => "sent") });
+    const view = await openCall(deps);
+    await startListening(recognitions[0]);
+    await speak(recognitions[0], "ねえ");
+    expect(deps.playVoice).not.toHaveBeenCalled();
+    expect(view.result.current.view).toBe("listening");
+    expect(recognitions).toHaveLength(2);
   });
 
-  it("マイクの許可が無い時は聞き直さずに止め、理由を返す", async () => {
-    const view = await startCall({
-      sendText: vi.fn(async () => {}),
-      latestAssistant: () => undefined,
-      playVoice: vi.fn(),
-    });
+  it("返事が失敗の段で終わったら届かなかったと出し、もう一度は同じ文で送り直す", async () => {
+    const harness = makeDeps();
+    harness.setFailed(true);
+    const view = await openCall(harness.deps);
+    await startListening(recognitions[0]);
+    await speak(recognitions[0], "聞いて");
+    expect(view.result.current.view).toBe("reply_failed");
+    expect(view.result.current.model.heard).toBe("聞いて");
 
+    harness.setFailed(false);
+    harness.setAssistant({ text: "「うん」", id: "m3", turn: 3 });
     await act(async () => {
-      recognitions[0].onerror?.({ error: "not-allowed" });
-      await Promise.resolve();
+      view.result.current.retry();
+      await flush();
     });
-
-    expect(view.result.current.state).toBe("idle");
-    expect(view.result.current.error).toContain("許可");
-    // 許可が無いまま認識を張り直し続けない。
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 900));
-    });
-    expect(recognitions.length).toBe(1);
-
-    // かけ直すと理由は消え、もう一度聞き取りを始める。
-    await act(async () => {
-      view.result.current.start();
-    });
-    expect(view.result.current.error).toBeNull();
-    expect(recognitions.length).toBe(2);
-    view.unmount();
+    expect(harness.deps.retryReply).toHaveBeenCalledWith("聞いて");
   });
 
-  it("一時的な聞き取りの失敗は理由を出さずに聞き直す", async () => {
-    const view = await startCall({
-      sendText: vi.fn(async () => {}),
-      latestAssistant: () => undefined,
-      playVoice: vi.fn(),
-    });
-
-    await act(async () => {
-      recognitions[0].onerror?.({ error: "network" });
-      await new Promise((resolve) => setTimeout(resolve, 900));
-    });
-
-    expect(view.result.current.error).toBeNull();
-    expect(view.result.current.state).toBe("listening");
-    expect(recognitions.length).toBe(2);
-    view.unmount();
+  it("オフラインで送れなかった時はオフラインの画面にする", async () => {
+    const { deps } = makeDeps({ sendText: vi.fn(async (): Promise<SendOutcome> => "offline") });
+    const view = await openCall(deps);
+    await startListening(recognitions[0]);
+    await speak(recognitions[0], "ねえ");
+    expect(view.result.current.view).toBe("offline");
   });
 
-  it("切ってすぐかけ直しても、前の回の聞き直しで認識が二本立たない", async () => {
-    const view = await startCall({
-      sendText: vi.fn(async () => {}),
-      latestAssistant: () => undefined,
-      playVoice: vi.fn(),
+  it("マイクを断られたら止められた画面にし、もう一度で口を作り直してつなぎ直す", async () => {
+    const { deps } = makeDeps();
+    const view = await openCall(deps);
+    await act(async () => {
+      recognitions[0]?.onerror?.({ error: "not-allowed" });
+      await flush();
     });
+    expect(view.result.current.view).toBe("mic_blocked");
 
     await act(async () => {
-      recognitions[0].onerror?.({ error: "network" });
-      await Promise.resolve();
+      view.result.current.retry();
     });
-    // 聞き直しの時計が残っている間に切ってかけ直す。
-    await act(async () => {
-      view.result.current.stop();
-      view.result.current.start();
-    });
-    expect(recognitions.length).toBe(2);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 900));
-    });
+    expect(view.result.current.view).toBe("connecting");
+    expect(recognitions).toHaveLength(2);
+    expect(recognitions[1]?.start).toHaveBeenCalled();
+  });
 
-    expect(recognitions.length).toBe(2);
-    view.unmount();
+  it("黙っていた知らせは失敗にせず、同じ認識を張り直して聞き続ける", async () => {
+    const { deps } = makeDeps();
+    const view = await openCall(deps);
+    await startListening(recognitions[0]);
+    await act(async () => {
+      recognitions[0]?.onerror?.({ error: "no-speech" });
+      recognitions[0]?.onend?.();
+      await flush();
+    });
+    expect(view.result.current.view).toBe("listening");
+    expect(recognitions[0]?.start).toHaveBeenCalledTimes(2);
+  });
+
+  it("一時的な失敗は聞き取れなかったと出し、少し置いて聞き直す", async () => {
+    vi.useFakeTimers();
+    const { deps } = makeDeps();
+    const view = await openCall(deps);
+    await startListening(recognitions[0]);
+    await act(async () => {
+      recognitions[0]?.onerror?.({ error: "network" });
+      await flush();
+    });
+    expect(view.result.current.view).toBe("recognize_failed");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(view.result.current.view).toBe("listening");
+    expect(recognitions.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("消音の間はマイクを止め、戻すと聞き直す", async () => {
+    const { deps } = makeDeps();
+    const view = await openCall(deps);
+    await startListening(recognitions[0]);
+    await act(async () => {
+      view.result.current.toggleMute();
+    });
+    expect(view.result.current.view).toBe("muted");
+    expect(recognitions[0]?.abort).toHaveBeenCalled();
+    // 止めた認識に後から結果が来ても送らない。
+    await speak(recognitions[0], "聞こえてる？");
+    expect(deps.sendText).not.toHaveBeenCalled();
+
+    await act(async () => {
+      view.result.current.toggleMute();
+    });
+    expect(view.result.current.view).toBe("listening");
+    expect(recognitions).toHaveLength(2);
+  });
+
+  it("声を出せなかったら知らせ、もう一度で同じ返事を読み直す", async () => {
+    const { deps, plays } = makeDeps();
+    const view = await openCall(deps);
+    await startListening(recognitions[0]);
+    await speak(recognitions[0], "こんにちは");
+    await act(async () => {
+      plays[0]?.("failed");
+    });
+    expect(view.result.current.view).toBe("voice_failed");
+    await act(async () => {
+      view.result.current.retry();
+    });
+    expect(view.result.current.view).toBe("speaking");
+    expect(deps.playVoice).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(deps.playVoice).mock.calls[1]?.[1]).toBe("「いいよ」<action>笑う</action>");
+  });
+
+  it("つながらないまま 15 秒たつと、つながらなかったにする", async () => {
+    vi.useFakeTimers();
+    const { deps } = makeDeps();
+    const view = await openCall(deps);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(view.result.current.view).toBe("connecting_slow");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(view.result.current.view).toBe("connect_failed");
+    expect(recognitions[0]?.abort).toHaveBeenCalled();
+  });
+
+  it("返事を待つ間に切ったら、後から届いた返事を読み上げない", async () => {
+    let resolveSend: (value: SendOutcome) => void = () => {};
+    const harness = makeDeps({
+      sendText: vi.fn(
+        () =>
+          new Promise<SendOutcome>((resolve) => {
+            resolveSend = resolve;
+          }),
+      ),
+    });
+    const view = await openCall(harness.deps);
+    await startListening(recognitions[0]);
+    await speak(recognitions[0], "こんにちは");
+    expect(view.result.current.view).toBe("thinking");
+
+    act(() => {
+      view.result.current.hangUp();
+    });
+    harness.setAssistant({ text: "遅れた返事", id: "m9", turn: 9 });
+    await act(async () => {
+      resolveSend("sent");
+      await flush();
+    });
+    expect(harness.deps.playVoice).not.toHaveBeenCalled();
+    expect(recognitions[0]?.abort).toHaveBeenCalled();
+  });
+
+  it("話している途中で外れたら声を止め、続けるとスマホから読み直す", async () => {
+    const { deps } = makeDeps();
+    const outputs = [2, 1];
+    const listeners: Array<() => void> = [];
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      onLine: true,
+      mediaDevices: {
+        enumerateDevices: vi.fn(async () =>
+          Array.from({ length: outputs[0] ?? 0 }, () => ({ kind: "audiooutput" })),
+        ),
+        addEventListener: (_: string, listener: () => void) => listeners.push(listener),
+        removeEventListener: vi.fn(),
+      },
+    });
+    const view = await openCall(deps);
+    await act(async () => {
+      await flush();
+    });
+    await startListening(recognitions[0]);
+    await speak(recognitions[0], "こんにちは");
+    expect(view.result.current.view).toBe("speaking");
+
+    outputs.shift();
+    await act(async () => {
+      for (const listener of listeners) listener();
+      await flush();
+    });
+    expect(view.result.current.view).toBe("output_lost");
+    expect(deps.stopVoice).toHaveBeenCalled();
+
+    await act(async () => {
+      view.result.current.continueCall();
+    });
+    expect(view.result.current.view).toBe("speaking");
+    expect(deps.playVoice).toHaveBeenCalledTimes(2);
   });
 });

@@ -13,6 +13,7 @@ import "../../component/clip-screen.css";
 
 import type { ClippableImage } from "../../server/api-clips";
 import type { CharacterListItem } from "../../server/characters";
+import { shortName } from "../../lib/character-name";
 
 const routeApi = getRouteApi("/clips_/new");
 
@@ -26,8 +27,6 @@ type Phase =
   | { kind: "failed" };
 
 // 選ぶ札は名前の後ろ（下の名前）だけ。板の 5 列に収める
-const shortName = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
-
 const CheckIcon = ({ size }: { size: number }) => (
   <svg
     width={size}

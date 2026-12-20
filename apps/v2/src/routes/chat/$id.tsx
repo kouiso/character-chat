@@ -1,4 +1,12 @@
-import { createFileRoute, getRouteApi, notFound, Link } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  getRouteApi,
+  notFound,
+  Link,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 import { z } from "zod";
 
 import {
@@ -16,7 +24,29 @@ const routeApi = getRouteApi("/chat/$id");
 
 const ChatPage = () => {
   const { character, handedness, replyStyle } = routeApi.useLoaderData();
-  const { conversationId, newChat, storyId } = routeApi.useSearch();
+  const { conversationId, newChat, storyId, call } = routeApi.useSearch();
+  const navigate = useNavigate({ from: "/chat/$id" });
+  const router = useRouter();
+  // この画面で開いた通話か。開いた通話は戻る操作で閉じ、開く前の画面へ戻す。
+  const openedHere = useRef(false);
+  // 通話の URL をそのまま開き直した時（再読み込み・共有）は、押さずにマイクを入れんよう閉じておく。
+  useEffect(() => {
+    if (call && !openedHere.current) {
+      void navigate({ search: (prev) => ({ ...prev, call: undefined }), replace: true });
+    }
+  }, [call, navigate]);
+  const openCall = () => {
+    openedHere.current = true;
+    void navigate({ search: (prev) => ({ ...prev, call: "1" as const }) });
+  };
+  const closeCall = () => {
+    if (openedHere.current) {
+      openedHere.current = false;
+      router.history.back();
+      return;
+    }
+    void navigate({ search: (prev) => ({ ...prev, call: undefined }), replace: true });
+  };
   return (
     <div className="v2-chat-page">
       <ChatView
@@ -35,6 +65,9 @@ const ChatPage = () => {
         storyId={storyId}
         handedness={handedness}
         replyStyle={replyStyle}
+        callOpen={call === "1"}
+        onCallOpen={openCall}
+        onCallClose={closeCall}
       />
     </div>
   );
@@ -45,6 +78,8 @@ export const Route = createFileRoute("/chat/$id")({
     conversationId: z.string().min(1).max(120).optional(),
     newChat: z.string().uuid().optional(),
     storyId: z.string().min(1).max(120).optional(),
+    // 全画面の通話を開いている印（RIT-213）。戻る操作で閉じられるよう URL に持つ。
+    call: z.literal("1").optional(),
   }),
   loader: async ({ params, abortController }) => {
     const character = await getCharacter({ data: params.id, signal: abortController.signal });

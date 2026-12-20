@@ -30,8 +30,12 @@ export class SpeechInputError extends Error {
 export interface SpeechInput {
   // 一言を聞き取って文字で返す。聞き取れずに区切った時は空文字を返す。
   // 一時的な失敗は Error、直らない失敗は SpeechInputError で落ちる。
-  listen: () => Promise<string>;
-  // 聞き取りを止める。進行中の listen は解決しないまま捨てられる。
+  // onListening はマイクが実際に聞き始めた時に呼ぶ（通話の画面が「つないでいます」を外す合図）。
+  listen: (onListening?: () => void) => Promise<string>;
+  // 今の一言だけを止める（消音・考えている間）。進行中の listen は解決しないまま捨てられ、
+  // 入れ物は次の listen でまた使える。
+  cancel: () => void;
+  // 聞き取りをやめる（通話を終えた時）。進行中の listen は解決しないまま捨てられる。
   abort: () => void;
 }
 
@@ -43,6 +47,7 @@ interface SpeechRecognitionLike {
   continuous: boolean;
   interimResults: boolean;
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onstart: (() => void) | null;
   onend: (() => void) | null;
   onerror: ((event: { error?: string }) => void) | null;
   start: () => void;
@@ -63,6 +68,9 @@ const recognitionCtor = (): SpeechRecognitionCtor | null => {
   return isRecognitionCtor(ctor) ? ctor : null;
 };
 
+// 黙っていた・こちらから止めた時の知らせ。失敗ではないので、同じ認識を張り直して聞き続ける。
+const WEB_QUIET_ERRORS = new Set(["no-speech", "aborted"]);
+
 const webFailure = (code: string | undefined): Error => {
   if (code === "not-allowed" || code === "service-not-allowed") {
     return new SpeechInputError("permission");
@@ -72,16 +80,29 @@ const webFailure = (code: string | undefined): Error => {
 };
 
 const createWebSpeechInput = (Ctor: SpeechRecognitionCtor): SpeechInput => {
-  let current: SpeechRecognitionLike | null = null;
+  let aborted = false;
+  let cancelCurrent: (() => void) | null = null;
+  const cancel = () => {
+    cancelCurrent?.();
+    cancelCurrent = null;
+  };
   return {
-    listen: () =>
-      new Promise<string>((resolve, reject) => {
+    listen: (onListening) => {
+      if (aborted) return new Promise<string>(() => {});
+      cancel();
+      return new Promise<string>((resolve, reject) => {
         const rec = new Ctor();
-        current = rec;
         let settled = false;
+        cancelCurrent = () => {
+          settled = true;
+          rec.abort();
+        };
         rec.lang = "ja-JP";
         rec.continuous = false;
         rec.interimResults = false;
+        rec.onstart = () => {
+          if (!settled) onListening?.();
+        };
         rec.onresult = (event) => {
           const transcript = Array.from(
             { length: event.results.length },
@@ -103,7 +124,7 @@ const createWebSpeechInput = (Ctor: SpeechRecognitionCtor): SpeechInput => {
           }
         };
         rec.onerror = (event) => {
-          if (settled) return;
+          if (settled || WEB_QUIET_ERRORS.has(event.error ?? "")) return;
           settled = true;
           reject(webFailure(event.error));
         };
@@ -113,10 +134,12 @@ const createWebSpeechInput = (Ctor: SpeechRecognitionCtor): SpeechInput => {
           settled = true;
           reject(error instanceof Error ? error : new Error("speech recognition start failed"));
         }
-      }),
+      });
+    },
+    cancel,
     abort: () => {
-      current?.abort();
-      current = null;
+      aborted = true;
+      cancel();
     },
   };
 };
@@ -206,10 +229,19 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
   // 切られた後の listen は解決しないまま捨てる（呼び手はもう結果を見ない）。
   const never = () => new Promise<string>(() => {});
 
-  const listen = async (): Promise<string> => {
+  // 止めた回数。許可を待つ間に止められた回が、後から聞き始めんように使う。
+  let cancels = 0;
+  const cancel = () => {
+    cancels += 1;
+    cancelCurrent?.();
+  };
+
+  const listen = async (onListening?: () => void): Promise<string> => {
     if (aborted) return never();
+    cancel();
+    const generation = cancels;
     await prepare();
-    if (aborted) return never();
+    if (aborted || generation !== cancels) return never();
     return new Promise<string>((resolve, reject) => {
       const startedAt = Date.now();
       let latest = "";
@@ -314,6 +346,7 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
             void recognizer.stop().catch(() => {});
             return;
           }
+          onListening?.();
           const poll = () => {
             later(NATIVE_POLL_MS, () => {
               void recognizer.isListening().then(
@@ -338,9 +371,10 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
 
   return {
     listen,
+    cancel,
     abort: () => {
       aborted = true;
-      cancelCurrent?.();
+      cancel();
     },
   };
 };
