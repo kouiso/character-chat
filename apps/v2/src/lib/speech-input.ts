@@ -68,8 +68,10 @@ const recognitionCtor = (): SpeechRecognitionCtor | null => {
   return isRecognitionCtor(ctor) ? ctor : null;
 };
 
-// 黙っていた・こちらから止めた時の知らせ。失敗ではないので、同じ認識を張り直して聞き続ける。
-const WEB_QUIET_ERRORS = new Set(["no-speech", "aborted"]);
+// 黙っていた時の知らせ。失敗ではないので、同じ認識を張り直して聞き続ける。
+// こちらから止めた時（aborted）は回を閉じた後なので届かない。それ以外の aborted は他に
+// マイクを取られた等なので、間を置いて聞き直す側（一時的な失敗）へ回す。
+const WEB_QUIET_ERRORS = new Set(["no-speech"]);
 
 const webFailure = (code: string | undefined): Error => {
   if (code === "not-allowed" || code === "service-not-allowed") {
@@ -247,6 +249,8 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
       let latest = "";
       let heard = false;
       let ended = false;
+      // 前の回を止めた知らせが遅れて届くことがあるので、聞き始めるまでは止まった知らせを受けない。
+      let started = false;
       let stopRequested = false;
       let settled = false;
       let silenceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -323,7 +327,7 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
         silenceTimer = later(NATIVE_SILENCE_MS, requestStop);
       };
       const onStopped = () => {
-        if (settled || ended) return;
+        if (settled || ended || !started) return;
         ended = true;
         if (!stopRequested) waitForFinal();
       };
@@ -346,6 +350,7 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
             void recognizer.stop().catch(() => {});
             return;
           }
+          started = true;
           onListening?.();
           const poll = () => {
             later(NATIVE_POLL_MS, () => {

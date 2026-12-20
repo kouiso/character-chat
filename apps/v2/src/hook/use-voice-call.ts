@@ -169,10 +169,20 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
             send({ type: failure.reason === "permission" ? "MIC_DENIED" : "INPUT_LOST" });
             return;
           }
-          later("relisten", RELISTEN_AFTER_FAILURE_MS, listen);
           send({ type: "NO_SPEECH" });
+          later("relisten", RELISTEN_AFTER_FAILURE_MS, listen);
         },
       );
+  };
+
+  // 送った結果を通話の出来事へ。新しい返事が載っていれば、その全文を読み上げ用に残す。
+  const settle = (outcome: SendOutcome, before: string | null): CallEvent => {
+    if (outcome === "offline") return { type: "OFFLINE" };
+    if (outcome !== "sent" || depsRef.current.replyFailed()) return { type: "REPLY_FAIL" };
+    const last = depsRef.current.latestAssistant();
+    if (!last || assistantKey(last) === before) return { type: "REPLY_EMPTY" };
+    replyText.current = last.text;
+    return { type: "REPLY_OK", line: spokenText(last.text) ?? "" };
   };
 
   const respond = async (text: string, retry: boolean) => {
@@ -180,23 +190,12 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
     const token = turnToken.current;
     const current = depsRef.current;
     const before = assistantKey(current.latestAssistant());
-    const outcome = await (retry ? current.retryReply(text) : current.sendText(text));
+    // 送信が例外で落ちても「返事が届きませんでした」へ移し、もう一度を押せるようにする。
+    const outcome = await (retry ? current.retryReply(text) : current.sendText(text)).catch(
+      (): SendOutcome => "skipped",
+    );
     if (!active.current || token !== turnToken.current) return;
-    if (outcome === "offline") {
-      send({ type: "OFFLINE" });
-      return;
-    }
-    if (outcome !== "sent" || depsRef.current.replyFailed()) {
-      send({ type: "REPLY_FAIL" });
-      return;
-    }
-    const last = depsRef.current.latestAssistant();
-    if (!last || assistantKey(last) === before) {
-      send({ type: "REPLY_EMPTY" });
-      return;
-    }
-    replyText.current = last.text;
-    send({ type: "REPLY_OK", line: spokenText(last.text) ?? "" });
+    send(settle(outcome, before));
   };
 
   const speak = () => {
@@ -269,7 +268,8 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
       startConnecting();
       return;
     }
-    if (mayListen()) listen();
+    // 聞き取れなかった直後は間を置いて聞き直す（聞き直しの時計は聞き取りの側が持つ）。
+    if (event.type !== "NO_SPEECH" && mayListen()) listen();
     else if (!CONNECTING.has(next.phase) && !shouldListen(next)) stopListening();
     if (prev.phase !== next.phase) enter(prev, next, event);
   };
@@ -327,14 +327,17 @@ export const useVoiceCall = (deps: VoiceCallDeps) => {
     };
     const devices = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
     devices?.addEventListener?.("devicechange", onDeviceChange);
-    setMediaAction("togglemicrophone", () => send({ type: "MUTE" }));
+    // 車やイヤホンのボタンは端末により「再生・一時停止」で届くので、それも消音の切り替えにする。
+    const toggleMute = () => send({ type: "MUTE" });
+    for (const action of ["togglemicrophone", "play", "pause"]) setMediaAction(action, toggleMute);
     setMediaAction("hangup", () => depsRef.current.onRemoteHangUp());
     return () => {
       disposed = true;
       window.removeEventListener("offline", onOffline);
       devices?.removeEventListener?.("devicechange", onDeviceChange);
-      setMediaAction("togglemicrophone", null);
-      setMediaAction("hangup", null);
+      for (const action of ["togglemicrophone", "play", "pause", "hangup"]) {
+        setMediaAction(action, null);
+      }
     };
   }, [send]);
 

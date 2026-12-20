@@ -56,13 +56,20 @@ const requestServerClip = async (
   }
   const url = URL.createObjectURL(await res.blob());
   const audio = new Audio(url);
-  audio.onended = () => {
+  let done = false;
+  const end = (result: VoiceResult) => {
+    if (done) return;
+    done = true;
     URL.revokeObjectURL(url);
-    onEnded("ended");
+    onEnded(result);
   };
+  audio.onended = () => end("ended");
+  // 鳴らし始めた後の失敗も知らせる。知らせないと通話が「話しています」のまま止まる。
+  audio.onerror = () => end("failed");
   return {
     play: () => audio.play(),
     stop: () => {
+      done = true;
       audio.pause();
       URL.revokeObjectURL(url);
     },

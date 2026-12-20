@@ -160,6 +160,18 @@ describe("通話の画面の動き", () => {
     expect(harness.deps.retryReply).toHaveBeenCalledWith("聞いて");
   });
 
+  it("送信が例外で落ちても、返事が届かなかったにしてもう一度を押せる", async () => {
+    const { deps } = makeDeps({
+      sendText: vi.fn(async (): Promise<SendOutcome> => {
+        throw new Error("boom");
+      }),
+    });
+    const view = await openCall(deps);
+    await startListening(recognitions[0]);
+    await speak(recognitions[0], "ねえ");
+    expect(view.result.current.view).toBe("reply_failed");
+  });
+
   it("オフラインで送れなかった時はオフラインの画面にする", async () => {
     const { deps } = makeDeps({ sendText: vi.fn(async (): Promise<SendOutcome> => "offline") });
     const view = await openCall(deps);
@@ -208,8 +220,14 @@ describe("通話の画面の動き", () => {
       await flush();
     });
     expect(view.result.current.view).toBe("recognize_failed");
+    // すぐには張り直さず、間を置いてから聞き直す。
+    expect(recognitions).toHaveLength(1);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(4000);
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(recognitions).toHaveLength(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3200);
     });
     expect(view.result.current.view).toBe("listening");
     expect(recognitions.length).toBeGreaterThanOrEqual(2);

@@ -1,6 +1,6 @@
 // 全画面の通話（RIT-213・#318、板 Call の 15 状態）。トークの上に重ね、開いている間だけ通話を回す。
 // 1 日の無料枠の状態は持ち主の決定（2026-11-30、#358）で無くなったので持たない。
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { useVoiceCall, type VoiceCallDeps } from "../hook/use-voice-call";
 import { IN_CALL, type CallModel, type CallView } from "../lib/call-machine";
@@ -269,13 +269,45 @@ export const CallScreen = ({ characterName, characterAvatar, deps, onClose }: Ca
     return hangUp;
   }, [open, hangUp]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+  // 重ねている間は下のトークを操作・読み上げの対象から外し、手元を通話の操作へ移す。
+  // Escape でも閉じられるようにする（キーボードと読み上げで使う人のため）。
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const siblings = Array.from(dialog?.parentElement?.children ?? []).filter(
+      (element) => element !== dialog && !element.hasAttribute("inert"),
+    );
+    for (const element of siblings) element.setAttribute("inert", "");
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialog?.querySelector<HTMLButtonElement>("button")?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCloseRef.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      for (const element of siblings) element.removeAttribute("inert");
+      previous?.focus();
+    };
+  }, []);
+
   const view = call.view;
   const name = shortName(characterName);
   const copy = COPY[view](name);
   const inCall = IN_CALL.has(call.model.phase) || view === "output_lost";
 
   return (
-    <div className="v2-call" role="dialog" aria-modal="true" aria-label={`${characterName}と通話`}>
+    <div
+      ref={dialogRef}
+      className="v2-call"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${characterName}と通話`}
+    >
       <div className="v2-call-portrait" aria-hidden="true">
         {characterAvatar && <img src={characterAvatar} alt="" />}
       </div>

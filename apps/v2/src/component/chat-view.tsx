@@ -1221,15 +1221,14 @@ const ChatViewInner = ({
         nextTurn.current = history.nextTurn;
         // 小出し中の画面 state は turn/id の無い断片だけを持つ。保存済みの履歴は
         // bubblesRef を正にしてつなぎ、表示だけは小出しの予定へ任せる。
-        setBubbles((previous) => {
-          const mergedHistory = replaceTailBubbles(
-            bubblesRef.current,
-            history.bubbles,
-            turn.baseTurn,
-          );
-          bubblesRef.current = mergedHistory;
-          return reveal ? previous : mergedHistory;
-        });
+        // 通話は送信を待ち終えた直後に最新の返事を読むので、ref は更新関数の外で先に揃える。
+        const mergedHistory = replaceTailBubbles(
+          bubblesRef.current,
+          history.bubbles,
+          turn.baseTurn,
+        );
+        bubblesRef.current = mergedHistory;
+        setBubbles((previous) => (reveal ? previous : mergedHistory));
         if (!reveal) {
           revealTexts.current = null;
           activeTurn.current = null;
@@ -1958,8 +1957,9 @@ const ChatViewInner = ({
   const callDeps = {
     sendText,
     retryReply: async (text: string): Promise<SendOutcome> => {
-      // 受付が残っていればトークの「もう一度」と同じ道で送り直す。残っていなければ送り直す。
-      if (pending !== null) {
+      // 同じ文の受付が残っていればトークの「もう一度」と同じ道で送り直す。別の文の受付だと
+      // その返事を今の話への返事として読んでしまうので、送り直さず今の文を送る（受付中なら送れない）。
+      if (pending !== null && pending.text === text) {
         await retryTurn();
         return "sent";
       }

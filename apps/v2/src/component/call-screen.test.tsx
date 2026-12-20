@@ -72,6 +72,20 @@ describe("通話の画面", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("開くと手元を通話の操作へ移し、Escape でも閉じられる", async () => {
+    const onClose = vi.fn();
+    render(
+      <div>
+        <button type="button">下のトーク</button>
+        <CallScreen characterName="霜月 鈴" deps={deps()} onClose={onClose} />
+      </div>,
+    );
+    expect(document.activeElement?.textContent).toContain("通話を終える");
+    expect(screen.getByText("下のトーク").closest("[inert]")).not.toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("閉じると聞き取りを止める", async () => {
     const view = render(<CallScreen characterName="霜月 鈴" deps={deps()} onClose={vi.fn()} />);
     await act(async () => {
