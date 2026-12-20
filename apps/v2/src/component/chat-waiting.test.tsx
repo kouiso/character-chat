@@ -47,4 +47,3 @@ describe("ChatWaiting", () => {
     expect(screen.getByText("少し時間がかかっています")).toBeInTheDocument();
   });
 });
-

@@ -52,11 +52,7 @@ export const ChatState = ({ state, onRetry, prolonged }: ChatStateProps) => {
           }
         />
       ) : state === "loading" && prolonged ? (
-        <RouteState
-          state="error"
-          title="時間がかかっています。"
-          onRetry={onRetry}
-        />
+        <RouteState state="error" title="時間がかかっています。" onRetry={onRetry} />
       ) : (
         <RouteState state={state} {...copy} onRetry={onRetry} />
       )}

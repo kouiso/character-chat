@@ -737,7 +737,9 @@ describe("createD1TurnStore", () => {
       })
       .from(v2ConversationTable)
       .where(inArray(v2ConversationTable.id, [withOpening, plain]));
-    expect(Object.fromEntries(rows.map((row) => [row.id, [row.openingScene, row.openingRelation]]))).toEqual({
+    expect(
+      Object.fromEntries(rows.map((row) => [row.id, [row.openingScene, row.openingRelation]])),
+    ).toEqual({
       [withOpening]: ["朝・駅前のベンチ", "初対面"],
       [plain]: [null, null],
     });

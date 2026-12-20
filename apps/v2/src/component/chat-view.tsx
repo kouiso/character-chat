@@ -2325,7 +2325,11 @@ const ChatViewInner = ({
         <ShowWhen when={marker !== null}>
           <TurnMarker text={marker ?? ""} icon={phase !== "resending"} />
         </ShowWhen>
-        <TurnWaitingSlot phase={phase} currentReplyVisible={currentReplyVisible} opening={opening} />
+        <TurnWaitingSlot
+          phase={phase}
+          currentReplyVisible={currentReplyVisible}
+          opening={opening}
+        />
         <ShowWhen when={stoppedNotice}>
           <StoppedMarker />
         </ShowWhen>
