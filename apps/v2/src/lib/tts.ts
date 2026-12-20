@@ -1,4 +1,5 @@
-// TTS クライアント（RIT-211/212）。レイヤ毎に声色を変えて合成し、順に再生する。
+// 通話の読み上げ（RIT-213）。会話画面の声（自動再生・声で聞く）は鳴らし手 lib/voice-player.ts が持つ。
+// 通話は読み上げ機が無い時に端末の読み上げへ倒す（#462 段階 3 で決めた）。鳴らし手へ寄せるのは RIT-213 の残り。
 // タグ自体は読み上げない（レイヤ分割で本文だけ残る）。
 // サーバの /api/tts は音声エンジン（VOICEVOX 系）が env で指定されている時だけ
 // 応答する。Workers 上では localhost エンジンへ届かんので、本番では基本ブラウザ
@@ -236,28 +237,4 @@ export const playVoiceText = (
       current = null;
     },
   };
-};
-
-// 通話モード中は通常の自動再生を抑止する（通話ループが再生を握るため二重発話を防ぐ）。
-let autoplaySuppressed = false;
-export const setVoiceAutoplaySuppressed = (on: boolean): void => {
-  autoplaySuppressed = on;
-};
-
-// 自動再生の設定値。失敗時は OFF 扱い（鳴らない方向へ倒す）。
-export const readVoiceAutoplay = async (): Promise<boolean> => {
-  if (autoplaySuppressed) return false;
-  try {
-    const res = await fetch("/api/settings");
-    if (!res.ok) return false;
-    const body: unknown = await res.json();
-    return (
-      typeof body === "object" &&
-      body !== null &&
-      "voiceAutoplay" in body &&
-      (body as { voiceAutoplay?: unknown }).voiceAutoplay === true
-    );
-  } catch {
-    return false;
-  }
 };

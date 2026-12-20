@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { useVoiceCall, type VoiceCallDeps } from "../hook/use-voice-call";
 import { IN_CALL, type CallModel, type CallView } from "../lib/call-machine";
-import { shortName } from "../lib/character-name";
+import { shortCharacterName } from "../lib/character-name";
 
 import "./call-screen.css";
 
@@ -296,7 +296,7 @@ export const CallScreen = ({ characterName, characterAvatar, deps, onClose }: Ca
   }, []);
 
   const view = call.view;
-  const name = shortName(characterName);
+  const name = shortCharacterName(characterName);
   const copy = COPY[view](name);
   const inCall = IN_CALL.has(call.model.phase) || view === "output_lost";
 

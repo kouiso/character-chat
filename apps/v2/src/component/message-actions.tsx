@@ -1,4 +1,4 @@
-// RIT-204: メッセージ単位のアクション行（コピー・共有・ブックマーク・いいね）。
+// RIT-204: メッセージ単位のアクション行（コピー・声で聞く・共有・ブックマーク・いいね）。
 import { useState, type ReactNode } from "react";
 
 import type { MessageMark } from "../lib/marks";
@@ -30,6 +30,8 @@ type MessageActionsProps = {
   text: string;
   marks: MessageMark[];
   onToggle: (kind: "bookmark" | "feedback", value?: 1 | -1) => void;
+  // キャラの返事の台詞を声で鳴らす（板 TalkMore「声で聞く」、RIT-211）。台詞が無ければ渡さない。
+  onListen?: () => void;
 };
 
 export const MessageActions = ({
@@ -38,6 +40,7 @@ export const MessageActions = ({
   text,
   marks,
   onToggle,
+  onListen,
   children,
 }: MessageActionsProps) => {
   const [copied, setCopied] = useState(false);
@@ -70,6 +73,18 @@ export const MessageActions = ({
           >
             {copied ? "コピーしました" : "コピー"}
           </button>
+          {onListen && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onListen();
+              }}
+            >
+              <TalkIcon name="speaker" />
+              声で聞く
+            </button>
+          )}
           <button type="button" aria-label="メッセージを共有" onClick={() => void shareText(text)}>
             共有
           </button>

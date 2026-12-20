@@ -17,7 +17,9 @@ describe("ChatView message 表示接続", () => {
     let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
     const reply =
       "<action>地図を開く。</action><dialogue>「出発しよう👩🏽‍🚀」</dialogue><inner>次の道が楽しみ。</inner>";
-    const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      // 送信のたびに「声を自動で再生」を読む（RIT-211）。この試験は会話の送受信だけを見る。
+      if (String(url) === "/api/settings") return Response.json({ voiceAutoplay: false });
       if (init?.method !== "POST")
         return Response.json({
           turn: 2,
@@ -42,14 +44,15 @@ describe("ChatView message 表示接続", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    const chatCalls = () => fetchMock.mock.calls.filter(([url]) => String(url) !== "/api/settings");
+    await waitFor(() => expect(chatCalls()).toHaveLength(1));
     expect(fetchMock).toHaveBeenCalledWith("/api/chat/synthetic-guide", {
       method: "POST",
       headers: { "content-type": "application/json" },
       signal: expect.any(AbortSignal),
       body: expect.any(String),
     });
-    const posted: unknown = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const posted: unknown = JSON.parse(String(chatCalls()[0][1]?.body));
     expect(posted).toEqual({
       conversationId: expect.any(String),
       requestId: expect.any(String),
