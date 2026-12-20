@@ -1,6 +1,8 @@
 export type FormatResult = { ok: boolean; reason?: string };
 
-const ALLOWED_TAGS = new Set(["response", "action", "dialogue", "inner"]);
+// tone は台詞の声の調子のしるし（RIT-212）。中身が 6 語に無くても形の検査では落とさん
+// （読む側が normal に倒す）。落とすと作り直しが走り、声のしるしのために会話が遅れる。
+const ALLOWED_TAGS = new Set(["response", "action", "dialogue", "inner", "tone"]);
 const TAG_PATTERN = /<\/?([A-Za-z]+)>/g;
 
 export const formatCheck = (text: string): FormatResult => {
@@ -17,6 +19,8 @@ export const formatCheck = (text: string): FormatResult => {
       const top = stack.pop();
       if (top !== name) return { ok: false, reason: `タグの開閉が揃わん: ${name}` };
     } else {
+      // しるしは 1 語だけを持つ。台詞を包むと塊分けも層分けも台詞を見失う。
+      if (stack.at(-1) === "tone") return { ok: false, reason: `tone の中に札: ${name}` };
       stack.push(name);
     }
   }

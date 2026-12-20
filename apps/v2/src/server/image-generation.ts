@@ -15,6 +15,7 @@ import {
   v2ImageGenerationTable,
   v2MessageTable,
 } from "@v2/db";
+import { stripToneTags } from "@v2/judge";
 import { PROMPT_VERSION } from "@v2/prompt";
 
 import { listOwnerIds, LOCAL_USER_ID } from "./identity";
@@ -180,7 +181,8 @@ export const readCharacterVisual = async (
 const sceneHint = (history: { role: string; content: string }[]): string | null => {
   const last = [...history].reverse().find((row) => row.role === "assistant");
   if (!last) return null;
-  const text = last.content.replace(/\s+/g, " ").trim().slice(0, 160);
+  // 声の調子のしるし（RIT-212）を画像の指示に積まん。「whisper」等が絵の語として効いてしまう。
+  const text = stripToneTags(last.content).replace(/\s+/g, " ").trim().slice(0, 160);
   return text ? text : null;
 };
 
@@ -997,7 +999,7 @@ export const generateConversationComic = async (input: {
   const lastScene = [...display.history]
     .reverse()
     .find((row) => row.role === "assistant" && !isImageMarker(row.content));
-  const beats = splitSceneBeats(lastScene?.content ?? null);
+  const beats = splitSceneBeats(lastScene ? stripToneTags(lastScene.content) : null);
 
   // コマごとのシーンは「構図指示 + 分けた本文」。履歴末尾へ積むと sceneHint が拾う。
   const indices =

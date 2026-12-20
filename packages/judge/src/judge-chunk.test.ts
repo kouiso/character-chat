@@ -277,3 +277,40 @@ describe("judgeChunk の計測（NFR-2）", () => {
     expect(averageMs).toBeLessThan(150);
   }, 300_000);
 });
+
+describe("judgeChunk: 声の調子のしるし（RIT-212）", () => {
+  const voice = extractVoice("一人称: わたし");
+
+  it("しるしが 3 ターン続けて同じでも repetition にならん", async () => {
+    const previousChunks = [
+      "<tone>whisper</tone><dialogue>ねえ、聞こえる？</dialogue>",
+      "<tone>whisper</tone><dialogue>窓の外、雨が降ってきたね</dialogue>",
+    ];
+    const result = await judgeChunk(
+      "<tone>whisper</tone><dialogue>明日は晴れるといいな</dialogue>",
+      {
+        previousChunks,
+        voice,
+      },
+    );
+    expect(result.reasons).not.toContain("repetition");
+    expect(result.ok).toBe(true);
+  });
+
+  it("しるしを剥がした台詞が同じなら今までどおり repetition", async () => {
+    const line = "今日はずっと一緒にいようね、約束だよ、絶対に離れないからね";
+    const result = await judgeChunk(`<tone>joy</tone><dialogue>${line}</dialogue>`, {
+      previousChunks: [`<tone>sorrow</tone><dialogue>${line}</dialogue>`],
+      voice,
+    });
+    expect(result.reasons).toContain("repetition");
+  });
+
+  it("しるし付きの台詞は形の検査を通る", async () => {
+    const result = await judgeChunk("<tone>甘え</tone><dialogue>ねえ</dialogue>", {
+      previousChunks: [],
+      voice,
+    });
+    expect(result.reasons).not.toContain("format");
+  });
+});

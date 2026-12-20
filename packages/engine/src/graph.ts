@@ -20,7 +20,9 @@ import {
   collectUsedPhrases,
   composeSystemPrompt,
   exemplarForPhase,
+  PROMPT_VERSION,
   targetCharsForPhase,
+  TONE_FORMAT_LINE,
 } from "@v2/prompt";
 
 import {
@@ -971,7 +973,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
         const { summaryBlock, memoryBlock, documentsBlock, foreshadowBlock, personaBlock } =
           await buildContextBlocks(state, deps, budget);
         const prompt: ComposedPrompt = {
-          version: "v0002",
+          version: PROMPT_VERSION,
           system,
           messages: [
             ...[summaryBlock, memoryBlock, documentsBlock, foreshadowBlock, personaBlock]
@@ -1049,11 +1051,12 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
       .addNode("extend", async (state) => {
         if (!state.prompt) throw new Error("prompt が未生成のまま extend に到達した");
         const targetChars = scaledTargetChars(mechanics(state));
+        // 声の調子のしるしの形（RIT-212）を続きにも渡す。渡さんと続きの台詞だけ必ず normal で鳴る。
         const instruction = [
           "ここまでの本文:",
           state.raw,
           "",
-          `本文が ${targetChars} 字に足りん（今 ${visibleCharsOf(state.raw)} 字）。この続きとして、同じ場面を一段先へ進める <action> と <dialogue> を書き足す。ここまでの表現・出来事・台詞を繰り返さん。<response> で包まず、タグの塊だけを書く。`,
+          `本文が ${targetChars} 字に足りん（今 ${visibleCharsOf(state.raw)} 字）。この続きとして、同じ場面を一段先へ進める <action> と <dialogue> を書き足す。ここまでの表現・出来事・台詞を繰り返さん。<response> で包まず、タグの塊だけを書く。${TONE_FORMAT_LINE}`,
         ].join("\n");
         const lcMessages = [...toLangchainMessages(state.prompt), new HumanMessage(instruction)];
         const startedAt = now();

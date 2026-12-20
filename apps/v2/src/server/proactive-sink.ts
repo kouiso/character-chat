@@ -9,6 +9,7 @@ import {
   saveProactiveMessage,
 } from "@v2/db";
 import { createOpenRouterModel, visibleSummaries } from "@v2/engine";
+import { stripToneTags } from "@v2/judge";
 import { PROMPT_VERSION } from "@v2/prompt";
 
 import { readCharacter } from "./character-data.server";
@@ -48,8 +49,9 @@ export type ProactiveSinkDeps = {
 };
 
 // 一言はモデルの素直な文章をそのまま保存する（ターンの XML 形式は使わん）。
+// 声の調子のしるし（RIT-212）は先に札ごと剥がす（下の正規表現は札の中身を残すため）。
 const composeProactiveText = (raw: string): string =>
-  raw
+  stripToneTags(raw)
     .replace(/<\/?(?:response|action|dialogue|inner|think)[^>]*>/g, "")
     .trim()
     .slice(0, 400);

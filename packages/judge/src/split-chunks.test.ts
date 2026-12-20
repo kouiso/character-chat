@@ -65,4 +65,37 @@ describe("chunk: 入れ子・閉じ無しの <response>", () => {
       "<dialogue>「ふたつ」</dialogue>",
     ]);
   });
+
+  it("tone のしるしは直後の台詞と同じ塊に入る（RIT-212）", () => {
+    const raw = "<action>鈴は笑った。</action>\n<tone>fun</tone><dialogue>ほんとに？</dialogue>";
+    expect(chunk(raw)).toEqual([
+      "<action>鈴は笑った。</action>",
+      "<tone>fun</tone><dialogue>ほんとに？</dialogue>",
+    ]);
+  });
+
+  it("閉じていないしるしで終わった返事は、しるしの書きかけを塊にしない", () => {
+    expect(chunk("<dialogue>こんばんは</dialogue>\n\n<tone>whi")).toEqual([
+      "<dialogue>こんばんは</dialogue>",
+    ]);
+  });
+
+  it("台詞の前に無い独りのしるしは捨てる", () => {
+    const raw =
+      "<action>鈴は笑った。</action>\n\n<tone>whisper</tone>\n\n<inner>（どうしよう）</inner>";
+    expect(chunk(raw)).toEqual(["<action>鈴は笑った。</action>", "<inner>（どうしよう）</inner>"]);
+  });
+
+  it("描写の前のしるしは描写に付けず捨てる", () => {
+    const raw = "<tone>joy</tone><action>跳ねる。</action>";
+    expect(chunk(raw)).toEqual(["<action>跳ねる。</action>"]);
+  });
+
+  it("しるしを 10 個並べても、画面に出る塊にしるしだけの塊が無い", () => {
+    const raw = `<response>${Array.from({ length: 10 }, (_, index) => `<tone>joy</tone><dialogue>${index}</dialogue>`).join("\n")}</response>`;
+    const chunks = chunk(raw);
+    expect(chunks).toHaveLength(10);
+    for (const piece of chunks)
+      expect(piece).toMatch(/^<tone>joy<\/tone><dialogue>\d<\/dialogue>$/);
+  });
 });

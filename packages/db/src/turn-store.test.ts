@@ -225,6 +225,39 @@ describe("createD1TurnStore", () => {
     expect(row[0]).toEqual({ provider: "DeepInfra", upstreamId: "gen-x" });
   });
 
+  it("dialogue の列に声の調子のしるしが入らん（RIT-212）", async () => {
+    const conversationId = newConversationId();
+    await store.saveTurn({
+      conversationId,
+      turn: 1,
+      userText: "user 1",
+      events: [
+        generationEvent(1),
+        {
+          type: "chunk",
+          seq: 0,
+          text: "<tone>whisper</tone><dialogue>あ</dialogue>",
+          judge: OK_JUDGE,
+          attempt: 1,
+          preExtend: true,
+        },
+      ],
+      ledger: ledgerAt(1),
+    });
+    const [row] = await local.db
+      .select({ dialogue: v2MessageTable.dialogue })
+      .from(v2MessageTable)
+      .where(
+        and(
+          eq(v2MessageTable.conversationId, conversationId),
+          eq(v2MessageTable.role, "assistant"),
+        ),
+      );
+    expect(row?.dialogue).toBe("あ");
+    expect(row?.dialogue).not.toContain("tone");
+    expect(row?.dialogue).not.toContain("whisper");
+  });
+
   it("2 ターン保存すると history 4 件が turn→user→assistant の順で戻り、次の turn は 3", async () => {
     const conversationId = newConversationId();
     await store.saveTurn({

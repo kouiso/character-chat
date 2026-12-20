@@ -1,5 +1,6 @@
 import { ConversationAccessError, createDb, describeError, truncateAssistantReply } from "@v2/db";
 import { ContextBudgetConfigError, contextBudgetFromEnv } from "@v2/engine";
+import { PROMPT_VERSION } from "@v2/prompt";
 import { z } from "zod";
 
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
@@ -431,7 +432,7 @@ const resolveSavedStop = async (
   if (kind !== "send") return json(200, { outcome: "saved", turn });
   const truncated = await truncateAssistantReply(
     createDb(env.DB),
-    { userId: LOCAL_USER_ID, characterId: id, promptVersion: "v0002" },
+    { userId: LOCAL_USER_ID, characterId: id, promptVersion: PROMPT_VERSION },
     { conversationId, turn: turn ?? 0, keepThroughSeq: shownSeq },
   ).catch((error) => {
     reportFailure(env, {

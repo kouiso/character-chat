@@ -36,4 +36,29 @@ describe("formatCheck", () => {
   it("話者ラベルを含むと ng", () => {
     expect(formatCheck("User: こんにちは\n<dialogue>やあ</dialogue>").ok).toBe(false);
   });
+
+  it("台詞の前の tone の札は通る（RIT-212）", () => {
+    expect(formatCheck("<tone>joy</tone><dialogue>やった</dialogue>")).toEqual({ ok: true });
+  });
+
+  it("6 語に無い tone のしるしも形の検査では落とさん", () => {
+    expect(formatCheck("<tone>甘え</tone><dialogue>ね</dialogue>")).toEqual({ ok: true });
+  });
+
+  it("tone の中に札を入れ子にすると落ちる", () => {
+    expect(formatCheck("<tone><dialogue>ね</dialogue></tone>").ok).toBe(false);
+  });
+
+  it("tone を閉じない返事は落ちる", () => {
+    const result = formatCheck("<response><tone>joy<dialogue>ね</dialogue></response>");
+    expect(result.ok).toBe(false);
+  });
+
+  it("しるしを 10 個並べても通る", () => {
+    const text = Array.from(
+      { length: 10 },
+      (_, index) => `<tone>fun</tone><dialogue>${index}</dialogue>`,
+    ).join("");
+    expect(formatCheck(`<response>${text}</response>`)).toEqual({ ok: true });
+  });
 });

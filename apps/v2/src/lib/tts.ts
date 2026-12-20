@@ -1,4 +1,5 @@
-// TTS クライアント（RIT-211/212）。レイヤ毎に声色を変えて合成し、順に再生する。
+// 通話の読み上げ（RIT-213）。会話画面の声（自動再生・声で聞く）は鳴らし手 lib/voice-player.ts が持つ。
+// 通話は読み上げ機が無い時に端末の読み上げへ倒す（#462 段階 3 で決めた）。鳴らし手へ寄せるのは RIT-213 の残り。
 // タグ自体は読み上げない（レイヤ分割で本文だけ残る）。
 // サーバの /api/tts は音声エンジン（VOICEVOX 系）が env で指定されている時だけ
 // 応答する。Workers 上では localhost エンジンへ届かんので、本番では基本ブラウザ
@@ -6,6 +7,8 @@
 // （#462 段階 3）。Android の WebView には Web Speech API の読み上げが無いため。
 import type { TextToSpeechPlugin } from "@capacitor-community/text-to-speech";
 import { registerPlugin } from "@capacitor/core";
+
+import type { Tone } from "@v2/judge";
 
 import { messageLayers } from "./message-layers";
 import { nativePluginAvailable } from "./native-platform";
@@ -31,6 +34,7 @@ let serverTtsDownUntil = 0;
 const requestServerClip = async (
   characterId: string,
   text: string,
+  tone: Tone | undefined,
   onEnded: ClipEnded,
 ): Promise<Clip | null> => {
   if (Date.now() < serverTtsDownUntil) return null;
@@ -39,7 +43,8 @@ const requestServerClip = async (
     res = await fetch("/api/tts", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ characterId, text: stripTags(text).slice(0, 500) }),
+      // 通話でも台詞の声の調子（RIT-212）で声色を変える。
+      body: JSON.stringify({ characterId, text: stripTags(text).slice(0, 500), tone }),
     });
   } catch {
     serverTtsDownUntil = Date.now() + SERVER_TTS_RETRY_MS;
@@ -162,9 +167,10 @@ const nativeClip = (text: string, onEnded: ClipEnded): Clip | null => {
 const requestVoiceClip = (
   characterId: string,
   text: string,
+  tone: Tone | undefined,
   onEnded: ClipEnded,
 ): Promise<Clip | null> =>
-  requestServerClip(characterId, text, onEnded).then(
+  requestServerClip(characterId, text, tone, onEnded).then(
     (clip) => clip ?? nativeClip(text, onEnded) ?? browserClip(text, onEnded),
   );
 
@@ -211,7 +217,7 @@ export const playVoiceText = (
     }
     try {
       const layer = layers[index];
-      const clip = await requestVoiceClip(characterId, layer.text, (result) =>
+      const clip = await requestVoiceClip(characterId, layer.text, layer.tone, (result) =>
         result === "failed" ? finish("failed") : void playNext(index + 1),
       );
       if (stopped) {
@@ -236,28 +242,4 @@ export const playVoiceText = (
       current = null;
     },
   };
-};
-
-// 通話モード中は通常の自動再生を抑止する（通話ループが再生を握るため二重発話を防ぐ）。
-let autoplaySuppressed = false;
-export const setVoiceAutoplaySuppressed = (on: boolean): void => {
-  autoplaySuppressed = on;
-};
-
-// 自動再生の設定値。失敗時は OFF 扱い（鳴らない方向へ倒す）。
-export const readVoiceAutoplay = async (): Promise<boolean> => {
-  if (autoplaySuppressed) return false;
-  try {
-    const res = await fetch("/api/settings");
-    if (!res.ok) return false;
-    const body: unknown = await res.json();
-    return (
-      typeof body === "object" &&
-      body !== null &&
-      "voiceAutoplay" in body &&
-      (body as { voiceAutoplay?: unknown }).voiceAutoplay === true
-    );
-  } catch {
-    return false;
-  }
 };

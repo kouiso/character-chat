@@ -1044,6 +1044,34 @@ describe("generateConversationComic", () => {
     }
   });
 
+  it("4コマの場面に声の調子のしるしを積まん（RIT-212）", async () => {
+    await local.db.insert(v2MessageTable).values({
+      id: "rit189-msg-tone",
+      conversationId: "rit189-conv",
+      turn: 2,
+      role: "assistant",
+      content: "<tone>whisper</tone><dialogue>あ</dialogue>",
+      createdAt: NOW + 1,
+    });
+    try {
+      const result = await generateConversationComic({
+        env: env(bucketOf()),
+        characterId: charId,
+        conversationId: "rit189-conv",
+        fetchImpl: novitaFetch("TASK_STATUS_SUCCEED"),
+      });
+      expect(result.ok).toBe(true);
+      const rows = (await generationRows()).results;
+      expect(rows).toHaveLength(4);
+      for (const row of rows) {
+        expect(row.prompt).not.toContain("tone");
+        expect(row.prompt).not.toContain("whisper");
+      }
+    } finally {
+      await local.d1.prepare("DELETE FROM v2_message WHERE id = ?").bind("rit189-msg-tone").run();
+    }
+  });
+
   it("成功: 4コマが同じ group_id・panel_index 0-3・別構図で記録され、メッセージも4行", async () => {
     const bucket = bucketOf();
     const result = await generateConversationComic({
@@ -1205,6 +1233,23 @@ describe("buildImagePrompt", () => {
     expect(prompt).toContain("浜辺で微笑む");
     expect(negativePrompt).toContain("extra limbs");
     expect(negativePrompt).toContain("lowres");
+  });
+
+  it("直前の返事の声の調子のしるしをシーンに積まん（RIT-212）", () => {
+    const { prompt } = buildImagePrompt(
+      {
+        visualPrompt: "soft lighting",
+        imageMeta: { appearance: "silver hair", artStyle: "anime", outfit: "white dress" },
+        loraModel: null,
+        loraWeight: null,
+        loraTriggerPrompt: null,
+      },
+      [{ role: "assistant", content: "<tone>whisper</tone><dialogue>あ</dialogue>" }],
+      "conversation",
+      1,
+    );
+    expect(prompt).not.toContain("tone");
+    expect(prompt).not.toContain("whisper");
   });
 
   it("ユーザー negative を先頭へ置き、品質基線は重複を間引いて残す", () => {

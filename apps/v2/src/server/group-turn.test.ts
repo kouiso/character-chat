@@ -132,4 +132,20 @@ describe("runGroupTurn", () => {
     expect(history[0].voiceMismatch).toBe(1);
     expect(history[1].voiceMismatch).toBe(0);
   });
+
+  it("声の調子のしるしは保存・表示する発言に残らん（RIT-212）", async () => {
+    const deps = {
+      db: local.db,
+      model: makeModel(() => "<tone>whisper</tone><dialogue>あ</dialogue>"),
+      loadCharacter: async (id: string) => CHARACTERS[id] ?? null,
+      now: () => 1,
+    };
+    const result = await runGroupTurn(deps, { groupId });
+    expect(result?.text).toBe("あ");
+    const history = await listGroupHistory(local.db, groupId);
+    for (const row of history) {
+      expect(row.content).not.toContain("tone");
+      expect(row.content).not.toContain("whisper");
+    }
+  });
 });
