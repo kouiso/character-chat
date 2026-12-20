@@ -9,19 +9,21 @@ export const ChatLoadingState = () => {
   return <ChatState state={online ? "loading" : "offline"} />;
 };
 
-export const ChatErrorState = () => {
+// 読み込みの失敗。「もう一度」はその画面の loader だけを読み直す（会話 POST の二重送信を避ける）。
+export const RouteErrorState = ({ routeId }: { routeId: string }) => {
   const router = useRouter();
   const online = useChatOnline();
   return (
     <ChatState
       state={online ? "error" : "offline"}
       onRetry={() => {
-        // loader の再取得だけに限定し、会話 POST の二重送信を避ける。
-        void router.invalidate({ filter: (match) => match.routeId === "/chat/$id" });
+        void router.invalidate({ filter: (match) => match.routeId === routeId });
       }}
     />
   );
 };
+
+export const ChatErrorState = () => <RouteErrorState routeId="/chat/$id" />;
 
 export const ChatUnavailableState = () => <ChatState state="unavailable" />;
 

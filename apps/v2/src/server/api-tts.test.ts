@@ -1,166 +1,292 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// RIT-210: 読み上げ API。試し聞きの値・保存値で話者と合成の値が決まる／none と空の接続先は
+// 合成せず 503（localhost へ倒れない）／読み上げ機の失敗・打ち切り・届かないを符号で分ける。
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// RIT-211: TTS 合成 API。所有者確認・既定設定・エンジン未起動 503・エンジン失敗 503 を見る。
+import { createVoiceTestDb } from "./voice-test-db";
+
+const PRESETS = JSON.stringify({
+  calm: { engine: "voicevox", speakerId: "8" },
+  soft: { engine: "voicevox", speakerId: "14" },
+  bright: { engine: "voicevox", speakerId: "3" },
+  low: { engine: "aivisspeech", speakerId: "888753760" },
+  crisp: { engine: "voicevox", speakerId: "2" },
+});
+
 const state = vi.hoisted(() => ({
-  voices: new Map<
-    string,
-    { engine: string; speaker_id: string; speed: number; pitch: number; intonation: number }
-  >(),
-  characters: new Map<string, { user_id: string; is_official?: number }>(),
-  legacyOwners: new Set<string>(),
-  fetchCalls: [] as string[],
-  synthBodies: [] as Record<string, unknown>[],
-  fetchResult: "ok" as "ok" | "query_fail" | "synth_fail" | "throw",
-  ttsConfigured: true,
+  db: null as unknown,
+  env: {} as Record<string, string | undefined>,
 }));
 
 vi.mock("./platform", () => ({
-  getPlatform: vi.fn(async () => ({
-    env: {
-      V2_TTS_VOICEVOX_URL: state.ttsConfigured ? "http://localhost:50021" : undefined,
-      V2_TTS_AIVIS_URL: state.ttsConfigured ? "http://localhost:10101" : undefined,
-      DB: {
-        prepare: (sql: string) => ({
-          bind: (...args: unknown[]) => ({
-            first: async () => {
-              if (sql.includes("FROM character WHERE id")) {
-                const c = state.characters.get(args[0] as string);
-                if (!c) return null;
-                const visible =
-                  c.user_id === args[1] || c.is_official === 1 || state.legacyOwners.has(c.user_id);
-                return visible ? { ok: 1 } : null;
-              }
-              if (sql.includes("FROM v2_character_voice")) {
-                return state.voices.get(args[0] as string) ?? null;
-              }
-              return null;
-            },
-          }),
-        }),
-      },
-    },
-  })),
+  getPlatform: vi.fn(async () => ({ env: { DB: state.db, ...state.env } })),
 }));
 
-vi.stubGlobal(
-  "fetch",
-  vi.fn(async (url: string | URL, init?: RequestInit) => {
-    const u = String(url);
-    state.fetchCalls.push(u);
-    if (u.includes("/synthesis") && typeof init?.body === "string")
-      state.synthBodies.push(JSON.parse(init.body) as Record<string, unknown>);
-    if (state.fetchResult === "throw") throw new Error("ECONNREFUSED");
-    if (u.includes("/audio_query")) {
-      if (state.fetchResult === "query_fail") return new Response("x", { status: 500 });
-      return Response.json({ speedScale: 1, pitchScale: 0, intonationScale: 1 });
-    }
-    if (u.includes("/synthesis")) {
-      if (state.fetchResult === "synth_fail") return new Response("x", { status: 500 });
-      return new Response(new Uint8Array([82, 73, 70, 70]), {
-        status: 200,
-        headers: { "content-type": "audio/wav" },
-      });
-    }
-    return new Response("?", { status: 404 });
-  }),
-);
-
 const { handleTtsRequest } = await import("./api-tts");
+const { handleTtsStatus } = await import("./api-tts-status");
 
-const post = (body: unknown): Request =>
-  new Request("http://x/", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
+type Call = { url: string; init?: RequestInit };
+let calls: Call[];
+let engine: "ok" | "query_fail" | "throw" | "hang" | "stall_body";
 
-beforeEach(() => {
-  state.voices.clear();
-  state.characters.clear();
-  state.fetchCalls.length = 0;
-  state.synthBodies.length = 0;
-  state.fetchResult = "ok";
-  state.ttsConfigured = true;
-  state.characters.set("c1", { user_id: "local" });
-  state.characters.set("c2", { user_id: "other" });
-  state.legacyOwners.clear();
+const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit): Promise<Response> => {
+  calls.push({ url: String(url), init });
+  if (engine === "throw") throw new TypeError("fetch failed");
+  if (engine === "hang") {
+    return new Promise<Response>((_, reject) => {
+      init?.signal?.addEventListener("abort", () =>
+        reject(new DOMException("timed out", "TimeoutError")),
+      );
+    });
+  }
+  const u = String(url);
+  if (u.endsWith("/version")) return Response.json("0.21.0");
+  if (u.includes("/audio_query")) {
+    if (engine === "query_fail") return new Response("x", { status: 500 });
+    return Response.json({ speedScale: 1, pitchScale: 0, intonationScale: 1, accent_phrases: [] });
+  }
+  if (u.includes("/synthesis")) {
+    if (engine === "stall_body") {
+      // 頭は返したが、本文の途中で止まる読み上げ機。
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([82, 73]));
+          init?.signal?.addEventListener("abort", () =>
+            controller.error(new DOMException("timed out", "TimeoutError")),
+          );
+        },
+      });
+      return new Response(body, { headers: { "content-type": "audio/wav" } });
+    }
+    return new Response(new Uint8Array([82, 73, 70, 70]), {
+      headers: { "content-type": "audio/wav" },
+    });
+  }
+  return new Response("?", { status: 404 });
 });
 
-describe("api-tts", () => {
-  it("既定設定で2段合成し wav を返す", async () => {
-    const res = await handleTtsRequest(post({ characterId: "c1", text: "こんにちは" }));
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("audio/wav");
-    expect(state.fetchCalls.some((u) => u.includes("audio_query"))).toBe(true);
-    expect(state.fetchCalls.some((u) => u.includes("synthesis"))).toBe(true);
-    expect(state.fetchCalls[0]).toContain("speaker=1");
-  });
+const post = (body: unknown) =>
+  new Request("http://x/", { method: "POST", body: JSON.stringify(body) });
 
-  it("キャラのボイス設定（エンジン・話者）を使う", async () => {
-    state.voices.set("c1", {
-      engine: "aivisspeech",
-      speaker_id: "888753760",
-      speed: 1.2,
-      pitch: 0.05,
-      intonation: 1.3,
-    });
-    const res = await handleTtsRequest(post({ characterId: "c1", text: "やあ" }));
-    expect(res.status).toBe(200);
-    expect(state.fetchCalls[0]).toContain("speaker=888753760");
-    expect(state.fetchCalls[0]).toContain("localhost:10101");
-  });
+const synthBody = () => {
+  const call = calls.find((c) => c.url.includes("/synthesis"));
+  return JSON.parse(String(call?.init?.body)) as Record<string, number>;
+};
 
-  it("RIT-212: layer 指定で声色パラメータが変わる・未指定は既定値", async () => {
-    state.voices.set("c1", {
-      engine: "voicevox",
-      speaker_id: "1",
-      speed: 1.0,
-      pitch: 0.0,
-      intonation: 1.0,
-    });
+let sqlite: ReturnType<typeof createVoiceTestDb>["sqlite"];
+
+beforeEach(() => {
+  const created = createVoiceTestDb();
+  sqlite = created.sqlite;
+  state.db = created.db;
+  sqlite.exec("INSERT INTO character (id, user_id) VALUES ('c1', 'local'), ('c2', 'other')");
+  state.env = {
+    V2_TTS_PROVIDER: "voicevox",
+    V2_TTS_VOICEVOX_URL: "https://tts.example.test/",
+    V2_TTS_AIVIS_URL: "https://aivis.example.test",
+    V2_TTS_VOICE_PRESETS: PRESETS,
+  };
+  calls = [];
+  engine = "ok";
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("読み上げ API", () => {
+  it("試し聞きの値で話者と速さが決まり、wav を返す", async () => {
     const res = await handleTtsRequest(
-      post({ characterId: "c1", text: "内緒だよ", layer: "inner" }),
+      post({
+        characterId: "c1",
+        text: "こんにちは",
+        preview: { voiceType: "bright", speedStep: 2, pitchStep: 3, intonationStep: 3 },
+      }),
     );
     expect(res.status).toBe(200);
-    // inner は囁き寄り：遅め・低め・抑揚弱め
-    expect(state.synthBodies[0].speedScale).toBeCloseTo(0.9);
-    expect(state.synthBodies[0].pitchScale).toBeCloseTo(-0.04);
-    expect(state.synthBodies[0].intonationScale).toBeCloseTo(0.85);
-
-    state.synthBodies.length = 0;
-    await handleTtsRequest(post({ characterId: "c1", text: "普通の文" }));
-    expect(state.synthBodies[0].speedScale).toBe(1.0);
-    expect(state.synthBodies[0].pitchScale).toBe(0.0);
-    expect(state.synthBodies[0].intonationScale).toBe(1.0);
+    expect(res.headers.get("content-type")).toBe("audio/wav");
+    expect(calls[0]?.url).toBe(
+      "https://tts.example.test/audio_query?text=%E3%81%93%E3%82%93%E3%81%AB%E3%81%A1%E3%81%AF&speaker=3",
+    );
+    expect(synthBody()).toMatchObject({ speedScale: 0.9, pitchScale: 0, intonationScale: 1 });
   });
 
-  it("公式・移行元名義のキャラも可視（404にしない）", async () => {
-    state.characters.set("official", { user_id: "other", is_official: 1 });
-    state.characters.set("legacy", { user_id: "old@example.com" });
-    state.legacyOwners.add("old@example.com");
-    expect((await handleTtsRequest(post({ characterId: "official", text: "x" }))).status).toBe(200);
-    expect((await handleTtsRequest(post({ characterId: "legacy", text: "x" }))).status).toBe(200);
+  it("保存した声の種類と段で合成し、声の種類のエンジンの接続先へ送る", async () => {
+    sqlite.exec(
+      "INSERT INTO v2_character_voice (character_id, engine, speaker_id, speed, pitch, intonation, updated_at, voice_type, speed_step, pitch_step, intonation_step) VALUES ('c1', 'voicevox', '', 1, 0, 1, 1, 'low', 3, 1, 5)",
+    );
+    const res = await handleTtsRequest(post({ characterId: "c1", text: "やあ" }));
+    expect(res.status).toBe(200);
+    expect(calls[0]?.url).toContain("https://aivis.example.test/audio_query");
+    expect(calls[0]?.url).toContain("speaker=888753760");
+    expect(synthBody()).toMatchObject({ speedScale: 1, pitchScale: -0.06, intonationScale: 1.3 });
   });
 
-  it("他人のキャラは404・エンジン未起動は503", async () => {
-    expect((await handleTtsRequest(post({ characterId: "c2", text: "x" }))).status).toBe(404);
-    state.fetchResult = "throw";
-    expect((await handleTtsRequest(post({ characterId: "c1", text: "x" }))).status).toBe(503);
+  it("決めていない子は、はじめの声（落ち着いた・全部ふつう）で読む", async () => {
+    await handleTtsRequest(post({ characterId: "c1", text: "やあ" }));
+    expect(calls[0]?.url).toContain("speaker=8");
+    expect(synthBody()).toMatchObject({ speedScale: 1, pitchScale: 0, intonationScale: 1 });
   });
 
-  it("エンジンURL未設定は501・エンジンには届かない（本番の定常状態）", async () => {
-    state.ttsConfigured = false;
-    const res = await handleTtsRequest(post({ characterId: "c1", text: "x" }));
-    expect(res.status).toBe(501);
-    expect(await res.json()).toMatchObject({ error: "tts_not_configured" });
-    expect(state.fetchCalls.some((u) => u.includes("audio_query"))).toBe(false);
+  it("札は剥がして読み、札だけの文は 400 empty_text", async () => {
+    await handleTtsRequest(post({ characterId: "c1", text: "<dialogue>ね</dialogue>" }));
+    expect(calls[0]?.url).toContain(`text=${encodeURIComponent("ね")}&`);
+    const empty = await handleTtsRequest(post({ characterId: "c1", text: "<action></action>" }));
+    expect(empty.status).toBe(400);
+    expect(await empty.json()).toEqual({ error: "empty_text" });
   });
 
-  it("エンジン側エラーは503・本文不正は400", async () => {
-    state.fetchResult = "synth_fail";
-    expect((await handleTtsRequest(post({ characterId: "c1", text: "x" }))).status).toBe(503);
+  it("none の時と接続先が無い・空の時は 503 tts_not_configured で、fetch しない", async () => {
+    for (const env of [
+      { V2_TTS_PROVIDER: "none" },
+      { V2_TTS_PROVIDER: undefined },
+      { V2_TTS_VOICEVOX_URL: undefined },
+      { V2_TTS_VOICEVOX_URL: "  " },
+      { V2_TTS_VOICE_PRESETS: undefined },
+      { V2_TTS_VOICE_PRESETS: "{broken" },
+    ]) {
+      state.env = { ...state.env, ...env };
+      const res = await handleTtsRequest(post({ characterId: "c1", text: "やあ" }));
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: "tts_not_configured" });
+      state.env = {
+        V2_TTS_PROVIDER: "voicevox",
+        V2_TTS_VOICEVOX_URL: "https://tts.example.test",
+        V2_TTS_VOICE_PRESETS: PRESETS,
+      };
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("読み上げ機の失敗は 502、届かないは 503、15 秒で 504", async () => {
+    engine = "query_fail";
+    const failed = await handleTtsRequest(post({ characterId: "c1", text: "a" }));
+    expect([failed.status, await failed.json()]).toEqual([502, { error: "tts_engine_failed" }]);
+    engine = "throw";
+    const unreachable = await handleTtsRequest(post({ characterId: "c1", text: "a" }));
+    expect([unreachable.status, await unreachable.json()]).toEqual([
+      503,
+      { error: "tts_unreachable" },
+    ]);
+    engine = "hang";
+    vi.useFakeTimers();
+    const pending = handleTtsRequest(post({ characterId: "c1", text: "a" }));
+    await vi.advanceTimersByTimeAsync(15_000);
+    const timeout = await pending;
+    expect([timeout.status, await timeout.json()]).toEqual([504, { error: "tts_timeout" }]);
+  });
+
+  it("音声の本文の途中で 15 秒を過ぎても 504 にする", async () => {
+    engine = "stall_body";
+    vi.useFakeTimers();
+    const pending = handleTtsRequest(post({ characterId: "c1", text: "a" }));
+    await vi.advanceTimersByTimeAsync(15_000);
+    const timeout = await pending;
+    expect([timeout.status, await timeout.json()]).toEqual([504, { error: "tts_timeout" }]);
+  });
+
+  it("本文の誤り・6 語に無い調子は 400、他人の子は 404", async () => {
     expect((await handleTtsRequest(post({ characterId: "c1" }))).status).toBe(400);
-    expect((await handleTtsRequest(post({ characterId: "c1", text: "" }))).status).toBe(400);
+    expect(
+      (await handleTtsRequest(post({ characterId: "c1", text: "a", tone: "甘え" }))).status,
+    ).toBe(400);
+    expect(
+      (await handleTtsRequest(new Request("http://x/", { method: "POST", body: "{x" }))).status,
+    ).toBe(400);
+    expect((await handleTtsRequest(post({ characterId: "c2", text: "a" }))).status).toBe(404);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("声の調子は受け付ける（差分は RIT-212）", async () => {
+    const res = await handleTtsRequest(post({ characterId: "c1", text: "a", tone: "whisper" }));
+    expect(res.status).toBe(200);
+  });
+
+  it("Access の鍵が在る時だけ、読み上げ機への要求に付ける", async () => {
+    await handleTtsRequest(post({ characterId: "c1", text: "a" }));
+    expect(new Headers(calls[0]?.init?.headers).has("CF-Access-Client-Id")).toBe(false);
+    calls = [];
+    state.env = {
+      ...state.env,
+      V2_TTS_ACCESS_CLIENT_ID: "id",
+      V2_TTS_ACCESS_CLIENT_SECRET: "secret",
+    };
+    await handleTtsRequest(post({ characterId: "c1", text: "a" }));
+    for (const call of calls) {
+      expect(new Headers(call.init?.headers).get("CF-Access-Client-Id")).toBe("id");
+    }
+  });
+
+  it("Access の鍵を付ける接続先が http なら、鍵を送らず未設定として断る", async () => {
+    state.env = {
+      ...state.env,
+      V2_TTS_VOICEVOX_URL: "http://tts.example.test",
+      V2_TTS_ACCESS_CLIENT_ID: "id",
+      V2_TTS_ACCESS_CLIENT_SECRET: "secret",
+    };
+    const res = await handleTtsRequest(post({ characterId: "c1", text: "a" }));
+    expect([res.status, await res.json()]).toEqual([503, { error: "tts_not_configured" }]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("合成する文をログに出さない", async () => {
+    const spies = (["log", "info", "warn", "error"] as const).map((name) =>
+      vi.spyOn(console, name).mockImplementation(() => {}),
+    );
+    engine = "query_fail";
+    await handleTtsRequest(post({ characterId: "c1", text: "ないしょのはなし" }));
+    for (const spy of spies) {
+      expect(JSON.stringify(spy.mock.calls)).not.toContain("ないしょのはなし");
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("読み上げ機に届くか", () => {
+  it("/version が返れば使える、投げれば届かない、none は置いていない", async () => {
+    expect(await (await handleTtsStatus()).json()).toEqual({ available: true });
+    expect(calls[0]?.url).toBe("https://tts.example.test/version");
+    engine = "throw";
+    expect(await (await handleTtsStatus()).json()).toEqual({
+      available: false,
+      reason: "unreachable",
+    });
+    state.env = { V2_TTS_PROVIDER: "none" };
+    expect(await (await handleTtsStatus()).json()).toEqual({
+      available: false,
+      reason: "not_configured",
+    });
+  });
+
+  it("話者が使う読み上げ機ごとに確かめ、AivisSpeech の接続先が無ければ使えないと答える", async () => {
+    await handleTtsStatus();
+    expect(calls.map((call) => call.url).sort()).toEqual([
+      "https://aivis.example.test/version",
+      "https://tts.example.test/version",
+    ]);
+    state.env = { ...state.env, V2_TTS_AIVIS_URL: undefined };
+    expect(await (await handleTtsStatus()).json()).toEqual({
+      available: false,
+      reason: "not_configured",
+    });
+  });
+
+  it("声の種類の話者が欠けていれば、届いても使えないと答える", async () => {
+    state.env = { ...state.env, V2_TTS_VOICE_PRESETS: undefined };
+    expect(await (await handleTtsStatus()).json()).toEqual({
+      available: false,
+      reason: "not_configured",
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("3 秒で答えなければ届かないとする", async () => {
+    engine = "hang";
+    vi.useFakeTimers();
+    const pending = handleTtsStatus();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await (await pending).json()).toEqual({ available: false, reason: "unreachable" });
   });
 });

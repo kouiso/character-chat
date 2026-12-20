@@ -3,7 +3,6 @@ import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react
 import { DeleteCharacterSection } from "../../component/character-delete-button";
 import { CharacterEditor } from "../../component/character-editor";
 import { PublishToggle } from "../../component/publish-toggle";
-import { VoicePanel } from "../../component/voice-panel";
 import { avatarUrl } from "../../lib/avatar-url";
 import { getCharacter } from "../../server/characters";
 import { readCharacterEditorIdentity } from "../../server/character-editor-identity";
@@ -123,7 +122,6 @@ const EditCharacterPage = () => {
           }}
         />
         <PublishToggle characterId={id} />
-        <VoicePanel characterId={id} />
 
         <DeleteCharacterSection characterId={id} name={character?.name} />
       </div>

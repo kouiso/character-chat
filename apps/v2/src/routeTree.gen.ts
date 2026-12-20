@@ -62,7 +62,9 @@ import { Route as ApiProactiveEnabledRouteImport } from './routes/api/proactive/
 import { Route as ApiPushSubscriptionsRouteImport } from './routes/api/push/subscriptions'
 import { Route as ApiPushVapidKeyRouteImport } from './routes/api/push/vapid-key'
 import { Route as ApiStoriesIdRouteImport } from './routes/api/stories/$id'
+import { Route as ApiTtsStatusRouteImport } from './routes/api/tts_/status'
 import { Route as CharactersIdVersionsRouteImport } from './routes/characters/$id_/versions'
+import { Route as CharactersIdVoiceRouteImport } from './routes/characters/$id_/voice'
 import { Route as ChatIdAlbumRouteImport } from './routes/chat/$id_/album'
 import { Route as ChatIdDocumentsRouteImport } from './routes/chat/$id_/documents'
 import { Route as ChatIdMemoryRouteImport } from './routes/chat/$id_/memory'
@@ -382,9 +384,19 @@ const ApiStoriesIdRoute = ApiStoriesIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiStoriesRoute,
 })
+const ApiTtsStatusRoute = ApiTtsStatusRouteImport.update({
+  id: '/api/tts_/status',
+  path: '/api/tts/status',
+  getParentRoute: () => rootRouteImport,
+})
 const CharactersIdVersionsRoute = CharactersIdVersionsRouteImport.update({
   id: '/characters/$id_/versions',
   path: '/characters/$id/versions',
+  getParentRoute: () => rootRouteImport,
+})
+const CharactersIdVoiceRoute = CharactersIdVoiceRouteImport.update({
+  id: '/characters/$id_/voice',
+  path: '/characters/$id/voice',
   getParentRoute: () => rootRouteImport,
 })
 const ChatIdAlbumRoute = ChatIdAlbumRouteImport.update({
@@ -719,7 +731,9 @@ export interface FileRoutesByFullPath {
   '/api/push/subscriptions': typeof ApiPushSubscriptionsRoute
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
+  '/api/tts/status': typeof ApiTtsStatusRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
+  '/characters/$id/voice': typeof CharactersIdVoiceRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
   '/chat/$id/documents': typeof ChatIdDocumentsRoute
   '/chat/$id/memory': typeof ChatIdMemoryRoute
@@ -828,7 +842,9 @@ export interface FileRoutesByTo {
   '/api/push/subscriptions': typeof ApiPushSubscriptionsRoute
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
+  '/api/tts/status': typeof ApiTtsStatusRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
+  '/characters/$id/voice': typeof CharactersIdVoiceRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
   '/chat/$id/documents': typeof ChatIdDocumentsRoute
   '/chat/$id/memory': typeof ChatIdMemoryRoute
@@ -938,7 +954,9 @@ export interface FileRoutesById {
   '/api/push/subscriptions': typeof ApiPushSubscriptionsRoute
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
+  '/api/tts_/status': typeof ApiTtsStatusRoute
   '/characters/$id_/versions': typeof CharactersIdVersionsRoute
+  '/characters/$id_/voice': typeof CharactersIdVoiceRoute
   '/chat/$id_/album': typeof ChatIdAlbumRoute
   '/chat/$id_/documents': typeof ChatIdDocumentsRoute
   '/chat/$id_/memory': typeof ChatIdMemoryRoute
@@ -1049,7 +1067,9 @@ export interface FileRouteTypes {
     | '/api/push/subscriptions'
     | '/api/push/vapid-key'
     | '/api/stories/$id'
+    | '/api/tts/status'
     | '/characters/$id/versions'
+    | '/characters/$id/voice'
     | '/chat/$id/album'
     | '/chat/$id/documents'
     | '/chat/$id/memory'
@@ -1158,7 +1178,9 @@ export interface FileRouteTypes {
     | '/api/push/subscriptions'
     | '/api/push/vapid-key'
     | '/api/stories/$id'
+    | '/api/tts/status'
     | '/characters/$id/versions'
+    | '/characters/$id/voice'
     | '/chat/$id/album'
     | '/chat/$id/documents'
     | '/chat/$id/memory'
@@ -1267,7 +1289,9 @@ export interface FileRouteTypes {
     | '/api/push/subscriptions'
     | '/api/push/vapid-key'
     | '/api/stories/$id'
+    | '/api/tts_/status'
     | '/characters/$id_/versions'
+    | '/characters/$id_/voice'
     | '/chat/$id_/album'
     | '/chat/$id_/documents'
     | '/chat/$id_/memory'
@@ -1370,7 +1394,9 @@ export interface RootRouteChildren {
   ApiProactiveEnabledRoute: typeof ApiProactiveEnabledRoute
   ApiPushSubscriptionsRoute: typeof ApiPushSubscriptionsRoute
   ApiPushVapidKeyRoute: typeof ApiPushVapidKeyRoute
+  ApiTtsStatusRoute: typeof ApiTtsStatusRoute
   CharactersIdVersionsRoute: typeof CharactersIdVersionsRoute
+  CharactersIdVoiceRoute: typeof CharactersIdVoiceRoute
   ChatIdAlbumRoute: typeof ChatIdAlbumRoute
   ChatIdDocumentsRoute: typeof ChatIdDocumentsRoute
   ChatIdMemoryRoute: typeof ChatIdMemoryRoute
@@ -1766,11 +1792,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStoriesIdRouteImport
       parentRoute: typeof ApiStoriesRoute
     }
+    '/api/tts_/status': {
+      id: '/api/tts_/status'
+      path: '/api/tts/status'
+      fullPath: '/api/tts/status'
+      preLoaderRoute: typeof ApiTtsStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/characters/$id_/versions': {
       id: '/characters/$id_/versions'
       path: '/characters/$id/versions'
       fullPath: '/characters/$id/versions'
       preLoaderRoute: typeof CharactersIdVersionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/characters/$id_/voice': {
+      id: '/characters/$id_/voice'
+      path: '/characters/$id/voice'
+      fullPath: '/characters/$id/voice'
+      preLoaderRoute: typeof CharactersIdVoiceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chat/$id_/album': {
@@ -2422,7 +2462,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiProactiveEnabledRoute: ApiProactiveEnabledRoute,
   ApiPushSubscriptionsRoute: ApiPushSubscriptionsRoute,
   ApiPushVapidKeyRoute: ApiPushVapidKeyRoute,
+  ApiTtsStatusRoute: ApiTtsStatusRoute,
   CharactersIdVersionsRoute: CharactersIdVersionsRoute,
+  CharactersIdVoiceRoute: CharactersIdVoiceRoute,
   ChatIdAlbumRoute: ChatIdAlbumRoute,
   ChatIdDocumentsRoute: ChatIdDocumentsRoute,
   ChatIdMemoryRoute: ChatIdMemoryRoute,

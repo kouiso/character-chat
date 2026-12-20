@@ -1,16 +1,13 @@
-// TTS 合成 API（RIT-211）。キャラのボイス設定を読んで VOICEVOX 系エンジンへ中継する。
-// エンジン未起動は 503、エンジン側エラーは 502、他人のキャラは 404。
+// 読み上げの API（RIT-210）。キャラの声の設定（試し聞きの時は送られた値）を合成の値と話者に直し、
+// 読み上げ機へ中継する。失敗は理由ごとに符号を分け、画面が「声を出せませんでした」を出せるようにする。
+import { TONES } from "@v2/judge";
 import { z } from "zod";
 
+import { readJsonBody, readStoredVoice } from "./api-voice";
 import { canAccessCharacter } from "./character-access";
 import { getPlatform } from "./platform";
-import {
-  defaultVoiceSettings,
-  engineBaseUrl,
-  synthesizeSpeech,
-  TTS_LAYERS,
-  type VoiceSettings,
-} from "./tts";
+import { deadlineSignal, TtsFailure, ttsProviderFor, type TtsFailureCode } from "./tts-provider";
+import { presetFor, scalesFor, voiceChoiceSchema } from "./voice-presets";
 
 const json = (status: number, body: Record<string, unknown>): Response =>
   Response.json(body, { status });
@@ -18,50 +15,50 @@ const json = (status: number, body: Record<string, unknown>): Response =>
 const ttsBodySchema = z.object({
   characterId: z.string().min(1).max(64),
   text: z.string().min(1).max(500),
-  // RIT-212: レイヤ種別で声色を変える。未指定は既定パラメータ。
-  layer: z.enum(TTS_LAYERS).optional(),
+  tone: z.enum(TONES).optional(),
+  // 試し聞きは保存の前の値で鳴らす。
+  preview: voiceChoiceSchema.optional(),
 });
 
-const ownsCharacter = canAccessCharacter;
+// 合成を打ち切る長さ（RIT-210 もと未決 3）。
+export const TTS_TIMEOUT_MS = 15_000;
 
-const readVoiceSettings = async (db: D1Database, characterId: string): Promise<VoiceSettings> => {
-  const row = await db
-    .prepare(
-      "SELECT engine, speaker_id, speed, pitch, intonation FROM v2_character_voice WHERE character_id = ?",
-    )
-    .bind(characterId)
-    .first<{
-      engine: string;
-      speaker_id: string;
-      speed: number;
-      pitch: number;
-      intonation: number;
-    }>();
-  if (!row) return defaultVoiceSettings();
-  return {
-    engine: row.engine === "aivisspeech" ? "aivisspeech" : "voicevox",
-    speakerId: row.speaker_id,
-    speed: row.speed,
-    pitch: row.pitch,
-    intonation: row.intonation,
-  };
+// 届かない（fetch が投げた）は 503。読み上げ機が答えて失敗した 502 と分ける（RIT-210 の API の表）。
+const FAILURE_STATUS: Record<TtsFailureCode, number> = {
+  tts_not_configured: 503,
+  tts_engine_failed: 502,
+  tts_timeout: 504,
+  tts_unreachable: 503,
 };
 
-// POST /api/tts {characterId, text} → audio/wav
+// 札は読み上げない。クライアントも剥がすが、サーバでも剥がして札の名前を声にしない。
+const stripTags = (text: string): string => text.replace(/<[^>]*>/g, "").trim();
+
+// POST /api/tts → audio/wav
 export const handleTtsRequest = async (request: Request): Promise<Response> => {
-  const parsed = ttsBodySchema.safeParse(await request.json().catch(() => null));
+  const parsed = ttsBodySchema.safeParse(await readJsonBody(request));
   if (!parsed.success) return json(400, { error: "invalid_body" });
+  const { characterId, tone, preview } = parsed.data;
+  const text = stripTags(parsed.data.text);
+  if (!text) return json(400, { error: "empty_text" });
   const { env } = await getPlatform();
-  const { characterId, text, layer } = parsed.data;
-  if (!(await ownsCharacter(env.DB, characterId))) return json(404, { error: "not_found" });
-  const settings = await readVoiceSettings(env.DB, characterId);
-  const baseUrl = engineBaseUrl(env, settings.engine);
-  // 501: エンジン未設定（本番は常時こちら）。一時的なエンジン停止の 503 とは
-  // 区別する — クライアントは 501 を受けたら再試行せずブラウザ TTS へ倒れる。
-  if (baseUrl === null) return json(501, { error: "tts_not_configured" });
+  if (!(await canAccessCharacter(env.DB, characterId))) return json(404, { error: "not_found" });
+  const choice = preview ?? (await readStoredVoice(env.DB, characterId));
+  const preset = presetFor(env.V2_TTS_VOICE_PRESETS, choice.voiceType);
+  if (preset === null) return json(503, { error: "tts_not_configured" });
   try {
-    return await synthesizeSpeech(baseUrl, settings, text, layer);
-  } catch {
-    return json(503, { error: "tts_unavailable" });
+    return await ttsProviderFor(env).synthesize(
+      {
+        text,
+        engine: preset.engine,
+        speakerId: preset.speakerId,
+        tone,
+        ...scalesFor(choice),
+      },
+      deadlineSignal(TTS_TIMEOUT_MS),
+    );
+  } catch (error) {
+    const code = error instanceof TtsFailure ? error.code : "tts_engine_failed";
+    return json(FAILURE_STATUS[code], { error: code });
   }
 };

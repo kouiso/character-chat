@@ -912,6 +912,12 @@ export const v2CharacterVoiceTable = sqliteTable("v2_character_voice", {
   pitch: real("pitch").notNull(),
   intonation: real("intonation").notNull(),
   updatedAt: integer("updated_at").notNull(),
+  // RIT-210: 5 つの声の種類と 5 段のつまみ。voice_type が NULL の行は「まだ決めていない」。
+  // 上の古い列は NOT NULL なので残し、段から決まる値を書き続ける（読む側は使わない）。
+  voiceType: text("voice_type"),
+  speedStep: integer("speed_step").notNull().default(3),
+  pitchStep: integer("pitch_step").notNull().default(3),
+  intonationStep: integer("intonation_step").notNull().default(3),
 });
 
 // 出会うの「とっておく」。板 Meet の右送り（とっておく）が残す印。

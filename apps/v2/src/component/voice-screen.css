@@ -1,0 +1,413 @@
+/* 声の画面（RIT-210・板 Voice）。色・寸法は doc/design/v2/tokens.md の値に揃える。 */
+.v2-voice-page {
+  min-height: 100dvh;
+  background: var(--gradient-ground);
+  color: var(--color-text);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--safe-bottom);
+}
+
+.v2-voice-header {
+  flex: none;
+  height: var(--height-header);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--safe-top) 8px 0;
+}
+
+.v2-voice-icon-button {
+  flex: none;
+  width: var(--height-touch);
+  height: var(--height-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* 名前が長い時は名前だけ「…」で切り、「の声」は残す。 */
+.v2-voice-title {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+  white-space: nowrap;
+}
+
+.v2-voice-title-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-voice-body {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-gutter) var(--space-5);
+}
+
+.v2-voice-undecided {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-sub);
+}
+
+.v2-voice-section {
+  margin: 0;
+  height: var(--height-touch);
+  display: flex;
+  align-items: center;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-voice-page > .v2-voice-section {
+  padding: 0 var(--space-gutter);
+}
+
+.v2-voice-types {
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  overflow: hidden;
+  margin-bottom: var(--space-2);
+}
+
+.v2-voice-type {
+  width: 100%;
+  height: var(--height-setting-row);
+  margin: 0;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  text-align: left;
+}
+
+.v2-voice-type + .v2-voice-type {
+  box-shadow: var(--edge-top);
+}
+
+.v2-voice-type[aria-checked="true"] {
+  font-weight: 700;
+}
+
+.v2-voice-type-check {
+  display: flex;
+  color: var(--color-peach);
+}
+
+.v2-voice-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.v2-voice-slider {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.v2-voice-slider-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+}
+
+.v2-voice-slider-ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+/* 溝 4px と 24px のつまみ。押せる高さは 44px を保つ。 */
+.v2-voice-slider input[type="range"] {
+  appearance: none;
+  width: 100%;
+  height: var(--height-touch);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.v2-voice-slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    90deg,
+    var(--color-peach) 0%,
+    var(--color-peach) var(--v2-voice-fill, 50%),
+    var(--color-well) var(--v2-voice-fill, 50%)
+  );
+  box-shadow: inset 0 0 0 1px var(--color-well-border);
+}
+
+.v2-voice-slider input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-well);
+  box-shadow: inset 0 0 0 1px var(--color-well-border);
+}
+
+.v2-voice-slider input[type="range"]::-moz-range-progress {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-peach);
+}
+
+.v2-voice-slider input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+  box-shadow: 0 2px 8px rgba(4, 6, 14, 0.5);
+}
+
+.v2-voice-slider input[type="range"]::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+  box-shadow: 0 2px 8px rgba(4, 6, 14, 0.5);
+}
+
+.v2-voice-slider input[type="range"]:focus-visible {
+  outline: 2px solid var(--color-peach);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.v2-voice-space {
+  flex: 1;
+  min-height: var(--space-6);
+}
+
+.v2-voice-notice {
+  margin: 0 0 var(--space-3);
+  min-height: var(--height-setting-row);
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  box-shadow: var(--edge-ring);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-voice-notice-sub {
+  color: var(--color-text-sub);
+}
+
+.v2-voice-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.v2-voice-button,
+.v2-voice-save,
+.v2-voice-discard {
+  margin: 0;
+  border: 0;
+  box-sizing: border-box;
+  appearance: none;
+  font-family: inherit;
+  height: var(--height-fill-button);
+  border-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.v2-voice-button {
+  flex: none;
+  padding: 0 var(--space-5);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-voice-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.v2-voice-save {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--space-6);
+  background: var(--gradient-peach);
+  box-shadow: var(--shadow-peach);
+  color: var(--color-on-peach);
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-voice-button:disabled,
+.v2-voice-save:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.v2-voice-hint {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-voice-load-error {
+  margin: 0 var(--space-gutter);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.v2-voice-load-error p {
+  margin: 0;
+  color: var(--color-text-sub);
+}
+
+.v2-voice-skeleton {
+  margin: 0 var(--space-gutter);
+  height: calc(var(--height-setting-row) * 5);
+  border-radius: var(--radius-card);
+  background: var(--color-skeleton-lo);
+}
+
+.v2-voice-toast {
+  position: fixed;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: calc(var(--space-4) + var(--safe-bottom));
+  z-index: 70;
+  min-height: var(--height-setting-row);
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-5);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-voice-toast span {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-voice-toast button {
+  height: var(--height-touch);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-peach);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.v2-voice-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  /* 保存の知らせ（70）より前に出す。確かめのボタンが知らせに隠れないため。 */
+  z-index: 80;
+  background: var(--color-scrim);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.v2-voice-sheet {
+  background: var(--color-bar);
+  border-radius: var(--radius-sheet);
+  padding: var(--space-2) var(--space-gutter) calc(var(--space-6) + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.v2-voice-sheet-grabber {
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-grabber);
+}
+
+.v2-voice-sheet h2 {
+  margin: 0;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-voice-sheet p {
+  margin: 0;
+  color: var(--color-text-sub);
+}
+
+.v2-voice-sheet-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.v2-voice-discard {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--space-4);
+  background: transparent;
+  color: var(--color-danger);
+  font-size: var(--text-row-size);
+}
+
+.v2-voice-page button:focus-visible {
+  outline: 2px solid var(--color-peach);
+  outline-offset: 2px;
+}
