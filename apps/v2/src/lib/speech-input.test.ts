@@ -282,6 +282,36 @@ describe("アプリの聞き取り", () => {
     expect(settled).not.toHaveBeenCalled();
   });
 
+  it("消音で今の回だけを止め、次の回は前の回の遅れた止まった知らせで終わらない", async () => {
+    const recognizer = new FakeRecognizer();
+    let open = () => {};
+    const input = createNativeSpeechInput(recognizer);
+    void input.listen();
+    await flush();
+
+    // 消音: 今の回を止める。入れ物は次の回でまた使える。
+    input.cancel();
+    expect(recognizer.stop).toHaveBeenCalledTimes(1);
+    recognizer.startGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const onListening = vi.fn();
+    const settled = vi.fn();
+    void input.listen(onListening).then(settled, settled);
+    await flush();
+    // 前の回の止まった知らせが、次の回の聞き始めより後に届く。
+    recognizer.emitStopped();
+    open();
+    await flush();
+    await vi.advanceTimersByTimeAsync(NATIVE_FINAL_GRACE_MS);
+
+    expect(onListening).toHaveBeenCalledTimes(1);
+    expect(settled).not.toHaveBeenCalled();
+    recognizer.emitPartial("消音を戻した後の声");
+    await vi.advanceTimersByTimeAsync(NATIVE_SILENCE_MS + NATIVE_FINAL_GRACE_MS);
+    expect(settled).toHaveBeenCalledWith("消音を戻した後の声");
+  });
+
   it("許可の確かめは最初の一回だけ行う", async () => {
     const recognizer = new FakeRecognizer();
     const ensure = vi.spyOn(recognizer, "ensurePermission");

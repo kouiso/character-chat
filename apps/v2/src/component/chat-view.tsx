@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { useMessageMarks } from "../hook/use-message-marks";
-import { useVoiceCall, useVoiceCallSupported, type VoiceCallState } from "../hook/use-voice-call";
+import type { SendOutcome } from "../hook/use-voice-call";
 import { runBranchAction } from "../lib/branch";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
 import {
@@ -38,7 +38,7 @@ import {
   type TurnPhase,
 } from "../lib/turn-phase";
 import { followTurn } from "../lib/turn-stream";
-import { playVoiceText, readVoiceAutoplay, type VoicePlayback } from "../lib/tts";
+import { playVoiceText, readVoiceAutoplay, type VoicePlayback, type VoiceResult } from "../lib/tts";
 
 import { BranchControls } from "./branch-controls";
 import { BookmarkPanel } from "./bookmark-panel";
@@ -65,7 +65,7 @@ import {
 } from "./chat-turn-failure";
 import { ChatWaiting } from "./chat-waiting";
 import { VoiceButton } from "./voice-button";
-import { VoiceCallButton } from "./voice-call-button";
+import { CallScreen, type CallScreenProps } from "./call-screen";
 import { TalkIcon } from "./talk-icon";
 import { TalkSheet } from "./talk-sheet";
 import { TalkSceneBar } from "./talk-scene-bar";
@@ -95,6 +95,10 @@ export type ChatViewProps = {
   handedness?: "right" | "left";
   // 返答スタイル「選択肢」では、返事の候補の入切とは別に返事のあとへ選択肢を出す。
   replyStyle?: ReplyStyle;
+  // 全画面の通話（RIT-213）。開閉は URL の側（戻る操作で閉じるため）が持つ。
+  callOpen?: boolean;
+  onCallOpen?: () => void;
+  onCallClose?: () => void;
 };
 
 const withPending = (history: ChatBubble[], nextTurn: number, pending: PendingTurn): ChatBubble[] =>
@@ -411,7 +415,7 @@ type ChatFooterProps = {
   input: string;
   onInput: Dispatch<SetStateAction<string>>;
   onSubmit: (event: React.FormEvent) => Promise<void>;
-  onPick: (text: string) => Promise<void>;
+  onPick: (text: string) => Promise<unknown>;
   onImage: () => void;
   characterId: string;
   getConversationId: () => string | null;
@@ -422,11 +426,7 @@ type ChatFooterProps = {
   suggestOn: boolean;
   replyStyle: ReplyStyle;
   handedness: "right" | "left";
-  call: {
-    state: VoiceCallState;
-    onStart: () => void;
-    onStop: () => void;
-  };
+  onCall: () => void;
 };
 
 const ChatTray = ({
@@ -435,43 +435,33 @@ const ChatTray = ({
   pending,
   onImage,
   trayContent,
-  call,
+  onCall,
 }: Pick<
   ChatFooterProps,
-  "busy" | "imageBusy" | "pending" | "onImage" | "trayContent" | "call"
->) => {
-  const inCall = call.state !== "idle";
-  const callSupported = useVoiceCallSupported();
-  return (
-    <section className="v2-talk-tray" aria-label="トークの操作">
-      <div className="v2-talk-handle" aria-hidden="true" />
-      <p className="v2-talk-caption">よく使う</p>
-      <div className="v2-talk-tiles">
-        <button
-          type="button"
-          className="v2-talk-tile"
-          onClick={onImage}
-          disabled={[busy, imageBusy, pending !== null].some(Boolean)}
-        >
-          <TalkIcon name="image" />
-          {imageBusy ? "描いています" : "画像をもらう"}
-        </button>
-        {callSupported && (
-          <button
-            type="button"
-            className="v2-talk-tile"
-            aria-pressed={inCall}
-            onClick={() => (inCall ? call.onStop() : call.onStart())}
-          >
-            <TalkIcon name="phone" />
-            {inCall ? "電話を止める" : "電話する"}
-          </button>
-        )}
-      </div>
-      <div className="v2-talk-tray-sections">{trayContent}</div>
-    </section>
-  );
-};
+  "busy" | "imageBusy" | "pending" | "onImage" | "trayContent" | "onCall"
+>) => (
+  <section className="v2-talk-tray" aria-label="トークの操作">
+    <div className="v2-talk-handle" aria-hidden="true" />
+    <p className="v2-talk-caption">よく使う</p>
+    <div className="v2-talk-tiles">
+      <button
+        type="button"
+        className="v2-talk-tile"
+        onClick={onImage}
+        disabled={[busy, imageBusy, pending !== null].some(Boolean)}
+      >
+        <TalkIcon name="image" />
+        {imageBusy ? "描いています" : "画像をもらう"}
+      </button>
+      {/* 使えない端末でも出し、押した先の通話の画面で「ここでは通話を使えません」と伝える（板 Call）。 */}
+      <button type="button" className="v2-talk-tile" onClick={onCall}>
+        <TalkIcon name="phone" />
+        電話する
+      </button>
+    </div>
+    <div className="v2-talk-tray-sections">{trayContent}</div>
+  </section>
+);
 
 // 字数カウンタ（WORDING）: 1 行の欄は上限の 8 割を超えた時だけ出す。
 // 超えた時は失敗の文と「!」の印を左に、数えを右端に並べる。
@@ -612,7 +602,7 @@ const ChatFooter = ({
   suggestOn,
   replyStyle,
   handedness,
-  call,
+  onCall,
 }: ChatFooterProps) => {
   const [trayOpen, setTrayOpen] = useState(false);
   const overLimit = input.length > MAX_MESSAGE_LENGTH;
@@ -644,7 +634,7 @@ const ChatFooter = ({
           pending={pending}
           onImage={onImage}
           trayContent={trayContent}
-          call={call}
+          onCall={onCall}
         />
       )}
       <ChatChoiceChips
@@ -1001,6 +991,22 @@ const TurnWaitingSlot = ({
   return <ChatWaiting phase={phase} />;
 };
 
+// ヘッダーの通話ボタン。使えない端末でも出し、押した先で「ここでは通話を使えません」と伝える（板 Call）。
+const CallButton = ({ onOpen }: { onOpen?: () => void }) =>
+  onOpen ? (
+    <button type="button" aria-label="通話" onClick={onOpen}>
+      <TalkIcon name="phone" />
+    </button>
+  ) : null;
+
+// 全画面の通話。開閉は URL の側が持ち、閉じ方を渡された時だけ重ねる。
+const CallLayer = ({
+  open,
+  onClose,
+  ...props
+}: Omit<CallScreenProps, "onClose"> & { open?: boolean; onClose?: () => void }) =>
+  open && onClose ? <CallScreen {...props} onClose={onClose} /> : null;
+
 const ChatViewInner = ({
   backSlot,
   characterId,
@@ -1012,6 +1018,9 @@ const ChatViewInner = ({
   storyId,
   handedness = "right",
   replyStyle,
+  callOpen,
+  onCallOpen,
+  onCallClose,
 }: ChatViewProps & { replyStyle: ReplyStyle }) => {
   const [bubbles, setBubbles] = useState<ChatBubble[]>([]);
   // 「初回のひとこと」は会話が空の時だけ差し出す。一度出したらこの画面を閉じるまで残す
@@ -1034,7 +1043,15 @@ const ChatViewInner = ({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingTurn | null>(null);
   // RIT-65: 送信状態。出口の表はこの状態から描く。
-  const [phase, setPhase] = useState<TurnPhase>("idle");
+  const [phase, setPhaseState] = useState<TurnPhase>("idle");
+  // 通話は送信を待ち終えた直後に、失敗の段で終わったかを見る。state はまだ描き直し前なので、
+  // 書いた値をその場で ref にも残す。関数で渡す更新も ref の値から計算して同じ順を保つ。
+  const phaseRef = useRef<TurnPhase>("idle");
+  const setPhase = useCallback((next: SetStateAction<TurnPhase>) => {
+    const value = typeof next === "function" ? next(phaseRef.current) : next;
+    phaseRef.current = value;
+    setPhaseState(value);
+  }, []);
   // 「ここで止めました」の行は、止めた画面を開いている間だけ出す（次の送信で消える）。
   const [stoppedNotice, setStoppedNotice] = useState(false);
   // 1 日の上限（429）の時だけ、部品 B の副の文をサーバの文へ差し替える。
@@ -1069,7 +1086,6 @@ const ChatViewInner = ({
   const chatLogRef = useRef<ChatMessageLogHandle>(null);
   // RIT-211/212: 音声再生。レイヤ連続再生のハンドルを持ち、再生中キーでボタンを切替える。
   const playbackRef = useRef<VoicePlayback | null>(null);
-  const callEndRef = useRef<() => void>(() => {});
   const [voiceKey, setVoiceKey] = useState<string | null>(null);
   const bubblesRef = useRef<ChatBubble[]>([]);
   const [hasOlderHistory, setHasOlderHistory] = useState(false);
@@ -1109,13 +1125,13 @@ const ChatViewInner = ({
     setVoiceKey(null);
   }, []);
 
-  const playVoice = (key: string, text: string) => {
+  const playVoice = (key: string, text: string, onDone?: (result: VoiceResult) => void) => {
     playbackRef.current?.stop();
     setVoiceKey(key);
-    playbackRef.current = playVoiceText(characterId, text, () => {
+    playbackRef.current = playVoiceText(characterId, text, (result) => {
       playbackRef.current = null;
       setVoiceKey(null);
-      callEndRef.current();
+      onDone?.(result);
     });
   };
 
@@ -1132,21 +1148,27 @@ const ChatViewInner = ({
   const online = useChatOnline();
 
   // 失敗の状態へ移す時の共通処理。画面に残す情報だけここで揃える。
-  const enterPhase = useCallback((next: TurnPhase, failure: LastFailure) => {
-    lastFailure.current = failure;
-    setPhase(next);
-  }, []);
+  const enterPhase = useCallback(
+    (next: TurnPhase, failure: LastFailure) => {
+      lastFailure.current = failure;
+      setPhase(next);
+    },
+    [setPhase],
+  );
 
   // 送信文を入力欄へ戻し、保留・吹き出し・枠を消す（板 TalkError 6）。
   // 打ちかけの文が在る時は「送信文・半角空白・打ちかけの文」の順につなぐ（FR-3）。
-  const restoreSentText = useCallback((turn: PendingTurn, bubbles: ChatBubble[]) => {
-    clearPendingTurn(turn.characterId, turn);
-    setPending(null);
-    setBubbles(bubbles);
-    setInput((previous) => (previous.trim() ? `${turn.text} ${previous}` : turn.text));
-    setPhase("idle");
-    setDailyLimitMessage(null);
-  }, []);
+  const restoreSentText = useCallback(
+    (turn: PendingTurn, bubbles: ChatBubble[]) => {
+      clearPendingTurn(turn.characterId, turn);
+      setPending(null);
+      setBubbles(bubbles);
+      setInput((previous) => (previous.trim() ? `${turn.text} ${previous}` : turn.text));
+      setPhase("idle");
+      setDailyLimitMessage(null);
+    },
+    [setPhase],
+  );
 
   const consume = useCallback(
     async (
@@ -1199,15 +1221,14 @@ const ChatViewInner = ({
         nextTurn.current = history.nextTurn;
         // 小出し中の画面 state は turn/id の無い断片だけを持つ。保存済みの履歴は
         // bubblesRef を正にしてつなぎ、表示だけは小出しの予定へ任せる。
-        setBubbles((previous) => {
-          const mergedHistory = replaceTailBubbles(
-            bubblesRef.current,
-            history.bubbles,
-            turn.baseTurn,
-          );
-          bubblesRef.current = mergedHistory;
-          return reveal ? previous : mergedHistory;
-        });
+        // 通話は送信を待ち終えた直後に最新の返事を読むので、ref は更新関数の外で先に揃える。
+        const mergedHistory = replaceTailBubbles(
+          bubblesRef.current,
+          history.bubbles,
+          turn.baseTurn,
+        );
+        bubblesRef.current = mergedHistory;
+        setBubbles((previous) => (reveal ? previous : mergedHistory));
         if (!reveal) {
           revealTexts.current = null;
           activeTurn.current = null;
@@ -1409,7 +1430,7 @@ const ChatViewInner = ({
       }
     },
     // 補助はこの関数の中で作るので、依存は enterPhase（安定）だけ。
-    [enterPhase],
+    [enterPhase, setPhase],
   );
 
   // 開き直した保留の続け方を、部屋の受付の調べで決める。
@@ -1444,7 +1465,7 @@ const ChatViewInner = ({
       enterPhase(action, action === "send_failed" ? "connect" : "event");
       setBusy(false);
     },
-    [characterId, consume, enterPhase, restoreSentText],
+    [characterId, consume, enterPhase, restoreSentText, setPhase],
   );
 
   // RIT-204: メッセージへの印（ブックマーク・いいね）。履歴読み込みのたび会話の印も追従する。
@@ -1676,12 +1697,12 @@ const ChatViewInner = ({
   // - send_failed・つなぎ直し系の no_reply: 同じ受付番号で POST を送り直す。
   // - 失敗の出来事を受けた no_reply・cut_off: 同じ受付番号で retry: true の作り直し。
   // - offline: 入力欄の文で送信をやり直す（オフラインのままなら変わらん）。
-  const retryTurn = () => {
+  // 通話の「もう一度」は終わりを待つので、送り直しの終わりと、送り直したかを返す。
+  const retryTurn = async (): Promise<boolean> => {
     if (phase === "offline") {
-      void sendText(input.trim());
-      return;
+      return (await sendText(input.trim())) === "sent";
     }
-    if (!pending || busy) return;
+    if (!pending || busy) return false;
     const turn = pending;
     controller.current?.abort();
     const abort = new AbortController();
@@ -1689,7 +1710,8 @@ const ChatViewInner = ({
     const regenerate =
       lastFailure.current === "event" && (phase === "no_reply" || phase === "cut_off");
     setPhase("resending");
-    void consume(turn, abort.signal, { attach: false, retry: regenerate });
+    await consume(turn, abort.signal, { attach: false, retry: regenerate });
+    return true;
   };
 
   // 小出しの残りを直ちに全部出す。次の送信を足す前にも使い、前の返信の残りが新しい発言の
@@ -1806,7 +1828,7 @@ const ChatViewInner = ({
   // オフラインの枠は、つながり直した時点で消す（自動では送らない・板 TalkError 7）。
   useEffect(() => {
     if (online && phase === "offline") setPhase("idle");
-  }, [online, phase]);
+  }, [online, phase, setPhase]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -1875,17 +1897,18 @@ const ChatViewInner = ({
     newConversationKey,
     reloadMarks,
     resumeSavedPending,
+    setPhase,
   ]);
 
   // RIT-203: 候補チップからも同じ送信経路を使えるよう本文だけ受ける形に分ける。
-  const sendText = async (text: string) => {
-    if (!text || busy || pending) return;
+  const sendText = async (text: string): Promise<SendOutcome> => {
+    if (!text || busy || pending) return "skipped";
     // 上限超えはカウンタの行（入力欄の上）が文を出しているので、ここでは止めるだけ。
-    if (text.length > MAX_MESSAGE_LENGTH) return;
+    if (text.length > MAX_MESSAGE_LENGTH) return "skipped";
     // 板 TalkError 7: オフラインで送信を押した時は POST を出さん。文は入力欄に残す。
     if (!navigator.onLine) {
       setPhase("offline");
-      return;
+      return "offline";
     }
     setStoppedNotice(false);
     const turn: PendingTurn = {
@@ -1911,7 +1934,7 @@ const ChatViewInner = ({
       });
     } catch {
       setError("この端末に送信内容を保存できません。入力は保持されています。");
-      return;
+      return "skipped";
     }
     conversationId.current = turn.conversationId;
     setVisibleConversationId(turn.conversationId);
@@ -1927,13 +1950,26 @@ const ChatViewInner = ({
     // 音声通話は sendText の解決を返答確定の合図に使うので、ここで consume を待ち切る（RIT-213）。
     await consume(turn, abort.signal);
     void maybeAutoplay();
+    return "sent";
   };
 
-  // RIT-213: STT→送信→TTS の通話ループ。再生終了は callEndRef 経由で listen へ戻る。
-  const voiceCall = useVoiceCall({ sendText, latestAssistant, playVoice });
-  useEffect(() => {
-    callEndRef.current = voiceCall.onPlaybackEnded;
-  });
+  // RIT-213: 通話の画面へ渡す送信・読み上げの口。返事の失敗はトークと同じ段で見る。
+  const callDeps = {
+    sendText,
+    retryReply: async (text: string): Promise<SendOutcome> => {
+      // 同じ文の受付が残っていればトークの「もう一度」と同じ道で送り直す。別の文の受付だと
+      // その返事を今の話への返事として読んでしまうので、送り直さず今の文を送る（受付中なら送れない）。
+      if (pending !== null && pending.text === text) {
+        // 送り直せなかった（前の返事を待っている）時は送れたことにしない。
+        return (await retryTurn()) ? "sent" : "skipped";
+      }
+      return sendText(text);
+    },
+    replyFailed: () => isFailurePhase(phaseRef.current),
+    latestAssistant,
+    playVoice,
+    stopVoice,
+  };
 
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -2117,12 +2153,7 @@ const ChatViewInner = ({
           </h1>
         </div>
         <div className="v2-talk-header-actions">
-          <VoiceCallButton
-            state={voiceCall.state}
-            error={voiceCall.error}
-            onStart={voiceCall.start}
-            onStop={voiceCall.stop}
-          />
+          <CallButton onOpen={onCallOpen} />
           <button type="button" aria-label="メニュー" onClick={() => setMenuOpen(true)}>
             <TalkIcon name="menu" />
           </button>
@@ -2312,11 +2343,14 @@ const ChatViewInner = ({
         suggestOn={suggestOn}
         replyStyle={replyStyle}
         handedness={handedness}
-        call={{
-          state: voiceCall.state,
-          onStart: voiceCall.start,
-          onStop: voiceCall.stop,
-        }}
+        onCall={() => onCallOpen?.()}
+      />
+      <CallLayer
+        open={callOpen}
+        characterName={characterName}
+        characterAvatar={characterAvatar}
+        deps={callDeps}
+        onClose={onCallClose}
       />
     </div>
   );

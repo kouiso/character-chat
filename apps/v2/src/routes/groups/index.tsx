@@ -21,12 +21,11 @@ import { listUserGroups } from "../../server/groups";
 import "../../component/clip-screen.css";
 
 import type { CharacterListItem } from "../../server/characters";
+import { shortName } from "../../lib/character-name";
 
 const routeApi = getRouteApi("/groups/");
 
 const MAX_MEMBERS = 8;
-
-const shortName = (name: string) => name.trim().split(/\s+/).at(-1) ?? name;
 
 // 板の 5 列 × 2 段まで見せ、残りは「もっと見る」でひらく。選んだ子は畳んでも見えるようにする
 const PICKER_FOLDED = 10;

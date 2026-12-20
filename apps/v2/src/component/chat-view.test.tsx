@@ -2431,7 +2431,8 @@ describe("ChatView", () => {
     const tray = document.querySelector(".v2-talk-tray");
     expect(tray).toHaveTextContent("よく使う");
     expect(tray).toHaveTextContent("画像をもらう");
-    // 非対応端末では「電話する」の札は出さん（jsdom は音声認識を持たん）。
+    // 非対応端末でも「電話する」の札は出し、押した先の通話の画面で使えないと伝える（板 Call）。
+    expect(tray).toHaveTextContent("電話する");
     expect(tray).toHaveTextContent("この会話");
     expect(tray).toHaveTextContent("雰囲気");
     expect(tray).toHaveTextContent("心の声");
@@ -2549,7 +2550,7 @@ describe("ChatView", () => {
     }
   });
 
-  it("音声通話に対応した端末でも SSR との差で hydration 警告を出さない", async () => {
+  it("通話の札は端末の能力で変えず、SSR との差で hydration 警告を出さない", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json({ turn: 1, history: [] })),
@@ -2566,21 +2567,30 @@ describe("ChatView", () => {
     const originalWebkitSpeechRecognition = speechWindow.webkitSpeechRecognition;
     delete speechWindow.SpeechRecognition;
     delete speechWindow.webkitSpeechRecognition;
-    // サーバーは SpeechRecognition を持たないので、HTML には通話ボタンが無い。
-    container.innerHTML = renderToString(<ChatView characterId="a" characterName="案内役" />);
-    expect(container.querySelector('[aria-label="電話する"]')).toBeNull();
+    // サーバーは SpeechRecognition を持たないが、通話ボタンは能力で出し分けない。
+    const onCallOpen = vi.fn();
+    container.innerHTML = renderToString(
+      <ChatView characterId="a" characterName="案内役" onCallOpen={onCallOpen} />,
+    );
+    expect(container.querySelector('[aria-label="通話"]')).not.toBeNull();
     class FakeSpeechRecognition {}
     speechWindow.SpeechRecognition = FakeSpeechRecognition;
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     let root: ReturnType<typeof hydrateRoot> | undefined;
     try {
       await act(async () => {
-        root = hydrateRoot(container, <ChatView characterId="a" characterName="案内役" />);
+        root = hydrateRoot(
+          container,
+          <ChatView characterId="a" characterName="案内役" onCallOpen={onCallOpen} />,
+        );
       });
       expect(errors).not.toHaveBeenCalled();
-      await waitFor(() => {
-        expect(container.querySelector('[aria-label="電話する"]')).not.toBeNull();
+      const button = container.querySelector<HTMLButtonElement>('[aria-label="通話"]');
+      expect(button).not.toBeNull();
+      await act(async () => {
+        button?.click();
       });
+      expect(onCallOpen).toHaveBeenCalledTimes(1);
     } finally {
       errors.mockRestore();
       await act(async () => {
@@ -3117,5 +3127,32 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(screen.queryByText("前二")).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("ChatView 全画面の通話（RIT-213）", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("開いている間だけ通話の画面を重ね、トークに戻るで閉じ方を呼ぶ", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ turn: 1, history: [] })),
+    );
+    const onCallClose = vi.fn();
+    const view = render(
+      <ChatView characterId="a" characterName="霜月 鈴" onCallClose={onCallClose} />,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    view.rerender(
+      <ChatView characterId="a" characterName="霜月 鈴" callOpen onCallClose={onCallClose} />,
+    );
+    const dialog = screen.getByRole("dialog", { name: "霜月 鈴と通話" });
+    // jsdom は音声認識を持たないので、使えない時の画面になる。
+    expect(dialog).toHaveTextContent("ここでは通話を使えません");
+    fireEvent.click(within(dialog).getByRole("button", { name: "トークに戻る" }));
+    expect(onCallClose).toHaveBeenCalledTimes(1);
   });
 });

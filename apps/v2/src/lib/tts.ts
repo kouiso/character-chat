@@ -13,6 +13,11 @@ import { nativePluginAvailable } from "./native-platform";
 // レイヤ分割に失敗した時の保険としてタグ剥がしも残す。
 const stripTags = (text: string): string => text.replace(/<[^>]*>/g, "").trim();
 
+// 読み終えたか、声を出せずに終わったか。通話は「声を出せませんでした」を分けて見せる。
+export type VoiceResult = "ended" | "failed";
+
+type ClipEnded = (result: VoiceResult) => void;
+
 interface Clip {
   play: () => Promise<void>;
   stop: () => void;
@@ -27,7 +32,7 @@ const requestServerClip = async (
   characterId: string,
   text: string,
   layer: LayerKind,
-  onEnded: () => void,
+  onEnded: ClipEnded,
 ): Promise<Clip | null> => {
   if (Date.now() < serverTtsDownUntil) return null;
   let res: Response;
@@ -51,13 +56,20 @@ const requestServerClip = async (
   }
   const url = URL.createObjectURL(await res.blob());
   const audio = new Audio(url);
-  audio.onended = () => {
+  let done = false;
+  const end = (result: VoiceResult) => {
+    if (done) return;
+    done = true;
     URL.revokeObjectURL(url);
-    onEnded();
+    onEnded(result);
   };
+  audio.onended = () => end("ended");
+  // 鳴らし始めた後の失敗も知らせる。知らせないと通話が「話しています」のまま止まる。
+  audio.onerror = () => end("failed");
   return {
     play: () => audio.play(),
     stop: () => {
+      done = true;
       audio.pause();
       URL.revokeObjectURL(url);
     },
@@ -80,7 +92,7 @@ const pickJaVoice = (): SpeechSynthesisVoice | null => {
 
 // ブラウザ内蔵 TTS。iOS Safari は自然終了で onend が来ないことがあるので
 // speaking 監視の watchdog を併用する（v1 と同じ対策）。
-const browserClip = (text: string, onEnded: () => void): Clip | null => {
+const browserClip = (text: string, onEnded: ClipEnded): Clip | null => {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
   const utterance = new SpeechSynthesisUtterance(stripTags(text).slice(0, 500));
   utterance.lang = "ja-JP";
@@ -88,19 +100,19 @@ const browserClip = (text: string, onEnded: () => void): Clip | null => {
   if (voice) utterance.voice = voice;
   let finished = false;
   let watchdog: ReturnType<typeof setInterval> | null = null;
-  const finish = () => {
+  const finish = (result: VoiceResult) => {
     if (finished) return;
     finished = true;
     if (watchdog !== null) clearInterval(watchdog);
-    onEnded();
+    onEnded(result);
   };
-  utterance.onend = finish;
-  utterance.onerror = finish;
+  utterance.onend = () => finish("ended");
+  utterance.onerror = () => finish("failed");
   return {
     play: () => {
       speechSynthesis.speak(utterance);
       watchdog = setInterval(() => {
-        if (!speechSynthesis.speaking && !speechSynthesis.pending) finish();
+        if (!speechSynthesis.speaking && !speechSynthesis.pending) finish("ended");
       }, 500);
       return Promise.resolve();
     },
@@ -117,14 +129,14 @@ const browserClip = (text: string, onEnded: () => void): Clip | null => {
 const TextToSpeech = registerPlugin<TextToSpeechPlugin>("TextToSpeech");
 
 // アプリの読み上げ。speak は読み終えた時に解決する。
-const nativeClip = (text: string, onEnded: () => void): Clip | null => {
+const nativeClip = (text: string, onEnded: ClipEnded): Clip | null => {
   if (!nativePluginAvailable("TextToSpeech")) return null;
   let started = false;
   let finished = false;
-  const finish = () => {
+  const finish = (result: VoiceResult) => {
     if (finished) return;
     finished = true;
-    onEnded();
+    onEnded(result);
   };
   return {
     play: () => {
@@ -132,7 +144,10 @@ const nativeClip = (text: string, onEnded: () => void): Clip | null => {
       void TextToSpeech.speak({
         text: stripTags(text).slice(0, 500),
         lang: "ja-JP",
-      }).then(finish, finish);
+      }).then(
+        () => finish("ended"),
+        () => finish("failed"),
+      );
       return Promise.resolve();
     },
     stop: () => {
@@ -149,7 +164,7 @@ const requestVoiceClip = (
   characterId: string,
   text: string,
   layer: LayerKind,
-  onEnded: () => void,
+  onEnded: ClipEnded,
 ): Promise<Clip | null> =>
   requestServerClip(characterId, text, layer, onEnded).then(
     (clip) => clip ?? nativeClip(text, onEnded) ?? browserClip(text, onEnded),
@@ -159,49 +174,60 @@ export interface VoicePlayback {
   stop: () => void;
 }
 
+// 読み上げる台詞のレイヤ（描写・心の声は音声にしない）。
+const spokenLayers = (text: string) =>
+  messageLayers(text, false).filter(
+    (layer) => layer.kind === "dialogue" && layer.text.trim().length > 0,
+  );
+
+// 通話の画面に出す台詞。読み上げる分と同じ物だけを見せる。台詞が無ければ null。
+export const spokenText = (text: string): string | null => {
+  const lines = spokenLayers(text).map((layer) => stripTags(layer.text));
+  return lines.length > 0 ? lines.join("\n") : null;
+};
+
 // RIT-212: レイヤ毎に /api/tts へ layer を渡し、セグメントを連続再生する。
-// 読み上げるのは台詞だけ（描写・心の声は音声にしない）。途中で stop() されたら次の合成へ
-// 進まない。合成失敗はその場で終了。
+// 読み上げるのは台詞だけ。途中で stop() されたら次の合成へ進まず、onEnded も呼ばない。
+// 合成できない・鳴らせない時はその場で "failed" で終える。
 export const playVoiceText = (
   characterId: string,
   text: string,
-  onEnded: () => void,
+  onEnded: (result: VoiceResult) => void,
 ): VoicePlayback => {
-  const layers = messageLayers(text, false).filter(
-    (layer) => layer.kind === "dialogue" && layer.text.trim().length > 0,
-  );
+  const layers = spokenLayers(text);
   let stopped = false;
+  let finished = false;
   let current: Clip | null = null;
-  const finish = () => {
+  // 鳴らせなかった知らせ（error と play の失敗）が両方来ても、終わりは 1 度だけ伝える。
+  const finish = (result: VoiceResult) => {
+    if (finished) return;
+    finished = true;
     current = null;
-    onEnded();
+    onEnded(result);
   };
   const playNext = async (index: number) => {
     if (stopped) return;
     if (index >= layers.length) {
-      finish();
+      finish("ended");
       return;
     }
     try {
       const layer = layers[index];
-      const clip = await requestVoiceClip(
-        characterId,
-        layer.text,
-        layer.kind,
-        () => void playNext(index + 1),
+      const clip = await requestVoiceClip(characterId, layer.text, layer.kind, (result) =>
+        result === "failed" ? finish("failed") : void playNext(index + 1),
       );
       if (stopped) {
         clip?.stop();
         return;
       }
       if (!clip) {
-        finish();
+        finish("failed");
         return;
       }
       current = clip;
       await clip.play();
     } catch {
-      finish();
+      finish("failed");
     }
   };
   void playNext(0);
