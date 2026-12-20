@@ -225,7 +225,7 @@ export const sceneCards = [
     firstMessage: "肩、かなり張ってるな。今日はうちがちゃんとほぐしたげる",
     character: {
       name: "楓",
-      avatar: "/avatars/char-kaori.jpg",
+      avatar: "/avatars/char-kaede.jpg",
       personality: "包容力のあるエステティシャン。相手の疲れに敏感で、世話焼き",
       appearance: "栗色のゆるいまとめ髪、白い施術着、落ち着いた手つき",
       relationship: "閉店後に特別にケアしてくれる担当エステティシャン",

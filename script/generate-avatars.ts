@@ -36,8 +36,6 @@ const CHARACTER_PROMPTS: Record<string, string> = {
     "1girl, gyaru, age 20, blonde hair with highlights, tanned skin, bright smile, crop top, accessories, city night background, neon lighting",
   "char-lilith":
     "1girl, succubus, demon horns, long purple hair, seductive red eyes, revealing dark dress, bat wings, fantasy dark castle background, moonlight",
-  "char-kaori":
-    "1girl, teacher, age 29, glasses, brown hair in bun, strict expression, white blouse, tight pencil skirt, classroom background, afternoon light",
   "char-chihaya":
     "1girl, shrine maiden, age 22, long black hair, traditional miko outfit, white haori and red hakama, shrine background, serene lighting",
   "char-akane":
@@ -102,8 +100,6 @@ const CHARACTER_PROMPTS: Record<string, string> = {
     "1girl, solo, short silver hair, circuit pattern on skin, futuristic minimal dress, wide curious eyes, soft glow, android aesthetics, age 22 appearance",
   "char-aki-imouto":
     "1girl, solo, short brown hair, round eyes, pajamas, slightly teary eyes, home room late night, emotional, bittersweet, 21 years old, younger sister type",
-  "char-elena-coach":
-    "1girl, solo, long blonde hair half-up, blue eyes, tall slender, riding coat, equestrian outfit, stable at night, athletic european woman, 24 years old",
   "char-hinata-nurse":
     "1girl, solo, nurse uniform, nurse cap, white stockings, bright smile, energetic, ponytail, age 25, hospital ward at night, stethoscope, cheerful nurse",
   "char-kaede":
@@ -116,8 +112,6 @@ const CHARACTER_PROMPTS: Record<string, string> = {
     "1girl, solo, orange fox ears and tail, long red orange hair, amber eyes, modified shrine maiden outfit, ancient shrine at night, moonlight, mischievous smile, foxgirl, adult appearance",
   "char-luna-isekai":
     "1girl, solo, twin braids, apron dress, medieval fantasy inn keeper, bright eyes, candle light, stone room attic, cheerful, adult appearance, fantasy setting",
-  "char-mei-yokyo":
-    "1girl, solo, short wavy brown hair, dimples, school uniform, rooftop storage room, cheerful and nervous, curious expression, 18 years old",
   "char-mihoko-omanko":
     "1girl, solo, elegant adult private tutor, 27 years old, neat short black hair, thin glasses, formal white blouse, dark pencil skirt, tutoring room with study desk and textbooks, composed mature smile, refined teacher aura, warm evening lamp light",
   "char-misaki-ntr":
@@ -134,8 +128,6 @@ const CHARACTER_PROMPTS: Record<string, string> = {
     "1girl, solo, long silver hair tied with ribbon, large soft eyes, recording booth, headphones around neck, voice actress, expressive face, age 22, microphone in front",
   "char-shiori-boss":
     "1girl, solo, mature female boss, 34 years old, black shoulder-length hair, red lips, sharp tired eyes, black business suit jacket slipped off shoulders, silk blouse, luxury hotel bar counter, whiskey glass, dim amber lighting, powerful executive aura",
-  "char-suzune-kyudo":
-    "1girl, solo, black long hair tied back, traditional japanese archery uniform keikogi hakama, tall slender, earnest eyes, japanese archery dojo, sunset light, age 18",
   "char-touka":
     "1girl, solo, dark brown shoulder-length hair, elegant adult woman, yukata, japanese inn, moonlight, garden view, soft smile, 26 years old",
   "char-tsumugi":

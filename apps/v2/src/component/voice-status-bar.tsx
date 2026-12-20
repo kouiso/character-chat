@@ -14,7 +14,11 @@ const useSlow = (key: string | null) => {
   useEffect(() => {
     if (key === null) return;
     const timer = setTimeout(() => setSlowKey(key), VOICE_SLOW_MS);
-    return () => clearTimeout(timer);
+    // 用意を離れたら判定を捨てる。同じ一節を「もう一度」で用意し直した時に、すぐ遅れの文を出さない。
+    return () => {
+      clearTimeout(timer);
+      setSlowKey(null);
+    };
   }, [key]);
   return key !== null && slowKey === key;
 };
