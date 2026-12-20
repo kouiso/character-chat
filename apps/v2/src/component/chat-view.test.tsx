@@ -3220,7 +3220,7 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
   it("初手の返事が届かなかった時は「はじまりを書けませんでした。」を出す（板 TalkFirst）", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
         if (init?.method === "POST") {
           return new Response(
             'event: error\ndata: {"message":"返信を完了できませんでした。再試行してください。","terminal":false}\n\n',
@@ -3244,7 +3244,7 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
   it("初手を書いている間は「はじまりを書いています」を出す（板 TalkFirst）", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
         if (init?.method === "POST") {
           return new Promise<Response>(() => {});
         }

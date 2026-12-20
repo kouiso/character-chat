@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TalkIcon } from "./talk-icon";
 
 import {
@@ -52,14 +52,34 @@ const AssistantControls = ({
       onError(error as Error);
     }
   };
+  const [regenerating, setRegenerating] = useState(false);
+  const regenerateAbort = useRef<AbortController | null>(null);
   const regenerate = async () => {
+    const abort = new AbortController();
+    regenerateAbort.current = abort;
+    setRegenerating(true);
     try {
-      onSiblings(await regenerateBranch(characterId, conversationId, turn));
+      onSiblings(await regenerateBranch(characterId, conversationId, turn, abort.signal));
       await onChanged();
     } catch (error) {
-      onError(error as Error);
+      // 止めた時は操作へ戻るだけなので知らせない。
+      if (!abort.signal.aborted) onError(error as Error);
+    } finally {
+      regenerateAbort.current = null;
+      setRegenerating(false);
     }
   };
+  if (regenerating) {
+    // 板 TalkWaiting「返事を再生成している時」。止めるで再生成を止めて操作へ戻る。
+    return (
+      <span className="v2-branch-regenerating" role="status">
+        <span>別の返事を書いています</span>
+        <button type="button" onClick={() => regenerateAbort.current?.abort()}>
+          止める
+        </button>
+      </span>
+    );
+  }
   return (
     <>
       {siblings.length > 1 && (

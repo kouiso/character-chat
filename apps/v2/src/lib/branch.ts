@@ -35,11 +35,13 @@ export const runBranchAction = async (
   characterId: string,
   conversationId: string,
   action: BranchAction,
+  signal?: AbortSignal,
 ): Promise<Response> => {
   const response = await fetch(`/api/chat/${encodeURIComponent(characterId)}/branch`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ conversationId, ...action }),
+    signal: signal ?? null,
   });
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { message?: string } | null;
@@ -53,11 +55,17 @@ export const regenerateBranch = async (
   characterId: string,
   conversationId: string,
   turn: number,
+  signal?: AbortSignal,
 ): Promise<BranchSibling[]> => {
-  const response = await runBranchAction(characterId, conversationId, {
-    action: "regenerate",
-    turn,
-  });
+  const response = await runBranchAction(
+    characterId,
+    conversationId,
+    {
+      action: "regenerate",
+      turn,
+    },
+    signal,
+  );
   const body = z.object({ siblings: z.array(siblingSchema) }).parse(await response.json());
   return body.siblings;
 };
