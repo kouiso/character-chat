@@ -4,18 +4,19 @@ import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { Capacitor, CapacitorCookies } from "@capacitor/core";
 
+import { ACCESS_COOKIE } from "../lib/native-handoff-protocol";
 import { createLauncher, type LauncherView } from "./launcher";
 import { pendingHandoffStore } from "./pending-handoff-store";
 
 // capacitor.config.ts の server.allowNavigation と同じホスト。
 const APP_ORIGIN = "https://character-chat.kouiso.workers.dev";
-// Cloudflare Access が本番の画面への出入りに見る Cookie の名前。
-const ACCESS_COOKIE = "CF_Authorization";
 // 印の中身は端末の保存先に置かず、いつまで使えるかだけ覚えておく。
 const SESSION_EXPIRY_KEY = "native-handoff-session-expiry";
 // iOS の setCookie は WKWebView の Cookie へ写し終わる前に返る。すぐ移ると最初の要求に印が乗らず、
 // Access のログイン画面へ回されて外のブラウザが開くので、写し終わるのを少し待つ。
 const IOS_COOKIE_SYNC_WAIT_MS = 500;
+// 印の期限を過ぎても Cookie を残す長さ。
+const COOKIE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const isIos = Capacitor.getPlatform() === "ios";
 
@@ -59,7 +60,10 @@ const launcher = createLauncher({
       key: ACCESS_COOKIE,
       value: token,
       path: "/",
-      expires: new Date(expiresAt).toUTCString(),
+      // 印の期限ちょうどで Cookie を消すと、本番の画面が期限切れを読めず、最初の画面へ戻せない
+      // （native-session-guard）。期限切れの印は Access が自分で断るので、Cookie は少し長く残す。
+      // 期限を付けないと、アプリを開き直した時に Cookie が消えて Access のログインへ回される。
+      expires: new Date(expiresAt + COOKIE_GRACE_MS).toUTCString(),
     });
     if (isIos) await wait(IOS_COOKIE_SYNC_WAIT_MS);
   },

@@ -29,7 +29,6 @@ export const pendingHandoffSchema = z.object({
 export type PendingHandoff = z.infer<typeof pendingHandoffSchema>;
 
 // JWT の中身のうち、使うのは期限（秒）だけ。
-const tokenPayloadSchema = z.object({ exp: z.number().finite() });
 
 export type HandoffCallback = { state: string; epk: string; iv: string; ct: string };
 
@@ -84,19 +83,6 @@ export const openToken = async (
     return new TextDecoder().decode(plain);
   } catch {
     // 鍵違いや改ざんは AES-GCM の検査で落ちる。
-    return undefined;
-  }
-};
-
-// 印の有効期限（JWT の exp、秒）をミリ秒で返す。署名は Access が確かめるので、ここでは読むだけ。
-export const readTokenExpiry = (token: string): number | undefined => {
-  const payload = fromBase64Url(token.split(".")[1] ?? "");
-  if (!payload) return undefined;
-  try {
-    const decoded: unknown = JSON.parse(new TextDecoder().decode(payload));
-    const parsed = tokenPayloadSchema.safeParse(decoded);
-    return parsed.success ? parsed.data.exp * 1000 : undefined;
-  } catch {
     return undefined;
   }
 };
