@@ -58,6 +58,20 @@ describe("StartSheet（板 Start）", () => {
     expect(screen.queryByText("ふたりの関係 初めて会う人")).toBeNull();
   });
 
+  it("開いた時: 最初の場面が選ばれている（板 Start）", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(openings), { status: 200 }),
+    );
+    renderSheet();
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    expect(
+      screen
+        .getByText("夜勤明けの朝、駅前のベンチで")
+        .closest("button")
+        ?.getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
   it("場面を選んで話すと opening の選択が親へ渡る", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify(openings), { status: 200 }),

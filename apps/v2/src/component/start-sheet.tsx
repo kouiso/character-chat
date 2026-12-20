@@ -92,7 +92,12 @@ export const StartSheet = ({
         return;
       }
       const body = (await response.json()) as { openings?: Opening[] };
-      setLoad({ phase: "ready", openings: Array.isArray(body.openings) ? body.openings : [] });
+      const openings = Array.isArray(body.openings) ? body.openings : [];
+      setLoad({ phase: "ready", openings });
+      // 板 Start「開いた時」は最初の場面が選ばれた状態で開く。
+      if (openings.length > 0) {
+        setSelected({ kind: "opening", scene: openings[0].scene, relation: openings[0].relation });
+      }
     } catch {
       setLoad({ phase: "error" });
     }
