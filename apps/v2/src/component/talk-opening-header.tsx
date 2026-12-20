@@ -52,28 +52,46 @@ export const TalkOpeningHeader = ({
         </div>
       )}
       {header.continuation ? (
-        <Link
-          to="/chat/$id"
-          params={{ id: header.continuation.conversationId }}
-          aria-label={`${characterName ?? "この子"}と、ゆうべのつづきを話す`}
-          className="v2-talk-opening-continuation"
-        >
-          <TalkIcon name="clock" />
-          <span className="v2-talk-opening-continuation-text">
-            <span className="v2-talk-opening-continuation-title">ゆうべのつづき</span>
-            <span className="v2-talk-opening-continuation-preview">
-              「{previewOf(header.continuation.preview)}」
-            </span>
-          </span>
-        </Link>
+        <ContinuationCard continuation={header.continuation} characterName={characterName} />
       ) : (
-        (header.bio || header.relation) && (
-          <div className="v2-talk-opening-role">
-            {header.bio && <span>{header.bio}</span>}
-            {header.relation && <span># {header.relation}</span>}
-          </div>
-        )
+        <RoleLine bio={header.bio} relation={header.relation} />
       )}
+    </div>
+  );
+};
+
+// 「ゆうべのつづき」カード（板 TalkFirst「前に話した子と、新しく話し始めた時」）。
+// 複雑さの上限の切り分けで本体から出している。
+const ContinuationCard = ({
+  continuation,
+  characterName,
+}: {
+  continuation: { conversationId: string; preview: string };
+  characterName?: string;
+}) => (
+  <Link
+    to="/chat/$id"
+    params={{ id: continuation.conversationId }}
+    aria-label={`${characterName ?? "この子"}と、ゆうべのつづきを話す`}
+    className="v2-talk-opening-continuation"
+  >
+    <TalkIcon name="clock" />
+    <span className="v2-talk-opening-continuation-text">
+      <span className="v2-talk-opening-continuation-title">ゆうべのつづき</span>
+      <span className="v2-talk-opening-continuation-preview">
+        「{previewOf(continuation.preview)}」
+      </span>
+    </span>
+  </Link>
+);
+
+// 役割と #関係 の行。開き口経由で続きでない会話に出る。
+const RoleLine = ({ bio, relation }: { bio?: string; relation?: string }) => {
+  if (!bio && !relation) return null;
+  return (
+    <div className="v2-talk-opening-role">
+      {bio && <span>{bio}</span>}
+      {relation && <span># {relation}</span>}
     </div>
   );
 };
