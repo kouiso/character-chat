@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 
 // Link だけ素の a へ替える。router 全体はこの部品の試験には要らない。
 vi.mock("@tanstack/react-router", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     Link: ({

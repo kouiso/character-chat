@@ -67,6 +67,7 @@ import { ChatWaiting } from "./chat-waiting";
 import { VoiceButton } from "./voice-button";
 import { CallScreen, type CallScreenProps } from "./call-screen";
 import { TalkIcon } from "./talk-icon";
+import { TalkOpeningHeader, openingHeaderOf, type OpeningHeader } from "./talk-opening-header";
 import { TalkSheet } from "./talk-sheet";
 import { StartSheet, composeStartText, type StartChoice } from "./start-sheet";
 import { TalkSceneBar } from "./talk-scene-bar";
@@ -1101,11 +1102,7 @@ const ChatViewInner = ({
   // 上書きするのを防ぐ。
   const historyPageGeneration = useRef(0);
 
-  const [openingHeader, setOpeningHeader] = useState<{
-    scene?: string;
-    relation?: string;
-    bio?: string;
-  } | null>(null);
+  const [openingHeader, setOpeningHeader] = useState<OpeningHeader | null>(null);
   const applyLatestHistory = useCallback((history: LoadedChatHistory) => {
     historyPageGeneration.current += 1;
     nextTurn.current = history.nextTurn;
@@ -1114,13 +1111,8 @@ const ChatViewInner = ({
     setHasOlderHistory(history.hasMore);
     nextBeforeTurnRef.current = history.nextBeforeTurn;
     // 板 TalkFirst のヘッダ。開き口で始めた会話だけ場面と関係が入る。
-    if (history.openingScene || history.openingRelation || history.characterBio) {
-      setOpeningHeader({
-        scene: history.openingScene,
-        relation: history.openingRelation,
-        bio: history.characterBio,
-      });
-    }
+    const header = openingHeaderOf(history);
+    if (header !== null) setOpeningHeader(header);
   }, []);
 
   const loadVisibleHistory = useCallback(
@@ -1883,13 +1875,8 @@ const ChatViewInner = ({
         const history = await loadChatHistory(characterId, saved.conversationId, abort.signal);
         if (abort.signal.aborted) return;
         // 板 TalkFirst のヘッダ。開き口で始めた会話だけ場面と関係が入る。
-        if (history.openingScene || history.openingRelation || history.characterBio) {
-          setOpeningHeader({
-            scene: history.openingScene,
-            relation: history.openingRelation,
-            bio: history.characterBio,
-          });
-        }
+        const openingHeader = openingHeaderOf(history);
+        if (openingHeader !== null) setOpeningHeader(openingHeader);
         nextTurn.current = history.nextTurn;
         setHasOlderHistory(history.hasMore);
         nextBeforeTurnRef.current = history.nextBeforeTurn;
@@ -1945,18 +1932,15 @@ const ChatViewInner = ({
       return "offline";
     }
     setStoppedNotice(false);
-    const turn: PendingTurn = {
+    const turn = buildPendingTurn({
       characterId,
       conversationId: conversationId.current ?? crypto.randomUUID(),
       storyId,
-      requestId: crypto.randomUUID(),
       text,
-      openingScene: opening?.scene,
-      openingRelation: opening?.relation,
+      opening,
       baseTurn: nextTurn.current,
-      accepted: false,
-    };
-    try {
+    });
+    const persistTurn = () => {
       if (newConversationKey) {
         localStorage.setItem(
           `v2-new-chat:${characterId}:${newConversationKey}`,
@@ -1968,6 +1952,9 @@ const ChatViewInner = ({
         conversationId: turn.conversationId,
         pending: turn,
       });
+    };
+    try {
+      persistTurn();
     } catch {
       setError("この端末に送信内容を保存できません。入力は保持されています。");
       return "skipped";
@@ -1989,6 +1976,30 @@ const ChatViewInner = ({
     return "sent";
   };
 
+  // 受付の組み立て。開き口は開き口で始めた初手だけ乗る。
+  const buildPendingTurn = (input: {
+    characterId: string;
+    conversationId: string;
+    storyId?: string;
+    text: string;
+    opening?: { scene: string; relation: string };
+    baseTurn: number;
+  }): PendingTurn => ({
+    characterId: input.characterId,
+    conversationId: input.conversationId,
+    storyId: input.storyId,
+    requestId: crypto.randomUUID(),
+    text: input.text,
+    openingScene: input.opening?.scene,
+    openingRelation: input.opening?.relation,
+    baseTurn: input.baseTurn,
+    accepted: false,
+  });
+
+  // 始め方の送信が失敗に写る段。cut_off は返事が途中まで届いた=会話は始まっているので含めない。
+  const startDidFail = (phase: string): boolean =>
+    phase === "send_failed" || phase === "no_reply" || phase === "rejected" || phase === "offline";
+
   // 板 Start: 選んだ始まり方で会話を始める。場面・自分で決めるは文を畳んで初手にし、
   // ふつうに話しかける（文を組まない）はシートを閉じるだけで、自分で書いて始める。
   // 送れなかった時は false を返し、シート側が「始められなかった時」の状態に写る。
@@ -2008,12 +2019,7 @@ const ChatViewInner = ({
         : await sendText(text, choice.kind === "opening" ? choice : undefined);
     // sendText は部屋の失敗（送れなかった・届かなかった・拒否）でも "sent" で解けるので、
     // 解けた時点の段を見る。cut_off は返事が途中まで届いた=会話は始まっているので閉じる。
-    const phase = phaseRef.current;
-    const startFailed =
-      phase === "send_failed" ||
-      phase === "no_reply" ||
-      phase === "rejected" ||
-      phase === "offline";
+    const startFailed = startDidFail(phaseRef.current);
     if (outcome === "sent" && !startFailed) {
       setStartOpen(false);
       return true;
@@ -2229,22 +2235,7 @@ const ChatViewInner = ({
           </button>
         </div>
       </header>
-      {openingHeader !== null && (openingHeader.scene || openingHeader.relation) && (
-        <div className="v2-talk-opening">
-          {openingHeader.scene && (
-            <div className="v2-talk-opening-scene">
-              <TalkIcon name="pin" />
-              <span>{openingHeader.scene}</span>
-            </div>
-          )}
-          {(openingHeader.bio || openingHeader.relation) && (
-            <div className="v2-talk-opening-role">
-              {openingHeader.bio && <span>{openingHeader.bio}</span>}
-              {openingHeader.relation && <span># {openingHeader.relation}</span>}
-            </div>
-          )}
-        </div>
-      )}
+      <TalkOpeningHeader header={openingHeader} />
       <ShowWhen when={startOpen}>
         <StartSheet
           characterId={characterId}

@@ -96,7 +96,8 @@ describe("ChatView", () => {
     const posts: string[] = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        void url;
         if (init?.method === "POST") {
           posts.push(String(init.body));
           return new Response(
@@ -134,7 +135,8 @@ describe("ChatView", () => {
     const posts: string[] = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        void url;
         if (init?.method === "POST") posts.push(String(init.body));
         return Response.json({ turn: 1, history: [] });
       }),
@@ -1275,7 +1277,8 @@ describe("ChatView", () => {
     );
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        void url;
         if (init?.method === "POST") return new Response("", { status: 503 });
         return Response.json({
           turn: 8,
@@ -1910,7 +1913,8 @@ describe("ChatView", () => {
     };
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        void url;
         if (init?.method === "POST") {
           await posted;
           return new Response(
@@ -1949,7 +1953,8 @@ describe("ChatView", () => {
     });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        void url;
         if (init?.method === "POST") {
           await posted;
           return new Response(
@@ -2059,7 +2064,8 @@ describe("ChatView", () => {
   it("通信が切れた時はブラウザの英語の文を出さず、送れなかった枠で保留を残す", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        void url;
         if (init?.method === "POST") throw new TypeError("Failed to fetch");
         return Response.json({ turn: 1, history: [] });
       }),
@@ -2080,7 +2086,8 @@ describe("ChatView", () => {
     writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        void url;
         if (init?.method === "POST") {
           return Response.json({ code: "busy", message: "作成中" }, { status: 409 });
         }
@@ -3235,7 +3242,8 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
   it("初手の返事が届かなかった時は「はじまりを書けませんでした。」を出す（板 TalkFirst）", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        void url;
         if (init?.method === "POST") {
           return new Response(
             'event: error\ndata: {"message":"返信を完了できませんでした。再試行してください。","terminal":false}\n\n',
@@ -3259,7 +3267,8 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
   it("初手を書いている間は「はじまりを書いています」を出す（板 TalkFirst）", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        void url;
         if (init?.method === "POST") {
           return new Promise<Response>(() => {});
         }
@@ -3385,7 +3394,7 @@ describe("はじめての会話のヘッダ（板 TalkFirst）", () => {
   const stubHeaderFetch = (extra: Record<string, unknown>) =>
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+      vi.fn(async () =>
         Response.json({
           turn: 2,
           history: [

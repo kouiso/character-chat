@@ -1,4 +1,4 @@
-import { createDb, describeError, logEvent } from "@v2/db";
+import { createDb, describeError, logEvent, type TurnEvent } from "@v2/db";
 import { PromptBudgetExceededError } from "@v2/engine";
 import { DurableObject } from "cloudflare:workers";
 
@@ -448,7 +448,7 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
   // 遅れて届いた送信に返事を付けんため（入力に戻した文と二重になる）。
   private admitWithdrawn(input: SubmitTurn, digest: string, turn: number): TurnReceipt {
     this.ctx.storage.sql.exec(
-      "INSERT INTO jobs (id,character_id,conversation_id,story_id,opening_scene,opening_relation,text,digest,turn,attempts,status,kind,failure_code,finished_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,'failed',?,'withdrawn',?,?)",
+      "INSERT INTO jobs (id,character_id,conversation_id,story_id,opening_scene,opening_relation,text,digest,turn,attempts,status,kind,failure_code,finished_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,'failed',?,'withdrawn',?,?)",
       input.requestId,
       input.characterId,
       input.conversationId,
@@ -967,25 +967,36 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
       signal,
       waitUntil: (promise) => this.ctx.waitUntil(promise),
     });
+    const outcome = await this.consumeTurnEvents(job, turn, signal).catch((error: unknown) => {
+      throw this.turnErrorOf(job.id, error);
+    });
+    if (outcome === "halted") return;
+    if (this.halted(job.id, signal)) return;
+    if (outcome !== "done") throw new TurnFailure("generation_failed");
+  }
+
+  // 返事の出来事を順に書き進める。止めの印が立った時は "halted"、
+  // done まで届いた時だけ "done"、それ以外は未完のまま返す。
+  private async consumeTurnEvents(
+    job: Job,
+    turn: { events: AsyncIterable<TurnEvent> },
+    signal: AbortSignal,
+  ): Promise<"done" | "halted" | "incomplete"> {
     let failed = false;
     let done = false;
-    try {
-      for await (const event of turn.events) {
-        // 止めの印が立った後は、塊も保存も進めず畳む。保存の口は signal が閉じとるので
-        // ここを抜けた後に D1 のそのターンへ行は増えん。
-        if (this.halted(job.id, signal)) return;
-        if (event.type === "error") failed = true;
-        const publicEvent = this.publicEventOf(event);
-        if (publicEvent === null) continue;
-        if (publicEvent.type === "done") done = true;
-        await this.writeEvent(job.id, publicEvent);
-        this.failAfterChunkFault(job, publicEvent);
-      }
-    } catch (error) {
-      throw this.turnErrorOf(job.id, error);
+    for await (const event of turn.events) {
+      // 止めの印が立った後は、塊も保存も進めず畳む。保存の口は signal が閉じとるので
+      // ここを抜けた後に D1 のそのターンへ行は増えん。
+      if (this.halted(job.id, signal)) return "halted";
+      if (event.type === "error") failed = true;
+      const publicEvent = this.publicEventOf(event);
+      if (publicEvent === null) continue;
+      if (publicEvent.type === "done") done = true;
+      await this.writeEvent(job.id, publicEvent);
+      this.failAfterChunkFault(job, publicEvent);
     }
-    if (this.halted(job.id, signal)) return;
-    if (failed || !done) throw new TurnFailure("generation_failed");
+    if (done && !failed) return "done";
+    return "incomplete";
   }
 
   // 層の予算超過は再生成しても同じなので決定的な失敗へ写す。記録は層ごとの字数だけ
