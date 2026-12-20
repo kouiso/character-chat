@@ -196,8 +196,12 @@ export const playVoiceText = (
 ): VoicePlayback => {
   const layers = spokenLayers(text);
   let stopped = false;
+  let finished = false;
   let current: Clip | null = null;
+  // 鳴らせなかった知らせ（error と play の失敗）が両方来ても、終わりは 1 度だけ伝える。
   const finish = (result: VoiceResult) => {
+    if (finished) return;
+    finished = true;
     current = null;
     onEnded(result);
   };

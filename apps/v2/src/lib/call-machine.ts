@@ -121,7 +121,8 @@ const retry = (model: CallModel, online: boolean): CallModel | null => {
   if (model.phase === "voice_failed") return to(model, "speaking");
   if (!RECONNECTABLE.has(model.phase)) return null;
   // オフラインのまま押しても、つなぎに行かずオフラインの画面に残る。
-  return to(model, online ? "connecting" : "offline");
+  // つなぎ直しは新しい通話として消音を外す（つなぐ間の画面に消音のボタンは無い）。
+  return online ? to(model, "connecting", { muted: false }) : to(model, "offline");
 };
 
 type Handler = (model: CallModel, event: CallEvent) => CallModel | null;
@@ -156,7 +157,8 @@ const HANDLERS: Record<CallEvent["type"], Handler> = {
   NO_SPEECH: (model) =>
     when(model.phase === "listening" && !model.muted, model, "recognize_failed"),
   RECOVER: (model) => when(model.phase === "recognize_failed", model, "listening"),
-  MUTE: (model) => ({ ...model, muted: !model.muted }),
+  // 消音はつながっている間だけ。つなぐ途中の消音（車やイヤホンのボタン）でマイクを入れ続けんため。
+  MUTE: (model) => (IN_CALL.has(model.phase) ? { ...model, muted: !model.muted } : null),
   REPLY_SLOW: (model) => when(model.phase === "thinking", model, "thinking_slow"),
   REPLY_OK: (model, event) =>
     event.type === "REPLY_OK" ? settleReply(model, "speaking", { line: event.line }) : null,

@@ -6,7 +6,7 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 import { z } from "zod";
 
 import {
@@ -15,6 +15,7 @@ import {
   ChatUnavailableState,
 } from "../../component/chat-route-state";
 import { ChatView } from "../../component/chat-view";
+import { useCallRoute } from "../../hook/use-call-route";
 import { TalkIcon } from "../../component/talk-icon";
 import { avatarUrl } from "../../lib/avatar-url";
 import { getCharacter } from "../../server/characters";
@@ -27,26 +28,16 @@ const ChatPage = () => {
   const { conversationId, newChat, storyId, call } = routeApi.useSearch();
   const navigate = useNavigate({ from: "/chat/$id" });
   const router = useRouter();
-  // この画面で押して開いた通話か。押さずに開いた URL（再読み込み・共有・進む操作）では
-  // 画面を重ねず、マイクも入れない。サーバーの描画でも重ねないので hydrate とずれない。
-  const [callArmed, setCallArmed] = useState(false);
-  // 戻る操作などで印が外れたら、押した記録も消す（描画中に揃える）。
-  if (!call && callArmed) setCallArmed(false);
-  // 押さずに開いた URL の印は消しておく。
-  useEffect(() => {
-    if (call && !callArmed) {
-      void navigate({ search: (prev) => ({ ...prev, call: undefined }), replace: true });
-    }
-  }, [call, callArmed, navigate]);
-  const openCall = () => {
-    setCallArmed(true);
-    void navigate({ search: (prev) => ({ ...prev, call: true }) });
-  };
-  // 開いた時に積んだ履歴を戻して閉じる。開く前の画面へ戻るので、戻る操作と同じ結果になる。
-  const closeCall = () => {
-    setCallArmed(false);
-    router.history.back();
-  };
+  const stripCall = useCallback(
+    () => void navigate({ search: (prev) => ({ ...prev, call: undefined }), replace: true }),
+    [navigate],
+  );
+  const callRoute = useCallRoute({
+    call: call === true,
+    push: () => void navigate({ search: (prev) => ({ ...prev, call: true }) }),
+    strip: stripCall,
+    back: () => router.history.back(),
+  });
   return (
     <div className="v2-chat-page">
       <ChatView
@@ -65,9 +56,9 @@ const ChatPage = () => {
         storyId={storyId}
         handedness={handedness}
         replyStyle={replyStyle}
-        callOpen={call === true && callArmed}
-        onCallOpen={openCall}
-        onCallClose={closeCall}
+        callOpen={callRoute.open}
+        onCallOpen={callRoute.openCall}
+        onCallClose={callRoute.closeCall}
       />
     </div>
   );

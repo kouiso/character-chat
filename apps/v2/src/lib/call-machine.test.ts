@@ -132,6 +132,15 @@ describe("通話の状態の表", () => {
     }
   });
 
+  it("つなぐ途中は消音を受けず、つなぎ直しは消音を外す", () => {
+    expect(run([opened, { type: "MUTE" }]).muted).toBe(false);
+    const mutedThenDropped = run([{ type: "MUTE" }, { type: "INPUT_LOST" }], inCall);
+    expect(mutedThenDropped.muted).toBe(true);
+    const again = run([{ type: "RETRY", online: true }], mutedThenDropped);
+    expect(again.phase).toBe("connecting");
+    expect(again.muted).toBe(false);
+  });
+
   it("使えない画面は何を受けても変わらない", () => {
     const unsupported = run([{ type: "OPEN", supported: false, online: true }]);
     for (const event of [

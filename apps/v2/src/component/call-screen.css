@@ -18,7 +18,7 @@
 .v2-call-portrait {
   position: relative;
   flex: 1 1 auto;
-  min-height: 160px;
+  min-height: 0;
   overflow: hidden;
   background: var(--color-ground-low);
 }
@@ -77,10 +77,13 @@
   white-space: nowrap;
 }
 
-/* 板では 288px の帳。吹き出しが長い時は肖像の側を縮める。 */
+/* 板では 288px の帳。吹き出しが長い時は肖像の側を縮める。低い画面では帳の中を
+   送れるようにし、「通話を終える」が画面の外に出て押せなくならんようにする。 */
 .v2-call-sheet {
-  flex: 0 0 auto;
-  min-height: 288px;
+  flex: 0 1 auto;
+  min-height: min(288px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

@@ -231,6 +231,9 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
   // 切られた後の listen は解決しないまま捨てる（呼び手はもう結果を見ない）。
   const never = () => new Promise<string>(() => {});
 
+  // 直前の回の start。次の回はこれが済むのを待ってから始める。
+  let lastStart: Promise<unknown> = Promise.resolve();
+
   // 止めた回数。許可を待つ間に止められた回が、後から聞き始めんように使う。
   let cancels = 0;
   const cancel = () => {
@@ -270,7 +273,8 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
         timers.clear();
         for (const remove of removers) remove();
         removers.length = 0;
-        cancelCurrent = null;
+        // 後から始まった回の取消を消さない（消すと消音・終了でその回のマイクを止められない）。
+        if (cancelCurrent === cancelThis) cancelCurrent = null;
       };
       const fail = (error: Error) => {
         if (settled) return;
@@ -305,11 +309,12 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
         waitForFinal();
       };
 
-      cancelCurrent = () => {
+      const cancelThis = () => {
         settled = true;
         cleanup();
         void recognizer.stop().catch(() => {});
       };
+      cancelCurrent = cancelThis;
 
       const onPartial = (text: string) => {
         if (settled) return;
@@ -344,12 +349,20 @@ export const createNativeSpeechInput = (recognizer: NativeRecognizer): SpeechInp
             if (!heard) requestStop();
           });
           later(NATIVE_MAX_LISTEN_MS, requestStop);
-          await recognizer.start();
-          // start を待つ間に切られた時、部品は聞き始めた所なので、ここで止める。
-          if (settled) {
-            void recognizer.stop().catch(() => {});
-            return;
-          }
+          // 部品は端末に 1 つなので、前の回の start（とその後の止め）が済んでから始める。
+          // 重なると、取り消した前の回の止めがこの回を止めてしまう。
+          const starting = lastStart.then(async () => {
+            if (settled) return false;
+            await recognizer.start();
+            // start を待つ間に切られた時、部品は聞き始めた所なので、次の回が始まる前に止める。
+            if (settled) {
+              await recognizer.stop().catch(() => {});
+              return false;
+            }
+            return true;
+          });
+          lastStart = starting.catch(() => {});
+          if (!(await starting)) return;
           started = true;
           onListening?.();
           const poll = () => {

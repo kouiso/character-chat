@@ -1697,13 +1697,12 @@ const ChatViewInner = ({
   // - send_failed・つなぎ直し系の no_reply: 同じ受付番号で POST を送り直す。
   // - 失敗の出来事を受けた no_reply・cut_off: 同じ受付番号で retry: true の作り直し。
   // - offline: 入力欄の文で送信をやり直す（オフラインのままなら変わらん）。
-  // 通話の「もう一度」は終わりを待つので、送り直しの終わりを返す。
-  const retryTurn = async (): Promise<void> => {
+  // 通話の「もう一度」は終わりを待つので、送り直しの終わりと、送り直したかを返す。
+  const retryTurn = async (): Promise<boolean> => {
     if (phase === "offline") {
-      await sendText(input.trim());
-      return;
+      return (await sendText(input.trim())) === "sent";
     }
-    if (!pending || busy) return;
+    if (!pending || busy) return false;
     const turn = pending;
     controller.current?.abort();
     const abort = new AbortController();
@@ -1712,6 +1711,7 @@ const ChatViewInner = ({
       lastFailure.current === "event" && (phase === "no_reply" || phase === "cut_off");
     setPhase("resending");
     await consume(turn, abort.signal, { attach: false, retry: regenerate });
+    return true;
   };
 
   // 小出しの残りを直ちに全部出す。次の送信を足す前にも使い、前の返信の残りが新しい発言の
@@ -1960,8 +1960,8 @@ const ChatViewInner = ({
       // 同じ文の受付が残っていればトークの「もう一度」と同じ道で送り直す。別の文の受付だと
       // その返事を今の話への返事として読んでしまうので、送り直さず今の文を送る（受付中なら送れない）。
       if (pending !== null && pending.text === text) {
-        await retryTurn();
-        return "sent";
+        // 送り直せなかった（前の返事を待っている）時は送れたことにしない。
+        return (await retryTurn()) ? "sent" : "skipped";
       }
       return sendText(text);
     },
