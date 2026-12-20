@@ -7,7 +7,7 @@
 import type { TextToSpeechPlugin } from "@capacitor-community/text-to-speech";
 import { registerPlugin } from "@capacitor/core";
 
-import { messageLayers, type LayerKind } from "./message-layers";
+import { messageLayers } from "./message-layers";
 import { nativePluginAvailable } from "./native-platform";
 
 // レイヤ分割に失敗した時の保険としてタグ剥がしも残す。
@@ -28,10 +28,20 @@ interface Clip {
 const SERVER_TTS_RETRY_MS = 30_000;
 let serverTtsDownUntil = 0;
 
+const notConfigured = async (res: Response): Promise<boolean> => {
+  if (res.status === 501) return true;
+  const body: unknown = await res.json().catch(() => null);
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    "error" in body &&
+    body.error === "tts_not_configured"
+  );
+};
+
 const requestServerClip = async (
   characterId: string,
   text: string,
-  layer: LayerKind,
   onEnded: ClipEnded,
 ): Promise<Clip | null> => {
   if (Date.now() < serverTtsDownUntil) return null;
@@ -40,18 +50,19 @@ const requestServerClip = async (
     res = await fetch("/api/tts", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ characterId, text: stripTags(text).slice(0, 500), layer }),
+      body: JSON.stringify({ characterId, text: stripTags(text).slice(0, 500) }),
     });
   } catch {
     serverTtsDownUntil = Date.now() + SERVER_TTS_RETRY_MS;
     return null;
   }
   if (!res.ok) {
-    // 501 = サーバにエンジン未設定（本番の定常状態）。以後このセッションでは
-    // /api/tts を叩かずブラウザ TTS へ直行する。503 等の一時失敗だけが
-    // クールダウン再試行の対象（ローカルのエンジン後起動を拾うため）。
-    serverTtsDownUntil =
-      res.status === 501 ? Number.POSITIVE_INFINITY : Date.now() + SERVER_TTS_RETRY_MS;
+    // tts_not_configured = サーバに読み上げ機が置かれていない（本番の今の状態、RIT-210）。
+    // 以後このセッションでは /api/tts を叩かず端末の読み上げへ直行する。届かない・失敗・打ち切り
+    // だけがクールダウン再試行の対象（手元の読み上げ機を後から起動した時を拾うため）。
+    serverTtsDownUntil = (await notConfigured(res))
+      ? Number.POSITIVE_INFINITY
+      : Date.now() + SERVER_TTS_RETRY_MS;
     return null;
   }
   const url = URL.createObjectURL(await res.blob());
@@ -163,10 +174,9 @@ const nativeClip = (text: string, onEnded: ClipEnded): Clip | null => {
 const requestVoiceClip = (
   characterId: string,
   text: string,
-  layer: LayerKind,
   onEnded: ClipEnded,
 ): Promise<Clip | null> =>
-  requestServerClip(characterId, text, layer, onEnded).then(
+  requestServerClip(characterId, text, onEnded).then(
     (clip) => clip ?? nativeClip(text, onEnded) ?? browserClip(text, onEnded),
   );
 
@@ -186,7 +196,7 @@ export const spokenText = (text: string): string | null => {
   return lines.length > 0 ? lines.join("\n") : null;
 };
 
-// RIT-212: レイヤ毎に /api/tts へ layer を渡し、セグメントを連続再生する。
+// 台詞の層ごとに /api/tts で合成し、順に再生する。
 // 読み上げるのは台詞だけ。途中で stop() されたら次の合成へ進まず、onEnded も呼ばない。
 // 合成できない・鳴らせない時はその場で "failed" で終える。
 export const playVoiceText = (
@@ -213,7 +223,7 @@ export const playVoiceText = (
     }
     try {
       const layer = layers[index];
-      const clip = await requestVoiceClip(characterId, layer.text, layer.kind, (result) =>
+      const clip = await requestVoiceClip(characterId, layer.text, (result) =>
         result === "failed" ? finish("failed") : void playNext(index + 1),
       );
       if (stopped) {

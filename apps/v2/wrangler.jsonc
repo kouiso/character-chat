@@ -42,10 +42,11 @@
         "V2_SUMMARY_CHARACTERS": 2500,
         "V2_DAILY_TURN_LIMIT": "300",
         "V2_UNLIMITED": "1",
-        // 本番に音声エンジンは無い。localhost を書くと Worker 自身を指して
-        // 到達不能 fetch が常時走るので、V2_TTS_*_URL は未設定のままにする。
-        // /api/tts は 501 を返し、クライアントはブラウザ TTS へ倒れる。
-        // 将来エンジンを置くなら公開 URL をここに書く。
+        // 本番に読み上げ機は無い（置き場は RIT-210 の未決 1 で持ち主が決める）。決まるまで none で、
+        // /api/tts は 503 tts_not_configured を返し、端末は自分の読み上げへ倒れる。localhost を書くと
+        // Worker 自身を指して届かない fetch が走り続けるので、V2_TTS_*_URL は置かない（試験で落ちる）。
+        // 置き場が決まったら voicevox にし、外から届く https の URL と V2_TTS_VOICE_PRESETS を置く。
+        "V2_TTS_PROVIDER": "none",
         // AI Gateway ができたら https://gateway.ai.cloudflare.com/v1/<acct>/<gw>/openrouter を置く。空は OpenRouter 直（RIT-100）。
         "V2_OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
         "VAPID_PUBLIC_KEY": "BHlCOMkST-7w3VDvwjNMWEcxFXWcf_6plP4H--WcgCLuGt8LgNjbbCAL3tdCKfD-t_SB-WjFqP513fLnD0I2MM8",
@@ -122,7 +123,8 @@
         "V2_SUMMARY_CHARACTERS": 2500,
         "V2_DAILY_TURN_LIMIT": "300",
         "V2_UNLIMITED": "1",
-        // staging にも音声エンジンは無い（本番と同じく V2_TTS_*_URL は未設定のまま）。
+        // staging にも読み上げ機は無い（本番と同じく none、V2_TTS_*_URL は置かない）。
+        "V2_TTS_PROVIDER": "none",
         // AI Gateway ができたら https://gateway.ai.cloudflare.com/v1/<acct>/<gw>/openrouter を置く。空は OpenRouter 直（RIT-100）。
         "V2_OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
         "VAPID_PUBLIC_KEY": "BHlCOMkST-7w3VDvwjNMWEcxFXWcf_6plP4H--WcgCLuGt8LgNjbbCAL3tdCKfD-t_SB-WjFqP513fLnD0I2MM8",
@@ -208,8 +210,11 @@
     "V2_SUMMARY_CHARACTERS": 2500,
     "V2_DAILY_TURN_LIMIT": "300",
     "V2_UNLIMITED": "1",
+    "V2_TTS_PROVIDER": "voicevox",
     "V2_TTS_VOICEVOX_URL": "http://localhost:50021",
     "V2_TTS_AIVIS_URL": "http://localhost:10101",
+    // 手元の VOICEVOX の話者。本番の話者は持ち主が各話者の規約を見て選ぶ（RIT-210 未決 2）。
+    "V2_TTS_VOICE_PRESETS": "{\"calm\":{\"engine\":\"voicevox\",\"speakerId\":\"8\"},\"soft\":{\"engine\":\"voicevox\",\"speakerId\":\"14\"},\"bright\":{\"engine\":\"voicevox\",\"speakerId\":\"3\"},\"low\":{\"engine\":\"voicevox\",\"speakerId\":\"13\"},\"crisp\":{\"engine\":\"voicevox\",\"speakerId\":\"2\"}}",
     "V2_OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
     "VAPID_PUBLIC_KEY": "BHlCOMkST-7w3VDvwjNMWEcxFXWcf_6plP4H--WcgCLuGt8LgNjbbCAL3tdCKfD-t_SB-WjFqP513fLnD0I2MM8",
     "VAPID_SUBJECT": "mailto:kouiso@ritmo.co.jp"

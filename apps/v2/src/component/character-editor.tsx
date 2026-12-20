@@ -70,6 +70,13 @@ const EditorResourceLinks = ({ characterId }: { characterId?: string }) =>
       >
         資料
       </Link>
+      <Link
+        to="/characters/$id/voice"
+        params={{ id: characterId }}
+        className="v2-editor-versions-link"
+      >
+        声
+      </Link>
     </>
   ) : null;
 

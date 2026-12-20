@@ -1,0 +1,326 @@
+// 「〈名前〉 の声」の画面（RIT-210、板 Voice の 13 状態）。5 つの声の種類と 3 本の 5 段のつまみを選び、
+// 試し聞きで確かめてから保存する。選んでいる間は保存した値を変えない。
+import { useState } from "react";
+
+import {
+  useVoiceEditor,
+  type PreviewState,
+  type SaveState,
+  type VoiceEditor,
+} from "../hook/use-voice-editor";
+import { VOICE_TYPE_LABELS, VOICE_TYPES, type VoiceChoice } from "../lib/voice";
+import { TalkIcon } from "./talk-icon";
+
+import "./voice-screen.css";
+
+type StepKey = "speedStep" | "pitchStep" | "intonationStep";
+
+const SLIDERS: Array<{ key: StepKey; label: string; steps: readonly string[] }> = [
+  {
+    key: "speedStep",
+    label: "話す速さ",
+    steps: ["ゆっくり", "ややゆっくり", "ふつう", "ややはやい", "はやい"],
+  },
+  {
+    key: "pitchStep",
+    label: "声の高さ",
+    steps: ["低い", "やや低い", "ふつう", "やや高い", "高い"],
+  },
+  {
+    key: "intonationStep",
+    label: "抑揚",
+    steps: ["おさえめ", "ややおさえめ", "ふつう", "ややゆたか", "ゆたか"],
+  },
+];
+
+const CheckIcon = () => (
+  <svg
+    width="20"
+    height="20"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </svg>
+);
+
+const VoiceTypeList = ({
+  value,
+  onChange,
+}: {
+  value: VoiceChoice["voiceType"];
+  onChange: (next: VoiceChoice["voiceType"]) => void;
+}) => (
+  <div className="v2-voice-types" role="radiogroup" aria-label="声の種類">
+    {VOICE_TYPES.map((type) => (
+      <button
+        key={type}
+        type="button"
+        role="radio"
+        aria-checked={value === type}
+        className="v2-voice-type"
+        onClick={() => onChange(type)}
+      >
+        <span>{VOICE_TYPE_LABELS[type]}</span>
+        {value === type && (
+          <span className="v2-voice-type-check">
+            <CheckIcon />
+          </span>
+        )}
+      </button>
+    ))}
+  </div>
+);
+
+const StepSlider = ({
+  label,
+  steps,
+  value,
+  onChange,
+}: {
+  label: string;
+  steps: readonly string[];
+  value: number;
+  onChange: (next: number) => void;
+}) => (
+  <div className="v2-voice-slider">
+    <span className="v2-voice-slider-head" aria-hidden="true">
+      <span>{label}</span>
+      <span>{steps[value - 1]}</span>
+    </span>
+    <input
+      type="range"
+      aria-label={label}
+      min={1}
+      max={5}
+      step={1}
+      value={value}
+      aria-valuetext={steps[value - 1]}
+      style={{ "--v2-voice-fill": `${((value - 1) / 4) * 100}%` } as React.CSSProperties}
+      onChange={(event) => onChange(Number(event.currentTarget.value))}
+    />
+    <span className="v2-voice-slider-ends" aria-hidden="true">
+      <span>{steps[0]}</span>
+      <span>{steps[4]}</span>
+    </span>
+  </div>
+);
+
+const BackButton = ({ onBack }: { onBack: () => void }) => (
+  <button type="button" className="v2-voice-icon-button" aria-label="戻る" onClick={onBack}>
+    <TalkIcon name="back" />
+  </button>
+);
+
+const Header = ({ name, onBack }: { name: string; onBack: () => void }) => (
+  <header className="v2-voice-header">
+    <BackButton onBack={onBack} />
+    <h1 className="v2-voice-title">
+      <span className="v2-voice-title-name">{name}</span>
+      <span> の声</span>
+    </h1>
+  </header>
+);
+
+// ボタンの列の上の知らせ。試し聞き・保存の失敗・通信の無い時。
+const Notice = ({ preview, save }: { preview: PreviewState; save: SaveState }) => {
+  if (save === "offline") {
+    return (
+      <p className="v2-voice-notice" role="alert">
+        オフラインです。 入れた内容は残っています。
+        <br />
+        つながったら、もう一度保存できます。
+      </p>
+    );
+  }
+  if (save === "failed") {
+    return (
+      <p className="v2-voice-notice" role="alert">
+        声を保存できませんでした。 入れた内容は残っています。
+      </p>
+    );
+  }
+  if (preview === "failed") {
+    return (
+      <p className="v2-voice-notice" role="alert">
+        声を出せませんでした。
+      </p>
+    );
+  }
+  if (preview === "idle") return null;
+  return (
+    <p className="v2-voice-notice" role="status">
+      {preview === "playing" ? "いまの設定で読み上げています" : "声を用意しています"}
+      {preview === "slow" && <span className="v2-voice-notice-sub">少し時間がかかっています</span>}
+    </p>
+  );
+};
+
+const LoadingOrError = ({ editor }: { editor: VoiceEditor }) =>
+  editor.load === "error" ? (
+    <div className="v2-voice-load-error" role="alert">
+      <p>声の設定を読み込めませんでした。</p>
+      <button type="button" className="v2-voice-button" onClick={editor.reload}>
+        もう一度
+      </button>
+    </div>
+  ) : (
+    <div className="v2-voice-skeleton" aria-label="読み込んでいます" role="status" />
+  );
+
+const PreviewButton = ({ editor }: { editor: VoiceEditor }) => {
+  const previewing =
+    editor.preview === "waiting" || editor.preview === "slow" || editor.preview === "playing";
+  if (previewing) {
+    return (
+      <button type="button" className="v2-voice-button" onClick={editor.stopPreview}>
+        止める
+      </button>
+    );
+  }
+  const failed = editor.preview === "failed";
+  return (
+    <button
+      type="button"
+      className="v2-voice-button"
+      disabled={editor.save === "saving"}
+      onClick={editor.startPreview}
+    >
+      {!failed && <TalkIcon name="speaker" />}
+      {failed ? "もう一度" : "試し聞き"}
+    </button>
+  );
+};
+
+const SAVE_LABELS: Record<SaveState, string> = {
+  idle: "保存",
+  saving: "保存しています",
+  failed: "もう一度",
+  offline: "もう一度",
+};
+
+const Actions = ({ editor }: { editor: VoiceEditor }) => (
+  <>
+    <Notice preview={editor.preview} save={editor.save} />
+    <div className="v2-voice-actions">
+      <PreviewButton editor={editor} />
+      <button
+        type="button"
+        className="v2-voice-save"
+        disabled={editor.save === "saving"}
+        onClick={() => void editor.saveChoice()}
+      >
+        {SAVE_LABELS[editor.save]}
+      </button>
+    </div>
+    <p className="v2-voice-hint">試し聞きで確かめてから、保存で決まります。</p>
+  </>
+);
+
+const Editor = ({ editor, choice }: { editor: VoiceEditor; choice: VoiceChoice }) => (
+  <div className="v2-voice-body">
+    {editor.saved?.isDecided === false && (
+      <p className="v2-voice-undecided" role="status">
+        まだ決めていません。
+        <br />
+        いまは、はじめの声で話します。
+      </p>
+    )}
+    <h2 className="v2-voice-section">声の種類</h2>
+    <VoiceTypeList
+      value={choice.voiceType}
+      onChange={(voiceType) => editor.setChoice({ ...choice, voiceType })}
+    />
+    <h2 className="v2-voice-section">話し方</h2>
+    <div className="v2-voice-sliders">
+      {SLIDERS.map((slider) => (
+        <StepSlider
+          key={slider.key}
+          label={slider.label}
+          steps={slider.steps}
+          value={choice[slider.key]}
+          onChange={(value) => editor.setChoice({ ...choice, [slider.key]: value })}
+        />
+      ))}
+    </div>
+    <div className="v2-voice-space" aria-hidden="true" />
+    <Actions editor={editor} />
+  </div>
+);
+
+const LeaveSheet = ({ onDiscard, onStay }: { onDiscard: () => void; onStay: () => void }) => (
+  <div className="v2-voice-sheet-overlay">
+    <section
+      className="v2-voice-sheet"
+      role="alertdialog"
+      aria-labelledby="voice-leave-title"
+      aria-describedby="voice-leave-text"
+    >
+      <span className="v2-voice-sheet-grabber" aria-hidden="true" />
+      <h2 id="voice-leave-title">保存せずに閉じますか？</h2>
+      <p id="voice-leave-text">保存していない変更が消えます。</p>
+      <div className="v2-voice-sheet-actions">
+        <button type="button" className="v2-voice-discard" onClick={onDiscard}>
+          保存せずに閉じる
+        </button>
+        <button type="button" className="v2-voice-save" onClick={onStay}>
+          編集に戻る
+        </button>
+      </div>
+    </section>
+  </div>
+);
+
+export type VoiceScreenProps = {
+  characterId: string;
+  characterName: string;
+  greeting?: string | null;
+  onBack: () => void;
+};
+
+export const VoiceScreen = ({ characterId, characterName, greeting, onBack }: VoiceScreenProps) => {
+  const editor = useVoiceEditor(characterId, greeting);
+  const [leaving, setLeaving] = useState(false);
+  const leave = () => {
+    editor.stopPreview();
+    onBack();
+  };
+  // 保存していない変更がある時は、戻る前に確かめる。
+  const back = () => (editor.dirty ? setLeaving(true) : leave());
+
+  return (
+    <div className="v2-voice-page">
+      <Header name={characterName} onBack={back} />
+      {editor.choice === null ? (
+        <>
+          <h2 className="v2-voice-section">声の種類</h2>
+          <LoadingOrError editor={editor} />
+        </>
+      ) : (
+        <Editor editor={editor} choice={editor.choice} />
+      )}
+      {editor.undo !== null && (
+        <div className="v2-voice-toast" role="status">
+          <span>声を保存しました</span>
+          <button type="button" onClick={() => void editor.undoSave()}>
+            元に戻す
+          </button>
+        </div>
+      )}
+      {leaving && (
+        <LeaveSheet
+          onDiscard={() => {
+            setLeaving(false);
+            leave();
+          }}
+          onStay={() => setLeaving(false)}
+        />
+      )}
+    </div>
+  );
+};
