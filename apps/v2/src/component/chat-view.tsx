@@ -1971,7 +1971,15 @@ const ChatViewInner = ({
       return true;
     }
     const outcome = await sendText(text);
-    if (outcome === "sent") {
+    // sendText は部屋の失敗（送れなかった・届かなかった・拒否）でも "sent" で解けるので、
+    // 解けた時点の段を見る。cut_off は返事が途中まで届いた=会話は始まっているので閉じる。
+    const phase = phaseRef.current;
+    const startFailed =
+      phase === "send_failed" ||
+      phase === "no_reply" ||
+      phase === "rejected" ||
+      phase === "offline";
+    if (outcome === "sent" && !startFailed) {
       setStartOpen(false);
       return true;
     }

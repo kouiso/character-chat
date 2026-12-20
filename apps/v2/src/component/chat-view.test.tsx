@@ -3229,6 +3229,31 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
     expect(posts).toHaveLength(0);
   });
 
+  it("初手が送れなかった時: シートは閉じず「始められなかった時」の文が出る（板 Start）", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(url);
+        if (init?.method === "POST" && path.includes("/openings")) {
+          return new Response(JSON.stringify(openingsBody), { status: 200 });
+        }
+        if (init?.method === "POST") {
+          // 受付前の接続失敗。送れなかった時（板 Start「話し始められなかった時」）へ。
+          throw new TypeError("fetch failed");
+        }
+        return Response.json({ turn: 1, history: [] });
+      }),
+    );
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() => screen.getByText("会話を始められませんでした。入れた内容は残っています。"));
+    expect(screen.queryByText("始まり方を選ぶ")).not.toBeNull();
+  });
+
   it("鍵が使い済みの会話ではシートは出ない", async () => {
     const key = crypto.randomUUID();
     localStorage.setItem(`v2-new-chat:a:${key}`, "conversation-a");
