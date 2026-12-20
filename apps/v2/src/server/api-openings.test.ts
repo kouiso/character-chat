@@ -123,4 +123,55 @@ describe("POST /api/characters/:id/openings", () => {
     const response = await handleOpeningsRequest("c1", post());
     expect(response.status).toBe(502);
   });
+
+  it("前後に説明が付いた出力からも配列を取り出す", async () => {
+    mocks.invoke.mockResolvedValue({ content: `どうぞ。\n${modelPayload}\n以上です。` });
+    const response = await handleOpeningsRequest("c1", post());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ openings: JSON.parse(modelPayload) });
+  });
+
+  it("4 件以上・長すぎる場面は壊れた出力として扱い、次の候補へ進む", async () => {
+    const second = vi.fn().mockResolvedValue({ content: modelPayload });
+    mocks.createModelChain.mockReturnValue([
+      { name: "m1", model: { invoke: mocks.invoke } },
+      { name: "m2", model: { invoke: second } },
+    ]);
+    const four = Array.from({ length: 4 }, (_, index) => ({
+      scene: `場面${index}`,
+      relation: "友だち",
+    }));
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(four) });
+    const response = await handleOpeningsRequest("c1", post());
+    expect(response.status).toBe(200);
+    expect(second).toHaveBeenCalledTimes(1);
+
+    second.mockClear();
+    mocks.invoke.mockResolvedValue({
+      content: JSON.stringify([{ scene: "あ".repeat(81), relation: "友だち" }]),
+    });
+    expect((await handleOpeningsRequest("c1", post())).status).toBe(200);
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("関係が長すぎて、ほかの候補も無ければ 502", async () => {
+    mocks.invoke.mockResolvedValue({
+      content: JSON.stringify([{ scene: "駅前で", relation: "い".repeat(41) }]),
+    });
+    expect((await handleOpeningsRequest("c1", post())).status).toBe(502);
+  });
+
+  it("よその Origin・cross-site の要求は 403 でモデルを呼ばない", async () => {
+    const foreign = new Request("https://example.com/api/characters/c1/openings", {
+      method: "POST",
+      headers: { origin: "https://evil.example" },
+    });
+    expect((await handleOpeningsRequest("c1", foreign)).status).toBe(403);
+    const crossSite = new Request("https://example.com/api/characters/c1/openings", {
+      method: "POST",
+      headers: { "sec-fetch-site": "cross-site" },
+    });
+    expect((await handleOpeningsRequest("c1", crossSite)).status).toBe(403);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
 });

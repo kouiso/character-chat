@@ -7,9 +7,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readChatSession, writeChatSession } from "../lib/chat-session";
 
 import { ChatView, hasVisibleCurrentReply } from "./chat-view";
+import { clearOpeningsCache } from "./start-sheet";
 
 describe("ChatView", () => {
   afterEach(() => {
+    clearOpeningsCache();
     cleanup();
     localStorage.clear();
     vi.unstubAllGlobals();
@@ -1146,10 +1148,11 @@ describe("ChatView", () => {
     const first = render(
       <ChatView characterId="a" characterName="案内役" newConversationKey="fresh" />,
     );
-    // 前の会話の履歴（GET）は読まない。始まり方を読む口（POST openings・板 Start）は呼ばれてよい。
-    expect(
-      fetchMock.mock.calls.every((call) => (call[1] as RequestInit | undefined)?.method === "POST"),
-    ).toBe(true);
+    // 開いた時に呼ぶのは、この子の始まり方を読む口（板 Start）だけ。前の会話の履歴や送信は呼ばない。
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
+      ["/api/characters/a/openings", "POST"],
+    ]);
     fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
       target: { value: "新しい会話" },
     });
@@ -2581,6 +2584,7 @@ describe("ChatView", () => {
 
 describe("ChatView 小出しの最中の送信（#196）", () => {
   afterEach(() => {
+    clearOpeningsCache();
     cleanup();
     localStorage.clear();
     vi.unstubAllGlobals();
@@ -3105,6 +3109,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
 
 describe("ChatView 全画面の通話（RIT-213）", () => {
   afterEach(() => {
+    clearOpeningsCache();
     cleanup();
     vi.unstubAllGlobals();
   });
@@ -3132,6 +3137,7 @@ describe("ChatView 全画面の通話（RIT-213）", () => {
 
 describe("始まり方を選ぶシートの配線（板 Start）", () => {
   afterEach(() => {
+    clearOpeningsCache();
     cleanup();
     localStorage.clear();
     vi.unstubAllGlobals();

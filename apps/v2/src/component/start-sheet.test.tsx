@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { StartSheet } from "./start-sheet";
+import { StartSheet, clearOpeningsCache } from "./start-sheet";
 
 const openings = {
   openings: [
@@ -22,7 +22,10 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  clearOpeningsCache();
+  cleanup();
+});
 
 describe("StartSheet（板 Start）", () => {
   it("開いた時: 読み込み中のあと、場面とふつうに話しかけると自分で決めるが出る", async () => {
@@ -170,5 +173,45 @@ describe("composeStartText（初手へ渡す文）", () => {
     expect(
       composeStartText({ kind: "custom", position: null, lead: null, attitude: null }),
     ).toBeNull();
+  });
+
+  it("同じ子のシートを開き直しても、始まり方を作り直さない（モデルを呼び直さない）", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({ openings: [{ scene: "雨の夜、駅で", relation: "初めて会う人" }] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const first = render(
+      <StartSheet
+        characterId="c-cache"
+        characterName="霜月 鈴"
+        onStart={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    await screen.findByText("雨の夜、駅で", { exact: false });
+    first.unmount();
+    render(
+      <StartSheet
+        characterId="c-cache"
+        characterName="霜月 鈴"
+        onStart={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    await screen.findByText("雨の夜、駅で", { exact: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("形の崩れた答えは「読み込めなかった時」にする", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ openings: "壊れた" })),
+    );
+    render(
+      <StartSheet characterId="c-broken" characterName="鈴" onStart={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(
+      await screen.findByText("始まり方を読み込めませんでした。", { exact: false }),
+    ).toBeTruthy();
   });
 });

@@ -5,7 +5,9 @@
 // 読み込んでいる時 / 読み込めなかった時 / 用意した始まり方が無い子の時 /
 // 話すを押したあと / 話し始められなかった時。
 import { useCallback, useEffect, useState } from "react";
+import { z } from "zod";
 
+import { shortCharacterName } from "../lib/character-name";
 import { TalkSheet } from "./talk-sheet";
 
 export type StartChoice =
@@ -18,7 +20,17 @@ export type StartChoice =
       attitude: string | null;
     };
 
-type Opening = { scene: string; relation: string };
+const openingsResponseSchema = z.object({
+  openings: z.array(z.object({ scene: z.string(), relation: z.string() })),
+});
+
+type Opening = z.infer<typeof openingsResponseSchema>["openings"][number];
+
+// 始まり方の生成はモデルを呼ぶ（課金）。同じ子のシートを開き直すたびに作り直さないよう、
+// 画面を開いている間は読めた物を使い回す。「もう一度」の時だけ作り直す。
+const openingsCache = new Map<string, Opening[]>();
+// 試験は子ごとに違う答えを返すので、前の試験で読めた物を持ち越さないよう捨てる口を出す。
+export const clearOpeningsCache = (): void => openingsCache.clear();
 
 // 選んだ始まり方を、初手の生成へ渡す一文へ畳む。カッコ書きの場面書きは
 // キャラチャットの約束事で、履歴に残るので後のターンにも場面が効く。
@@ -83,6 +95,13 @@ export const StartSheet = ({
   const [starting, setStarting] = useState(false);
   const [startFailed, setStartFailed] = useState<"offline" | "error" | null>(null);
 
+  const showOpenings = useCallback((openings: Opening[]) => {
+    setLoad({ phase: "ready", openings });
+    // 板 Start「開いた時」は最初の場面が選ばれた状態で開く。
+    const first = openings[0];
+    if (first) setSelected({ kind: "opening", scene: first.scene, relation: first.relation });
+  }, []);
+
   const fetchOpenings = useCallback(async () => {
     setLoad({ phase: "loading" });
     try {
@@ -91,21 +110,24 @@ export const StartSheet = ({
         setLoad({ phase: "error" });
         return;
       }
-      const body = (await response.json()) as { openings?: Opening[] };
-      const openings = Array.isArray(body.openings) ? body.openings : [];
-      setLoad({ phase: "ready", openings });
-      // 板 Start「開いた時」は最初の場面が選ばれた状態で開く。
-      if (openings.length > 0) {
-        setSelected({ kind: "opening", scene: openings[0].scene, relation: openings[0].relation });
+      // 形の崩れた答えは「読み込めなかった」に倒す（黙って空にすると、用意が無い子と見分けがつかない）。
+      const parsed = openingsResponseSchema.safeParse(await response.json());
+      if (!parsed.success) {
+        setLoad({ phase: "error" });
+        return;
       }
+      openingsCache.set(characterId, parsed.data.openings);
+      showOpenings(parsed.data.openings);
     } catch {
       setLoad({ phase: "error" });
     }
-  }, [characterId]);
+  }, [characterId, showOpenings]);
 
   useEffect(() => {
-    void fetchOpenings();
-  }, [fetchOpenings]);
+    const cached = openingsCache.get(characterId);
+    if (cached) showOpenings(cached);
+    else void fetchOpenings();
+  }, [characterId, fetchOpenings, showOpenings]);
 
   const resolveChoice = (): StartChoice | null => {
     if (!customOpen) return selected;
@@ -309,7 +331,7 @@ const CustomStartPanel = ({
           aria-pressed={lead === item.value}
           onClick={() => onLead(item.value)}
         >
-          {item.value === "character" ? `${characterName}が主導` : item.label}
+          {item.value === "character" ? `${shortCharacterName(characterName)}が主導` : item.label}
         </button>
       ))}
     </fieldset>
