@@ -3262,15 +3262,10 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
     await waitFor(() => screen.getByText("会話を始められませんでした。入れた内容は残っています。"));
     // 板 Start「話し始められなかった時」のボタンは「もう一度」（シートの側。後ろのトークの枠と区別する）
     fail = false;
-    const sheet = document.querySelector("dialog");
-    expect(sheet).not.toBeNull();
+    const sheet = screen.getByRole("dialog");
     // 失敗の後は選び直せない（違う文を送ると二重の受付になる）。
-    expect(
-      within(sheet as HTMLElement)
-        .getByText("ふつうに話しかける")
-        .closest("button"),
-    ).toBeDisabled();
-    fireEvent.click(within(sheet as HTMLElement).getByText("もう一度"));
+    expect(within(sheet).getByText("ふつうに話しかける").closest("button")).toBeDisabled();
+    fireEvent.click(within(sheet).getByText("もう一度"));
     await waitFor(() => expect(posts.length).toBeGreaterThan(0));
     await waitFor(() => expect(screen.queryByText("始まり方を選ぶ")).toBeNull());
     expect(attempts).toHaveLength(2);
