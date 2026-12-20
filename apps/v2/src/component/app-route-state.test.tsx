@@ -180,7 +180,8 @@ describe("production root recovery slots", () => {
     expect(posts).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     // 受付の続きは GET でつなぐので、この時点で POST は出てへん。
-    await screen.findByText("返事が届きませんでした。");
+    // まだ返事の無い会話なので、失敗の文言は板 TalkFirst「はじまりを書けませんでした。」。
+    await screen.findByText("はじまりを書けませんでした。");
     expect(posts).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     await vi.waitFor(() => expect(posts).toHaveLength(1));
