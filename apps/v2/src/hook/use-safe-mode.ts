@@ -36,10 +36,15 @@ export const useSafeMode = (): boolean | undefined => {
   const [safeMode, setSafeMode] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     let alive = true;
+    // 切替の知らせを受けた後は、それより前に出した読み取りの答えを当てない（古い値で戻さない）。
+    let notified = false;
     void readSafeMode().then((value) => {
-      if (alive) setSafeMode(value);
+      if (alive && !notified) setSafeMode(value);
     });
-    const listener = (value: boolean) => setSafeMode(value);
+    const listener = (value: boolean) => {
+      notified = true;
+      setSafeMode(value);
+    };
     listeners.add(listener);
     return () => {
       alive = false;

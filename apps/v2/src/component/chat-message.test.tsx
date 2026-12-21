@@ -294,6 +294,30 @@ describe("ChatMessage の心の声の開閉", () => {
     expect(screen.getByText("切替で隠す心の声")).toBeInTheDocument();
   });
 
+  it("読み取りの途中でセーフに切り替えた時は、後から届いた古い答えで心の声を戻さない", async () => {
+    let answer: (res: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve;
+          }),
+      ),
+    );
+    render(
+      <ChatMessage
+        role="assistant"
+        characterName="案内役"
+        text="<dialogue>「こんにちは」</dialogue><inner>古い答えで戻さない心の声</inner>"
+      />,
+    );
+    act(() => writeSafeModeCache(true));
+    answer(Response.json({ safeMode: false }));
+    await flushSettings();
+    expect(screen.queryByText("古い答えで戻さない心の声")).not.toBeInTheDocument();
+  });
+
   it("全体の入切がオフの時は、返事ごとの心の声の層も見えない（CSS の隠し条件が data-hide-inner に掛かる）", () => {
     const css = readFileSync(resolve(__dirname, "../style.css"), "utf8");
     expect(css).toContain('.v2-chat[data-hide-inner="true"] .v2-message-layer--inner');
