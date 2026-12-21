@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { writeSafeModeCache } from "../hook/use-safe-mode";
 import { ChatMessage } from "./chat-message";
 
 // 心の声の層はセーフモードの読み取り（/api/settings）が済むまで出ない。
@@ -276,6 +277,21 @@ describe("ChatMessage の心の声の開閉", () => {
     );
     expect(await screen.findByText("失敗時も隠す心の声")).toBeInTheDocument();
     expect(calls).toBeGreaterThanOrEqual(2);
+  });
+
+  it("セーフに切り替えると、もう出ている心の声も消え、戻すとまた出る", async () => {
+    render(
+      <ChatMessage
+        role="assistant"
+        characterName="案内役"
+        text="<dialogue>「こんにちは」</dialogue><inner>切替で隠す心の声</inner>"
+      />,
+    );
+    expect(await screen.findByText("切替で隠す心の声")).toBeInTheDocument();
+    act(() => writeSafeModeCache(true));
+    expect(screen.queryByText("切替で隠す心の声")).not.toBeInTheDocument();
+    act(() => writeSafeModeCache(false));
+    expect(screen.getByText("切替で隠す心の声")).toBeInTheDocument();
   });
 
   it("全体の入切がオフの時は、返事ごとの心の声の層も見えない（CSS の隠し条件が data-hide-inner に掛かる）", () => {

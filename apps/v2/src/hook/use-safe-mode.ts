@@ -28,6 +28,10 @@ const readSafeMode = (): Promise<boolean | undefined> => {
   return shared.promise;
 };
 
+// 切り替えを、もう出ている心の声の層にも届ける。届けんと、ON にしても開いている会話の
+// 心の声が出たままになる（塞ぐための切替なのに、画面を開き直すまで効かない）。
+const listeners = new Set<(value: boolean) => void>();
+
 export const useSafeMode = (): boolean | undefined => {
   const [safeMode, setSafeMode] = useState<boolean | undefined>(undefined);
   useEffect(() => {
@@ -35,8 +39,11 @@ export const useSafeMode = (): boolean | undefined => {
     void readSafeMode().then((value) => {
       if (alive) setSafeMode(value);
     });
+    const listener = (value: boolean) => setSafeMode(value);
+    listeners.add(listener);
     return () => {
       alive = false;
+      listeners.delete(listener);
     };
   }, []);
   return safeMode;
@@ -46,4 +53,5 @@ export const useSafeMode = (): boolean | undefined => {
 // そろえんと、塞ぐために切り替えた直後の画面で古い値のまま心の声が出続ける。
 export const writeSafeModeCache = (value: boolean): void => {
   shared = { fetchImpl: fetch, promise: Promise.resolve(value) };
+  for (const listener of listeners) listener(value);
 };
