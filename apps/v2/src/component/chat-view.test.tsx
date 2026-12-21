@@ -2459,6 +2459,59 @@ describe("ChatView", () => {
     expect(localStorage.getItem("v2-inner-voice")).toBe("1");
   });
 
+  it("セーフモードの時は心の声が画面に出ない", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        const path = String(url);
+        if (path.includes("/api/settings")) return Response.json({ safeMode: true });
+        if (!path.includes("/history?")) return Response.json({ turn: 1, history: [] });
+        return Response.json({
+          turn: 1,
+          history: [
+            {
+              id: "m1",
+              turn: 1,
+              role: "assistant",
+              content:
+                "<action>動く。</action><dialogue>こんにちは。</dialogue><inner>漏れてはいけない心の声。</inner>",
+            },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    await screen.findByText(/こんにちは/);
+    await act(async () => Promise.resolve());
+    expect(screen.queryByText(/漏れてはいけない心の声/)).toBeNull();
+  });
+
+  it("セーフモードでなければ心の声は画面に出る", async () => {
+    writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        const path = String(url);
+        if (path.includes("/api/settings")) return Response.json({ safeMode: false });
+        if (!path.includes("/history?")) return Response.json({ turn: 1, history: [] });
+        return Response.json({
+          turn: 1,
+          history: [
+            {
+              id: "m1",
+              turn: 1,
+              role: "assistant",
+              content: "<dialogue>こんにちは。</dialogue><inner>見える心の声。</inner>",
+            },
+          ],
+        });
+      }),
+    );
+    render(<ChatView characterId="a" characterName="案内役" />);
+    expect(await screen.findByText(/見える心の声/)).toBeInTheDocument();
+  });
+
   it("心の声の保存を読めない・書けない時もオンのまま動く", () => {
     vi.stubGlobal(
       "fetch",

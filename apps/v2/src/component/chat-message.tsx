@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 
+import { useSafeMode } from "../hook/use-safe-mode";
 import { LAYER_LABELS, messageLayers } from "../lib/message-layers";
 
 import "./chat-message.css";
@@ -50,6 +51,12 @@ export const ChatMessageText = ({ text }: ChatMessageTextProps) =>
 // 開閉は画面の中だけの状態で、保存はしない。たたむ時も層は残して、ボタンから開き直せる。
 const InnerLayer = ({ text }: { text: string }) => {
   const [open, setOpen] = useState(true);
+  // セーフモードでは心の声を出さん。モデルの切替だけでは inner の中身は安全にならん
+  // （docs/investigation/2026-12-18-inner-voice-verification.md）ので、表示層で塞ぐ。
+  const safeMode = useSafeMode();
+  // セーフと分かるまで出さん: true はもちろん、未取得・読み取り失敗（undefined）でも隠す。
+  // 応答を待つ間に本文が DOM へ残ると、塞ぐ意味がない（CodeRabbit Major）。
+  if (safeMode !== false) return null;
   return (
     <div
       className="v2-message-layer v2-message-layer--inner"
