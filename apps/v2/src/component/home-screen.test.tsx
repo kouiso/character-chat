@@ -9,6 +9,8 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -324,6 +326,21 @@ describe("ホーム（読み込み・失敗）", () => {
     expect(within(alert).getByRole("heading", { name: "オフラインです" })).toBeInTheDocument();
     expect(within(alert).getByText("つながったら、もう一度読み込めます。")).toBeInTheDocument();
     expect(within(alert).getByRole("button", { name: "もう一度" })).toBeInTheDocument();
+  });
+});
+
+describe("上の安全域（切り欠きのある端末）", () => {
+  const read = (path: string) => readFileSync(resolve(__dirname, path), "utf8");
+  const rule = (css: string, selector: string) =>
+    css.match(new RegExp(`\\n${selector.replace(".", "\\.")} \\{[^}]*\\}`))?.[0] ?? "";
+
+  // jsdom は重なりを測れないので、二重取りになる書き方を CSS の上で止める
+  it("body が空けた分を、絵の頭の札と設定で重ねて取らない", () => {
+    expect(rule(read("../style.css"), "body")).toContain("padding-top: var(--safe-top)");
+    const css = read("home-screen.css");
+    for (const selector of [".v2-home-plate", ".v2-home-settings"]) {
+      expect(rule(css, selector)).toContain("top: var(--space-edge);");
+    }
   });
 });
 

@@ -67,11 +67,12 @@
   background: var(--gradient-image-edge);
 }
 
-/* 絵の上の札（不透明の濃い札＋影。半透明の面・絵上直文字は禁止） */
+/* 絵の上の札（不透明の濃い札＋影。半透明の面・絵上直文字は禁止）。
+   上の安全域は body が空けているので、ここでは足さない（右上の「設定」も同じ） */
 .v2-home-plate {
   position: absolute;
   left: var(--space-edge);
-  top: calc(var(--space-edge) + var(--safe-top));
+  top: var(--space-edge);
   height: 44px;
   padding: 0 16px 0 12px;
   border-radius: var(--radius-pill);
@@ -202,7 +203,7 @@
   position: absolute;
   z-index: 1;
   right: var(--space-edge);
-  top: calc(var(--space-edge) + var(--safe-top));
+  top: var(--space-edge);
   display: inline-flex;
   align-items: center;
   height: 44px;
