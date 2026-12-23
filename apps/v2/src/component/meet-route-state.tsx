@@ -52,23 +52,28 @@ const MeetListFrame = ({ children }: { children: React.ReactNode }) => (
 
 const MeetDeckSkeleton = () => (
   <div className="v2-meet-deck v2-skel-anim" role="status" aria-label="読み込んでいます">
-    <div className="v2-meet-skeleton-hero" />
-    <div className="v2-meet-skeleton-lines" aria-hidden="true">
-      <div className="v2-meet-skeleton-name">
-        <Skel width={136} height={28} hi />
-      </div>
-      <div className="v2-meet-skeleton-role">
-        <Skel width={168} height={12} />
-      </div>
-      <span className="v2-skel v2-meet-skeleton-bubble" />
-      <div className="v2-meet-skeleton-tags">
-        <Skel width={56} height={12} />
-        <Skel width={56} height={12} />
-      </div>
-      <div className="v2-meet-skeleton-actions">
-        <span className="v2-meet-skeleton-skip" />
-        <Skel width={138} height={56} pill />
-        <span className="v2-skel v2-skel--hi v2-skel--pill v2-meet-skeleton-talk" />
+    {/* 本物のカードと同じ入れ物にして、絵の高さの割合を揃える */}
+    <div className="v2-meet-stage">
+      <div className="v2-meet-card">
+        <div className="v2-meet-skeleton-hero" />
+        <div className="v2-meet-skeleton-lines" aria-hidden="true">
+          <div className="v2-meet-skeleton-name">
+            <Skel width={136} height={28} hi />
+          </div>
+          <div className="v2-meet-skeleton-role">
+            <Skel width={168} height={12} />
+          </div>
+          <span className="v2-skel v2-meet-skeleton-bubble" />
+          <div className="v2-meet-skeleton-tags">
+            <Skel width={56} height={12} />
+            <Skel width={56} height={12} />
+          </div>
+          <div className="v2-meet-skeleton-actions">
+            <span className="v2-meet-skeleton-skip" />
+            <Skel width={138} height={56} pill />
+            <span className="v2-skel v2-skel--hi v2-skel--pill v2-meet-skeleton-talk" />
+          </div>
+        </div>
       </div>
     </div>
   </div>

@@ -69,18 +69,21 @@ const MeetCardText = ({ item, interactive }: { item: MeetCharacter; interactive:
     <>
       <div className="v2-meet-namerow">
         <h1>{item.name}</h1>
-        <span className="v2-meet-awake">起きてる</span>
-        {item.own && <span className="v2-meet-kind">つくった子</span>}
-        <Link
-          to="/characters/$id"
-          params={{ id: item.id }}
-          aria-label={interactive ? `${item.name}のプロフィール` : undefined}
-          tabIndex={interactive ? 0 : -1}
-          className="v2-meet-profile-link"
-        >
-          <span>プロフィール</span>
-          <ChevronRightIcon />
-        </Link>
+        {/* 状態とプロフィールは、長い名前の時にまとめて次の行へ送る */}
+        <div className="v2-meet-namemeta">
+          <span className="v2-meet-awake">起きてる</span>
+          {item.own && <span className="v2-meet-kind">つくった子</span>}
+          <Link
+            to="/characters/$id"
+            params={{ id: item.id }}
+            aria-label={interactive ? `${item.name}のプロフィール` : undefined}
+            tabIndex={interactive ? 0 : -1}
+            className="v2-meet-profile-link"
+          >
+            <span>プロフィール</span>
+            <ChevronRightIcon />
+          </Link>
+        </div>
       </div>
       {role && <div className="v2-meet-role">{role}</div>}
       <div className="v2-meet-spacer-16" aria-hidden="true" />
