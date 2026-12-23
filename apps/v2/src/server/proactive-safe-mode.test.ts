@@ -22,7 +22,7 @@ describe("話しかけのセーフモード", () => {
     local = await openLocalD1();
     vi.clearAllMocks();
     mocks.createOpenRouterModel.mockReturnValue({});
-  }, 30_000);
+  });
 
   afterEach(async () => {
     await local.dispose();
