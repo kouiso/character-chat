@@ -186,6 +186,42 @@ describe("クリップの一覧", () => {
     expect(screen.getByText("1 本をつくっています")).toBeInTheDocument();
   });
 
+  const stopBoth = async () => {
+    replies["POST /api/clips/p1/cancel"] = { body: { status: "canceled" } };
+    replies["POST /api/clips/p2/cancel"] = { body: { status: "canceled" } };
+    await show([making("p1"), making("p2")]);
+    press("クリップをつくるのを止める");
+    await screen.findByText("つくるのを止めました");
+    await waitFor(() => expect(calls).toContain("POST /api/clips/p2/cancel"));
+  };
+
+  it.each([502, 409])(
+    "つくるのを止めた時: 1 本目の作り直しが %i でも残りを作り直し、札を残さない",
+    async (status) => {
+      replies["POST /api/clips/p1/retry"] = { status };
+      await stopBoth();
+      press("もう一度つくる");
+      await screen.findByText("クリップをつくれませんでした。");
+      expect(calls).toContain("POST /api/clips/p2/retry");
+      await waitFor(() =>
+        expect(screen.queryByText("つくるのを止めました")).not.toBeInTheDocument(),
+      );
+    },
+  );
+
+  it("つくるのを止めた時: 作り直せなかった分だけ、次の「もう一度つくる」で送り直す", async () => {
+    replies["POST /api/clips/p1/retry"] = { status: 500 };
+    await stopBoth();
+    press("もう一度つくる");
+    await screen.findByText("クリップをつくれませんでした。");
+    expect(calls).toContain("POST /api/clips/p2/retry");
+    calls.length = 0;
+    replies["POST /api/clips/p1/retry"] = { body: { clipId: "n1", status: "processing" } };
+    press("もう一度つくる");
+    await waitFor(() => expect(screen.queryByText("つくるのを止めました")).not.toBeInTheDocument());
+    expect(calls).toEqual(["POST /api/clips/p1/retry"]);
+  });
+
   it("つくれなかったクリップがある時: 子と日付を出し、閉じるともう一度が効く", async () => {
     replies["POST /api/clips/f1/dismiss"] = { body: {} };
     replies["POST /api/clips/f1/retry"] = { status: 502 };

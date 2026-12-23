@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { useClipPoll } from "../hook/use-clip-poll";
-import { postClipAction, deleteClipRequest } from "../lib/clip-request";
+import { ClipRequestError, postClipAction, deleteClipRequest } from "../lib/clip-request";
 import { dayLabel } from "../lib/day-label";
 import { showToast } from "../lib/toast";
 import { ActionSheet, ActionSheetDelete, ActionSheetRowArrow } from "./action-sheet";
@@ -130,10 +130,21 @@ const useClipActions = (onReload: () => Promise<void>) => {
       }, "つくるのを止められませんでした。"),
     retry: (ids: string[]) =>
       void once(async () => {
+        const failures: unknown[] = [];
         for (const id of ids) {
-          await postClipAction(id, "retry");
+          try {
+            await postClipAction(id, "retry");
+          } catch (error) {
+            // 1 本の失敗で残りを置き去りにしない。
+            // 502 は新しい失敗の札が引き継ぎ、409 は送り直しても通らないので、止めた分から外す
+            failures.push(error);
+            const settled =
+              error instanceof ClipRequestError && (error.status === 502 || error.status === 409);
+            if (!settled) continue;
+          }
           setStopped((current) => current.filter((item) => item !== id));
         }
+        if (failures.length > 0) throw failures[0];
       }, "クリップをつくれませんでした。"),
     dismiss: (id: string) =>
       void once(async () => {
