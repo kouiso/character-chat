@@ -246,3 +246,22 @@ describe("クリップのつくり直し", () => {
     expect(rows[0].posterUrl).toBe("/api/media/act-msg");
   });
 });
+
+describe("出来上がりの取り込み", () => {
+  it("workerd の fetch と同じく this を持たせずに呼ぶ", async () => {
+    await insert("w1");
+    const inner = upstream();
+    // workerd は、別の物の this を持って呼ばれた fetch を Illegal invocation で落とす
+    function strictFetch(this: unknown, input: RequestInfo | URL, init?: RequestInit) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      return inner(input, init);
+    }
+    const polled = await pollClipGeneration({
+      env: env(),
+      userId: "local",
+      clipId: "w1",
+      fetchImpl: strictFetch,
+    });
+    expect(polled.status).toBe("ok");
+  });
+});

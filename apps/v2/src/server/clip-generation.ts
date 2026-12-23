@@ -179,7 +179,9 @@ const finishClip = async (input: {
   fetchImpl: typeof fetch;
 }): Promise<void> => {
   const { env, row } = input;
-  const response = await input.fetchImpl(input.videoUrl);
+  // input.fetchImpl(...) と書くと this が input になり、workerd の fetch は Illegal invocation で落ちる
+  const { fetchImpl } = input;
+  const response = await fetchImpl(input.videoUrl);
   if (!response.ok) throw new ImageGenerationError("動画の取得に失敗しました。", 502);
   const bytes = await response.arrayBuffer();
   const videoKey = `videos/${crypto.randomUUID()}.mp4`;

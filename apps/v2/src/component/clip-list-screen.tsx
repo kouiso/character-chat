@@ -10,7 +10,7 @@ import { dayLabel } from "../lib/day-label";
 import { showToast } from "../lib/toast";
 import { ActionSheet, ActionSheetDelete, ActionSheetRowArrow } from "./action-sheet";
 import { ClipPlayer } from "./clip-player";
-import { clipProgress, ClipProgressCard, ClipStoppedCard } from "./clip-progress-card";
+import { ClipProgressCard, ClipStoppedCard, useElapsed } from "./clip-progress-card";
 import { DeleteConfirmSheet } from "./delete-confirm-sheet";
 import {
   ArrowIcon,
@@ -142,6 +142,17 @@ const useClipActions = (onReload: () => Promise<void>) => {
   };
 };
 
+const PendingCard = ({ pending, onStop }: { pending: ClipListItem[]; onStop: () => void }) => {
+  const elapsedMs = useElapsed(pending[0].createdAt);
+  return (
+    <ClipProgressCard
+      title={`${pending.length} 本をつくっています`}
+      elapsedMs={elapsedMs}
+      onStop={onStop}
+    />
+  );
+};
+
 const Notices = ({
   pending,
   failed,
@@ -153,11 +164,7 @@ const Notices = ({
 }) => (
   <>
     {pending.length > 0 && (
-      <ClipProgressCard
-        title={`${pending.length} 本をつくっています`}
-        percent={clipProgress(Date.now() - pending[0].createdAt)}
-        onStop={() => actions.stop(pending.map((clip) => clip.id))}
-      />
+      <PendingCard pending={pending} onStop={() => actions.stop(pending.map((clip) => clip.id))} />
     )}
     {actions.stopped.length > 0 && (
       <ClipStoppedCard onAgain={() => actions.retry(actions.stopped)} />

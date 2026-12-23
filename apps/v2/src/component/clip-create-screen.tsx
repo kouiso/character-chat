@@ -13,9 +13,9 @@ import { listClipImages } from "../server/clips";
 import { ClipPlayer } from "./clip-player";
 import {
   CLIP_EXPECTED_MS,
-  clipProgress,
   ClipProgressCard,
   ClipStoppedCard,
+  useElapsed,
 } from "./clip-progress-card";
 import { ArrowIcon, CheckIcon, ErrorCard, Face, SubHeader } from "./make-screen";
 
@@ -206,6 +206,26 @@ const ToList = ({ primary }: { primary?: boolean }) => (
   </Link>
 );
 
+const Making = ({ since, onStop }: { since: number; onStop: () => void }) => {
+  const elapsedMs = useElapsed(since);
+  const slow = elapsedMs >= CLIP_EXPECTED_MS;
+  return (
+    <div className="v2-clip-progress-block">
+      <ClipProgressCard
+        title={slow ? "まだつくっています" : "クリップをつくっています"}
+        elapsedMs={elapsedMs}
+        note={slow ? "このまま待てます。" : undefined}
+        onStop={onStop}
+      />
+      <p className="v2-clip-hint">
+        数分かかります。
+        <br />
+        この画面を閉じても、できあがると一覧に並びます。
+      </p>
+    </div>
+  );
+};
+
 // つくっている・止めた・できあがりの画面
 const ClipProgressView = ({
   character,
@@ -223,55 +243,38 @@ const ClipProgressView = ({
   onStop: () => void;
   onRestart: () => void;
   onAgain: () => void;
-}) => {
-  const slow = phase.kind === "busy" && Date.now() - phase.since >= CLIP_EXPECTED_MS;
-  return (
-    <main className="v2-make">
-      <ClipHeader />
-      <div className="v2-clip-body form">
-        {phase.kind === "done" && <h2 className="v2-clip-done-title">できました</h2>}
-        <Subject character={character} instruction={instruction}>
-          {phase.kind === "done" ? (
-            <ClipPlayer
-              url={phase.videoUrl}
-              poster={imageUrl}
-              label={`${character.name}のクリップ`}
-              autoPlay
-            />
-          ) : (
-            <div className="v2-clip-stage">{imageUrl && <img src={imageUrl} alt="" />}</div>
-          )}
-        </Subject>
-        {phase.kind === "busy" && (
-          <div className="v2-clip-progress-block">
-            <ClipProgressCard
-              title={slow ? "まだつくっています" : "クリップをつくっています"}
-              percent={clipProgress(Date.now() - phase.since)}
-              note={slow ? "このまま待てます。" : undefined}
-              onStop={onStop}
-            />
-            <p className="v2-clip-hint">
-              数分かかります。
-              <br />
-              この画面を閉じても、できあがると一覧に並びます。
-            </p>
-          </div>
-        )}
-        {phase.kind === "stopped" && <ClipStoppedCard onAgain={onRestart} />}
+}) => (
+  <main className="v2-make">
+    <ClipHeader />
+    <div className="v2-clip-body form">
+      {phase.kind === "done" && <h2 className="v2-clip-done-title">できました</h2>}
+      <Subject character={character} instruction={instruction}>
         {phase.kind === "done" ? (
-          <div className="v2-clip-actions">
-            <button type="button" className="v2-clip-quiet" onClick={onAgain}>
-              もう 1 本つくる
-            </button>
-            <ToList primary />
-          </div>
+          <ClipPlayer
+            url={phase.videoUrl}
+            poster={imageUrl}
+            label={`${character.name}のクリップ`}
+            autoPlay
+          />
         ) : (
-          <ToList />
+          <div className="v2-clip-stage">{imageUrl && <img src={imageUrl} alt="" />}</div>
         )}
-      </div>
-    </main>
-  );
-};
+      </Subject>
+      {phase.kind === "busy" && <Making since={phase.since} onStop={onStop} />}
+      {phase.kind === "stopped" && <ClipStoppedCard onAgain={onRestart} />}
+      {phase.kind === "done" ? (
+        <div className="v2-clip-actions">
+          <button type="button" className="v2-clip-quiet" onClick={onAgain}>
+            もう 1 本つくる
+          </button>
+          <ToList primary />
+        </div>
+      ) : (
+        <ToList />
+      )}
+    </div>
+  </main>
+);
 
 const FailureCard = ({
   failure,
@@ -329,7 +332,6 @@ export const ClipCreateScreen = ({ characters }: { characters: CharacterListItem
   const current = useRef<{ stopped: boolean } | null>(null);
   // 生成に失敗した回の id。作り直せたら一覧の失敗の知らせを閉じる
   const failedId = useRef<string | null>(null);
-  const [, setTick] = useState(0);
   // 描き直しの前の二度押しは state では防げない
   const starting = useRef(false);
   const character = characters.find((item) => item.id === characterId);
@@ -351,12 +353,6 @@ export const ClipCreateScreen = ({ characters }: { characters: CharacterListItem
   }, [characterId, imagesKey]);
 
   const busy = phase.kind === "busy";
-  // 経った時間で棒と文を進める
-  useEffect(() => {
-    if (!busy) return;
-    const timer = window.setInterval(() => setTick((value) => value + 1), 5000);
-    return () => window.clearInterval(timer);
-  }, [busy]);
 
   // busy が描かれたら見張りを解く（止めた直後の作り直しは通す）
   useEffect(() => {
