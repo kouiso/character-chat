@@ -26,6 +26,8 @@ export const v2ConversationTable = sqliteTable(
       .notNull()
       .references(() => characterTable.id),
     title: text("title").notNull().default(""),
+    // 利用者が決めた「ふたりの関係」（#305）。"" は決めていない。
+    relation: text("relation").notNull().default(""),
     threadId: text("thread_id").notNull(),
     promptVersion: text("prompt_version").notNull(),
     // 会話開始時のキャラ版を固定する。旧会話は NULL のまま character 行を使う。
@@ -632,9 +634,8 @@ export const v2ClipTable = sqliteTable(
   {
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
-    characterId: text("character_id")
-      .notNull()
-      .references(() => characterTable.id),
+    // キャラを消してもクリップは残すので FK は付けない（#309）。居ない子は「削除された子」と出す
+    characterId: text("character_id").notNull(),
     // first-frame にした v2_image_generation 行。元画像・プロンプトはそっちが正本。
     sourceGenerationId: text("source_generation_id"),
     taskId: text("task_id"),

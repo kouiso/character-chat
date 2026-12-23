@@ -55,7 +55,10 @@ const renderScreen = async (characters: MyCharacter[]) => {
 
 describe("MyScreen の解除", () => {
   beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ deleted: true })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ deleted: true, conversations: [] })),
+    );
   });
   afterEach(() => {
     cleanup();
@@ -73,7 +76,7 @@ describe("MyScreen の解除", () => {
     expect(entry).not.toBeNull();
 
     fireEvent.click(entry as Element);
-    fireEvent.click(screen.getByRole("button", { name: "全部消す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "削除する" }));
 
     await waitFor(() => {
       expect(vi.mocked(fetch)).toHaveBeenCalledWith(`/api/characters/${target.id}`, {
@@ -87,20 +90,20 @@ describe("MyScreen の解除", () => {
   });
 
   it("失敗した時は行が残りエラーが出る", async () => {
-    vi.mocked(fetch).mockResolvedValue(
-      Response.json({ message: "消せませんでした。" }, { status: 500 }),
+    vi.mocked(fetch).mockImplementation(async (_input, init) =>
+      init?.method === "DELETE"
+        ? Response.json({ message: "x" }, { status: 500 })
+        : Response.json({ conversations: [] }),
     );
     const target = character({ name: "消えない子" });
     await renderScreen([target]);
 
     const row = screen.getByText("消えない子").closest(".v2-my-char-row");
     fireEvent.click(row!.querySelector(".v2-profile-delete-entry") as Element);
-    fireEvent.click(screen.getByRole("button", { name: "全部消す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "削除する" }));
 
-    await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toContain("消せませんでした。");
-    });
-    expect(screen.getByText("消えない子")).toBeDefined();
+    expect((await screen.findByRole("alert")).textContent).toContain("キャラは残っています。");
+    expect(screen.getByText("消えない子", { selector: ".v2-my-char-row *" })).toBeDefined();
   });
 
   it("編集できない子には解除を出さない", async () => {

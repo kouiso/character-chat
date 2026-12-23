@@ -3,6 +3,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { useMessageMarks } from "../hook/use-message-marks";
 import { bubbleReplyKey, useChatVoice } from "../hook/use-chat-voice";
+import { useTalkFooterHeight } from "../hook/use-talk-footer-height";
 import type { SendOutcome } from "../hook/use-voice-call";
 import { runBranchAction } from "../lib/branch";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
@@ -42,17 +43,17 @@ import {
 import { followTurn } from "../lib/turn-stream";
 import { playVoiceText, type VoicePlayback, type VoiceResult } from "../lib/tts";
 import { shortCharacterName } from "../lib/character-name";
+import { saveConversationMeta } from "../lib/conversation-meta-client";
 
 import { BranchControls } from "./branch-controls";
 import { BookmarkPanel } from "./bookmark-panel";
-import { ConversationDeleteButton } from "./conversation-delete-button";
+import { showToastAfterReload } from "../lib/toast";
 import { ConversationForeshadowPanel } from "./chat-foreshadow";
 import { ChatHeaderControls } from "./chat-header-controls";
 import { ChatImage } from "./chat-image";
 import { ChatMessage, ChatMessageText } from "./chat-message";
 import { ChatMessageLog, type ChatMessageLogHandle } from "./chat-message-log";
 import { LearnedMemoryLink } from "./learned-memory-link";
-import { GalleryPanel } from "./gallery-panel";
 import { LedgerPanel } from "./ledger-panel";
 import { MessageActions } from "./message-actions";
 import { ChatChoiceChips } from "./chat-choice-chips";
@@ -71,11 +72,11 @@ import { VoiceErrorCard } from "./voice-error-card";
 import { VoiceStatusBar } from "./voice-status-bar";
 import { CallScreen, type CallScreenProps } from "./call-screen";
 import { TalkIcon } from "./talk-icon";
-import { TalkSheet } from "./talk-sheet";
-import { StartSheet, composeStartText, type StartChoice } from "./start-sheet";
+import { StartSheet, composeStartText, relationFromStart, type StartChoice } from "./start-sheet";
 import { TalkSceneBar } from "./talk-scene-bar";
 import { TalkMood } from "./talk-mood";
-import { ProactiveToggle } from "./proactive-toggle";
+import { TalkMenuSheet } from "./talk-menu-sheet";
+import { useTalkRestart } from "./talk-restart";
 import { ReferenceImagePicker, type ReferenceImageValue } from "./reference-image-picker";
 import "./talk-screen.css";
 
@@ -98,6 +99,8 @@ export type ChatViewProps = {
   initialConversationId?: string;
   newConversationKey?: string;
   storyId?: string;
+  // 「はじめから話す」で新しい会話へ移る手段。移れなければ reject する。
+  onRestart?: () => Promise<void>;
   // 燈デザイン「持つ手」（板 TalkLeft）。左は送信・止めると「＋」を左右入れ替える。
   handedness?: "right" | "left";
   // 返答スタイル「選択肢」では、返事の候補の入切とは別に返事のあとへ選択肢を出す。
@@ -627,8 +630,9 @@ const ChatFooter = ({
   const [trayOpen, setTrayOpen] = useState(false);
   const overLimit = input.length > MAX_MESSAGE_LENGTH;
   const canSend = composerCanSubmit({ phase, busy, imageBusy, pending, input, overLimit });
+  const footerRef = useTalkFooterHeight();
   return (
-    <div className="v2-talk-footer">
+    <div className="v2-talk-footer" ref={footerRef}>
       {rewoundFrom !== null && (
         <div className="v2-branch-restore">
           <button type="button" onClick={() => void onRestoreRewound()} disabled={busy}>
@@ -875,54 +879,16 @@ const AssistantAvatar = ({ name, avatar }: { name: string; avatar?: string | nul
   </span>
 );
 
-// ≡ メニューのシート（TalkMenu の入口分）。会話の削除だけここで完結させ、
-// 題の変更など残りの板合わせは別 PR。
-const TalkMenuSheet = ({
-  characterId,
-  characterName,
-  getConversationId,
-  onJumpToMessage,
-  onChanged,
-  onDeleted,
-  onClose,
-}: {
-  characterId: string;
-  characterName: string;
-  getConversationId: () => string | null;
-  onJumpToMessage: (messageId: string, turn: number) => void;
-  onChanged: () => void;
-  onDeleted: () => void;
-  onClose: () => void;
-}) => (
-  <TalkSheet title="メニュー" onClose={onClose}>
-    <p className="v2-talk-caption">{characterName}との設定</p>
-    <ProactiveToggle characterId={characterId} />
-    <a
-      className="v2-talk-menu-row"
-      href={`/chat/${encodeURIComponent(characterId)}?newChat=${crypto.randomUUID()}`}
-    >
-      新しい会話
-    </a>
-    <a className="v2-talk-menu-row" href={`/chat/${encodeURIComponent(characterId)}/memory`}>
-      記憶
-    </a>
-    <a className="v2-talk-menu-row" href={`/chat/${encodeURIComponent(characterId)}/documents`}>
-      資料
-    </a>
-    <GalleryPanel
-      characterId={characterId}
-      getConversationId={getConversationId}
-      onJumpToMessage={onJumpToMessage}
-      onChanged={onChanged}
-    />
-    <ConversationDeleteButton
-      characterId={characterId}
-      characterName={characterName}
-      conversationId={getConversationId()}
-      onDeleted={onDeleted}
-    />
-  </TalkSheet>
-);
+// 始まり方で選んだ関係・立場を、この会話の「ふたりの関係」の最初の値にする。
+// 失敗しても会話は始まっていて、メニューから入れ直せるので、始まりは止めない。
+const rememberStartRelation = (
+  characterId: string,
+  conversationId: string | null,
+  relation: string,
+) => {
+  if (!conversationId || !relation) return;
+  void saveConversationMeta(characterId, conversationId, { relation }).catch(() => undefined);
+};
 
 const TalkBack = ({ slot }: { slot?: React.ReactNode }) =>
   slot ?? (
@@ -1037,6 +1003,7 @@ const ChatViewInner = ({
   initialConversationId,
   newConversationKey,
   storyId,
+  onRestart,
   handedness = "right",
   replyStyle,
   callOpen,
@@ -2014,6 +1981,7 @@ const ChatViewInner = ({
       phase === "rejected" ||
       phase === "offline";
     if (outcome === "sent" && !startFailed) {
+      rememberStartRelation(characterId, conversationId.current, relationFromStart(choice));
       setStartOpen(false);
       return true;
     }
@@ -2153,6 +2121,7 @@ const ChatViewInner = ({
     setShowInner(readShowInner());
   }, []);
   const [menuOpen, setMenuOpen] = useState(false);
+  const talkRestart = useTalkRestart(characterId, onRestart);
   // 返事の候補の入切（板 TalkTray「この会話」カードの行）。切った選択は端末へ残す。
   const [suggestOn, setSuggestOn] = useState(() => readSuggestOn(characterId));
   const toggleSuggest = () => {
@@ -2267,13 +2236,18 @@ const ChatViewInner = ({
         <TalkMenuSheet
           characterId={characterId}
           characterName={characterName}
-          getConversationId={() => conversationId.current}
+          conversationId={conversationId.current}
+          onRestart={() => {
+            setMenuOpen(false);
+            talkRestart.ask();
+          }}
           onJumpToMessage={jumpToMessage}
           onChanged={() => void reloadAfterGalleryChange()}
           onDeleted={() => {
             // 消した会話の画面へ残ると、履歴の読み直しや送信が 404/409 を追いかける。
             // 成功の板どおり一覧へ戻す。履歴を書き換える router 遷移より、保存済み状態を
             // 読み直す完全な遷移の方が確実なので location を使う。
+            showToastAfterReload("会話を削除しました");
             window.location.assign("/");
           }}
           onClose={() => setMenuOpen(false)}
@@ -2339,7 +2313,9 @@ const ChatViewInner = ({
         <ShowWhen when={stoppedNotice}>
           <StoppedMarker />
         </ShowWhen>
+        {talkRestart.card}
       </ChatMessageLog>
+      {talkRestart.sheet}
       <VoiceStatusBar
         state={voice.state}
         name={shortCharacterName(characterName)}

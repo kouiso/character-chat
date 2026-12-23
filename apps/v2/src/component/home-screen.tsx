@@ -3,6 +3,7 @@
 import { Link } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { conversationDisplayTitle } from "../lib/conversation-meta";
 
 import {
   AlertIcon,
@@ -162,7 +163,7 @@ const ChatContinuationRow = ({
         <span className="v2-home-continuation-preview">
           {conversation.lastMessage
             ? quoteLine(conversation.lastMessage)
-            : conversation.title || "無題の会話"}
+            : conversationDisplayTitle(conversation.title, character.name, conversation.createdAt)}
         </span>
       </span>
       <span className="v2-home-continuation-day">{formatHomeDay(conversation.updatedAt)}</span>

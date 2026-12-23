@@ -1,0 +1,233 @@
+/* メニューの行（板 TalkMenu）。札の中に 52px の行を線で区切って並べる。 */
+.v2-talk-menu-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin-bottom: var(--space-4);
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-talk-sheet .v2-talk-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--height-setting-row);
+  margin: 0;
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+}
+
+.v2-talk-sheet .v2-talk-menu-item + .v2-talk-menu-item {
+  box-shadow: var(--edge-top);
+}
+
+.v2-talk-sheet .v2-talk-menu-item:disabled {
+  color: var(--color-text-sub);
+}
+
+.v2-talk-sheet .v2-talk-menu-item[aria-pressed="true"] {
+  font-weight: 700;
+}
+
+.v2-talk-menu-label {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 長い関係や名前は 1 行で省略する */
+.v2-talk-menu-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-sub);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-talk-menu-item svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--color-text-sub);
+}
+
+.v2-talk-menu-item[aria-pressed="true"] svg {
+  margin-left: auto;
+  color: var(--color-peach);
+}
+
+.v2-talk-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-talk-form .v2-talk-menu-card {
+  margin-bottom: var(--space-3);
+}
+
+.v2-talk-form label {
+  padding: 0 var(--space-1) var(--space-2);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+}
+
+.v2-talk-sheet .v2-talk-form input {
+  box-sizing: border-box;
+  height: var(--height-input);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-well-border);
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  color: var(--color-text);
+  font-size: var(--text-body-size);
+}
+
+.v2-talk-sheet .v2-talk-form input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.v2-talk-form-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-1) 0;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-talk-form-error,
+.v2-talk-form-block {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-1) 0;
+  color: var(--color-danger);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-talk-form-error svg,
+.v2-talk-form-failure svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.v2-talk-form-failure {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-talk-form-failure > svg {
+  margin-top: var(--space-1);
+  color: var(--color-danger);
+}
+
+.v2-talk-form-failure > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+}
+
+.v2-talk-form-failure > span > span + span {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-talk-form-failure button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--height-touch);
+  border: 0;
+  background: transparent;
+  color: var(--color-peach);
+}
+
+.v2-talk-sheet .v2-talk-form-save {
+  justify-content: center;
+  height: var(--height-fill-button);
+  margin-top: var(--space-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-peach);
+  box-shadow: var(--shadow-peach);
+  color: var(--color-on-peach);
+  font-size: var(--text-title-size);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-talk-sheet .v2-talk-form-save:disabled {
+  background: var(--gradient-surface);
+  box-shadow: none;
+  color: var(--color-text-sub);
+}
+
+/* トークの知らせは入力の帯のすぐ上（板 TalkMenu 8） */
+body:has(.v2-talk-footer) .v2-toast {
+  bottom: calc(var(--talk-footer-height, 0px) + var(--space-2));
+}
+
+/* 「会話を削除」は札の外の、消す色の文字とごみ箱（板 TalkMenu 1） */
+.v2-talk-sheet .v2-talk-menu-delete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--height-setting-row);
+  margin: 0;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-danger);
+  font-family: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+}
+
+.v2-talk-menu-delete svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

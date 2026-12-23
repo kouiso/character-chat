@@ -76,6 +76,7 @@ export {
   measureContextUsage,
   packSummaries,
   PERSONA_BLOCK_HEADER,
+  RELATION_BLOCK_HEADER,
   PROMPT_LAYER_BUDGET,
   PROMPT_TOTAL_CHARACTERS,
   PromptBudgetExceededError,

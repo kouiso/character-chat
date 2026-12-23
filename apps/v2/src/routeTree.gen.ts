@@ -24,6 +24,7 @@ import { Route as ApiBoardRouteImport } from './routes/api/board'
 import { Route as ApiCatalogRouteImport } from './routes/api/catalog'
 import { Route as ApiCharactersRouteImport } from './routes/api/characters'
 import { Route as ApiClipsRouteImport } from './routes/api/clips'
+import { Route as ApiConversationsRouteImport } from './routes/api/conversations'
 import { Route as ApiFollowsRouteImport } from './routes/api/follows'
 import { Route as ApiGroupsRouteImport } from './routes/api/groups'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -57,6 +58,7 @@ import { Route as ApiCharactersInterviewRouteImport } from './routes/api/charact
 import { Route as ApiChatIdRouteImport } from './routes/api/chat/$id'
 import { Route as ApiClipMediaIdRouteImport } from './routes/api/clip-media/$id'
 import { Route as ApiClipsIdRouteImport } from './routes/api/clips/$id'
+import { Route as ApiGroupsIdRouteImport } from './routes/api/groups/$id'
 import { Route as ApiMediaIdRouteImport } from './routes/api/media/$id'
 import { Route as ApiProactiveEnabledRouteImport } from './routes/api/proactive/enabled'
 import { Route as ApiPushSubscriptionsRouteImport } from './routes/api/push/subscriptions'
@@ -68,13 +70,14 @@ import { Route as CharactersIdVoiceRouteImport } from './routes/characters/$id_/
 import { Route as ChatIdAlbumRouteImport } from './routes/chat/$id_/album'
 import { Route as ChatIdDocumentsRouteImport } from './routes/chat/$id_/documents'
 import { Route as ChatIdMemoryRouteImport } from './routes/chat/$id_/memory'
-import { Route as StoriesIdReadRouteImport } from './routes/stories/$id/read'
+import { Route as StoriesIdReadRouteImport } from './routes/stories/$id_/read'
 import { Route as ApiCatalogIdCommentsRouteImport } from './routes/api/catalog/$id_/comments'
 import { Route as ApiCatalogIdFollowRouteImport } from './routes/api/catalog/$id_/follow'
 import { Route as ApiCatalogIdForkRouteImport } from './routes/api/catalog/$id_/fork'
 import { Route as ApiCatalogIdLikeRouteImport } from './routes/api/catalog/$id_/like'
 import { Route as ApiCatalogIdReactionsRouteImport } from './routes/api/catalog/$id_/reactions'
 import { Route as ApiCharactersIdAvatarRouteImport } from './routes/api/characters/$id_/avatar'
+import { Route as ApiCharactersIdConversationsRouteImport } from './routes/api/characters/$id_/conversations'
 import { Route as ApiCharactersIdDocumentsRouteImport } from './routes/api/characters/$id_/documents'
 import { Route as ApiCharactersIdKeepRouteImport } from './routes/api/characters/$id_/keep'
 import { Route as ApiCharactersIdLoreRouteImport } from './routes/api/characters/$id_/lore'
@@ -192,6 +195,11 @@ const ApiCharactersRoute = ApiCharactersRouteImport.update({
 const ApiClipsRoute = ApiClipsRouteImport.update({
   id: '/api/clips',
   path: '/api/clips',
+  getParentRoute: () => rootRouteImport,
+})
+const ApiConversationsRoute = ApiConversationsRouteImport.update({
+  id: '/api/conversations',
+  path: '/api/conversations',
   getParentRoute: () => rootRouteImport,
 })
 const ApiFollowsRoute = ApiFollowsRouteImport.update({
@@ -359,6 +367,11 @@ const ApiClipsIdRoute = ApiClipsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiClipsRoute,
 })
+const ApiGroupsIdRoute = ApiGroupsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiGroupsRoute,
+})
 const ApiMediaIdRoute = ApiMediaIdRouteImport.update({
   id: '/api/media/$id',
   path: '/api/media/$id',
@@ -415,9 +428,9 @@ const ChatIdMemoryRoute = ChatIdMemoryRouteImport.update({
   getParentRoute: () => rootRouteImport,
 })
 const StoriesIdReadRoute = StoriesIdReadRouteImport.update({
-  id: '/read',
-  path: '/read',
-  getParentRoute: () => StoriesIdRoute,
+  id: '/stories/$id_/read',
+  path: '/stories/$id/read',
+  getParentRoute: () => rootRouteImport,
 })
 const ApiCatalogIdCommentsRoute = ApiCatalogIdCommentsRouteImport.update({
   id: '/$id_/comments',
@@ -449,6 +462,12 @@ const ApiCharactersIdAvatarRoute = ApiCharactersIdAvatarRouteImport.update({
   path: '/$id/avatar',
   getParentRoute: () => ApiCharactersRoute,
 })
+const ApiCharactersIdConversationsRoute =
+  ApiCharactersIdConversationsRouteImport.update({
+    id: '/$id_/conversations',
+    path: '/$id/conversations',
+    getParentRoute: () => ApiCharactersRoute,
+  })
 const ApiCharactersIdDocumentsRoute =
   ApiCharactersIdDocumentsRouteImport.update({
     id: '/$id_/documents',
@@ -693,6 +712,7 @@ export interface FileRoutesByFullPath {
   '/api/catalog': typeof ApiCatalogRouteWithChildren
   '/api/characters': typeof ApiCharactersRouteWithChildren
   '/api/clips': typeof ApiClipsRouteWithChildren
+  '/api/conversations': typeof ApiConversationsRoute
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
@@ -708,7 +728,7 @@ export interface FileRoutesByFullPath {
   '/chat/$id': typeof ChatIdRoute
   '/clips/new': typeof ClipsNewRoute
   '/groups/$id': typeof GroupsIdRoute
-  '/stories/$id': typeof StoriesIdRouteWithChildren
+  '/stories/$id': typeof StoriesIdRoute
   '/groups/': typeof GroupsIndexRoute
   '/stories/': typeof StoriesIndexRoute
   '/api/admin/character-check': typeof ApiAdminCharacterCheckRoute
@@ -726,6 +746,7 @@ export interface FileRoutesByFullPath {
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
+  '/api/groups/$id': typeof ApiGroupsIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/proactive/enabled': typeof ApiProactiveEnabledRoute
   '/api/push/subscriptions': typeof ApiPushSubscriptionsRoute
@@ -744,6 +765,7 @@ export interface FileRoutesByFullPath {
   '/api/catalog/$id/like': typeof ApiCatalogIdLikeRoute
   '/api/catalog/$id/reactions': typeof ApiCatalogIdReactionsRoute
   '/api/characters/$id/avatar': typeof ApiCharactersIdAvatarRoute
+  '/api/characters/$id/conversations': typeof ApiCharactersIdConversationsRoute
   '/api/characters/$id/documents': typeof ApiCharactersIdDocumentsRouteWithChildren
   '/api/characters/$id/keep': typeof ApiCharactersIdKeepRoute
   '/api/characters/$id/lore': typeof ApiCharactersIdLoreRouteWithChildren
@@ -804,6 +826,7 @@ export interface FileRoutesByTo {
   '/api/catalog': typeof ApiCatalogRouteWithChildren
   '/api/characters': typeof ApiCharactersRouteWithChildren
   '/api/clips': typeof ApiClipsRouteWithChildren
+  '/api/conversations': typeof ApiConversationsRoute
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
@@ -819,7 +842,7 @@ export interface FileRoutesByTo {
   '/chat/$id': typeof ChatIdRoute
   '/clips/new': typeof ClipsNewRoute
   '/groups/$id': typeof GroupsIdRoute
-  '/stories/$id': typeof StoriesIdRouteWithChildren
+  '/stories/$id': typeof StoriesIdRoute
   '/groups': typeof GroupsIndexRoute
   '/stories': typeof StoriesIndexRoute
   '/api/admin/character-check': typeof ApiAdminCharacterCheckRoute
@@ -837,6 +860,7 @@ export interface FileRoutesByTo {
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
+  '/api/groups/$id': typeof ApiGroupsIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/proactive/enabled': typeof ApiProactiveEnabledRoute
   '/api/push/subscriptions': typeof ApiPushSubscriptionsRoute
@@ -855,6 +879,7 @@ export interface FileRoutesByTo {
   '/api/catalog/$id/like': typeof ApiCatalogIdLikeRoute
   '/api/catalog/$id/reactions': typeof ApiCatalogIdReactionsRoute
   '/api/characters/$id/avatar': typeof ApiCharactersIdAvatarRoute
+  '/api/characters/$id/conversations': typeof ApiCharactersIdConversationsRoute
   '/api/characters/$id/documents': typeof ApiCharactersIdDocumentsRouteWithChildren
   '/api/characters/$id/keep': typeof ApiCharactersIdKeepRoute
   '/api/characters/$id/lore': typeof ApiCharactersIdLoreRouteWithChildren
@@ -916,6 +941,7 @@ export interface FileRoutesById {
   '/api/catalog': typeof ApiCatalogRouteWithChildren
   '/api/characters': typeof ApiCharactersRouteWithChildren
   '/api/clips': typeof ApiClipsRouteWithChildren
+  '/api/conversations': typeof ApiConversationsRoute
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
@@ -931,7 +957,7 @@ export interface FileRoutesById {
   '/chat/$id': typeof ChatIdRoute
   '/clips_/new': typeof ClipsNewRoute
   '/groups/$id': typeof GroupsIdRoute
-  '/stories/$id': typeof StoriesIdRouteWithChildren
+  '/stories/$id': typeof StoriesIdRoute
   '/groups/': typeof GroupsIndexRoute
   '/stories/': typeof StoriesIndexRoute
   '/api/admin/character-check': typeof ApiAdminCharacterCheckRoute
@@ -949,6 +975,7 @@ export interface FileRoutesById {
   '/api/chat/$id': typeof ApiChatIdRoute
   '/api/clip-media/$id': typeof ApiClipMediaIdRoute
   '/api/clips/$id': typeof ApiClipsIdRoute
+  '/api/groups/$id': typeof ApiGroupsIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/proactive/enabled': typeof ApiProactiveEnabledRoute
   '/api/push/subscriptions': typeof ApiPushSubscriptionsRoute
@@ -960,13 +987,14 @@ export interface FileRoutesById {
   '/chat/$id_/album': typeof ChatIdAlbumRoute
   '/chat/$id_/documents': typeof ChatIdDocumentsRoute
   '/chat/$id_/memory': typeof ChatIdMemoryRoute
-  '/stories/$id/read': typeof StoriesIdReadRoute
+  '/stories/$id_/read': typeof StoriesIdReadRoute
   '/api/catalog/$id_/comments': typeof ApiCatalogIdCommentsRouteWithChildren
   '/api/catalog/$id_/follow': typeof ApiCatalogIdFollowRoute
   '/api/catalog/$id_/fork': typeof ApiCatalogIdForkRoute
   '/api/catalog/$id_/like': typeof ApiCatalogIdLikeRoute
   '/api/catalog/$id_/reactions': typeof ApiCatalogIdReactionsRoute
   '/api/characters/$id_/avatar': typeof ApiCharactersIdAvatarRoute
+  '/api/characters/$id_/conversations': typeof ApiCharactersIdConversationsRoute
   '/api/characters/$id_/documents': typeof ApiCharactersIdDocumentsRouteWithChildren
   '/api/characters/$id_/keep': typeof ApiCharactersIdKeepRoute
   '/api/characters/$id_/lore': typeof ApiCharactersIdLoreRouteWithChildren
@@ -1029,6 +1057,7 @@ export interface FileRouteTypes {
     | '/api/catalog'
     | '/api/characters'
     | '/api/clips'
+    | '/api/conversations'
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
@@ -1062,6 +1091,7 @@ export interface FileRouteTypes {
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
+    | '/api/groups/$id'
     | '/api/media/$id'
     | '/api/proactive/enabled'
     | '/api/push/subscriptions'
@@ -1080,6 +1110,7 @@ export interface FileRouteTypes {
     | '/api/catalog/$id/like'
     | '/api/catalog/$id/reactions'
     | '/api/characters/$id/avatar'
+    | '/api/characters/$id/conversations'
     | '/api/characters/$id/documents'
     | '/api/characters/$id/keep'
     | '/api/characters/$id/lore'
@@ -1140,6 +1171,7 @@ export interface FileRouteTypes {
     | '/api/catalog'
     | '/api/characters'
     | '/api/clips'
+    | '/api/conversations'
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
@@ -1173,6 +1205,7 @@ export interface FileRouteTypes {
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
+    | '/api/groups/$id'
     | '/api/media/$id'
     | '/api/proactive/enabled'
     | '/api/push/subscriptions'
@@ -1191,6 +1224,7 @@ export interface FileRouteTypes {
     | '/api/catalog/$id/like'
     | '/api/catalog/$id/reactions'
     | '/api/characters/$id/avatar'
+    | '/api/characters/$id/conversations'
     | '/api/characters/$id/documents'
     | '/api/characters/$id/keep'
     | '/api/characters/$id/lore'
@@ -1251,6 +1285,7 @@ export interface FileRouteTypes {
     | '/api/catalog'
     | '/api/characters'
     | '/api/clips'
+    | '/api/conversations'
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
@@ -1284,6 +1319,7 @@ export interface FileRouteTypes {
     | '/api/chat/$id'
     | '/api/clip-media/$id'
     | '/api/clips/$id'
+    | '/api/groups/$id'
     | '/api/media/$id'
     | '/api/proactive/enabled'
     | '/api/push/subscriptions'
@@ -1295,13 +1331,14 @@ export interface FileRouteTypes {
     | '/chat/$id_/album'
     | '/chat/$id_/documents'
     | '/chat/$id_/memory'
-    | '/stories/$id/read'
+    | '/stories/$id_/read'
     | '/api/catalog/$id_/comments'
     | '/api/catalog/$id_/follow'
     | '/api/catalog/$id_/fork'
     | '/api/catalog/$id_/like'
     | '/api/catalog/$id_/reactions'
     | '/api/characters/$id_/avatar'
+    | '/api/characters/$id_/conversations'
     | '/api/characters/$id_/documents'
     | '/api/characters/$id_/keep'
     | '/api/characters/$id_/lore'
@@ -1363,6 +1400,7 @@ export interface RootRouteChildren {
   ApiCatalogRoute: typeof ApiCatalogRouteWithChildren
   ApiCharactersRoute: typeof ApiCharactersRouteWithChildren
   ApiClipsRoute: typeof ApiClipsRouteWithChildren
+  ApiConversationsRoute: typeof ApiConversationsRoute
   ApiFollowsRoute: typeof ApiFollowsRoute
   ApiGroupsRoute: typeof ApiGroupsRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
@@ -1378,7 +1416,7 @@ export interface RootRouteChildren {
   ChatIdRoute: typeof ChatIdRoute
   ClipsNewRoute: typeof ClipsNewRoute
   GroupsIdRoute: typeof GroupsIdRoute
-  StoriesIdRoute: typeof StoriesIdRouteWithChildren
+  StoriesIdRoute: typeof StoriesIdRoute
   GroupsIndexRoute: typeof GroupsIndexRoute
   StoriesIndexRoute: typeof StoriesIndexRoute
   ApiAdminCharacterCheckRoute: typeof ApiAdminCharacterCheckRoute
@@ -1400,6 +1438,7 @@ export interface RootRouteChildren {
   ChatIdAlbumRoute: typeof ChatIdAlbumRoute
   ChatIdDocumentsRoute: typeof ChatIdDocumentsRoute
   ChatIdMemoryRoute: typeof ChatIdMemoryRoute
+  StoriesIdReadRoute: typeof StoriesIdReadRoute
   ApiChatIdBranchRoute: typeof ApiChatIdBranchRoute
   ApiChatIdBranchOptionsRoute: typeof ApiChatIdBranchOptionsRoute
   ApiChatIdComicRoute: typeof ApiChatIdComicRoute
@@ -1524,6 +1563,13 @@ declare module '@tanstack/react-router' {
       path: '/api/clips'
       fullPath: '/api/clips'
       preLoaderRoute: typeof ApiClipsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/conversations': {
+      id: '/api/conversations'
+      path: '/api/conversations'
+      fullPath: '/api/conversations'
+      preLoaderRoute: typeof ApiConversationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/follows': {
@@ -1757,6 +1803,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiClipsIdRouteImport
       parentRoute: typeof ApiClipsRoute
     }
+    '/api/groups/$id': {
+      id: '/api/groups/$id'
+      path: '/$id'
+      fullPath: '/api/groups/$id'
+      preLoaderRoute: typeof ApiGroupsIdRouteImport
+      parentRoute: typeof ApiGroupsRoute
+    }
     '/api/media/$id': {
       id: '/api/media/$id'
       path: '/api/media/$id'
@@ -1834,12 +1887,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatIdMemoryRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/stories/$id/read': {
-      id: '/stories/$id/read'
-      path: '/read'
+    '/stories/$id_/read': {
+      id: '/stories/$id_/read'
+      path: '/stories/$id/read'
       fullPath: '/stories/$id/read'
       preLoaderRoute: typeof StoriesIdReadRouteImport
-      parentRoute: typeof StoriesIdRoute
+      parentRoute: typeof rootRouteImport
     }
     '/api/catalog/$id_/comments': {
       id: '/api/catalog/$id_/comments'
@@ -1881,6 +1934,13 @@ declare module '@tanstack/react-router' {
       path: '/$id/avatar'
       fullPath: '/api/characters/$id/avatar'
       preLoaderRoute: typeof ApiCharactersIdAvatarRouteImport
+      parentRoute: typeof ApiCharactersRoute
+    }
+    '/api/characters/$id_/conversations': {
+      id: '/api/characters/$id_/conversations'
+      path: '/$id/conversations'
+      fullPath: '/api/characters/$id/conversations'
+      preLoaderRoute: typeof ApiCharactersIdConversationsRouteImport
       parentRoute: typeof ApiCharactersRoute
     }
     '/api/characters/$id_/documents': {
@@ -2293,6 +2353,7 @@ interface ApiCharactersRouteChildren {
   ApiCharactersDraftRoute: typeof ApiCharactersDraftRoute
   ApiCharactersInterviewRoute: typeof ApiCharactersInterviewRoute
   ApiCharactersIdAvatarRoute: typeof ApiCharactersIdAvatarRoute
+  ApiCharactersIdConversationsRoute: typeof ApiCharactersIdConversationsRoute
   ApiCharactersIdDocumentsRoute: typeof ApiCharactersIdDocumentsRouteWithChildren
   ApiCharactersIdKeepRoute: typeof ApiCharactersIdKeepRoute
   ApiCharactersIdLoreRoute: typeof ApiCharactersIdLoreRouteWithChildren
@@ -2310,6 +2371,7 @@ const ApiCharactersRouteChildren: ApiCharactersRouteChildren = {
   ApiCharactersDraftRoute: ApiCharactersDraftRoute,
   ApiCharactersInterviewRoute: ApiCharactersInterviewRoute,
   ApiCharactersIdAvatarRoute: ApiCharactersIdAvatarRoute,
+  ApiCharactersIdConversationsRoute: ApiCharactersIdConversationsRoute,
   ApiCharactersIdDocumentsRoute: ApiCharactersIdDocumentsRouteWithChildren,
   ApiCharactersIdKeepRoute: ApiCharactersIdKeepRoute,
   ApiCharactersIdLoreRoute: ApiCharactersIdLoreRouteWithChildren,
@@ -2341,10 +2403,12 @@ const ApiClipsRouteWithChildren = ApiClipsRoute._addFileChildren(
 )
 
 interface ApiGroupsRouteChildren {
+  ApiGroupsIdRoute: typeof ApiGroupsIdRoute
   ApiGroupsIdMessagesRoute: typeof ApiGroupsIdMessagesRoute
 }
 
 const ApiGroupsRouteChildren: ApiGroupsRouteChildren = {
+  ApiGroupsIdRoute: ApiGroupsIdRoute,
   ApiGroupsIdMessagesRoute: ApiGroupsIdMessagesRoute,
 }
 
@@ -2403,18 +2467,6 @@ const ApiStoriesRouteWithChildren = ApiStoriesRoute._addFileChildren(
   ApiStoriesRouteChildren,
 )
 
-interface StoriesIdRouteChildren {
-  StoriesIdReadRoute: typeof StoriesIdReadRoute
-}
-
-const StoriesIdRouteChildren: StoriesIdRouteChildren = {
-  StoriesIdReadRoute: StoriesIdReadRoute,
-}
-
-const StoriesIdRouteWithChildren = StoriesIdRoute._addFileChildren(
-  StoriesIdRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AlbumRoute: AlbumRoute,
@@ -2431,6 +2483,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCatalogRoute: ApiCatalogRouteWithChildren,
   ApiCharactersRoute: ApiCharactersRouteWithChildren,
   ApiClipsRoute: ApiClipsRouteWithChildren,
+  ApiConversationsRoute: ApiConversationsRoute,
   ApiFollowsRoute: ApiFollowsRoute,
   ApiGroupsRoute: ApiGroupsRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,
@@ -2446,7 +2499,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChatIdRoute: ChatIdRoute,
   ClipsNewRoute: ClipsNewRoute,
   GroupsIdRoute: GroupsIdRoute,
-  StoriesIdRoute: StoriesIdRouteWithChildren,
+  StoriesIdRoute: StoriesIdRoute,
   GroupsIndexRoute: GroupsIndexRoute,
   StoriesIndexRoute: StoriesIndexRoute,
   ApiAdminCharacterCheckRoute: ApiAdminCharacterCheckRoute,
@@ -2468,6 +2521,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChatIdAlbumRoute: ChatIdAlbumRoute,
   ChatIdDocumentsRoute: ChatIdDocumentsRoute,
   ChatIdMemoryRoute: ChatIdMemoryRoute,
+  StoriesIdReadRoute: StoriesIdReadRoute,
   ApiChatIdBranchRoute: ApiChatIdBranchRoute,
   ApiChatIdBranchOptionsRoute: ApiChatIdBranchOptionsRoute,
   ApiChatIdComicRoute: ApiChatIdComicRoute,

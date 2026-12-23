@@ -476,8 +476,8 @@ describe("ChatView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
     fireEvent.click(screen.getByRole("button", { name: "画像履歴" }));
-    fireEvent.click(await screen.findByRole("button", { name: "消す" }));
-    fireEvent.click(screen.getByRole("button", { name: "本当に消す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
 
     await screen.findByText("この会話で生成した画像はまだありません。");
     expect(screen.getByRole("button", { name: "前の発言を読む" })).toBeInTheDocument();
@@ -3242,6 +3242,28 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
     await waitFor(() => expect(screen.queryByText("始まり方を選ぶ")).toBeNull());
     // 1 回の「話す」で送る初手は 1 つだけ。
     expect(posts).toHaveLength(1);
+  });
+
+  it("選んだ始まり方の関係を、会話の「ふたりの関係」の最初の値にする", async () => {
+    const patches: string[] = [];
+    stubChatFetch([]);
+    const inner = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method === "PATCH") {
+        patches.push(`${String(url)} ${String(init.body)}`);
+        return Response.json({});
+      }
+      if (!inner) throw new Error("fetch の身代わりが無い");
+      return inner(url, init);
+    });
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toContain("/api/chat/a/conversation?conversationId=");
+    expect(patches[0]).toContain('{"relation":"初めて会う人"}');
   });
 
   it("ふつうに話しかける: シートは閉じるが初手は送らない", async () => {

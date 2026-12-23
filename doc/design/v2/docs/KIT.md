@@ -74,6 +74,7 @@
 | タブの根の画面の題（つくる・アルバム・マイ・出会うの一覧） | `'Zen Kaku Gothic New', sans-serif` | 22/30 | 700 | 0.04em | `font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: 0.04em` |
 | 題・主ボタン・節の見出し | `'Zen Kaku Gothic New', sans-serif` | 16/24 | 700 | 0.06em（節の見出しは 0.04em） | `font-size: 16px; line-height: 24px; font-weight: 700; letter-spacing: 0.06em` |
 | 本文（セリフ・地の文・自分の発言・説明・設定の行） | 同上 | 16/28 | 500 | 0.02em | `font-size: 16px; line-height: 28px; font-weight: 500; letter-spacing: 0.02em` |
+| 長く読む本文（リーダーの章） | 同上 | 16/32 | 500 | 0.02em | `font-size: 16px; line-height: 32px; font-weight: 500; letter-spacing: 0.02em` |
 | ボタン・行の名前・選んだ物 | 同上 | 15/20 | 700 | 0.04em | `font-size: 15px; line-height: 20px; font-weight: 700; letter-spacing: 0.04em` |
 | 静かなボタン・返事の候補・トレーの行 | 同上 | 15/20 | 500 | 0.02em | `font-size: 15px; line-height: 20px; font-weight: 500; letter-spacing: 0.02em` |
 | ひとこと・日時・値・見出しのラベル・補足 | 同上 | 13/20 | 500 | 0.02em | `font-size: 13px; line-height: 20px; font-weight: 500; letter-spacing: 0.02em` |

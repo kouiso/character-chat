@@ -637,6 +637,43 @@ describe("createTurnGraph", () => {
     }
   });
 
+  const relationRun = async (extra: { relation?: string; userPersona?: string }) => {
+    const store = createMemoryTurnStore();
+    const graph = createTurnGraph({
+      model: new FakeListChatModel({ responses: [VALID_XML, VALID_XML_SECOND] }),
+      store,
+      extendBelowRatio: 0,
+      ...extra,
+    });
+    await drain(
+      runTurn(
+        graph,
+        { conversationId: "conv-memory", userText: "こんにちは", character },
+        "conv-memory",
+      ),
+    );
+    return generationAt(store, 0);
+  };
+
+  test("ふたりの関係を入れていない会話の指示文は 1 文字も変わらない（#305）", async () => {
+    const without = await relationRun({ userPersona: "朝型" });
+    const empty = await relationRun({ userPersona: "朝型", relation: "" });
+    expect(empty.request).toEqual(without.request);
+    expect(empty.contextUsage).toEqual(without.contextUsage);
+    expect(JSON.stringify(empty.request)).not.toContain("ふたりの関係");
+  });
+
+  test("ふたりの関係は見出しと利用者の値だけを 1 塊で渡す（#305）", async () => {
+    const without = await relationRun({});
+    const withRelation = await relationRun({ relation: "となりの部屋の住人" });
+    expect(withRelation.request).toHaveLength(without.request.length + 1);
+    const block = "【ふたりの関係】\nとなりの部屋の住人";
+    expect(withRelation.request.filter((message) => message.content !== block)).toEqual(
+      without.request,
+    );
+    expect(withRelation.contextUsage?.relation).toBe(block.length);
+  });
+
   test("userPersona 未設定ではペルソナ塊のメッセージ自体を出さない", async () => {
     const store = createMemoryTurnStore();
     const graph = createTurnGraph({

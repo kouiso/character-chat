@@ -9,6 +9,7 @@ import { jstDateKey } from "../server/jst-date";
 
 import { MemoryAddSheet } from "./memory-add-sheet";
 import { MemoryDeleteSheet } from "./memory-delete-sheet";
+import { MemoryResetSheet } from "./memory-reset-sheet";
 import { MemoryEditSheet } from "./memory-edit-sheet";
 
 import "./memory-screen.css";
@@ -142,7 +143,8 @@ type SheetState =
   | { type: "add" }
   | { type: "edit"; memory: Memory }
   | { type: "delete"; memory: Memory }
-  // 「…」のシートの中身（会話/キャラの全削除）は RIT-196 の担当。ここは枠だけ。
+  | { type: "reset"; conversationId: string | null }
+  // 「…」のシート（この会話の記憶／すべての記憶の削除）
   | { type: "more" }
   | null;
 
@@ -218,8 +220,18 @@ const MemoryEmpty = ({ characterName, onAdd }: { characterName: string; onAdd: (
   </div>
 );
 
-// 「…」から出す枠（RIT-196 の本実装まで行は無効のまま据え置く）。
-const MoreSheet = ({ characterName, onClose }: { characterName: string; onClose: () => void }) => (
+// 「…」から出す枠。どちらの行も確かめを挟んでから消す。
+const MoreSheet = ({
+  characterName,
+  conversationId,
+  onReset,
+  onClose,
+}: {
+  characterName: string;
+  conversationId: string | null;
+  onReset: (conversationId: string | null) => void;
+  onClose: () => void;
+}) => (
   <div className="v2-memory-sheet-overlay" onClick={onClose}>
     <div
       className="v2-memory-sheet"
@@ -232,7 +244,13 @@ const MoreSheet = ({ characterName, onClose }: { characterName: string; onClose:
         <h2 className="v2-memory-sheet-title">記憶の削除</h2>
       </div>
       <div className="v2-memory-card">
-        <button type="button" className="v2-memory-row" aria-label="この会話の記憶を削除" disabled>
+        <button
+          type="button"
+          className="v2-memory-row"
+          aria-label="この会話の記憶を削除"
+          disabled={!conversationId}
+          onClick={() => onReset(conversationId)}
+        >
           <span className="v2-memory-row-body">
             <span className="v2-memory-row-text">この会話の記憶を削除</span>
           </span>
@@ -241,14 +259,16 @@ const MoreSheet = ({ characterName, onClose }: { characterName: string; onClose:
           type="button"
           className="v2-memory-row"
           aria-label={`${characterName}の記憶をすべて削除`}
-          disabled
+          onClick={() => onReset(null)}
         >
           <span className="v2-memory-row-body">
             <span className="v2-memory-row-text">{characterName}の記憶をすべて削除</span>
           </span>
         </button>
       </div>
-      <p className="v2-memory-note">この画面からは消えず、会話の本文にも残ります。</p>
+      <p className="v2-memory-note">
+        「すべて」は、{characterName}とのほかの会話で覚えた事も消します。
+      </p>
     </div>
   </div>
 );
@@ -472,6 +492,11 @@ export const MemoryScreen = ({
         onMissing={() => void load()}
         onDeleteRequest={(memory) => setSheet({ type: "delete", memory })}
         onDeleteCancel={(memory) => setSheet({ type: "edit", memory })}
+        onResetRequest={(scope) => setSheet({ type: "reset", conversationId: scope })}
+        onReset={() => {
+          setSheet(null);
+          void load();
+        }}
       />
 
       {toast && (
@@ -495,6 +520,41 @@ export const MemoryScreen = ({
   );
 };
 
+// まとめて消す側のシート（「…」の枠と、その確かめ）。
+const MemoryResetSheets = ({
+  sheet,
+  characterId,
+  characterName,
+  conversationId,
+  onResetRequest,
+  onReset,
+  onClose,
+}: {
+  sheet: Extract<SheetState, { type: "more" | "reset" }>;
+  characterId: string;
+  characterName: string;
+  conversationId: string | null;
+  onResetRequest: (conversationId: string | null) => void;
+  onReset: () => void;
+  onClose: () => void;
+}) =>
+  sheet.type === "more" ? (
+    <MoreSheet
+      characterName={characterName}
+      conversationId={conversationId}
+      onReset={onResetRequest}
+      onClose={onClose}
+    />
+  ) : (
+    <MemoryResetSheet
+      characterId={characterId}
+      characterName={characterName}
+      conversationId={sheet.conversationId}
+      onDone={onReset}
+      onClose={onClose}
+    />
+  );
+
 // 出し分けるシートの束（足す・書き換え・削除の確かめ・「…」の枠）。
 const MemorySheets = ({
   sheet,
@@ -508,6 +568,8 @@ const MemorySheets = ({
   onMissing,
   onDeleteRequest,
   onDeleteCancel,
+  onResetRequest,
+  onReset,
 }: {
   sheet: SheetState;
   characterId: string;
@@ -520,8 +582,11 @@ const MemorySheets = ({
   onMissing: () => void;
   onDeleteRequest: (memory: Memory) => void;
   onDeleteCancel: (memory: Memory) => void;
+  onResetRequest: (conversationId: string | null) => void;
+  onReset: () => void;
 }) => {
-  if (sheet?.type === "add") {
+  if (!sheet) return null;
+  if (sheet.type === "add") {
     return (
       <MemoryAddSheet
         characterId={characterId}
@@ -531,7 +596,7 @@ const MemorySheets = ({
       />
     );
   }
-  if (sheet?.type === "edit") {
+  if (sheet.type === "edit") {
     return (
       <MemoryEditSheet
         key={sheet.memory.id}
@@ -545,7 +610,7 @@ const MemorySheets = ({
       />
     );
   }
-  if (sheet?.type === "delete") {
+  if (sheet.type === "delete") {
     return (
       <MemoryDeleteSheet
         characterId={characterId}
@@ -555,10 +620,17 @@ const MemorySheets = ({
       />
     );
   }
-  if (sheet?.type === "more") {
-    return <MoreSheet characterName={characterName} onClose={onClose} />;
-  }
-  return null;
+  return (
+    <MemoryResetSheets
+      sheet={sheet}
+      characterId={characterId}
+      characterName={characterName}
+      conversationId={conversationId}
+      onResetRequest={onResetRequest}
+      onReset={onReset}
+      onClose={onClose}
+    />
+  );
 };
 
 // 閉じる確かめのシート（板 B・C 共通）。dirty な時だけ出す。

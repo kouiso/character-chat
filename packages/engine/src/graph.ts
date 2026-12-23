@@ -35,6 +35,7 @@ import {
   measureContextUsage,
   packSummaries,
   PERSONA_BLOCK_HEADER,
+  RELATION_BLOCK_HEADER,
   SUMMARY_BLOCK_HEADER,
 } from "./prompt-layer-budget";
 import {
@@ -345,6 +346,8 @@ export type TurnGraphDeps = {
   // RIT-30 ギャップ: キャラから見たユーザーの人物像。設定時だけコンテキスト 1 塊として
   // 履歴の直前へ差す（キャラの systemPrompt には混ぜん。保存プロンプト版も据え置き）。
   userPersona?: string;
+  // この会話で利用者が決めた「ふたりの関係」。空なら指示文に何も足さない。
+  relation?: string;
   // 巻き取り要約（RIT-72）。compose は有効な要約だけを読んであらすじ塊へ入れる。
   // 要約の生成はグラフの外（ChatRoom の要約の係）が担うので、ここでは読むだけ。
   summaryStore?: SummaryStore;
@@ -716,7 +719,16 @@ const buildContextBlocks = async (
   // ユーザーの人物像は会話履歴の直前。記憶や資料より新しい指示として読ませる。
   const foreshadowBlock = buildForeshadowBlock(state.foreshadowContext);
   const personaBlock = deps.userPersona ? PERSONA_BLOCK_HEADER + deps.userPersona : null;
-  return { summaryBlock, memoryBlock, documentsBlock, foreshadowBlock, personaBlock };
+  // 利用者が入れた値だけを見出し付きで渡す（扱い方の指示は足さない）。
+  const relationBlock = deps.relation ? RELATION_BLOCK_HEADER + deps.relation : null;
+  return {
+    summaryBlock,
+    memoryBlock,
+    documentsBlock,
+    foreshadowBlock,
+    personaBlock,
+    relationBlock,
+  };
 };
 
 // 全滅時は error イベントをここで流し、保存用の error 文字列を返す。
@@ -970,13 +982,26 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
           deps.contextBudget,
         );
         const budget = resolveContextBudget(deps.contextBudget);
-        const { summaryBlock, memoryBlock, documentsBlock, foreshadowBlock, personaBlock } =
-          await buildContextBlocks(state, deps, budget);
+        const {
+          summaryBlock,
+          memoryBlock,
+          documentsBlock,
+          foreshadowBlock,
+          personaBlock,
+          relationBlock,
+        } = await buildContextBlocks(state, deps, budget);
         const prompt: ComposedPrompt = {
           version: PROMPT_VERSION,
           system,
           messages: [
-            ...[summaryBlock, memoryBlock, documentsBlock, foreshadowBlock, personaBlock]
+            ...[
+              summaryBlock,
+              memoryBlock,
+              documentsBlock,
+              foreshadowBlock,
+              personaBlock,
+              relationBlock,
+            ]
               .filter((block): block is string => block !== null)
               .map((content) => ({ role: "user" as const, content })),
             ...messages,
@@ -990,6 +1015,7 @@ export const createTurnGraph = (deps: TurnGraphDeps) => {
             documents: documentsBlock,
             foreshadow: foreshadowBlock,
             persona: personaBlock,
+            relation: relationBlock,
           },
           budget,
           omittedHistoryMessages: omittedMessages,

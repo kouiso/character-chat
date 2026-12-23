@@ -23,6 +23,8 @@ import { getUserSettings } from "../../server/settings";
 
 const routeApi = getRouteApi("/chat/$id");
 
+class CharacterGoneError extends Error {}
+
 const ChatPage = () => {
   const { character, handedness, replyStyle } = routeApi.useLoaderData();
   const { conversationId, newChat, storyId, call } = routeApi.useSearch();
@@ -32,6 +34,12 @@ const ChatPage = () => {
     () => void navigate({ search: (prev) => ({ ...prev, call: undefined }), replace: true }),
     [navigate],
   );
+  // 移る前に子を読めることを確かめる。先に移ると、読めなかった時に今の会話の画面まで失う。
+  const restart = async () => {
+    const found = await getCharacter({ data: character.id });
+    if (!found) throw new CharacterGoneError();
+    await navigate({ search: { newChat: crypto.randomUUID() } });
+  };
   const callRoute = useCallRoute({
     call: call === true,
     push: () => void navigate({ search: (prev) => ({ ...prev, call: true }) }),
@@ -54,6 +62,7 @@ const ChatPage = () => {
         initialConversationId={conversationId}
         newConversationKey={newChat}
         storyId={storyId}
+        onRestart={restart}
         handedness={handedness}
         replyStyle={replyStyle}
         callOpen={callRoute.open}
