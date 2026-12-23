@@ -89,6 +89,7 @@ describe("クリップをつくる", () => {
     await show();
     pickCharacter();
     expect(screen.getByRole("status", { name: "読み込んでいます" })).toBeInTheDocument();
+    expect(screen.getByText("新しい順")).toBeInTheDocument();
   });
 
   it("この子の画像がまだ無い時: 話す先を出す", async () => {

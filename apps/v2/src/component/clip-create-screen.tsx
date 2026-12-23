@@ -169,7 +169,7 @@ const ImagePicker = (props: {
     <div className="v2-clip-field">
       <div className="v2-clip-label-row">
         <h2 className="v2-clip-label">もとにする画像</h2>
-        {props.images && props.images.length > 0 && (
+        {props.character && !props.failed && props.images?.length !== 0 && (
           <span className="v2-clip-label-note">新しい順</span>
         )}
       </div>
