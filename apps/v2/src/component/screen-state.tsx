@@ -126,13 +126,14 @@ export const useSlowFlag = (ms: number = SLOW_STATE_MS) => {
 };
 
 // 「ほかの画面」の頭。戻る 1 つだけ（題は読み込めた画面が出す）
-export const ScreenBackHeader = () => {
+export const ScreenBackHeader = ({ children }: { children?: React.ReactNode }) => {
   const router = useRouter();
   return (
     <header className="v2-back-header">
       <button type="button" aria-label="戻る" onClick={() => router.history.back()}>
         <BackIcon />
       </button>
+      {children}
     </header>
   );
 };

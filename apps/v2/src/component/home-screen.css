@@ -2,6 +2,7 @@
    値は design-token.css の変数だけ使う。 */
 
 .v2-home {
+  position: relative;
   min-height: 100%;
   display: flex;
   flex-direction: column;
@@ -66,7 +67,8 @@
   background: var(--gradient-image-edge);
 }
 
-/* 絵の上の札（不透明の濃い札＋影。半透明の面・絵上直文字は禁止） */
+/* 絵の上の札（不透明の濃い札＋影。半透明の面・絵上直文字は禁止）。
+   上の安全域は body が空けているので、ここでは足さない（右上の「設定」も同じ） */
 .v2-home-plate {
   position: absolute;
   left: var(--space-edge);
@@ -110,7 +112,8 @@
 /* 主役が居ない時（場だけある）はシートが上から始まるので空けて面を持たせる */
 .v2-home-sheet--top {
   flex: 1 0 auto;
-  padding-top: calc(24px + var(--safe-top, 0px));
+  /* 右上の「設定」の札が見出しの行の「履歴」に重ならない高さを空ける */
+  padding-top: calc(44px + var(--safe-top));
 }
 
 .v2-home-arrival {
@@ -195,24 +198,22 @@
   overflow: hidden;
 }
 
-/* 設定はホームの上段から1発で開く。主役の絵より先に指が届く場所へ置く */
-.v2-home-topbar {
-  display: flex;
-  justify-content: flex-end;
-  min-height: 44px;
-  align-items: center;
-}
-
-.v2-home-topbar--edge {
-  padding: 0 var(--space-gutter);
-}
-
+/* 板に無い「設定」の入口。右上の札にして、下の段組みを動かさない */
 .v2-home-settings {
+  position: absolute;
+  z-index: 1;
+  right: var(--space-edge);
+  top: var(--space-edge);
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  color: var(--color-text-sub);
+  height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  box-shadow: var(--shadow-plate);
+  color: var(--color-text);
   font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
   font-weight: 700;
   text-decoration: none;
 }
@@ -222,12 +223,13 @@
   margin-top: 16px;
 }
 
+/* 板に無い「新しい会話」の入口。新着の行の右端に置き、押せる高さは余白へはみ出させる */
 .v2-home-secondary {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   min-height: 44px;
-  margin-top: 8px;
+  margin: -12px 0 -12px auto;
+  padding-left: 12px;
   color: var(--color-peach);
   font-weight: 700;
   text-decoration: none;

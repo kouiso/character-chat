@@ -26,6 +26,19 @@ const useRetryHome = () => {
   };
 };
 
+// 帯の「もう一度」。圏外のまま取り直すと失敗の画面に入れ替わって中身が消えるので、
+// サーバに届く時だけ取り直す。
+const useRetryShownHome = () => {
+  const retry = useRetryHome();
+  return async () => {
+    const reachable = await fetch("/api/health", { cache: "no-store" }).then(
+      (response) => response.ok,
+      () => false,
+    );
+    if (reachable) retry();
+  };
+};
+
 // 読み込み中（骨組み）。長引いた時は帯、まだ何も出ていない時のオフラインは題つきの形
 const HomePendingState = () => {
   const online = useChatOnline();
@@ -47,7 +60,7 @@ const HomeErrorState = () => {
 const HomePage = () => {
   const { characters, conversations, groups } = routeApi.useLoaderData();
   const online = useChatOnline();
-  const retry = useRetryHome();
+  const retry = useRetryShownHome();
   const byId = new Map(characters.map((c) => [c.id, c]));
 
   // 「いつもの子」に留める枠はまだ無いので、いちばん新しく話した子を主役にする
@@ -88,7 +101,9 @@ const HomePage = () => {
       ) : (
         <HomeEmptyScreen />
       )}
-      {!online && <ScreenBand kind="alert" text="オフラインです" onRetry={retry} tab />}
+      {!online && (
+        <ScreenBand kind="alert" text="オフラインです" onRetry={() => void retry()} tab />
+      )}
     </div>
   );
 };
