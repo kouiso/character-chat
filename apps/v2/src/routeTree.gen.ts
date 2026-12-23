@@ -16,6 +16,7 @@ import { Route as CatalogRouteImport } from './routes/catalog'
 import { Route as ClipsRouteImport } from './routes/clips'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as DesignKitRouteImport } from './routes/design-kit'
+import { Route as HistoryRouteImport } from './routes/history'
 import { Route as MyRouteImport } from './routes/my'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -28,6 +29,7 @@ import { Route as ApiConversationsRouteImport } from './routes/api/conversations
 import { Route as ApiFollowsRouteImport } from './routes/api/follows'
 import { Route as ApiGroupsRouteImport } from './routes/api/groups'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiHistoryRouteImport } from './routes/api/history'
 import { Route as ApiSettingsRouteImport } from './routes/api/settings'
 import { Route as ApiStoriesRouteImport } from './routes/api/stories'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
@@ -157,6 +159,11 @@ const DesignKitRoute = DesignKitRouteImport.update({
   path: '/design-kit',
   getParentRoute: () => rootRouteImport,
 })
+const HistoryRoute = HistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
+  getParentRoute: () => rootRouteImport,
+})
 const MyRoute = MyRouteImport.update({
   id: '/my',
   path: '/my',
@@ -215,6 +222,11 @@ const ApiGroupsRoute = ApiGroupsRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+})
+const ApiHistoryRoute = ApiHistoryRouteImport.update({
+  id: '/api/history',
+  path: '/api/history',
   getParentRoute: () => rootRouteImport,
 })
 const ApiSettingsRoute = ApiSettingsRouteImport.update({
@@ -704,6 +716,7 @@ export interface FileRoutesByFullPath {
   '/clips': typeof ClipsRoute
   '/create': typeof CreateRoute
   '/design-kit': typeof DesignKitRoute
+  '/history': typeof HistoryRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/settings': typeof SettingsRoute
@@ -716,6 +729,7 @@ export interface FileRoutesByFullPath {
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
+  '/api/history': typeof ApiHistoryRoute
   '/api/settings': typeof ApiSettingsRoute
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
@@ -818,6 +832,7 @@ export interface FileRoutesByTo {
   '/clips': typeof ClipsRoute
   '/create': typeof CreateRoute
   '/design-kit': typeof DesignKitRoute
+  '/history': typeof HistoryRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/settings': typeof SettingsRoute
@@ -830,6 +845,7 @@ export interface FileRoutesByTo {
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
+  '/api/history': typeof ApiHistoryRoute
   '/api/settings': typeof ApiSettingsRoute
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
@@ -933,6 +949,7 @@ export interface FileRoutesById {
   '/clips': typeof ClipsRoute
   '/create': typeof CreateRoute
   '/design-kit': typeof DesignKitRoute
+  '/history': typeof HistoryRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/settings': typeof SettingsRoute
@@ -945,6 +962,7 @@ export interface FileRoutesById {
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
+  '/api/history': typeof ApiHistoryRoute
   '/api/settings': typeof ApiSettingsRoute
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
@@ -1049,6 +1067,7 @@ export interface FileRouteTypes {
     | '/clips'
     | '/create'
     | '/design-kit'
+    | '/history'
     | '/my'
     | '/notifications'
     | '/settings'
@@ -1061,6 +1080,7 @@ export interface FileRouteTypes {
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
+    | '/api/history'
     | '/api/settings'
     | '/api/stories'
     | '/api/tts'
@@ -1163,6 +1183,7 @@ export interface FileRouteTypes {
     | '/clips'
     | '/create'
     | '/design-kit'
+    | '/history'
     | '/my'
     | '/notifications'
     | '/settings'
@@ -1175,6 +1196,7 @@ export interface FileRouteTypes {
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
+    | '/api/history'
     | '/api/settings'
     | '/api/stories'
     | '/api/tts'
@@ -1277,6 +1299,7 @@ export interface FileRouteTypes {
     | '/clips'
     | '/create'
     | '/design-kit'
+    | '/history'
     | '/my'
     | '/notifications'
     | '/settings'
@@ -1289,6 +1312,7 @@ export interface FileRouteTypes {
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
+    | '/api/history'
     | '/api/settings'
     | '/api/stories'
     | '/api/tts'
@@ -1392,6 +1416,7 @@ export interface RootRouteChildren {
   ClipsRoute: typeof ClipsRoute
   CreateRoute: typeof CreateRoute
   DesignKitRoute: typeof DesignKitRoute
+  HistoryRoute: typeof HistoryRoute
   MyRoute: typeof MyRoute
   NotificationsRoute: typeof NotificationsRoute
   SettingsRoute: typeof SettingsRoute
@@ -1404,6 +1429,7 @@ export interface RootRouteChildren {
   ApiFollowsRoute: typeof ApiFollowsRoute
   ApiGroupsRoute: typeof ApiGroupsRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiHistoryRoute: typeof ApiHistoryRoute
   ApiSettingsRoute: typeof ApiSettingsRoute
   ApiStoriesRoute: typeof ApiStoriesRouteWithChildren
   ApiTtsRoute: typeof ApiTtsRoute
@@ -1509,6 +1535,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DesignKitRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/history': {
+      id: '/history'
+      path: '/history'
+      fullPath: '/history'
+      preLoaderRoute: typeof HistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/my': {
       id: '/my'
       path: '/my'
@@ -1591,6 +1624,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/history': {
+      id: '/api/history'
+      path: '/api/history'
+      fullPath: '/api/history'
+      preLoaderRoute: typeof ApiHistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/settings': {
@@ -2475,6 +2515,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClipsRoute: ClipsRoute,
   CreateRoute: CreateRoute,
   DesignKitRoute: DesignKitRoute,
+  HistoryRoute: HistoryRoute,
   MyRoute: MyRoute,
   NotificationsRoute: NotificationsRoute,
   SettingsRoute: SettingsRoute,
@@ -2487,6 +2528,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFollowsRoute: ApiFollowsRoute,
   ApiGroupsRoute: ApiGroupsRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,
+  ApiHistoryRoute: ApiHistoryRoute,
   ApiSettingsRoute: ApiSettingsRoute,
   ApiStoriesRoute: ApiStoriesRouteWithChildren,
   ApiTtsRoute: ApiTtsRoute,
