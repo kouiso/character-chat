@@ -50,6 +50,8 @@
   --color-initial-2: #1e3437;
   --color-initial-3: #3b2630;
   --color-initial-4: #38291c;
+  /* 居ない子の顔の代わりの札（板 Clips「削除された子」） */
+  --color-face-none: #242c45;
   /* シートの後ろの暗幕（半透明の唯一の例外・KIT 0） */
   --color-scrim: rgba(6, 8, 16, 0.6);
   --color-grabber: rgba(255, 255, 255, 0.24);

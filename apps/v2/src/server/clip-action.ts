@@ -1,4 +1,6 @@
 // クリップの中止・削除・失敗の知らせを閉じる・つくり直し。どれも user_id で絞る。
+import { describeError, logEvent } from "@v2/db";
+
 import { readInstruction, type StoredInstruction } from "./clip-instruction";
 import { startClipGeneration } from "./clip-generation";
 import { ImageGenerationError } from "./image-generation";
@@ -45,8 +47,13 @@ export const deleteClip = async (env: VideoEnv, userId: string, clipId: string):
   if (!row) throw notFound();
   if (!row.videoKey) return;
   // 行はもう消えている。ここで失敗を返すと「クリップは残っています」が嘘になる
-  await env.BUCKET.delete(row.videoKey).catch(() => {
-    console.error("clip video delete failed", row.videoKey);
+  await env.BUCKET.delete(row.videoKey).catch((error: unknown) => {
+    logEvent({
+      event: "video_generation_error",
+      level: "error",
+      reason: describeError(error),
+      generationId: clipId,
+    });
   });
 };
 
