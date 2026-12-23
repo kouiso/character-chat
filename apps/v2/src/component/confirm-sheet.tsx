@@ -55,7 +55,8 @@ export const ConfirmSheet = ({
       onClose={(event) => {
         event.stopPropagation();
         const dialog = ref.current;
-        if (!dialog?.isConnected) return;
+        // close の通知は後から届くので、開き直した後の分は聞き流す（開発時の二重実行）
+        if (!dialog?.isConnected || dialog.open) return;
         // Esc の連打は cancel を止めても閉じる事がある
         if (busy) dialog.showModal();
         else onDismiss();
