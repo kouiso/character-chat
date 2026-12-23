@@ -9,11 +9,7 @@ import {
 import { useCallback } from "react";
 import { z } from "zod";
 
-import {
-  ChatErrorState,
-  ChatLoadingState,
-  ChatUnavailableState,
-} from "../../component/chat-route-state";
+import { TalkRouteError, TalkRouteGone, TalkRouteLoading } from "../../component/talk-route-state";
 import { ChatView } from "../../component/chat-view";
 import { useCallRoute } from "../../hook/use-call-route";
 import { TalkIcon } from "../../component/talk-icon";
@@ -59,6 +55,7 @@ const ChatPage = () => {
         characterName={character.name}
         characterAvatar={avatarUrl(character.id, character.avatar)}
         characterGreeting={character.greeting}
+        characterTags={character.tags}
         initialConversationId={conversationId}
         newConversationKey={newChat}
         storyId={storyId}
@@ -93,8 +90,8 @@ export const Route = createFileRoute("/chat/$id")({
       replyStyle: settings?.replyStyle ?? ("normal" as const),
     };
   },
-  pendingComponent: ChatLoadingState,
-  errorComponent: ChatErrorState,
-  notFoundComponent: ChatUnavailableState,
+  pendingComponent: TalkRouteLoading,
+  errorComponent: TalkRouteError,
+  notFoundComponent: TalkRouteGone,
   component: ChatPage,
 });

@@ -14,6 +14,8 @@ const pendingSchema = z.object({
   // 受理の印（RIT-87）。HTTP 200 を受けて部屋の受付が確実に在る時だけ真。
   // 無い（届く前に切れたかもしれん）時は、開き直した時に GET /turn で確かめてからつなぐ。
   accepted: z.boolean().optional(),
+  // 始まり方を選んで子の返事から始める受付（板 TalkFirst 3〜5）。関係は返事ができたら覚える。
+  opening: z.object({ relation: z.string() }).optional(),
 });
 const sessionSchema = z.object({
   version: z.literal(1),

@@ -29,7 +29,7 @@ export type BranchAction =
   | { action: "truncate"; fromTurn: number }
   | { action: "restore"; fromTurn: number }
   | { action: "rewrite"; turn: number; content: string }
-  | { action: "regenerate"; turn: number };
+  | { action: "regenerate"; turn: number; requestId?: string };
 
 export const runBranchAction = async (
   characterId: string,
@@ -49,15 +49,20 @@ export const runBranchAction = async (
 };
 
 // 再生成は完了時に更新後の系列を返す。◀ n/m ▶ の表示更新に使う。
+// requestId を添えると、/stop で止められる。止めた時は null。
 export const regenerateBranch = async (
   characterId: string,
   conversationId: string,
   turn: number,
-): Promise<BranchSibling[]> => {
+  requestId?: string,
+): Promise<BranchSibling[] | null> => {
   const response = await runBranchAction(characterId, conversationId, {
     action: "regenerate",
     turn,
+    ...(requestId ? { requestId } : {}),
   });
-  const body = z.object({ siblings: z.array(siblingSchema) }).parse(await response.json());
-  return body.siblings;
+  const body = z
+    .object({ siblings: z.array(siblingSchema), stopped: z.boolean().optional() })
+    .parse(await response.json());
+  return body.stopped ? null : body.siblings;
 };

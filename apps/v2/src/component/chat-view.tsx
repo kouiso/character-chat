@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { ComponentProps, Dispatch, RefObject, SetStateAction } from "react";
 
 import { useMessageMarks } from "../hook/use-message-marks";
 import { bubbleReplyKey, useChatVoice } from "../hook/use-chat-voice";
 import { useTalkFooterHeight } from "../hook/use-talk-footer-height";
+import { useRegenerate } from "../hook/use-regenerate";
 import type { SendOutcome } from "../hook/use-voice-call";
 import { runBranchAction } from "../lib/branch";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
@@ -37,7 +38,6 @@ import {
   isCreationNoticePhase,
   isFailurePhase,
   isWaitingPhase,
-  markerText,
   type TurnPhase,
 } from "../lib/turn-phase";
 import { followTurn } from "../lib/turn-stream";
@@ -64,16 +64,36 @@ import {
   TurnMessageAction,
   TurnStopButton,
   failureActionsFor,
-  failureCopy,
   type FailureAction,
 } from "./chat-turn-failure";
-import { ChatWaiting } from "./chat-waiting";
+import { ChatWaiting, TypingDots } from "./chat-waiting";
 import { VoiceErrorCard } from "./voice-error-card";
 import { VoiceStatusBar } from "./voice-status-bar";
 import { CallScreen, type CallScreenProps } from "./call-screen";
 import { TalkIcon } from "./talk-icon";
 import { StartSheet, composeStartText, relationFromStart, type StartChoice } from "./start-sheet";
 import { TalkSceneBar } from "./talk-scene-bar";
+import { TalkFirstLead } from "./talk-first-lead";
+import { TalkNoticeCard } from "./talk-notice-card";
+import {
+  composerPlaceholder,
+  failedLoadPhase,
+  failureViewFor,
+  greetingWhenLoaded,
+  initialLoadPhase,
+  isOpeningFailed,
+  isOpeningPending,
+  isSendBlocked,
+  isTurnLocked,
+  openingField,
+  pendingForAction,
+  showsChipSkeleton,
+  showsFirstLead,
+  showsFooter,
+  showsStop,
+  stopActionFor,
+} from "./talk-opening";
+import { TalkChipSkeleton, TalkLoadState, type TalkLoadPhase } from "./talk-load-state";
 import { TalkMood } from "./talk-mood";
 import { TalkMenuSheet } from "./talk-menu-sheet";
 import { useTalkRestart } from "./talk-restart";
@@ -96,6 +116,8 @@ export type ChatViewProps = {
   characterAvatar?: string | null;
   // 会話が始まる前にキャラが差し出す「初回のひとこと」。履歴に無い表示専用の冒頭バブル。
   characterGreeting?: string | null;
+  // 肩書き（先頭）と札。まだ発言が無い会話の頭に出す。
+  characterTags?: string[];
   initialConversationId?: string;
   newConversationKey?: string;
   storyId?: string;
@@ -439,6 +461,10 @@ type ChatFooterProps = {
   onCall: () => void;
   // 「＋」の「声で聞く」。いちばん新しい返事を鳴らす。返事が無ければ null（押せない）。
   onListenLatest: (() => void) | null;
+  // 読み込み中・はじまりを書いている間は、返事の候補の場所に形だけを出す。
+  chipsPending?: boolean;
+  // 返事を作り直している間は、送信を「止める」に替える。
+  regenerating: boolean;
 };
 
 const ChatTray = ({
@@ -576,7 +602,7 @@ const composerCanSubmit = ({
   !isWaitingPhase(phase) &&
   !busy &&
   !imageBusy &&
-  pending === null &&
+  (pending === null || isOpeningFailed(phase, pending)) &&
   input.trim().length > 0 &&
   !overLimit;
 
@@ -595,6 +621,30 @@ const TrayToggle = ({ open, onToggle }: { open: boolean; onToggle: () => void })
 
 // 入力の行とその上の通知。待っている間は送信ボタンを「止める」と入れ替える（部品 D）。
 // 持つ手が左の時は「＋」と送信・止めるの位置を左右入れ替える（板 TalkLeft）。
+// 候補を待つ間は、板どおり空の札にする。候補の部品は外さずに、取りに行くのだけ止める。
+const TalkChoiceSlot = ({
+  skeleton,
+  ...props
+}: ComponentProps<typeof ChatChoiceChips> & { skeleton: boolean }) => (
+  <>
+    {skeleton && <TalkChipSkeleton />}
+    {/* 隠すだけにする。入切を倒すと、待ちが終わった時に候補を取り直して呼び出しが増える。 */}
+    <div hidden={skeleton}>
+      <ChatChoiceChips {...props} />
+    </div>
+  </>
+);
+
+// 始まり方を選んだ返事を途中で止めても、残った返事があれば選んだ関係は覚える。
+const rememberStoppedOpening = (turn: PendingTurn, outcome: string) => {
+  if (!turn.opening || (outcome !== "truncated" && outcome !== "saved")) return;
+  rememberStartRelation(turn.characterId, turn.conversationId, turn.opening.relation);
+};
+
+// 小出しの途中で、次の塊を待つ泡（板 TalkWaiting 2）。
+const RevealDots = ({ bubble, visible }: { bubble: ChatBubble; visible: boolean }) =>
+  visible && bubble.pending && bubble.role === "assistant" && !bubble.text ? <TypingDots /> : null;
+
 const ChatFooter = ({
   trayContent,
   busy,
@@ -626,6 +676,8 @@ const ChatFooter = ({
   handedness,
   onCall,
   onListenLatest,
+  chipsPending,
+  regenerating,
 }: ChatFooterProps) => {
   const [trayOpen, setTrayOpen] = useState(false);
   const overLimit = input.length > MAX_MESSAGE_LENGTH;
@@ -662,7 +714,8 @@ const ChatFooter = ({
           onListenLatest={onListenLatest}
         />
       )}
-      <ChatChoiceChips
+      <TalkChoiceSlot
+        skeleton={chipsPending === true}
         characterId={characterId}
         conversationId={getConversationId()}
         disabled={busy || pending !== null}
@@ -685,11 +738,11 @@ const ChatFooter = ({
           value={input}
           onChange={(value) => onInput(value)}
           // 板 TalkWaiting: 返事を待っている間は追記を促す文へ変わる。
-          placeholder={isWaitingPhase(phase) ? "つづけて書けます" : "なに話す？"}
+          placeholder={composerPlaceholder(phase, pending, regenerating)}
           disabled={imageBusy}
           canSubmit={canSend}
         />
-        {isWaitingPhase(phase) ? (
+        {showsStop(phase, regenerating) ? (
           // 部品 D: 待っている間は送信ボタンと入れ替わる（FR-6）。小出しの途中だけ、
           // 残りを待たずに読める道を隣へ出す。
           <>
@@ -970,12 +1023,19 @@ const ShowWhen = ({ when, children }: { when: boolean; children: React.ReactNode
 const TurnWaitingSlot = ({
   phase,
   currentReplyVisible,
+  opening,
 }: {
   phase: TurnPhase;
   currentReplyVisible: boolean;
+  opening: boolean;
 }) => {
   if (!isCreationNoticePhase(phase) || currentReplyVisible) return null;
-  return <ChatWaiting phase={phase} />;
+  const label = !opening
+    ? undefined
+    : phase === "slow"
+      ? "少し時間がかかっています"
+      : "はじまりを書いています";
+  return <ChatWaiting phase={phase} label={label} />;
 };
 
 // ヘッダーの通話ボタン。使えない端末でも出し、押した先で「ここでは通話を使えません」と伝える（板 Call）。
@@ -1000,6 +1060,7 @@ const ChatViewInner = ({
   characterName,
   characterAvatar,
   characterGreeting,
+  characterTags,
   initialConversationId,
   newConversationKey,
   storyId,
@@ -1054,6 +1115,12 @@ const ChatViewInner = ({
   // 枝操作で同じ位置の返事が差し替わっても変わるよう、履歴の読み直しの度に進める番号。
   // 候補チップは返事の並び番号と合わせて使い、枝替わりでも取り直し・閉じた印の解除が効く。
   const [historyNonce, setHistoryNonce] = useState(0);
+  const regeneration = useRegenerate(characterId, (message) => setError(message));
+  // 開き直した会話の読み込み（板 TalkFirst 6〜9）。loadAttempt を進めると読み直す。
+  const [loadPhase, setLoadPhase] = useState<TalkLoadPhase>(() =>
+    initialLoadPhase(initialConversationId),
+  );
+  const [loadAttempt, setLoadAttempt] = useState(0);
   // 伏線の解放は返事の保存時にだけ起こる。候補チップの版とは別に読み直す。
   const [foreshadowReload, setForeshadowReload] = useState(0);
   // トレイ側の雰囲気シートで変えた時に場面帯へ読み直しを伝える合図。
@@ -1146,10 +1213,16 @@ const ChatViewInner = ({
   // 打ちかけの文が在る時は「送信文・半角空白・打ちかけの文」の順につなぐ（FR-3）。
   const restoreSentText = useCallback(
     (turn: PendingTurn, bubbles: ChatBubble[]) => {
+      // 入力へ戻したら書き直せる形にする。下の帯を出すため読み込みの札は畳む。
+      setLoadPhase("idle");
       clearPendingTurn(turn.characterId, turn);
       setPending(null);
       setBubbles(bubbles);
-      setInput((previous) => (previous.trim() ? `${turn.text} ${previous}` : turn.text));
+      // 受け付けられたはじまりの文は利用者が打った物ではないので、入力欄へは入れない。
+      // 届く前の失敗は「自分で決める」で書いた立場が残るよう、これまでどおり戻す。
+      if (turn.opening === undefined || turn.accepted !== true) {
+        setInput((previous) => (previous.trim() ? `${turn.text} ${previous}` : turn.text));
+      }
       setPhase("idle");
       setDailyLimitMessage(null);
     },
@@ -1172,6 +1245,9 @@ const ChatViewInner = ({
         // 保存済みの送信を「入力に戻す」で戻して二重に送らせんため。
         clearPendingTurn(turn.characterId, turn);
         setPending(null);
+        if (turn.opening) {
+          rememberStartRelation(turn.characterId, turn.conversationId, turn.opening.relation);
+        }
         const texts = [...chunks.entries()].sort(([a], [b]) => a - b).map(([, value]) => value);
         const reveal = texts.length > 0;
         if (!reveal) dropPendingAssistant(setBubbles);
@@ -1313,6 +1389,8 @@ const ChatViewInner = ({
         event: ChatSseEvent,
       ): Promise<"exit" | { done: true; sendAt?: number[]; baseAt: number } | null> => {
         markAccepted();
+        // はじまりは受け付けられた所でシートを閉じ、待ちと失敗はトークの側で見せる。
+        if (turn.opening) setStartOpen(false);
         // 部屋が次の試行を始めたら、前の試行で出ていた塊の控えを捨て直す（S-13b）。
         // 受付が確実に部屋へ届き生成が動き出した印なので、送信待ちは「書いています」へ進む。
         if (event.type === "attempt") {
@@ -1561,7 +1639,8 @@ const ChatViewInner = ({
         conversationId={targetConversationId}
         role={bubble.role}
         turn={bubble.turn}
-        busy={busy || pending !== null}
+        busy={isTurnLocked(busy, pending, regeneration.running)}
+        onRegenerate={(turn) => regeneration.regenerate(targetConversationId, turn)}
         onChanged={() => {
           // 作り直し・戻すで返事が差し替わるので、鳴っている声は止める。
           voice.stop();
@@ -1630,6 +1709,7 @@ const ChatViewInner = ({
       // 取り下げの応答はページング済みの履歴の置き換え。古いページを読んだままでも、
       // 先頭ターンをサーバへ送って同じ範囲を受け取る。
       historyPageGeneration.current += 1;
+      setLoadPhase("idle");
       bubblesRef.current = result.bubbles;
       setHasOlderHistory(result.hasMore);
       nextBeforeTurnRef.current = result.nextBeforeTurn;
@@ -1769,6 +1849,7 @@ const ChatViewInner = ({
         bubblesRef.current = mergedHistory;
         return mergedHistory;
       });
+      rememberStoppedOpening(turn, outcome);
       if (outcome === "truncated") {
         setStoppedNotice(true);
         setPhase("stopped");
@@ -1852,15 +1933,19 @@ const ChatViewInner = ({
       setVisibleConversationId(saved.conversationId);
       setPending(saved.pending);
       if (!saved.conversationId) {
+        setLoadPhase("idle");
         historyPageGeneration.current += 1;
         setHasOlderHistory(false);
         nextBeforeTurnRef.current = null;
         return;
       }
       setBusy(true);
+      setError(null);
+      setLoadPhase("loading");
       try {
         const history = await loadChatHistory(characterId, saved.conversationId, abort.signal);
         if (abort.signal.aborted) return;
+        setLoadPhase("idle");
         nextTurn.current = history.nextTurn;
         setHasOlderHistory(history.hasMore);
         nextBeforeTurnRef.current = history.nextBeforeTurn;
@@ -1880,7 +1965,9 @@ const ChatViewInner = ({
         void reloadMarks();
       } catch {
         if (!abort.signal.aborted) {
-          setError("会話を再開できませんでした。再試行してください。");
+          setLoadPhase(failedLoadPhase());
+          // 送りかけの文がある時だけ、入力へ戻す道を下に残す。
+          if (saved.pending) setError("会話を再開できませんでした。再試行してください。");
           setBusy(false);
         }
       }
@@ -1896,6 +1983,7 @@ const ChatViewInner = ({
     characterId,
     consume,
     initialConversationId,
+    loadAttempt,
     newConversationKey,
     reloadMarks,
     resumeSavedPending,
@@ -1903,8 +1991,15 @@ const ChatViewInner = ({
   ]);
 
   // RIT-203: 候補チップからも同じ送信経路を使えるよう本文だけ受ける形に分ける。
-  const sendText = async (text: string): Promise<SendOutcome> => {
-    if (!text || busy || pending) return "skipped";
+  const sendText = async (
+    text: string,
+    options: { opening?: PendingTurn["opening"]; withdrawn?: boolean } = {},
+  ): Promise<SendOutcome> => {
+    // withdrawn: 直前の受付を取り下げた直後。state の pending はまだ前の値なので見ない。
+    const regenerating = regeneration.running;
+    if (isSendBlocked({ text, busy, regenerating, pending, withdrawn: options.withdrawn })) {
+      return "skipped";
+    }
     // 上限超えはカウンタの行（入力欄の上）が文を出しているので、ここでは止めるだけ。
     if (text.length > MAX_MESSAGE_LENGTH) return "skipped";
     // 板 TalkError 7: オフラインで送信を押した時は POST を出さん。文は入力欄に残す。
@@ -1921,6 +2016,7 @@ const ChatViewInner = ({
       text,
       baseTurn: nextTurn.current,
       accepted: false,
+      ...openingField(options.opening),
     };
     voice.beforeSend(turn);
     try {
@@ -1943,7 +2039,8 @@ const ChatViewInner = ({
     setVisibleConversationId(turn.conversationId);
     flushRevealRest();
     setPending(turn);
-    setInput("");
+    // 始まり方を送る時は、打ちかけの文を消さない。
+    if (!options.opening) setInput("");
     setPhase("sending");
     setBubbles((previous) => withPending(previous, nextTurn.current, turn));
     controller.current?.abort();
@@ -1971,7 +2068,7 @@ const ChatViewInner = ({
         ? (await retryTurn())
           ? "sent"
           : "skipped"
-        : await sendText(text);
+        : await sendText(text, { opening: { relation: relationFromStart(choice) } });
     // sendText は部屋の失敗（送れなかった・届かなかった・拒否）でも "sent" で解けるので、
     // 解けた時点の段を見る。cut_off は返事が途中まで届いた=会話は始まっているので閉じる。
     const phase = phaseRef.current;
@@ -1981,11 +2078,55 @@ const ChatViewInner = ({
       phase === "rejected" ||
       phase === "offline";
     if (outcome === "sent" && !startFailed) {
-      rememberStartRelation(characterId, conversationId.current, relationFromStart(choice));
       setStartOpen(false);
       return true;
     }
     return false;
+  };
+
+  // 書けなかったはじまりを部屋から取り下げて、次の送信ができる形にする。
+  // 取り下げを確かめられん時は送らない（後から両方の返事が保存されるのを防ぐ）。
+  const discardOpening = async (turn: PendingTurn): Promise<boolean> => {
+    try {
+      await withdrawChatTurn(
+        turn.characterId,
+        turn.conversationId,
+        turn.requestId,
+        new AbortController().signal,
+      );
+    } catch (cause) {
+      // 会話がまだ無い（404）なら、保存された物も無い。
+      if (!(cause instanceof ChatRequestRejectedError)) {
+        setError(failureMessage(cause));
+        return false;
+      }
+    }
+    clearPendingTurn(turn.characterId, turn);
+    setPending(null);
+    setBubbles((previous) => withoutPending(previous, turn));
+    setPhase("idle");
+    return true;
+  };
+
+  // 「先に話しかけても始められます」と、作り直せない失敗の「もう一度」。
+  const replacingOpening = useRef(false);
+  const replaceOpening = async (text: string) => {
+    if (!pending || replacingOpening.current) return;
+    const turn = pending;
+    replacingOpening.current = true;
+    try {
+      if (!(await discardOpening(turn))) return;
+    } finally {
+      replacingOpening.current = false;
+    }
+    await sendText(text, {
+      withdrawn: true,
+      ...(text === turn.text ? { opening: turn.opening } : {}),
+    });
+  };
+  const retryOpening = async () => {
+    if (phase === "rejected" && pending) await replaceOpening(pending.text);
+    else await retryTurn();
   };
 
   // RIT-213: 通話の画面へ渡す送信・読み上げの口。返事の失敗はトークと同じ段で見る。
@@ -2008,7 +2149,9 @@ const ChatViewInner = ({
 
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
-    await sendText(input.trim());
+    const text = input.trim();
+    if (text && text.length <= MAX_MESSAGE_LENGTH && openingFailed) await replaceOpening(text);
+    else await sendText(text);
   };
 
   const requestImage = () =>
@@ -2147,10 +2290,10 @@ const ChatViewInner = ({
   // 失敗の状態では空の「作成中」吹き出しは出さん（返事は来てへん）。
   const visibleBubbles = bubblesForPhase(bubbles, phase);
   const currentReplyVisible = hasVisibleCurrentReply(visibleBubbles, showInner);
-  const marker = markerText(phase);
-  const failure = failureCopy(phase, dailyLimitMessage);
+  const openingFailed = isOpeningFailed(phase, pending);
+  const { marker, failure } = failureViewFor(phase, openingFailed, dailyLimitMessage);
   const failureActions = failureActionsFor(phase, retryTurn, withdrawPending);
-  const actionBubbleIndex = actionIndexFor(phase, pending, visibleBubbles);
+  const actionBubbleIndex = actionIndexFor(phase, pendingForAction(phase, pending), visibleBubbles);
   const i2iDisabled = i2iLocked(busy, imageBusy, pending);
   // 「覚えた：…」は直近の確定した返事の下にだけ出す（RIT-92）。送信中・枝の
   // 古い行・pending 泡には付けん。key に会話+ターンを入れて、返事が進んだ時は
@@ -2253,21 +2396,35 @@ const ChatViewInner = ({
           onClose={() => setMenuOpen(false)}
         />
       </ShowWhen>
-      <TalkSceneBar
-        characterId={characterId}
-        conversationId={conversationId.current}
-        turn={nextTurn.current}
-        busy={busy}
-        reloadSignal={sceneReload}
-        onMoodChanged={() => setSceneReload((count) => count + 1)}
-      />
+      <ShowWhen when={loadPhase === "idle"}>
+        <TalkSceneBar
+          characterId={characterId}
+          conversationId={conversationId.current}
+          turn={nextTurn.current}
+          busy={busy}
+          reloadSignal={sceneReload}
+          onMoodChanged={() => setSceneReload((count) => count + 1)}
+        />
+      </ShowWhen>
       <ChatMessageLog key={characterId} busy={busy} ref={chatLogRef}>
         <OlderHistoryRow
           visible={hasOlderHistory}
           loading={loadingOlderHistory}
           onLoad={() => void loadOlderHistory()}
         />
-        <GreetingRow name={characterName} avatar={characterAvatar} text={greeting} />
+        <TalkLoadState
+          key={loadAttempt}
+          phase={loadPhase}
+          onRetry={() => setLoadAttempt((count) => count + 1)}
+        />
+        <ShowWhen when={showsFirstLead(newConversationKey, loadPhase, bubbles.length)}>
+          <TalkFirstLead characterId={characterId} tags={characterTags} />
+        </ShowWhen>
+        <GreetingRow
+          name={characterName}
+          avatar={characterAvatar}
+          text={greetingWhenLoaded(loadPhase, greeting)}
+        />
         {visibleBubbles.map((bubble, index) => (
           // LINE 型の見た目に寄せるため、相手の発言はアイコン付きの行にする（本人専用の顔出し）。
           <div key={keys[index]} className={`v2-turn-row ${bubble.role}`}>
@@ -2298,6 +2455,7 @@ const ChatViewInner = ({
                 characterName={characterName}
                 streaming={bubble.pending}
               />
+              <RevealDots bubble={bubble} visible={currentReplyVisible} />
               {learnedLinkFor(bubble, index)}
             </div>
             <div className="v2-talk-bubble-controls">
@@ -2309,7 +2467,22 @@ const ChatViewInner = ({
         <ShowWhen when={marker !== null}>
           <TurnMarker text={marker ?? ""} icon={phase !== "resending"} />
         </ShowWhen>
-        <TurnWaitingSlot phase={phase} currentReplyVisible={currentReplyVisible} />
+        <TurnWaitingSlot
+          phase={phase}
+          currentReplyVisible={currentReplyVisible}
+          opening={isOpeningPending(pending)}
+        />
+        <ShowWhen when={regeneration.running}>
+          <ChatWaiting phase="writing" label="別の返事を書いています" />
+        </ShowWhen>
+        <ShowWhen when={openingFailed}>
+          <TalkNoticeCard
+            kind="alert"
+            title="はじまりを書けませんでした。"
+            note="先に話しかけても始められます。"
+            onRetry={() => void retryOpening()}
+          />
+        </ShowWhen>
         <ShowWhen when={stoppedNotice}>
           <StoppedMarker />
         </ShowWhen>
@@ -2321,116 +2494,126 @@ const ChatViewInner = ({
         name={shortCharacterName(characterName)}
         onStop={voice.stop}
       />
-      <ChatFooter
-        trayContent={
-          <>
-            <p className="v2-talk-caption">この会話</p>
-            <div className="v2-talk-card">
-              <TalkMood
-                characterId={characterId}
-                getConversationId={() => conversationId.current}
-                onChanged={() => setSceneReload((count) => count + 1)}
-                reloadSignal={sceneReload}
-                trigger={(label) => (
-                  <>
-                    <span>雰囲気</span>
-                    <span className="v2-talk-row-value">{label}</span>
-                  </>
-                )}
-              />
-              <ChatHeaderControls
-                showInner={showInner}
-                onToggleInner={() =>
-                  setShowInner((previous) => {
-                    const next = !previous;
-                    writeShowInner(next);
-                    return next;
-                  })
-                }
-              />
-              <button type="button" aria-pressed={suggestOn} onClick={toggleSuggest}>
-                <span>返事の候補</span>
-                <span className="v2-talk-row-value">{suggestOn ? "オン" : "オフ"}</span>
-              </button>
-              <ConversationForeshadowPanel
-                key={visibleConversationId}
-                characterId={characterId}
-                conversationId={visibleConversationId}
-                disabled={busy}
-                refreshKey={foreshadowReload}
-              />
-            </div>
-            <p className="v2-talk-caption">場面</p>
-            <div className="v2-talk-card">
-              <LedgerPanel
-                characterId={characterId}
-                getConversationId={() => conversationId.current}
-                trigger={
-                  <>
-                    <span>いまの場面</span>
-                    <TalkIcon name="down" />
-                  </>
-                }
-              />
-              <BookmarkPanel
-                characterId={characterId}
-                getConversationId={() => conversationId.current}
-                onJump={jumpToMessageId}
-              />
-              <details className="v2-image-params">
-                <summary>もらう画像の設定</summary>
-                <div className="v2-image-params-grid">
-                  {paramField("cfg", "CFG", "5", "number", "0.5")}
-                  {paramField("seed", "seed", "ランダム")}
-                  {paramField("width", "幅", "832", "number", "8")}
-                  {paramField("height", "高さ", "1216", "number", "8")}
-                  {paramField("strength", "i2i強度", "0.45", "number", "0.05")}
-                  {paramField("negativePrompt", "ネガティブプロンプト", "既定", "text")}
-                </div>
-                <ReferenceImagePicker
-                  value={referenceImage}
-                  instruction={referenceInstruction}
-                  disabled={i2iDisabled}
-                  onChange={chooseReference}
-                  onInstruction={setReferenceInstruction}
+      <ShowWhen when={showsFooter(loadPhase, pending)}>
+        <ChatFooter
+          chipsPending={showsChipSkeleton({
+            loadPhase,
+            phase,
+            pending,
+            suggestOn,
+            regenerating: regeneration.running,
+          })}
+          trayContent={
+            <>
+              <p className="v2-talk-caption">この会話</p>
+              <div className="v2-talk-card">
+                <TalkMood
+                  characterId={characterId}
+                  getConversationId={() => conversationId.current}
+                  onChanged={() => setSceneReload((count) => count + 1)}
+                  reloadSignal={sceneReload}
+                  trigger={(label) => (
+                    <>
+                      <span>雰囲気</span>
+                      <span className="v2-talk-row-value">{label}</span>
+                    </>
+                  )}
                 />
-              </details>
-            </div>
-          </>
-        }
-        busy={busy}
-        imageBusy={imageBusy}
-        pending={pending}
-        phase={phase}
-        error={error}
-        failure={failure}
-        failureActions={failureActions}
-        rewoundFrom={rewoundFrom}
-        onRestoreRewound={restoreRewound}
-        onWithdraw={withdrawPending}
-        onRetry={retryTurn}
-        stopping={stopping}
-        onStop={stopTurn}
-        canShowAll={revealActive}
-        onShowAll={showAllReveal}
-        input={input}
-        onInput={setInput}
-        onSubmit={send}
-        onPick={sendText}
-        onImage={requestImage}
-        characterId={characterId}
-        getConversationId={() => conversationId.current}
-        // 返事の版は枝の位置ではなく、最新返事のターンで見る。さかのぼりで
-        // 行の位置だけ動いても同じ返事の閉じた印を外さんため。nextTurn も混ぜるのは、
-        // 小出しで追加される泡が turn を持たず latestAssistantTurn が進まん時があるため。
-        historyVersion={`${latestAssistantTurn ?? "none"}.${nextTurn.current}.${historyNonce}`}
-        choicesReady={lastAssistantIndex >= 0}
-        suggestOn={suggestOn}
-        replyStyle={replyStyle}
-        handedness={handedness}
-        onCall={() => onCallOpen?.()}
-        onListenLatest={lastSpokenIndex < 0 ? null : listenLatest}
-      />
+                <ChatHeaderControls
+                  showInner={showInner}
+                  onToggleInner={() =>
+                    setShowInner((previous) => {
+                      const next = !previous;
+                      writeShowInner(next);
+                      return next;
+                    })
+                  }
+                />
+                <button type="button" aria-pressed={suggestOn} onClick={toggleSuggest}>
+                  <span>返事の候補</span>
+                  <span className="v2-talk-row-value">{suggestOn ? "オン" : "オフ"}</span>
+                </button>
+                <ConversationForeshadowPanel
+                  key={visibleConversationId}
+                  characterId={characterId}
+                  conversationId={visibleConversationId}
+                  disabled={busy}
+                  refreshKey={foreshadowReload}
+                />
+              </div>
+              <p className="v2-talk-caption">場面</p>
+              <div className="v2-talk-card">
+                <LedgerPanel
+                  characterId={characterId}
+                  getConversationId={() => conversationId.current}
+                  trigger={
+                    <>
+                      <span>いまの場面</span>
+                      <TalkIcon name="down" />
+                    </>
+                  }
+                />
+                <BookmarkPanel
+                  characterId={characterId}
+                  getConversationId={() => conversationId.current}
+                  onJump={jumpToMessageId}
+                />
+                <details className="v2-image-params">
+                  <summary>もらう画像の設定</summary>
+                  <div className="v2-image-params-grid">
+                    {paramField("cfg", "CFG", "5", "number", "0.5")}
+                    {paramField("seed", "seed", "ランダム")}
+                    {paramField("width", "幅", "832", "number", "8")}
+                    {paramField("height", "高さ", "1216", "number", "8")}
+                    {paramField("strength", "i2i強度", "0.45", "number", "0.05")}
+                    {paramField("negativePrompt", "ネガティブプロンプト", "既定", "text")}
+                  </div>
+                  <ReferenceImagePicker
+                    value={referenceImage}
+                    instruction={referenceInstruction}
+                    disabled={i2iDisabled}
+                    onChange={chooseReference}
+                    onInstruction={setReferenceInstruction}
+                  />
+                </details>
+              </div>
+            </>
+          }
+          busy={busy}
+          imageBusy={imageBusy}
+          pending={pending}
+          phase={phase}
+          error={error}
+          failure={failure}
+          failureActions={failureActions}
+          rewoundFrom={rewoundFrom}
+          onRestoreRewound={restoreRewound}
+          onWithdraw={withdrawPending}
+          onRetry={retryTurn}
+          stopping={[stopping, regeneration.stopping].includes(true)}
+          onStop={stopActionFor(regeneration, stopTurn)}
+          regenerating={regeneration.running}
+          canShowAll={revealActive}
+          onShowAll={showAllReveal}
+          input={input}
+          onInput={setInput}
+          onSubmit={send}
+          onPick={sendText}
+          onImage={requestImage}
+          characterId={characterId}
+          getConversationId={() => conversationId.current}
+          // 返事の版は枝の位置ではなく、最新返事のターンで見る。さかのぼりで
+          // 行の位置だけ動いても同じ返事の閉じた印を外さんため。nextTurn も混ぜるのは、
+          // 小出しで追加される泡が turn を持たず latestAssistantTurn が進まん時があるため。
+          historyVersion={`${latestAssistantTurn ?? "none"}.${nextTurn.current}.${historyNonce}`}
+          choicesReady={lastAssistantIndex >= 0}
+          suggestOn={suggestOn}
+          replyStyle={replyStyle}
+          handedness={handedness}
+          onCall={() => onCallOpen?.()}
+          onListenLatest={lastSpokenIndex < 0 ? null : listenLatest}
+        />
+      </ShowWhen>
       <CallLayer
         open={callOpen}
         characterName={characterName}

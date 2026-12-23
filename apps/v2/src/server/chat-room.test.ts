@@ -2059,10 +2059,13 @@ describe("ChatRoom", () => {
         turn: 2,
       });
 
+      // 部屋の job を通らん再生成は、この印を見て止まる（板 TalkWaiting 4）。
+      expect(room.wasStopped("req-never-sent")).toBe(false);
       expect(await room.stop("req-never-sent")).toEqual({
         outcome: "missing",
         turn: null,
       });
+      expect(room.wasStopped("req-never-sent")).toBe(true);
     });
 
     it("試験故障 fail-after-chunk-once: 最初の塊が 1 個届いた直後に失敗で畳む（cut_off の再現）", async () => {

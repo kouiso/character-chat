@@ -1149,9 +1149,11 @@ describe("ChatView", () => {
     const first = render(
       <ChatView characterId="a" characterName="案内役" newConversationKey="fresh" />,
     );
-    // 開いた時に呼ぶのは、この子の始まり方を読む口（板 Start）だけ。前の会話の履歴や送信は呼ばない。
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
+    // 開いた時に呼ぶのは、始まり方を読む口（板 Start）と、「ゆうべのつづき」を出すための
+    // 会話の一覧だけ。前の会話の再開も送信もしない。
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.method]).sort()).toEqual([
+      ["/api/characters/a/conversations", undefined],
       ["/api/characters/a/openings", "POST"],
     ]);
     fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
