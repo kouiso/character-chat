@@ -65,6 +65,8 @@ export const useChapterMedia = ({
   const seq = useRef(0);
   const drawJob = useRef("");
   const stopping = useRef<Promise<boolean> | null>(null);
+  // seq は画面を離れても進むので、止めた番号は別に持つ
+  const stopped = useRef(new Set<number>());
 
   const running = job?.phase === "running" || job?.phase === "long";
   const busy = useRef(resuming);
@@ -135,8 +137,9 @@ export const useChapterMedia = ({
       } else {
         await startVideo(storyId, chapter.id);
         // 起動を待つ間に止めると、止めが task より先に届くので、もう一度外す
-        if (await stale(mine)) return void stopVideo(storyId, chapter.id).catch(() => {});
-        await poll(mine, redo);
+        // 離れただけなら task を残し、開き直した時に続きから待つ
+        if (!(await stale(mine))) await poll(mine, redo);
+        else if (stopped.current.has(mine)) void stopVideo(storyId, chapter.id).catch(() => {});
       }
     } catch (error) {
       if (!(await stale(mine))) fail(kind, redo, error);
@@ -165,6 +168,7 @@ export const useChapterMedia = ({
     // 止められなかった時は、描いている表示のままにする
     stopping.current = request.then(
       () => {
+        stopped.current.add(mine);
         if (mine === seq.current) {
           seq.current += 1;
           busy.current = false;

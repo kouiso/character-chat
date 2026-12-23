@@ -503,6 +503,43 @@ describe("章の編集（板に無い道）", () => {
     expect(sent("GET", "/video")).toHaveLength(1);
   });
 
+  // POST の返事を後から届ける。クリップの起動中にあたる
+  const launch = async () => {
+    server.story = story({ videoKey: null });
+    const job = hold();
+    reply = (call) => {
+      if (call.method === "DELETE") return ok();
+      return call.method === "POST" ? job.promise : pending();
+    };
+    await show();
+    await press("クリップをつくる");
+    return () => job.release(ok({ status: "processing" }, 202));
+  };
+  const leave = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("link", { name: "戻る" }));
+    });
+    await text("ストーリーの編集の画面");
+  };
+
+  it("クリップの起動中に画面を離れても、生成は止めない", async () => {
+    const started = await launch();
+    await leave();
+    await started();
+    expect(sent("DELETE", "/video")).toHaveLength(0);
+  });
+
+  it.each([
+    ["止めた", async () => {}],
+    ["止めてから離れた", leave],
+  ])("クリップの起動中に%s時は、起動の返事のあとにも止めを送る", async (_name, after) => {
+    const started = await launch();
+    await press("クリップをつくるのを止める");
+    await after();
+    await started();
+    expect(sent("DELETE", "/video")).toHaveLength(2);
+  });
+
   it("止めを送れなかった時は、描いている表示のままにする", async () => {
     server.story = story(blank);
     reply = (call) => (call.method === "DELETE" ? down() : pending());
