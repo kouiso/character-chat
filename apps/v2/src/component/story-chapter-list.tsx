@@ -1,6 +1,8 @@
 // 章の行（板 StoryEdit）。左の印をつまんで並べ替える。キーボードは上下の矢印。
 import { useRef, useState } from "react";
 
+import type { ComponentRef } from "react";
+
 import { Link } from "@tanstack/react-router";
 
 import { ChevronIcon } from "./make-screen";
@@ -28,7 +30,7 @@ export const StoryChapterList = ({
   disabled: boolean;
   onReorder: (ids: string[]) => void;
 }) => {
-  const list = useRef<HTMLOListElement>(null);
+  const list = useRef<ComponentRef<"ol">>(null);
   const [preview, setPreview] = useState<string[] | null>(null);
   const ids = chapters.map((chapter) => chapter.id);
   const byId = new Map(chapters.map((chapter) => [chapter.id, chapter]));

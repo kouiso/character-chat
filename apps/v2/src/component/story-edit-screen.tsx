@@ -134,12 +134,7 @@ export const StoryEditScreen = ({
   );
 };
 
-const Bar = ({ width, height = 12 }: { width: number | string; height?: number }) => (
-  <span
-    className={height >= 48 ? "v2-story-skel field" : "v2-story-skel"}
-    style={{ width, height }}
-  />
-);
+const Bar = ({ shape }: { shape: string }) => <span className={`v2-story-skel ${shape}`} />;
 
 export const StoryEditLoading = () => (
   <Frame>
@@ -147,26 +142,26 @@ export const StoryEditLoading = () => (
       <div className="v2-story-summary">
         <span className="v2-make-skeleton-face" />
         <span className="v2-story-skel-lines">
-          <Bar width={168} />
-          <Bar width={88} />
+          <Bar shape="name" />
+          <Bar shape="note" />
         </span>
       </div>
       <div className="v2-story-skel-heading">
-        <Bar width={32} height={16} />
+        <Bar shape="title label" />
       </div>
       <div className="v2-story-skel-card">
-        {[128, 152, 72].map((width) => (
-          <div key={width}>
-            <Bar width={width} />
+        {["row", "row long", "row short"].map((shape) => (
+          <div key={shape}>
+            <Bar shape={shape} />
           </div>
         ))}
       </div>
       <div className="v2-story-skel-heading wide">
-        <Bar width={120} height={16} />
+        <Bar shape="title section" />
       </div>
-      <Bar width="100%" height={48} />
+      <Bar shape="field" />
       <div className="v2-make-gap-16" />
-      <Bar width="100%" height={136} />
+      <Bar shape="field tall" />
     </div>
   </Frame>
 );

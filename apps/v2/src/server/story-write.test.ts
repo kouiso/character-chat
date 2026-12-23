@@ -14,7 +14,12 @@ import {
 
 import { generateChapterIllustration } from "./api-story-illustration";
 import { generateChapterComic, startChapterVideo } from "./api-story-media";
-import { handleStoriesPost, handleStoryDelete, handleStoryPut } from "./api-stories";
+import {
+  handleChapterReorder,
+  handleStoriesPost,
+  handleStoryDelete,
+  handleStoryPut,
+} from "./api-stories";
 
 const state = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 vi.mock("./platform", () => ({ getPlatform: async () => ({ env: state.env }) }));
@@ -80,6 +85,23 @@ describe("ストーリーの削除", () => {
   it("他の人のストーリーは消さない", async () => {
     expect((await handleStoryDelete("s2")).status).toBe(404);
     expect(removed).toEqual([]);
+    expect(await count("SELECT COUNT(*) AS n FROM v2_story WHERE id = 's2'")).toBe(1);
+  });
+});
+
+describe("章の並べ替え", () => {
+  it("他の人のストーリーは並べ替えない", async () => {
+    await local.d1
+      .prepare(
+        "INSERT INTO v2_chapter (id, story_id, ord, created_at, updated_at) VALUES ('c2', 's2', 5, 1, 1)",
+      )
+      .run();
+    const request = new Request("http://test.invalid/api/stories/s2/chapters", {
+      method: "PUT",
+      body: JSON.stringify({ ids: ["c2"] }),
+    });
+    expect((await handleChapterReorder("s2", request)).status).toBe(404);
+    expect(await count("SELECT ord AS n FROM v2_chapter WHERE id = 'c2'")).toBe(5);
   });
 });
 

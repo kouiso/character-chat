@@ -7,7 +7,7 @@
 }
 
 .v2-story-none {
-  padding: 96px 0 0;
+  padding: var(--space-story-center) 0 0;
 }
 
 .v2-story-more {
@@ -54,7 +54,7 @@
 }
 
 .v2-story-cast {
-  height: 56px;
+  height: var(--height-story-cast);
 }
 
 .v2-story-heading {
@@ -129,7 +129,7 @@
 
 .v2-story-chapter-number {
   flex: none;
-  min-width: 12px;
+  min-width: var(--space-3);
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
@@ -155,7 +155,7 @@
 }
 
 .v2-story-textarea {
-  height: 136px;
+  height: var(--height-story-textarea);
   margin: 0;
   box-sizing: border-box;
   padding: var(--space-3) var(--space-4);
@@ -187,8 +187,8 @@
 }
 
 .v2-story-field-error svg {
-  width: 14px;
-  height: 14px;
+  width: var(--size-story-error-icon);
+  height: var(--size-story-error-icon);
 }
 
 .v2-story-failure {
@@ -206,7 +206,7 @@
   bottom: 0;
   z-index: 30;
   flex: none;
-  margin: var(--space-6) calc(var(--space-gutter) * -1) -32px;
+  margin: var(--space-6) calc(var(--space-gutter) * -1) calc(var(--space-8) * -1);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -227,7 +227,7 @@
   padding: 0 var(--space-3) 0 var(--space-1);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-story-read);
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
   font-weight: 700;
@@ -252,11 +252,11 @@
 
 /* 知らせは下の帯の上に出す */
 body:has(.v2-story-bar) .v2-toast {
-  bottom: calc(84px + var(--safe-bottom) + var(--space-3));
+  bottom: calc(var(--height-story-bar) + var(--safe-bottom) + var(--space-3));
 }
 
 .v2-story-not-found {
-  padding: 96px 0 0;
+  padding: var(--space-story-center) 0 0;
 }
 
 .v2-story-not-found .v2-make-empty-lamp svg {
@@ -300,7 +300,7 @@ body:has(.v2-story-bar) .v2-toast {
 .v2-story-skel-lines {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-story-skel);
 }
 
 .v2-story-skel-heading {
@@ -319,4 +319,50 @@ body:has(.v2-story-bar) .v2-toast {
   padding: 0 var(--space-4);
   display: flex;
   align-items: center;
+}
+
+/* 読み込み中の形の大きさ */
+.v2-story-skel {
+  height: var(--height-story-skel-line);
+}
+
+.v2-story-skel.title {
+  height: var(--height-story-skel-title);
+}
+
+.v2-story-skel.field {
+  width: 100%;
+  height: var(--height-input);
+}
+
+.v2-story-skel.field.tall {
+  height: var(--height-story-textarea);
+}
+
+.v2-story-skel.name {
+  width: var(--width-story-skel-name);
+}
+
+.v2-story-skel.note {
+  width: var(--width-story-skel-note);
+}
+
+.v2-story-skel.label {
+  width: var(--width-story-skel-label);
+}
+
+.v2-story-skel.row {
+  width: var(--width-story-skel-row);
+}
+
+.v2-story-skel.row.long {
+  width: var(--width-story-skel-row-long);
+}
+
+.v2-story-skel.row.short {
+  width: var(--width-story-skel-row-short);
+}
+
+.v2-story-skel.section {
+  width: var(--width-story-skel-section);
 }
