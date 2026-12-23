@@ -93,6 +93,8 @@ const countByCharacter = async (
   return Number(row?.n ?? 0);
 };
 
+const WORK_TABLES = ["v2_clip", "v2_story", "v2_chapter", "v2_foreshadow"];
+
 const remainingForCharacter = async (
   local: LocalD1,
   characterId: string,
@@ -533,7 +535,7 @@ describe("deleteCharacterCascade", () => {
     });
   };
 
-  it("会話・記憶・画像・物語の木が全部消え、無関係なキャラは残る", async () => {
+  it("会話・記憶・画像は消え、ストーリー・クリップと無関係なキャラは残る", async () => {
     const target = await createCharacterWithVersion(local.db, "local", content("消すキャラ"));
     const other = await createCharacterWithVersion(local.db, "local", content("残るキャラ"));
     await seedCharacterTree(target.id, `conv-${target.id}`);
@@ -551,11 +553,11 @@ describe("deleteCharacterCascade", () => {
     if (result.ok) {
       expect(result.r2Keys).toContain(`images/${target.id}-msg.png`);
       expect(result.r2Keys).toContain(`images/${target.id}-gen.png`);
-      expect(result.r2Keys).toContain(`images/${target.id}-chapter.png`);
-      expect(result.r2Keys).toContain(`images/${target.id}-comic.png`);
-      expect(result.r2Keys).toContain(`videos/${target.id}-chapter.mp4`);
+      expect(result.r2Keys).not.toContain(`images/${target.id}-chapter.png`);
+      expect(result.r2Keys).not.toContain(`images/${target.id}-comic.png`);
+      expect(result.r2Keys).not.toContain(`videos/${target.id}-chapter.mp4`);
       expect(result.r2Keys).toContain(`videos/${target.id}-gen.mp4`);
-      expect(result.r2Keys).toContain(`videos/${target.id}-clip.mp4`);
+      expect(result.r2Keys).not.toContain(`videos/${target.id}-clip.mp4`);
       expect(result.r2Keys).toContain(`docs/${target.id}.txt`);
       expect(result.r2Keys).toContain(`images/${target.id}-legacy.png`);
       // 無関係なキャラのキーは集めない
@@ -564,7 +566,9 @@ describe("deleteCharacterCascade", () => {
 
     const remaining = await remainingForCharacter(local, target.id);
     for (const [label, n] of Object.entries(remaining)) {
-      expect(n, `${label} が残っている`).toBe(0);
+      // 自分の作品は残す。行の数は消す前と同じ
+      if (WORK_TABLES.includes(label)) expect(n, `${label} が減った`).toBe(seeded[label]);
+      else expect(n, `${label} が残っている`).toBe(0);
     }
 
     // 無関係なキャラは全部残る
@@ -700,7 +704,7 @@ describe("deleteCharacterCascade", () => {
     expect(retry.ok).toBe(true);
     const after = await remainingForCharacter(local, target.id);
     for (const [label, n] of Object.entries(after)) {
-      expect(n, `${label} が残っている`).toBe(0);
+      if (!WORK_TABLES.includes(label)) expect(n, `${label} が残っている`).toBe(0);
     }
   });
 
@@ -732,7 +736,7 @@ describe("deleteCharacterCascade", () => {
     expect(retry.ok).toBe(true);
     const after = await remainingForCharacter(local, target.id);
     for (const [label, n] of Object.entries(after)) {
-      expect(n, `${label} が残っている`).toBe(0);
+      if (!WORK_TABLES.includes(label)) expect(n, `${label} が残っている`).toBe(0);
     }
   });
 
@@ -783,7 +787,10 @@ describe("deleteCharacterCascade", () => {
     });
 
     const result = await deleteAccountCascade(local.d1, ["local"]);
-    expect(result.r2Keys.length).toBeGreaterThan(0);
+    expect(result.r2Keys).toContain(`videos/${created.id}-clip.mp4`);
+    for (const label of WORK_TABLES) {
+      expect((await remainingForCharacter(local, created.id))[label], label).toBe(0);
+    }
     expect(result.memories).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: `mem-conv-${created.id}`, content: "記憶" }),
@@ -842,6 +849,24 @@ describe("deleteCharacterCascade", () => {
         "local",
       ),
     ).toBe(0);
+  });
+
+  it("deleteAccountCascade は、先に消したキャラの残った作品も全部消す", async () => {
+    const created = await createCharacterWithVersion(local.db, "local", content("先に消すキャラ"));
+    await seedCharacterTree(created.id, `conv-${created.id}`);
+    await deleteCharacterCascade(local.d1, created.id, "local");
+
+    const result = await deleteAccountCascade(local.d1, ["local"]);
+    expect(result.r2Keys).toEqual(
+      expect.arrayContaining([
+        `videos/${created.id}-clip.mp4`,
+        `images/${created.id}-chapter.png`,
+        `images/${created.id}-comic.png`,
+        `videos/${created.id}-chapter.mp4`,
+      ]),
+    );
+    const remaining = await remainingForCharacter(local, created.id);
+    for (const label of WORK_TABLES) expect(remaining[label], label).toBe(0);
   });
 
   it("deleteAccountCascade も外部削除の失敗ではキャラを消さない", async () => {

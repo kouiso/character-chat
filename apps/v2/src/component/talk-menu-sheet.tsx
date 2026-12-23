@@ -104,6 +104,8 @@ export const TalkMenuSheet = ({
   onClose: () => void;
 }) => {
   const [view, setView] = useState<View>("menu");
+  // 削除の確かめを出している間はメニューを隠す（板はシートだけ）
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { load, retry } = useConversationMeta(characterId, conversationId);
   const meta = load.phase === "ready" ? load.meta : null;
   const displayTitle = meta
@@ -178,6 +180,7 @@ export const TalkMenuSheet = ({
         )}
         <GalleryPanel
           characterId={characterId}
+          characterName={characterName}
           getConversationId={() => conversationId}
           onJumpToMessage={onJumpToMessage}
           onChanged={onChanged}
@@ -186,14 +189,16 @@ export const TalkMenuSheet = ({
           characterId={characterId}
           characterName={characterName}
           conversationId={conversationId}
+          conversationName={displayTitle}
           onDeleted={onDeleted}
+          onOpenChange={setConfirmingDelete}
         />
       </>
     );
   };
 
   return (
-    <TalkSheet title={TITLES[view]} onClose={onClose}>
+    <TalkSheet title={TITLES[view]} onClose={onClose} open={!confirmingDelete}>
       {body()}
     </TalkSheet>
   );

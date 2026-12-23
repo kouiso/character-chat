@@ -47,6 +47,7 @@ import { saveConversationMeta } from "../lib/conversation-meta-client";
 
 import { BranchControls } from "./branch-controls";
 import { BookmarkPanel } from "./bookmark-panel";
+import { showToastAfterReload } from "../lib/toast";
 import { ConversationForeshadowPanel } from "./chat-foreshadow";
 import { ChatHeaderControls } from "./chat-header-controls";
 import { ChatImage } from "./chat-image";
@@ -2246,6 +2247,7 @@ const ChatViewInner = ({
             // 消した会話の画面へ残ると、履歴の読み直しや送信が 404/409 を追いかける。
             // 成功の板どおり一覧へ戻す。履歴を書き換える router 遷移より、保存済み状態を
             // 読み直す完全な遷移の方が確実なので location を使う。
+            showToastAfterReload("会話を削除しました");
             window.location.assign("/");
           }}
           onClose={() => setMenuOpen(false)}

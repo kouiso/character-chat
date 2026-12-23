@@ -204,3 +204,30 @@
 body:has(.v2-talk-footer) .v2-toast {
   bottom: calc(var(--talk-footer-height, 0px) + var(--space-2));
 }
+
+/* 「会話を削除」は札の外の、消す色の文字とごみ箱（板 TalkMenu 1） */
+.v2-talk-sheet .v2-talk-menu-delete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--height-setting-row);
+  margin: 0;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-danger);
+  font-family: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+}
+
+.v2-talk-menu-delete svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

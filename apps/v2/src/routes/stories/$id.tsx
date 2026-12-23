@@ -278,7 +278,9 @@ const StoryEditorPage = () => {
       <Link to="/stories/$id/read" params={{ id }}>
         読む
       </Link>
-      {story && (
+      {story.characterName === null ? (
+        <p>削除された子</p>
+      ) : (
         <button
           type="button"
           onClick={() =>

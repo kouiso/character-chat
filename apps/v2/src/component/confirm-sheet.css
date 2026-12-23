@@ -190,3 +190,78 @@
 .v2-confirm-actions button:disabled {
   color: var(--color-text-sub);
 }
+
+.v2-confirm-text {
+  padding: var(--space-3) var(--space-4);
+}
+
+/* 会話が多い時は一覧の中だけ送り、ボタンを画面の中に残す */
+.v2-confirm-rows {
+  max-height: 208px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.v2-confirm-rows li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--height-setting-row);
+  padding: 0 var(--space-4);
+}
+
+.v2-confirm-rows li span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.v2-confirm-rows li span:last-child,
+.v2-confirm-image-note {
+  flex: none;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-confirm-image {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.v2-confirm-image img,
+.v2-confirm-image video {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+  object-position: top;
+}
+
+.v2-confirm-image > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.v2-confirm-image-name,
+.v2-confirm-image-note {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.v2-confirm-image-name {
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}

@@ -1,6 +1,10 @@
 .v2-toast {
   position: fixed;
   z-index: 50;
+  /* popover の既定の位置と枠を打ち消す */
+  top: auto;
+  width: auto;
+  border: 0;
   left: var(--space-edge);
   right: var(--space-edge);
   bottom: calc(var(--space-4) + var(--safe-bottom));
