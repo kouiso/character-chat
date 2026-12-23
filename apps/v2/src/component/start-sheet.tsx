@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 
 import { shortCharacterName } from "../lib/character-name";
+import { CONVERSATION_RELATION_MAX } from "../lib/conversation-meta";
 import { TalkSheet } from "./talk-sheet";
 
 export type StartChoice =
@@ -68,6 +69,17 @@ export const composeStartText = (choice: StartChoice): string | null => {
   if (choice.lead === "character") parts.push("この場はあなたが主導");
   if (choice.attitude !== null) parts.push(`この場でのあなたの態度は${choice.attitude}`);
   return parts.length === 0 ? null : `（${parts.join("。")}）`;
+};
+
+// 「ふたりの関係」の最初の値。場面の関係か、自分で決めた立場を、書いたまま使う。
+export const relationFromStart = (choice: StartChoice): string => {
+  const picked =
+    choice.kind === "opening"
+      ? choice.relation
+      : choice.kind === "custom"
+        ? (choice.position ?? "")
+        : "";
+  return picked.slice(0, CONVERSATION_RELATION_MAX);
 };
 
 type LoadState =

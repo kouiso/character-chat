@@ -6,6 +6,7 @@ import { createFileRoute, getRouteApi, Link, notFound, useRouter } from "@tansta
 import { z } from "zod";
 
 import { BackIcon, EmptyState, ErrorCard } from "../../../component/make-screen";
+import { conversationDisplayTitle } from "../../../lib/conversation-meta";
 import { dayLabel } from "../../../lib/day-label";
 import { listChatAlbum } from "../../../server/album";
 import { getCharacter, listSavedConversations } from "../../../server/characters";
@@ -181,6 +182,11 @@ const TalkAlbumError = () => {
   );
 };
 
+const albumSubtitle = (
+  row: { title: string; createdAt: number } | undefined,
+  characterName: string,
+) => (row ? conversationDisplayTitle(row.title, characterName, row.createdAt) : null);
+
 export const Route = createFileRoute("/chat/$id_/album")({
   validateSearch: z.object({
     conversationId: z.string().min(1).max(120),
@@ -199,7 +205,10 @@ export const Route = createFileRoute("/chat/$id_/album")({
     return {
       items,
       character,
-      conversationTitle: conversations.find((row) => row.id === deps.conversationId)?.title ?? null,
+      conversationTitle: albumSubtitle(
+        conversations.find((row) => row.id === deps.conversationId),
+        character.name,
+      ),
     };
   },
   errorComponent: TalkAlbumError,

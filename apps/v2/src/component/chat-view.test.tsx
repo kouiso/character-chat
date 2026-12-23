@@ -3244,6 +3244,28 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
     expect(posts).toHaveLength(1);
   });
 
+  it("選んだ始まり方の関係を、会話の「ふたりの関係」の最初の値にする", async () => {
+    const patches: string[] = [];
+    stubChatFetch([]);
+    const inner = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method === "PATCH") {
+        patches.push(`${String(url)} ${String(init.body)}`);
+        return Response.json({});
+      }
+      if (!inner) throw new Error("fetch の身代わりが無い");
+      return inner(url, init);
+    });
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toContain("/api/chat/a/conversation?conversationId=");
+    expect(patches[0]).toContain('{"relation":"初めて会う人"}');
+  });
+
   it("ふつうに話しかける: シートは閉じるが初手は送らない", async () => {
     const posts: string[] = [];
     stubChatFetch(posts);
