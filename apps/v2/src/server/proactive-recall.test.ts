@@ -65,7 +65,7 @@ beforeAll(async () => {
   await local.d1
     .prepare("INSERT OR IGNORE INTO user (id, email, created_at) VALUES ('local','l@l',0)")
     .run();
-}, 60_000);
+});
 
 afterAll(async () => {
   await local?.dispose();
