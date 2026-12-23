@@ -3,53 +3,32 @@
 // 公開キャラは別の公開カタログ一覧から読む。
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
 import { CatalogListView } from "./catalog-list";
+import { MeetDeckFrame, type MeetToastState as Toast } from "./meet-deck-frame";
+import { MeetDeckEmpty, MeetListEmpty } from "./meet-empty";
+import { MeetHead, type MeetMode } from "./meet-head";
+import { ArrowRightIcon, ChevronRightIcon, KeepIcon, XIcon } from "./meet-icon";
 import {
-  ArrowRightIcon,
-  CardIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  KeepIcon,
-  ListIcon,
-  SearchIcon,
-  XIcon,
-} from "./meet-icon";
+  MeetChipRows,
+  MeetListKind,
+  MeetListTools,
+  WANT_LABELS,
+  type ListKind,
+  type WantFilter,
+} from "./meet-list-tool";
 import { OptionSheet } from "./option-sheet";
-import { useChatOnline } from "../lib/chat-online";
 import { setCharacterKept } from "../lib/meet";
-import {
-  ATTITUDE_CHIPS,
-  RELATION_CHIPS,
-  readMeetTaste,
-  sortByTaste,
-  writeMeetTaste,
-} from "../lib/meet-taste";
+import { readMeetTaste, sortByTaste, writeMeetTaste } from "../lib/meet-taste";
 import { MeetTasteSheet } from "./meet-taste-sheet";
 
 import "./make-screen.css";
+import "./screen-state.css";
 import "./meet-screen.css";
 
 import type { MeetCharacter } from "../server/api-meet";
-
-type MeetMode = "deck" | "list";
-type WantFilter = "all" | "official" | "own" | "talked" | "kept";
-
-type Toast =
-  | { kind: "kept" }
-  | { kind: "skipped" }
-  | { kind: "keep-failed" | "offline"; retryId: string };
-
-const WANT_LABELS: Record<WantFilter, string> = {
-  all: "すべての子",
-  official: "公式の子",
-  own: "つくった子",
-  talked: "話したことがある子",
-  kept: "とっておいた子",
-};
 
 // 「左右に送れます」は初めての時だけ出る 1 行（板 Meet）
 const HINT_KEY = "v2-meet-swipe-hint";
@@ -67,81 +46,6 @@ const plateTone = (id: string) => {
 
 // セリフは板どおり「」で包む（home の quoteLine と同じ決まり）
 const quoteLine = (text: string) => (text.startsWith("「") ? text : `「${text}」`);
-
-const MeetPlate = () => (
-  <div className="v2-meet-plate">
-    <span className="v2-meet-plate-title">出会う</span>
-    <span className="v2-meet-plate-sub">今夜ひま？</span>
-  </div>
-);
-
-const MeetHead = ({ mode, onMode }: { mode: MeetMode; onMode: (mode: MeetMode) => void }) => (
-  <>
-    <MeetPlate />
-    <div role="group" aria-label="見え方" className="v2-meet-toggle">
-      <button
-        type="button"
-        aria-label="1 人ずつ見る"
-        aria-pressed={mode === "deck"}
-        onClick={() => onMode("deck")}
-      >
-        <CardIcon />
-      </button>
-      <button
-        type="button"
-        aria-label="一覧で見る"
-        aria-pressed={mode === "list"}
-        onClick={() => onMode("list")}
-      >
-        <ListIcon />
-      </button>
-    </div>
-  </>
-);
-
-const MeetSkeleton = () => (
-  <div className="v2-meet-deck" role="status" aria-label="読み込んでいます">
-    <div className="v2-meet-stage">
-      <div className="v2-meet-card">
-        <div className="v2-meet-skeleton-hero" />
-        <div className="v2-meet-skeleton-lines">
-          <span className="hi" />
-          <span className="lo" />
-          <span className="lo" />
-        </div>
-      </div>
-    </div>
-  </div>
-);
-
-export const MeetLoadingState = () => (
-  <div className="v2-meet">
-    <MeetPlate />
-    <MeetSkeleton />
-  </div>
-);
-
-export const MeetErrorState = () => {
-  const router = useRouter();
-  const online = useChatOnline();
-  return (
-    <div className="v2-meet">
-      <MeetPlate />
-      <div className="v2-meet-state" role="alert">
-        <div className="v2-meet-state-title">
-          {online ? "出会う子を読み込めませんでした" : "オフラインです"}
-        </div>
-        <button
-          type="button"
-          className="v2-meet-quiet-button primary"
-          onClick={() => void router.invalidate()}
-        >
-          もう一度
-        </button>
-      </div>
-    </div>
-  );
-};
 
 // ---- デッキ（1 人ずつ） ----
 
@@ -180,7 +84,11 @@ const MeetCardText = ({ item, interactive }: { item: MeetCharacter; interactive:
       </div>
       {role && <div className="v2-meet-role">{role}</div>}
       <div className="v2-meet-spacer-16" aria-hidden="true" />
-      {item.greeting && <div className="v2-meet-bubble">{quoteLine(item.greeting)}</div>}
+      {item.greeting && (
+        <div className="v2-meet-bubble">
+          <span>{quoteLine(item.greeting)}</span>
+        </div>
+      )}
       {tags.length > 0 && (
         <>
           <div className="v2-meet-spacer-12" aria-hidden="true" />
@@ -313,71 +221,6 @@ const MeetCard = ({
   );
 };
 
-const MeetToast = ({
-  toast,
-  onViewKept,
-  onUndo,
-  onRetry,
-}: {
-  toast: Toast;
-  onViewKept: () => void;
-  onUndo: () => void;
-  onRetry: (id: string) => void;
-}) => {
-  const text =
-    toast.kind === "kept"
-      ? "とっておきました"
-      : toast.kind === "skipped"
-        ? "飛ばしました"
-        : toast.kind === "keep-failed"
-          ? "この子をとっておけませんでした"
-          : "オフラインです";
-  return (
-    <div role="status" className="v2-meet-toast">
-      <span className="v2-meet-toast-text">{text}</span>
-      {toast.kind === "kept" && (
-        <button type="button" className="v2-meet-toast-action" onClick={onViewKept}>
-          とっておいた子を見る
-        </button>
-      )}
-      {toast.kind === "skipped" && (
-        <button type="button" className="v2-meet-toast-action" onClick={onUndo}>
-          元に戻す
-        </button>
-      )}
-      {(toast.kind === "keep-failed" || toast.kind === "offline") && (
-        <button
-          type="button"
-          className="v2-meet-toast-action"
-          onClick={() => onRetry(toast.retryId)}
-        >
-          もう一度
-        </button>
-      )}
-    </div>
-  );
-};
-
-const MeetDeckEmpty = ({ onReset, onTaste }: { onReset: () => void; onTaste: () => void }) => (
-  <div className="v2-meet-deck">
-    <div className="v2-meet-state">
-      <div className="v2-meet-state-title">ひととおり会いました</div>
-      <div className="v2-meet-state-text">はじめから見るか、自分でつくれます。</div>
-      <div className="v2-meet-state-actions">
-        <button type="button" className="v2-meet-quiet-button" onClick={onReset}>
-          はじめから見る
-        </button>
-        <button type="button" className="v2-meet-quiet-button" onClick={onTaste}>
-          好みを選びなおす
-        </button>
-        <Link to="/characters/new" className="v2-meet-quiet-button primary">
-          自分でつくる
-        </Link>
-      </div>
-    </div>
-  </div>
-);
-
 const readHintSeen = () => {
   try {
     return localStorage.getItem(HINT_KEY) === "1";
@@ -387,15 +230,16 @@ const readHintSeen = () => {
 };
 
 // 「とっておく」の保存処理。API が通ってから印を付ける
-// （失敗したらカードは残り、知らせからもう一度出せる）
+// （失敗したらカードは残り、帯からもう一度出せる）
 const useMeetKeep = ({
   onKept,
   setToast,
+  setFailedId,
 }: {
   onKept: (id: string) => void;
   setToast: (toast: Toast | null) => void;
+  setFailedId: (id: string | null) => void;
 }) => {
-  const online = useChatOnline();
   const [keepBusy, setKeepBusy] = useState(false);
 
   const doKeep = (id: string) => {
@@ -404,10 +248,12 @@ const useMeetKeep = ({
     void setCharacterKept(id)
       .then(() => {
         onKept(id);
+        setFailedId(null);
         setToast({ kind: "kept" });
       })
       .catch(() => {
-        setToast(online ? { kind: "keep-failed", retryId: id } : { kind: "offline", retryId: id });
+        setToast(null);
+        setFailedId(id);
       })
       .finally(() => setKeepBusy(false));
   };
@@ -496,13 +342,9 @@ const MeetStage = ({
   stamp,
   hintSeen,
   keepBusy,
-  toast,
   stageProps,
   onSkip,
   onKeep,
-  onViewKept,
-  onUndo,
-  onRetry,
 }: {
   current: MeetCharacter;
   next?: MeetCharacter;
@@ -512,7 +354,6 @@ const MeetStage = ({
   stamp?: "keep" | "skip";
   hintSeen: boolean;
   keepBusy: boolean;
-  toast: Toast | null;
   stageProps: {
     onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
     onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => void;
@@ -521,33 +362,26 @@ const MeetStage = ({
   };
   onSkip: () => void;
   onKeep: () => void;
-  onViewKept: () => void;
-  onUndo: () => void;
-  onRetry: (id: string) => void;
 }) => (
-  <>
-    <div className="v2-meet-stage" {...stageProps}>
-      {next && showUnder && <MeetCard item={next} className="under" />}
-      <MeetCard
-        item={current}
-        dragX={dragX}
-        className={className}
-        stamp={stamp}
-        onSkip={onSkip}
-        onKeep={onKeep}
-        keepBusy={keepBusy}
-      />
-      {!hintSeen && (
-        <div role="note" className="v2-meet-hint">
-          <ArrowRightIcon />
-          <span>左右に送れます</span>
-          <ArrowRightIcon />
-        </div>
-      )}
-    </div>
-    {/* 最後の1枚を送った時も「元に戻す」「とっておきました」を残す（板の知らせ） */}
-    {toast && <MeetToast toast={toast} onViewKept={onViewKept} onUndo={onUndo} onRetry={onRetry} />}
-  </>
+  <div className="v2-meet-stage" {...stageProps}>
+    {next && showUnder && <MeetCard item={next} className="under" />}
+    <MeetCard
+      item={current}
+      dragX={dragX}
+      className={className}
+      stamp={stamp}
+      onSkip={onSkip}
+      onKeep={onKeep}
+      keepBusy={keepBusy}
+    />
+    {!hintSeen && (
+      <div role="note" className="v2-meet-hint">
+        <ArrowRightIcon />
+        <span>左右に送れます</span>
+        <ArrowRightIcon />
+      </div>
+    )}
+  </div>
 );
 
 const MeetDeck = ({
@@ -555,6 +389,10 @@ const MeetDeck = ({
   keptIds,
   skipped,
   setSkipped,
+  revisit,
+  onReset,
+  failedId,
+  setFailedId,
   onKept,
   onShowKept,
   onTaste,
@@ -566,6 +404,11 @@ const MeetDeck = ({
   // 飛ばした履歴は表示切替（デッキ⇔一覧）で消えないよう親が持つ
   skipped: string[];
   setSkipped: React.Dispatch<React.SetStateAction<string[]>>;
+  // 「はじめから見る」でもう一度出す、とっておいた子
+  revisit: Set<string>;
+  onReset: () => void;
+  failedId: string | null;
+  setFailedId: (id: string | null) => void;
   onKept: (id: string) => void;
   onShowKept: () => void;
   onTaste: () => void;
@@ -578,12 +421,15 @@ const MeetDeck = ({
   const [hintSeen, setHintSeen] = useState(true);
   useEffect(() => setHintSeen(readHintSeen()), []);
   const prevTopId = useRef<string | null>(null);
-  const { keepBusy, doKeep } = useMeetKeep({ onKept, setToast });
+  const { keepBusy, doKeep } = useMeetKeep({ onKept, setToast, setFailedId });
 
   // デッキは「とっておいた子」と、セッション中に飛ばした子を抜いた残り
   const deck = useMemo(
-    () => items.filter((item) => !keptIds.has(item.id) && !skipped.includes(item.id)),
-    [items, keptIds, skipped],
+    () =>
+      items.filter(
+        (item) => (!keptIds.has(item.id) || revisit.has(item.id)) && !skipped.includes(item.id),
+      ),
+    [items, keptIds, revisit, skipped],
   );
   const current = deck[0];
   const next = deck[1];
@@ -627,7 +473,20 @@ const MeetDeck = ({
   }, [current]);
 
   return (
-    <div className="v2-meet-deck">
+    <MeetDeckFrame
+      toast={toast}
+      failedId={failedId}
+      currentId={current?.id}
+      onViewKept={() => {
+        setToast(null);
+        onShowKept();
+      }}
+      onUndo={() => {
+        setSkipped((prev) => prev.slice(0, -1));
+        setToast(null);
+      }}
+      onRetryKeep={doKeep}
+    >
       {current ? (
         <MeetStage
           current={current}
@@ -640,46 +499,14 @@ const MeetDeck = ({
           stamp={dragX >= 40 ? "keep" : dragX <= -40 ? "skip" : undefined}
           hintSeen={hintSeen}
           keepBusy={keepBusy}
-          toast={toast}
           stageProps={stageProps}
           onSkip={() => fling("skip")}
           onKeep={() => fling("keep")}
-          onViewKept={() => {
-            setToast(null);
-            onShowKept();
-          }}
-          onUndo={() => {
-            setSkipped((prev) => prev.slice(0, -1));
-            setToast(null);
-          }}
-          onRetry={(id) => {
-            setToast(null);
-            doKeep(id);
-          }}
         />
       ) : (
-        <>
-          <MeetDeckEmpty onReset={() => setSkipped([])} onTaste={onTaste} />
-          {toast && (
-            <MeetToast
-              toast={toast}
-              onViewKept={() => {
-                setToast(null);
-                onShowKept();
-              }}
-              onUndo={() => {
-                setSkipped((prev) => prev.slice(0, -1));
-                setToast(null);
-              }}
-              onRetry={(id) => {
-                setToast(null);
-                doKeep(id);
-              }}
-            />
-          )}
-        </>
+        <MeetDeckEmpty onReset={onReset} onTaste={onTaste} />
       )}
-    </div>
+    </MeetDeckFrame>
   );
 };
 
@@ -702,37 +529,6 @@ const matchesWant = (item: MeetCharacter, want: WantFilter, keptIds: Set<string>
 
 const matchesChips = (item: MeetCharacter, chips: readonly string[]) =>
   chips.every((chip) => item.tags.some((tag) => tag.includes(chip)));
-
-const ChipRow = ({
-  label,
-  row,
-  selected,
-  onToggle,
-}: {
-  label: string;
-  row: readonly string[];
-  selected: readonly string[];
-  onToggle: (chip: string) => void;
-}) => (
-  <div role="group" aria-label={label} className="v2-meet-chips">
-    {row.map((chip) => (
-      <button
-        key={chip}
-        type="button"
-        aria-pressed={selected.includes(chip)}
-        className="v2-meet-chip"
-        onClick={() => onToggle(chip)}
-      >
-        {selected.includes(chip) && (
-          <span className="v2-meet-chip-check">
-            <CheckIcon />
-          </span>
-        )}
-        <span>{chip}</span>
-      </button>
-    ))}
-  </div>
-);
 
 const MeetTile = ({ item }: { item: MeetCharacter }) => (
   <Link
@@ -759,61 +555,6 @@ const MeetTile = ({ item }: { item: MeetCharacter }) => (
   </Link>
 );
 
-const MeetListEmpty = ({
-  searching,
-  query,
-  want,
-  onClear,
-  onShowDeck,
-}: {
-  searching: boolean;
-  query: string;
-  want: WantFilter;
-  onClear: () => void;
-  onShowDeck: () => void;
-}) => (
-  <div className="v2-meet-state">
-    <div className="v2-meet-state-title">
-      {searching
-        ? `「${query}」に合う子は、まだいません`
-        : want === "kept"
-          ? "まだ、とっておいた子はいません"
-          : "見つかりませんでした"}
-    </div>
-    <div className="v2-meet-state-text">
-      {searching
-        ? "この言葉のまま、つくれます。"
-        : want === "kept"
-          ? "1 人ずつ見ている時に、とっておけます。"
-          : "絞り込みを外すか、自分でつくれます。"}
-    </div>
-    <div className="v2-meet-state-actions">
-      {searching ? (
-        <Link
-          to="/characters/new"
-          search={{ name: query }}
-          className="v2-meet-quiet-button primary"
-        >
-          「{query}」のままつくる
-        </Link>
-      ) : want === "kept" ? (
-        <button type="button" className="v2-meet-quiet-button primary" onClick={onShowDeck}>
-          1 人ずつ見る
-        </button>
-      ) : (
-        <>
-          <button type="button" className="v2-meet-quiet-button" onClick={onClear}>
-            絞り込みを外す
-          </button>
-          <Link to="/characters/new" className="v2-meet-quiet-button primary">
-            自分でつくる
-          </Link>
-        </>
-      )}
-    </div>
-  </div>
-);
-
 const MeetWantSheet = ({
   want,
   keptCount,
@@ -837,70 +578,6 @@ const MeetWantSheet = ({
     onPick={onPick}
     onClose={onClose}
   />
-);
-
-const MeetListTools = ({
-  searching,
-  want,
-  query,
-  searchRef,
-  onStartSearch,
-  onStopSearch,
-  onQuery,
-  onOpenWant,
-}: {
-  searching: boolean;
-  want: WantFilter;
-  query: string;
-  searchRef: React.RefObject<HTMLInputElement | null>;
-  onStartSearch: () => void;
-  onStopSearch: () => void;
-  onQuery: (query: string) => void;
-  onOpenWant: () => void;
-}) => (
-  <div className="v2-meet-tools">
-    {searching ? (
-      <>
-        <input
-          ref={searchRef}
-          type="text"
-          aria-label="名前でさがす"
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          className="v2-meet-search"
-        />
-        <button
-          type="button"
-          aria-label="さがすのをやめる"
-          className="v2-meet-search-button"
-          onClick={onStopSearch}
-        >
-          <XIcon />
-        </button>
-      </>
-    ) : (
-      <>
-        <button
-          type="button"
-          aria-label={`見たい子を選ぶ いまは${WANT_LABELS[want]}`}
-          aria-haspopup="dialog"
-          className="v2-meet-want"
-          onClick={onOpenWant}
-        >
-          <span>{WANT_LABELS[want]}</span>
-          <ChevronDownIcon />
-        </button>
-        <button
-          type="button"
-          aria-label="名前でさがす"
-          className="v2-meet-search-button"
-          onClick={onStartSearch}
-        >
-          <SearchIcon />
-        </button>
-      </>
-    )}
-  </div>
 );
 
 const MeetListView = ({
@@ -934,19 +611,7 @@ const MeetListView = ({
 
   return (
     <div className="v2-meet-list">
-      <ChipRow
-        label="状況・関係で絞る"
-        row={RELATION_CHIPS}
-        selected={chips}
-        onToggle={(chip) =>
-          setChips((prev) =>
-            prev.includes(chip) ? prev.filter((c) => c !== chip) : [...prev, chip],
-          )
-        }
-      />
-      <ChipRow
-        label="相手の態度で絞る"
-        row={ATTITUDE_CHIPS}
+      <MeetChipRows
         selected={chips}
         onToggle={(chip) =>
           setChips((prev) =>
@@ -981,6 +646,7 @@ const MeetListView = ({
           searching={searching && query.trim() !== ""}
           query={query.trim()}
           want={want}
+          keptCount={keptIds.size}
           onClear={() => {
             setChips([]);
             onWant("all");
@@ -1003,15 +669,28 @@ const MeetListView = ({
   );
 };
 
-export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
-  const [mode, setMode] = useState<MeetMode>("deck");
+export const MeetScreen = ({
+  items,
+  view,
+  onView,
+}: {
+  items: MeetCharacter[];
+  // 経路では URL が持つ（読み込み中・読めない時も同じ見え方で出すため）
+  view?: MeetMode;
+  onView?: (mode: MeetMode) => void;
+}) => {
+  const [localMode, setLocalMode] = useState<MeetMode>("deck");
+  const mode = view ?? localMode;
+  const setMode = onView ?? setLocalMode;
+  const [revisit, setRevisit] = useState<Set<string>>(() => new Set());
+  const [failedKeepId, setFailedKeepId] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   // とっておいた子の集合。読み込み時の keptAt に、この画面で付けた分を足す
   const [keptIds, setKeptIds] = useState<Set<string>>(
     () => new Set(items.filter((item) => item.keptAt !== null).map((item) => item.id)),
   );
   const [want, setWant] = useState<WantFilter>("all");
-  const [listKind, setListKind] = useState<"catalog" | "meet">("catalog");
+  const [listKind, setListKind] = useState<ListKind>("meet");
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const [taste, setTaste] = useState({ answered: true, tags: [] as string[] });
   const [tasteOpen, setTasteOpen] = useState(false);
@@ -1030,7 +709,10 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const onKept = (id: string) => setKeptIds((prev) => new Set(prev).add(id));
+  const onKept = (id: string) => {
+    setKeptIds((prev) => new Set(prev).add(id));
+    setRevisit((prev) => new Set([...prev].filter((other) => other !== id)));
+  };
 
   return (
     <div className="v2-meet">
@@ -1041,6 +723,13 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
           keptIds={keptIds}
           skipped={skippedIds}
           setSkipped={setSkippedIds}
+          revisit={revisit}
+          onReset={() => {
+            setSkippedIds([]);
+            setRevisit(new Set(keptIds));
+          }}
+          failedId={failedKeepId}
+          setFailedId={setFailedKeepId}
           onKept={onKept}
           onShowKept={() => {
             setWant("kept");
@@ -1053,22 +742,7 @@ export const MeetScreen = ({ items }: { items: MeetCharacter[] }) => {
         />
       ) : (
         <>
-          <div role="group" aria-label="一覧の対象" className="v2-catalog-kind">
-            <button
-              type="button"
-              aria-pressed={listKind === "catalog"}
-              onClick={() => setListKind("catalog")}
-            >
-              公開キャラ
-            </button>
-            <button
-              type="button"
-              aria-pressed={listKind === "meet"}
-              onClick={() => setListKind("meet")}
-            >
-              会える子
-            </button>
-          </div>
+          <MeetListKind kind={listKind} onKind={setListKind} />
           {listKind === "catalog" ? (
             <CatalogListView />
           ) : (
