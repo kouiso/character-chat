@@ -26,6 +26,10 @@
   height: var(--height-chapter-body);
 }
 
+.v2-story-textarea.v2-chapter-body.blank {
+  height: var(--height-chapter-body-blank);
+}
+
 .v2-story-textarea.v2-chapter-narration {
   height: var(--height-chapter-narration);
 }

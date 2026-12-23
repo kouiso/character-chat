@@ -221,6 +221,7 @@
 
   /* 章の画面（#326） */
   --height-chapter-body: 474px;
+  --height-chapter-body-blank: 304px;
   --height-chapter-narration: 108px;
   --height-chapter-row: 104px;
   --width-chapter-thumb: 60px;

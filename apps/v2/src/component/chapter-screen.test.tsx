@@ -175,7 +175,7 @@ describe("章の編集（板 ChapterEdit）", () => {
     await text("本文を書いて保存すると、描けます。");
     expect(screen.getAllByText("まだありません")).toHaveLength(3);
     expect(screen.getByPlaceholderText("無題")).toBeTruthy();
-    expect(screen.getByPlaceholderText("この章の本文")).toBeTruthy();
+    expect(screen.getByPlaceholderText("この章の本文").classList.contains("blank")).toBe(true);
     expect(screen.getByPlaceholderText("例: 雨は夜になっても止まない。")).toBeTruthy();
     none(/を描く$|をつくる$/);
   });
