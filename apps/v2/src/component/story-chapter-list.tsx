@@ -21,11 +21,13 @@ export const chapterName = (chapter: StoryChapter) => chapter.title || "無題";
 
 export const StoryChapterList = ({
   storyId,
+  storyTitle,
   chapters,
   disabled,
   onReorder,
 }: {
   storyId: string;
+  storyTitle: string;
   chapters: StoryChapter[];
   disabled: boolean;
   onReorder: (ids: string[]) => void;
@@ -85,6 +87,7 @@ export const StoryChapterList = ({
           <Link
             to="/stories/$id/chapters/$cid"
             params={{ id: storyId, cid: chapter.id }}
+            state={{ chapterHead: { number: index + 1, storyTitle } }}
             aria-label={`第${index + 1}章「${chapterName(chapter)}」を編集`}
             className="v2-story-chapter"
           >

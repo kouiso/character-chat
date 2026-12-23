@@ -1039,8 +1039,7 @@ body {
   opacity: 0.7;
   margin-left: 0.5rem;
 }
-.v2-story-editor label,
-.v2-chapter-editor label {
+.v2-story-editor label {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
@@ -1075,39 +1074,6 @@ body {
 .v2-danger {
   margin-left: 0.5rem;
   color: #c0392b;
-}
-
-.v2-chapter-illustration {
-  display: block;
-  max-width: 16rem;
-  border-radius: 8px;
-  margin: 0.5rem 0;
-}
-
-.v2-chapter-media {
-  margin: 0.5rem 0;
-}
-.v2-media-buttons {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  margin: 0.4rem 0;
-}
-.v2-comic-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.4rem;
-  margin: 0.6rem 0;
-}
-.v2-comic-grid img {
-  width: 100%;
-  border-radius: 6px;
-}
-.v2-chapter-video {
-  display: block;
-  max-width: 100%;
-  border-radius: 8px;
-  margin: 0.8rem 0;
 }
 
 /* 検索入力・会話プレビュー・人物像入力（RIT-30 ギャップ） */

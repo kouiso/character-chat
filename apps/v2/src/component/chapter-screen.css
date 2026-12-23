@@ -1,0 +1,413 @@
+/* 板 ChapterEdit。色と寸法は design-token.css の変数だけ。地・欄・下の帯は make / story の部品を使う。 */
+.v2-chapter .v2-make-head h1 {
+  flex: none;
+}
+
+.v2-chapter-head-story {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 0 var(--space-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-chapter-fields {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.v2-story-textarea.v2-chapter-body {
+  height: var(--height-chapter-body);
+}
+
+.v2-story-textarea.v2-chapter-narration {
+  height: var(--height-chapter-narration);
+}
+
+.v2-chapter-fields [aria-invalid="true"] {
+  border-color: var(--color-error-border);
+}
+
+/* 1 行の欄と本文の数えは右端。長すぎる時は文を上、数えを下に置く */
+.v2-chapter-fields .v2-char-count {
+  justify-content: flex-end;
+}
+
+.v2-chapter-fields .v2-char-count-text:empty {
+  display: none;
+}
+
+.v2-chapter-fields .v2-char-count.over {
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.v2-chapter-fields .v2-char-count.over .v2-char-count-num {
+  align-self: flex-end;
+}
+
+.v2-chapter-narration-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-chapter-narration-foot .v2-char-count {
+  margin-left: auto;
+}
+
+/* 長すぎる時は案内の下に、幅いっぱいで置く */
+.v2-chapter-narration-foot:has(.v2-char-count.over) {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.v2-chapter-lead {
+  flex: none;
+  padding: 0 0 var(--space-3);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-chapter-rows {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-chapter-row {
+  box-sizing: border-box;
+  min-height: var(--height-chapter-row);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.v2-chapter-row + .v2-chapter-row {
+  box-shadow: var(--edge-top);
+}
+
+.v2-make .v2-chapter-thumb {
+  position: relative;
+  flex: none;
+  width: var(--width-chapter-thumb);
+  height: var(--height-chapter-thumb);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  color: var(--color-text-sub);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-make button.v2-chapter-thumb {
+  cursor: pointer;
+}
+
+.v2-chapter-thumb > img,
+.v2-chapter-thumb > video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.v2-make .v2-chapter-thumb.comic {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: var(--space-chapter-panel);
+  background: var(--color-ground-low);
+}
+
+.v2-chapter-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.v2-chapter-panel img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.v2-chapter-panel-missing {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-well);
+  color: var(--color-danger);
+}
+
+.v2-chapter-panel-missing svg {
+  width: var(--size-chapter-missing-icon);
+  height: var(--size-chapter-missing-icon);
+}
+
+.v2-chapter-glyph {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.v2-chapter-play {
+  position: absolute;
+  left: var(--space-story-read);
+  bottom: var(--space-story-read);
+  width: var(--size-chapter-play);
+  height: var(--size-chapter-play);
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  box-shadow: var(--shadow-plate);
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-chapter-play svg {
+  width: var(--size-story-error-icon);
+  height: var(--size-story-error-icon);
+}
+
+.v2-chapter-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-chapter-row-name {
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-chapter-row-note {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-chapter-row-text [role="status"]:not(.v2-chapter-row-note) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-chapter-status) var(--space-1) 0 0;
+}
+
+.v2-chapter-progress {
+  height: var(--space-1);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-well);
+}
+
+/* どこまで進んだかは分からないので、動きで待っている事だけ示す */
+.v2-chapter-progress span {
+  display: block;
+  width: 46%;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-peach);
+  animation: v2-chapter-progress 1.6s var(--motion-ease-out) infinite alternate;
+}
+
+@keyframes v2-chapter-progress {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(117%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-chapter-progress span {
+    animation: none;
+  }
+}
+
+.v2-chapter-problem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-story-read);
+  color: var(--color-danger);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-chapter-problem svg {
+  flex: none;
+  width: var(--size-story-error-icon);
+  height: var(--size-story-error-icon);
+}
+
+.v2-make-surface-button.small.v2-chapter-retry {
+  margin: var(--space-2) 0 0;
+}
+
+.v2-make .v2-chapter-action {
+  flex: none;
+  height: var(--height-touch);
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  gap: var(--space-story-read);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.v2-make .v2-chapter-action.peach {
+  color: var(--color-peach);
+}
+
+.v2-chapter-action-icon {
+  display: flex;
+  color: var(--color-text-sub);
+}
+
+.v2-chapter-action-icon svg {
+  width: var(--size-chapter-action-icon);
+  height: var(--size-chapter-action-icon);
+}
+
+.v2-chapter-no-visual {
+  margin: 0 0 var(--space-3);
+}
+
+.v2-make-surface-button.small.v2-chapter-to-character {
+  margin: 0 0 0 var(--space-chapter-indent);
+}
+
+/* 下の帯の失敗は札の面を重ねない */
+.v2-chapter-bar .v2-make-error {
+  padding: 0 var(--space-1);
+  background: none;
+  box-shadow: none;
+}
+
+.v2-chapter-unsaved {
+  padding: 0 var(--space-1);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-chapter-viewer {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  margin: 0;
+  padding: calc(var(--safe-top) + var(--space-2)) var(--space-2)
+    calc(var(--safe-bottom) + var(--space-2));
+  border: 0;
+  background: var(--color-ground-mid);
+  color: var(--color-text);
+}
+
+.v2-chapter-viewer[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.v2-chapter-viewer > img,
+.v2-chapter-viewer > video,
+.v2-chapter-viewer-comic {
+  align-self: stretch;
+  flex: 1;
+  min-height: 0;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.v2-chapter-viewer-comic {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: var(--space-1);
+}
+
+.v2-chapter-viewer-comic img {
+  object-fit: contain;
+}
+
+/* 読み込み中の形（板の 30） */
+.v2-chapter-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) 0 0;
+}
+
+.v2-chapter-skeleton .v2-story-skel.title {
+  margin: var(--space-3) 0 0;
+}
+
+.v2-chapter-skeleton .v2-story-skel.note {
+  height: var(--height-story-skel-line);
+}
+
+.v2-chapter-skeleton .v2-story-skel.field.tall {
+  height: var(--height-chapter-narration);
+}
+
+.v2-chapter-skeleton-body {
+  box-sizing: border-box;
+  height: var(--height-chapter-skel-body);
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-skeleton-lo);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.v2-chapter-skeleton-body .line {
+  width: 92%;
+}
+
+.v2-chapter-skeleton-body .line:nth-child(even) {
+  width: 70%;
+}
+
+.v2-chapter-skeleton-body .line:last-child {
+  width: 38%;
+}

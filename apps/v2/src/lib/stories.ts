@@ -38,14 +38,23 @@ export type StoryDetail = Omit<StorySummary, "chapterCount"> & {
   chapters: StoryChapter[];
 };
 
+// 画面が状態を出し分けるので、失敗は status を持たせて投げる（サーバーの文は出さない）
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`api ${status}`);
+    this.status = status;
+  }
+}
+
 const readJson = async <T>(res: Response): Promise<T> => {
-  if (!res.ok) throw new Error(`api ${res.status}`);
+  if (!res.ok) throw new ApiError(res.status);
   return (await res.json()) as T;
 };
 
 // 本文を使わない呼び出しも、失敗は投げて画面の失敗の状態へ回す
 const ensureOk = (res: Response): void => {
-  if (!res.ok) throw new Error(`api ${res.status}`);
+  if (!res.ok) throw new ApiError(res.status);
 };
 
 export const loadStories = (): Promise<StorySummary[]> =>
@@ -99,10 +108,14 @@ export const saveChapter = (
     body: JSON.stringify(input),
   }).then(ensureOk);
 
+const chapterUrl = (storyId: string, chapterId: string): string =>
+  `/api/stories/${encodeURIComponent(storyId)}/chapters/${encodeURIComponent(chapterId)}`;
+
+// 404 は別の所で消し終わっている（deleteStory と同じ扱い）
 export const deleteChapter = (storyId: string, chapterId: string): Promise<void> =>
-  fetch(`/api/stories/${encodeURIComponent(storyId)}/chapters/${encodeURIComponent(chapterId)}`, {
-    method: "DELETE",
-  }).then(ensureOk);
+  fetch(chapterUrl(storyId, chapterId), { method: "DELETE" }).then((res) => {
+    if (res.status !== 404) ensureOk(res);
+  });
 
 export const reorderChapters = (storyId: string, ids: string[]): Promise<void> =>
   fetch(`/api/stories/${encodeURIComponent(storyId)}/chapters/reorder`, {
@@ -111,34 +124,44 @@ export const reorderChapters = (storyId: string, ids: string[]): Promise<void> =
     body: JSON.stringify({ ids }),
   }).then(ensureOk);
 
+export type DrawKind = "illustration" | "comic";
+
+// job は「止める」で、この 1 回の生成だけを指すための番号
 export const generateIllustration = (
   storyId: string,
   chapterId: string,
-): Promise<{ imageUrl: string }> =>
-  fetch(
-    `/api/stories/${encodeURIComponent(storyId)}/chapters/${encodeURIComponent(chapterId)}/illustration`,
-    { method: "POST" },
-  ).then((res) => readJson<{ imageUrl: string }>(res));
+  job: string,
+): Promise<{ imageKey: string }> =>
+  fetch(`${chapterUrl(storyId, chapterId)}/illustration?job=${job}`, { method: "POST" }).then(
+    (res) => readJson<{ imageKey: string }>(res),
+  );
 
 export const generateComic = (
   storyId: string,
   chapterId: string,
-): Promise<{ panels: (string | null)[]; comicUrls: (string | null)[] }> =>
-  fetch(
-    `/api/stories/${encodeURIComponent(storyId)}/chapters/${encodeURIComponent(chapterId)}/comic`,
-    { method: "POST" },
-  ).then((res) => readJson<{ panels: (string | null)[]; comicUrls: (string | null)[] }>(res));
+  job: string,
+): Promise<{ panels: (string | null)[] }> =>
+  fetch(`${chapterUrl(storyId, chapterId)}/comic?job=${job}`, { method: "POST" }).then((res) =>
+    readJson<{ panels: (string | null)[] }>(res),
+  );
 
-export const startVideo = (storyId: string, chapterId: string): Promise<{ status: string }> =>
-  fetch(
-    `/api/stories/${encodeURIComponent(storyId)}/chapters/${encodeURIComponent(chapterId)}/video`,
-    { method: "POST" },
-  ).then((res) => readJson<{ status: string }>(res));
-
-export const pollVideo = (
+export const stopDrawing = (
   storyId: string,
   chapterId: string,
-): Promise<{ status: string; videoUrl?: string }> =>
-  fetch(
-    `/api/stories/${encodeURIComponent(storyId)}/chapters/${encodeURIComponent(chapterId)}/video`,
-  ).then((res) => readJson<{ status: string; videoUrl?: string }>(res));
+  kind: DrawKind,
+  job: string,
+): Promise<void> =>
+  fetch(`${chapterUrl(storyId, chapterId)}/${kind}?job=${job}`, { method: "DELETE" }).then(
+    ensureOk,
+  );
+
+export const startVideo = (storyId: string, chapterId: string): Promise<{ status: string }> =>
+  fetch(`${chapterUrl(storyId, chapterId)}/video`, { method: "POST" }).then((res) =>
+    readJson<{ status: string }>(res),
+  );
+
+export const stopVideo = (storyId: string, chapterId: string): Promise<void> =>
+  fetch(`${chapterUrl(storyId, chapterId)}/video`, { method: "DELETE" }).then(ensureOk);
+
+export const pollVideo = (storyId: string, chapterId: string): Promise<{ status: string }> =>
+  fetch(`${chapterUrl(storyId, chapterId)}/video`).then((res) => readJson<{ status: string }>(res));
