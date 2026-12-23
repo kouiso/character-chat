@@ -3,6 +3,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 
 import { useMessageMarks } from "../hook/use-message-marks";
 import { bubbleReplyKey, useChatVoice } from "../hook/use-chat-voice";
+import { useTalkFooterHeight } from "../hook/use-talk-footer-height";
 import type { SendOutcome } from "../hook/use-voice-call";
 import { runBranchAction } from "../lib/branch";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
@@ -628,8 +629,9 @@ const ChatFooter = ({
   const [trayOpen, setTrayOpen] = useState(false);
   const overLimit = input.length > MAX_MESSAGE_LENGTH;
   const canSend = composerCanSubmit({ phase, busy, imageBusy, pending, input, overLimit });
+  const footerRef = useTalkFooterHeight();
   return (
-    <div className="v2-talk-footer">
+    <div className="v2-talk-footer" ref={footerRef}>
       {rewoundFrom !== null && (
         <div className="v2-branch-restore">
           <button type="button" onClick={() => void onRestoreRewound()} disabled={busy}>

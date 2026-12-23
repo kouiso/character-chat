@@ -55,7 +55,8 @@ export const ConfirmSheet = ({
       onClose={(event) => {
         event.stopPropagation();
         const dialog = ref.current;
-        if (!dialog?.isConnected) return;
+        // 開いたままの時に届く close は、開発時の effect の付け直し（閉じてすぐ開き直す）の分。
+        if (!dialog?.isConnected || dialog.open) return;
         // Esc の連打は cancel を止めても閉じる事がある
         if (busy) dialog.showModal();
         else onDismiss();

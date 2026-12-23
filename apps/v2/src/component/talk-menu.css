@@ -71,6 +71,7 @@
 }
 
 .v2-talk-menu-item[aria-pressed="true"] svg {
+  margin-left: auto;
   color: var(--color-peach);
 }
 
@@ -197,4 +198,9 @@
   background: var(--gradient-surface);
   box-shadow: none;
   color: var(--color-text-sub);
+}
+
+/* トークの知らせは入力の帯のすぐ上（板 TalkMenu 8） */
+body:has(.v2-talk-footer) .v2-toast {
+  bottom: calc(var(--talk-footer-height, 0px) + var(--space-2));
 }
