@@ -1161,6 +1161,12 @@ export class ChatRoom extends DurableObject<Cloudflare.Env> {
     return settled ? this.settledOutcome(settled.status, job.turn) : null;
   }
 
+  // 部屋の job を通らん生成（枝の再生成）が、「止める」が押されたかを見る口。
+  // 知らん受付番号への stop は取り下げの印だけを残すので、それを読む。
+  wasStopped(requestId: string): boolean {
+    return this.isWithdrawn(requestId);
+  }
+
   async stop(requestId: string): Promise<StopResult> {
     await this.checkOrphaned();
     const job = this.job(requestId);

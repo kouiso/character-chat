@@ -4,6 +4,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useMessageMarks } from "../hook/use-message-marks";
 import { bubbleReplyKey, useChatVoice } from "../hook/use-chat-voice";
 import { useTalkFooterHeight } from "../hook/use-talk-footer-height";
+import { useRegenerate } from "../hook/use-regenerate";
 import type { SendOutcome } from "../hook/use-voice-call";
 import { runBranchAction } from "../lib/branch";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
@@ -447,6 +448,8 @@ type ChatFooterProps = {
   onListenLatest: (() => void) | null;
   // 読み込み中・はじまりを書いている間は、返事の候補の場所に形だけを出す。
   chipsPending?: boolean;
+  // 返事を作り直している間は、送信を「止める」に替える。
+  regenerating: boolean;
 };
 
 const ChatTray = ({
@@ -635,6 +638,7 @@ const ChatFooter = ({
   onCall,
   onListenLatest,
   chipsPending,
+  regenerating,
 }: ChatFooterProps) => {
   const [trayOpen, setTrayOpen] = useState(false);
   const overLimit = input.length > MAX_MESSAGE_LENGTH;
@@ -699,7 +703,7 @@ const ChatFooter = ({
           disabled={imageBusy}
           canSubmit={canSend}
         />
-        {isWaitingPhase(phase) ? (
+        {isWaitingPhase(phase) || regenerating ? (
           // 部品 D: 待っている間は送信ボタンと入れ替わる（FR-6）。小出しの途中だけ、
           // 残りを待たずに読める道を隣へ出す。
           <>
@@ -987,7 +991,12 @@ const TurnWaitingSlot = ({
   opening: boolean;
 }) => {
   if (!isCreationNoticePhase(phase) || currentReplyVisible) return null;
-  return <ChatWaiting phase={phase} opening={opening} />;
+  const label = !opening
+    ? undefined
+    : phase === "slow"
+      ? "少し時間がかかっています"
+      : "はじまりを書いています";
+  return <ChatWaiting phase={phase} label={label} />;
 };
 
 // ヘッダーの通話ボタン。使えない端末でも出し、押した先で「ここでは通話を使えません」と伝える（板 Call）。
@@ -1067,6 +1076,7 @@ const ChatViewInner = ({
   // 枝操作で同じ位置の返事が差し替わっても変わるよう、履歴の読み直しの度に進める番号。
   // 候補チップは返事の並び番号と合わせて使い、枝替わりでも取り直し・閉じた印の解除が効く。
   const [historyNonce, setHistoryNonce] = useState(0);
+  const regeneration = useRegenerate(characterId, (message) => setError(message));
   // 開き直した会話の読み込み（板 TalkFirst 6〜9）。loadAttempt を進めると読み直す。
   const [loadPhase, setLoadPhase] = useState<TalkLoadPhase>("idle");
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -1588,7 +1598,8 @@ const ChatViewInner = ({
         conversationId={targetConversationId}
         role={bubble.role}
         turn={bubble.turn}
-        busy={busy || pending !== null}
+        busy={busy || pending !== null || regeneration.running}
+        onRegenerate={(turn) => regeneration.regenerate(targetConversationId, turn)}
         onChanged={() => {
           // 作り直し・戻すで返事が差し替わるので、鳴っている声は止める。
           voice.stop();
@@ -1942,7 +1953,7 @@ const ChatViewInner = ({
     options: { opening?: PendingTurn["opening"]; withdrawn?: boolean } = {},
   ): Promise<SendOutcome> => {
     // withdrawn: 直前の受付を取り下げた直後。state の pending はまだ前の値なので見ない。
-    if (!text || busy || (pending && !options.withdrawn)) return "skipped";
+    if (!text || busy || regeneration.running || (pending && !options.withdrawn)) return "skipped";
     // 上限超えはカウンタの行（入力欄の上）が文を出しているので、ここでは止めるだけ。
     if (text.length > MAX_MESSAGE_LENGTH) return "skipped";
     // 板 TalkError 7: オフラインで送信を押した時は POST を出さん。文は入力欄に残す。
@@ -2421,6 +2432,9 @@ const ChatViewInner = ({
           currentReplyVisible={currentReplyVisible}
           opening={pending?.opening !== undefined}
         />
+        <ShowWhen when={regeneration.running}>
+          <ChatWaiting phase="writing" label="別の返事を書いています" />
+        </ShowWhen>
         <ShowWhen when={openingFailed}>
           <TalkNoticeCard
             kind="alert"
@@ -2532,8 +2546,9 @@ const ChatViewInner = ({
           onRestoreRewound={restoreRewound}
           onWithdraw={withdrawPending}
           onRetry={retryTurn}
-          stopping={stopping}
-          onStop={stopTurn}
+          stopping={stopping || regeneration.stopping}
+          onStop={regeneration.running ? () => void regeneration.stop() : stopTurn}
+          regenerating={regeneration.running}
           canShowAll={revealActive}
           onShowAll={showAllReveal}
           input={input}

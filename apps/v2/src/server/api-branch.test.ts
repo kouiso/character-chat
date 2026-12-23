@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   rewriteUserMessage: vi.fn(),
   truncateFromTurn: vi.fn(),
   startTurn: vi.fn(),
+  roomStopped: vi.fn(),
   ownerRow: { value: { user_id: "local" } as { user_id: string } | null },
   userTextRow: { value: { content: "元の発話" } as { content: string } | null },
 }));
@@ -25,6 +26,7 @@ vi.mock("@v2/db", async (importOriginal) => ({
 vi.mock("./platform", () => ({
   getPlatform: vi.fn(async () => ({
     env: {
+      CHAT_ROOMS: { getByName: () => ({ wasStopped: mocks.roomStopped }) },
       DB: {
         // ownerGuard は user_id、activeUserText は content を SELECT する。SQL で出し分ける。
         prepare: (sql: string) => ({
@@ -190,5 +192,24 @@ describe("POST /api/chat/:id/branch", () => {
       post({ action: "regenerate", conversationId: "c", turn: 2 }),
     );
     expect(response.status).toBe(502);
+  });
+});
+
+describe("POST /api/chat/:id/branch regenerate の「止める」（板 TalkWaiting 4）", () => {
+  it("部屋に止めた印が付いたら生成の合図を落とし、止めた終わりを返す", async () => {
+    mocks.roomStopped.mockResolvedValue(true);
+    mocks.startTurn.mockImplementation(async ({ signal }: { signal: AbortSignal }) => ({
+      events: (async function* () {
+        await new Promise((resolve) => signal.addEventListener("abort", resolve));
+        yield { type: "error" };
+      })(),
+    }));
+    const response = await handleBranchAction(
+      "char",
+      post({ action: "regenerate", conversationId: "conv", turn: 2, requestId: "r1" }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ stopped: true });
+    expect(mocks.roomStopped).toHaveBeenCalledWith("r1");
   });
 });

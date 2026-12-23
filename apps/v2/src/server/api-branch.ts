@@ -92,8 +92,31 @@ const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("regenerate"),
     conversationId: z.string().min(1).max(120),
     turn: z.number().int().min(1),
+    // 「止める」で指す受付番号。
+    requestId: z.string().min(1).max(120).optional(),
   }),
 ]);
+
+const STOP_POLL_MS = 300;
+
+// 「止める」は /stop が部屋に印を残す。生成はこの要求の中で回るので、印を見に行って合図を落とす。
+const watchStop = (
+  env: Cloudflare.Env,
+  conversationId: string,
+  requestId: string | undefined,
+): { signal?: AbortSignal; done: () => void } => {
+  if (!requestId) return { done: () => {} };
+  const room = env.CHAT_ROOMS.getByName(`${LOCAL_USER_ID}:${conversationId}`);
+  const abort = new AbortController();
+  const timer = setInterval(() => {
+    void Promise.resolve(room.wasStopped(requestId))
+      .then((stopped) => {
+        if (stopped) abort.abort();
+      })
+      .catch(() => {});
+  }, STOP_POLL_MS);
+  return { signal: abort.signal, done: () => clearInterval(timer) };
+};
 
 // 指定ターンの assistant を同じユーザー発話で生成し直す。保存は store の
 // branch モードが新しい枝として行うので、ここではストリームを最後まで回すだけ。
@@ -101,21 +124,31 @@ const regenerate = async (
   characterId: string,
   conversationId: string,
   turn: number,
+  requestId?: string,
 ): Promise<Response> => {
   const { env } = await getPlatform();
   const text = await activeUserText(env.DB, conversationId, turn);
   if (text === null) return notFound();
-  const { events } = await startTurn({
-    characterId,
-    conversationId,
-    text,
-    expectedTurn: turn,
-    branch: true,
-  });
+  const stop = watchStop(env, conversationId, requestId);
   let failed = false;
-  for await (const event of events) {
-    if (event.type === "error") failed = true;
+  try {
+    const { events } = await startTurn({
+      characterId,
+      conversationId,
+      text,
+      expectedTurn: turn,
+      branch: true,
+      signal: stop.signal,
+    });
+    for await (const event of events) {
+      if (event.type === "error") failed = true;
+    }
+  } catch (error) {
+    if (!stop.signal?.aborted) throw error;
+  } finally {
+    stop.done();
   }
+  if (stop.signal?.aborted) return json(200, { siblings: [], stopped: true });
   if (failed) return json(502, { message: "再生成に失敗しました。" });
   const db = createDb(env.DB);
   const siblings = await listBranchSiblings(db, conversationId, turn, "assistant");
@@ -149,6 +182,6 @@ export const handleBranchAction = async (
       return id ? json(200, { messageId: id }) : notFound();
     }
     case "regenerate":
-      return regenerate(characterId, input.conversationId, input.turn);
+      return regenerate(characterId, input.conversationId, input.turn, input.requestId);
   }
 };
