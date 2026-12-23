@@ -277,6 +277,13 @@
   text-overflow: ellipsis;
 }
 
+.v2-meet-namemeta {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .v2-meet-awake {
   flex: none;
   height: 44px;
@@ -830,14 +837,14 @@
 
 /* 読み込み中の骨組み。出てくる物と同じ形・同じ場所に置く（板 MeetEmpty の 4・6） */
 .v2-meet-skeleton-hero {
-  flex: 1 1 0;
+  /* 本物のカード（.v2-meet-hero）と同じ縮み方にして、差し替わる時に配置が跳ねんようにする */
+  flex: 0 1 61%;
   min-height: 0;
   background: var(--color-skeleton-lo);
 }
 
 .v2-meet-skeleton-lines {
-  flex: none;
-  height: 328px;
+  flex: 1 0 auto;
   box-sizing: border-box;
   padding: 0 var(--space-gutter);
   display: flex;
@@ -873,6 +880,8 @@
 }
 
 .v2-meet-skeleton-actions {
+  margin-top: auto;
+  padding: var(--space-4) 0;
   display: flex;
   align-items: center;
   gap: var(--space-2);
