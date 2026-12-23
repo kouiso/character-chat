@@ -1,0 +1,92 @@
+/* 板 TalkFirst の知らせの札と読み込みの骨組み。値は design-token.css の変数だけ使う。 */
+.v2-talk-notice {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-talk-notice-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.v2-talk-notice-icon {
+  flex: none;
+  height: var(--text-body-line);
+  display: flex;
+  align-items: center;
+  color: var(--color-danger);
+}
+
+.v2-talk-notice-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.v2-talk-notice-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-talk-notice-note {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-talk-load-skeleton {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.v2-talk-load-scene {
+  height: var(--height-touch);
+  border-radius: var(--radius-pill);
+  background: var(--color-skeleton-lo);
+}
+
+.v2-talk-load-own {
+  align-self: flex-end;
+  width: 224px;
+  height: 52px;
+  border-radius: var(--radius-bubble-own);
+  background: var(--color-skeleton-hi);
+}
+
+.v2-talk-load-line {
+  width: 272px;
+  height: 12px;
+  margin: var(--space-2) 0;
+  border-radius: var(--radius-tail);
+  background: var(--color-skeleton-lo);
+}
+
+.v2-talk-load-other {
+  align-self: flex-start;
+  width: 232px;
+  height: 80px;
+  margin-top: calc(var(--space-2) * -1);
+  border-radius: var(--radius-bubble-other);
+  background: var(--color-skeleton-hi);
+}
+
+.v2-talk-chip-skeleton {
+  display: flex;
+  gap: var(--space-2);
+  padding: 0 var(--space-edge);
+  overflow: hidden;
+}
+
+.v2-talk-chip-skeleton .v2-skel {
+  flex: none;
+}
