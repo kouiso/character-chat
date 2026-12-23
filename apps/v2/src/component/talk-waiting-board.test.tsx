@@ -62,6 +62,18 @@ const stub = (
   } = {},
 ) => {
   writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
+  const history = options.history ?? [];
+  const memories = [options.learned]
+    .filter((content) => content !== undefined)
+    .map((content) => ({ id: "m1", content, kind: "fact", pinned: false }));
+  // 道の一部が含まれる物を上から当てる。
+  const bodies: [string, unknown][] = [
+    ["/stop", { outcome: "truncated", turn: 1 }],
+    ["/history", { turn: history.length ? 2 : 1, history }],
+    ["/suggest", { suggestions: ["隣に座る"] }],
+    ["/learned", { state: "done", memories }],
+    ["/branch?", { siblings: [] }],
+  ];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -69,22 +81,7 @@ const stub = (
       if (init?.method === "POST" && path === "/api/chat/a") {
         return options.reply?.() ?? openStream(frame("attempt", { attempt: 1 }, 1));
       }
-      if (path.endsWith("/stop")) return Response.json({ outcome: "truncated", turn: 1 });
-      if (path.includes("/history")) {
-        const history = options.history ?? [];
-        return Response.json({ turn: history.length ? 2 : 1, history });
-      }
-      if (path.includes("/suggest")) return Response.json({ suggestions: ["隣に座る"] });
-      if (path.includes("/learned")) {
-        return Response.json({
-          state: "done",
-          memories: options.learned
-            ? [{ id: "m1", content: options.learned, kind: "fact", pinned: false }]
-            : [],
-        });
-      }
-      if (path.includes("/branch?")) return Response.json({ siblings: [] });
-      return Response.json({});
+      return Response.json(bodies.find(([part]) => path.includes(part))?.[1] ?? {});
     }),
   );
   render(<ChatView characterId="a" characterName="霜月 鈴" />);
@@ -112,6 +109,7 @@ describe("TalkWaiting", () => {
     expect(await screen.findByRole("status", { name: "返事を書いています" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "返事を止める" })).toBeEnabled();
     expect(screen.getByPlaceholderText("つづけて書けます")).toBeEnabled();
+    expect(document.querySelector(".v2-talk-chip-skeleton, [data-chip-skeleton]")).not.toBeNull();
   });
 
   it("文が届きはじめた時: 届いた塊を出し、「止める」は残す", async () => {

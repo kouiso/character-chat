@@ -1,7 +1,103 @@
-// はじまりの受付（始まり方を選んで子の返事から始める）だけの出し分け（板 TalkFirst 3〜5）。
+// はじまりの受付（板 TalkFirst 3〜5）と、読み込み・待ちの出し分け。chat-view の分岐を増やさんために置く。
 import type { PendingTurn } from "../lib/chat-session";
-import type { TurnPhase } from "../lib/turn-phase";
+import { isWaitingPhase, markerText, type TurnPhase } from "../lib/turn-phase";
+
+import { failureCopy } from "./chat-turn-failure";
+import type { TalkLoadPhase } from "./talk-load-state";
+
+export const isOpeningPending = (pending: PendingTurn | null): boolean =>
+  pending?.opening !== undefined;
 
 // 受け付けられたあとに書けなかった時。届く前の失敗は始まり方のシートが受け持つ。
 export const isOpeningFailed = (phase: TurnPhase, pending: PendingTurn | null): boolean =>
-  pending?.opening !== undefined && (phase === "no_reply" || phase === "rejected");
+  isOpeningPending(pending) && (phase === "no_reply" || phase === "rejected");
+
+// 書けなかったはじまりは札で伝える。1 日の上限は理由が要るので、下の失敗の枠も残す。
+export const failureViewFor = (
+  phase: TurnPhase,
+  openingFailed: boolean,
+  dailyLimitMessage: string | null,
+) => {
+  if (!openingFailed) {
+    return { marker: markerText(phase), failure: failureCopy(phase, dailyLimitMessage) };
+  }
+  const failure = dailyLimitMessage === null ? null : failureCopy(phase, dailyLimitMessage);
+  return { marker: null, failure };
+};
+
+// 会話を指して開いた時は、画面が動き出す前から読み込み中にする。初回のひとことが一瞬見えるのを防ぐ。
+export const initialLoadPhase = (conversationId: string | undefined): TalkLoadPhase =>
+  conversationId ? "loading" : "idle";
+
+export const failedLoadPhase = (): TalkLoadPhase => (navigator.onLine ? "failed" : "offline");
+
+export const isSendBlocked = ({
+  text,
+  busy,
+  regenerating,
+  pending,
+  withdrawn,
+}: {
+  text: string;
+  busy: boolean;
+  regenerating: boolean;
+  pending: PendingTurn | null;
+  // 直前の受付を取り下げた直後。state の pending はまだ前の値なので見ない。
+  withdrawn: boolean | undefined;
+}): boolean => !text || busy || regenerating || (pending !== null && !withdrawn);
+
+export const openingField = (opening: PendingTurn["opening"]): Pick<PendingTurn, "opening"> =>
+  opening ? { opening } : {};
+
+export const showsStop = (phase: TurnPhase, regenerating: boolean): boolean =>
+  isWaitingPhase(phase) || regenerating;
+
+export const showsFirstLead = (
+  newConversationKey: string | undefined,
+  loadPhase: TalkLoadPhase,
+  bubbleCount: number,
+): boolean => Boolean(newConversationKey) && loadPhase === "idle" && bubbleCount === 0;
+
+export const greetingWhenLoaded = (
+  loadPhase: TalkLoadPhase,
+  greeting: string | null,
+): string | null => (loadPhase === "idle" ? greeting : null);
+
+export const showsFooter = (loadPhase: TalkLoadPhase, pending: PendingTurn | null): boolean =>
+  loadPhase === "idle" || loadPhase === "loading" || pending !== null;
+
+export const showsChipSkeleton = ({
+  loadPhase,
+  phase,
+  pending,
+  suggestOn,
+  regenerating,
+}: {
+  loadPhase: TalkLoadPhase;
+  phase: TurnPhase;
+  pending: PendingTurn | null;
+  suggestOn: boolean;
+  regenerating: boolean;
+}): boolean => {
+  if (loadPhase === "loading") return true;
+  // はじまりの待ちは、候補を切っていても板どおり札を出す。
+  if (isOpeningPending(pending) && isWaitingPhase(phase)) return true;
+  return suggestOn && showsStop(phase, regenerating);
+};
+
+// 書けなかったはじまりの発言には、発言の操作を出さない（札の「もう一度」が受け持つ）。
+export const pendingForAction = (
+  phase: TurnPhase,
+  pending: PendingTurn | null,
+): PendingTurn | null => (isOpeningFailed(phase, pending) ? null : pending);
+
+export const isTurnLocked = (
+  busy: boolean,
+  pending: PendingTurn | null,
+  regenerating: boolean,
+): boolean => busy || pending !== null || regenerating;
+
+export const stopActionFor = (
+  regeneration: { running: boolean; stop: () => Promise<void> },
+  stopTurn: () => void,
+): (() => void) => (regeneration.running ? () => void regeneration.stop() : stopTurn);

@@ -50,7 +50,13 @@ const Tags = ({ tags }: { tags: string[] }) => {
   );
 };
 
-export const TalkFirstLead = ({ characterId, tags }: { characterId: string; tags: string[] }) => {
+export const TalkFirstLead = ({
+  characterId,
+  tags = [],
+}: {
+  characterId: string;
+  tags?: string[];
+}) => {
   // undefined は調べている最中。どちらを出すか決まる前に出すと、札が入れ替わって見える。
   const [previous, setPrevious] = useState<Previous | null | undefined>(undefined);
   useEffect(() => {

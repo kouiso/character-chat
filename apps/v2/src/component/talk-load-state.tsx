@@ -39,9 +39,10 @@ export const TalkLoadState = ({
   phase,
   onRetry,
 }: {
-  phase: Exclude<TalkLoadPhase, "idle">;
+  phase: TalkLoadPhase;
   onRetry: () => void;
 }) => {
+  if (phase === "idle") return null;
   if (phase === "loading") return <LoadingShape onRetry={onRetry} />;
   if (phase === "offline") {
     return (
