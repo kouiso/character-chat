@@ -33,7 +33,7 @@ export const parseComicKeys = (raw: string | null): (string | null)[] => {
   }
 };
 
-export type StoryDetail = Omit<StorySummary, "chapterCount" | "characterName"> & {
+export type StoryDetail = Omit<StorySummary, "chapterCount"> & {
   createdAt: number;
   chapters: StoryChapter[];
 };
