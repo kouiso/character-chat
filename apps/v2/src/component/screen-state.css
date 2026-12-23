@@ -87,9 +87,11 @@
   text-align: center;
 }
 
-/* 「ほかの画面」はタブが無い分だけ同じ高さに見えるよう補正する */
+/* 「ほかの画面」は戻るの頭（56px）の下に置く。板は画面の上端から 264px */
 .v2-screen-block--inner {
-  padding-bottom: calc(var(--safe-bottom) + 96px);
+  justify-content: flex-start;
+  padding-top: 208px;
+  padding-bottom: var(--safe-bottom);
 }
 
 .v2-screen-badge {

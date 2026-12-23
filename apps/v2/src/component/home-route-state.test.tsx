@@ -13,7 +13,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Route as HomeRoute } from "../routes/index";
 
-import { AppErrorState, AppLoadingState, AppNotFoundState } from "./app-route-state";
+import {
+  AppErrorState,
+  AppLoadingState,
+  AppNotFoundState,
+  appRouterDefaults,
+} from "./app-route-state";
 import { ChatConnectionState } from "./chat-route-state";
 import { SLOW_STATE_MS } from "./screen-state";
 
@@ -93,7 +98,7 @@ afterEach(() => {
 });
 
 describe("ホームの読み込み・失敗・オフライン", () => {
-  it("読み込み中は骨組みを role=status で出し、長引くと帯でもう一度を出せる", async () => {
+  it("読み込みが長引いた時: 帯の「もう一度」で取り直せる", async () => {
     vi.useFakeTimers();
     let previousSignal: AbortSignal | undefined;
     listCharacters
@@ -118,14 +123,14 @@ describe("ホームの読み込み・失敗・オフライン", () => {
     ).toBeInTheDocument();
   });
 
-  it("読み込み中（短時間）は骨組みだけで帯は出さない", async () => {
+  it("読み込み中: 骨組みだけで帯は出さない", async () => {
     listCharacters.mockImplementationOnce(() => new Promise(() => {}));
     renderHome();
     expect(await screen.findByRole("status", { name: "読み込んでいます" })).toBeInTheDocument();
     expect(screen.queryByText("時間がかかっています")).not.toBeInTheDocument();
   });
 
-  it("読めない時は題つきの形から、もう一度で実ホームを復帰する", async () => {
+  it("読めない時: 題つきの形から、もう一度で実ホームを復帰する", async () => {
     listCharacters
       .mockRejectedValueOnce(new Error("synthetic-list-failure"))
       .mockResolvedValue(fixture);
@@ -159,7 +164,7 @@ describe("ホームの読み込み・失敗・オフライン", () => {
     expect(screen.queryByRole("button", { name: "もう一度" })).not.toBeInTheDocument();
   });
 
-  it("まだ何も出ていない時のオフラインは題つきの形で一手を絞る", async () => {
+  it("オフライン（まだ何も出ていない時）: 題つきの形で一手を絞る", async () => {
     vi.useFakeTimers();
     setOnline(false);
     listCharacters.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValue(fixture);
@@ -197,7 +202,7 @@ describe("ホームの読み込み・失敗・オフライン", () => {
     expect(screen.getByRole("button", { name: "もう一度" })).toBeEnabled();
   });
 
-  it("ホームが出ている時のオフラインは帯で知らせ、中身はそのまま残す", async () => {
+  it("オフライン（ホームが出ている時）: 帯で知らせ、中身はそのまま残す", async () => {
     listCharacters.mockResolvedValue(fixture);
     renderHome();
     await screen.findByRole("heading", { name: "合成のいつもの子" });
@@ -207,6 +212,32 @@ describe("ホームの読み込み・失敗・オフライン", () => {
     expect(screen.getByRole("heading", { name: "合成のいつもの子" })).toBeInTheDocument();
     setOnline(true);
     expect(listCharacters).toHaveBeenCalledTimes(1);
+  });
+
+  it("オフライン（ホームが出ている時）: つながらないまま「もう一度」を押しても中身は残る", async () => {
+    listCharacters.mockResolvedValueOnce(fixture).mockRejectedValue(new Error("synthetic-offline"));
+    const probe = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new TypeError("synthetic-offline"));
+    renderHome();
+    await screen.findByRole("heading", { name: "合成のいつもの子" });
+    setOnline(false);
+    fireEvent.click(await screen.findByRole("button", { name: "もう一度" }));
+    await vi.waitFor(() => expect(probe).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.getByRole("heading", { name: "合成のいつもの子" })).toBeInTheDocument();
+    expect(screen.getByText("オフラインです")).toBeInTheDocument();
+    expect(listCharacters).toHaveBeenCalledTimes(1);
+  });
+
+  it("オフライン（ホームが出ている時）: 届くようになっていれば「もう一度」で取り直す", async () => {
+    listCharacters.mockResolvedValue(fixture);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+    renderHome();
+    await screen.findByRole("heading", { name: "合成のいつもの子" });
+    setOnline(false);
+    fireEvent.click(await screen.findByRole("button", { name: "もう一度" }));
+    await vi.waitFor(() => expect(listCharacters).toHaveBeenCalledTimes(2));
   });
 
   it("空のホームが出ている時のオフラインも帯で知らせ、操作は帯の一手だけ", async () => {
@@ -222,7 +253,7 @@ describe("ホームの読み込み・失敗・オフライン", () => {
 });
 
 describe("ホームを囲む画面まるごとの状態（板 HomeStates「ほかの画面」「見つからないページ」）", () => {
-  it("見つからないページからホームへ戻れる", async () => {
+  it("見つからないページ: 「ホームへ」で戻れる", async () => {
     listCharacters.mockResolvedValue(fixture);
     renderHome("/unknown");
     expect(
@@ -232,7 +263,7 @@ describe("ホームを囲む画面まるごとの状態（板 HomeStates「ほ�
     expect(await screen.findByRole("heading", { name: "合成のいつもの子" })).toBeInTheDocument();
   });
 
-  it("ほかの画面: 読めない時は題つきの形から、もう一度で復帰する", async () => {
+  it("ほかの画面：読めない時: 題つきの形から、もう一度で復帰する", async () => {
     listCharacters.mockResolvedValue(fixture);
     const rootLoader = vi
       .fn()
@@ -248,7 +279,7 @@ describe("ホームを囲む画面まるごとの状態（板 HomeStates「ほ�
     expect(rootLoader).toHaveBeenCalledTimes(2);
   });
 
-  it("ほかの画面: 読み込みが長引いた時は帯からもう一度を出せる", async () => {
+  it("ほかの画面：読み込みが長引いた時: 帯から「もう一度」を出せる", async () => {
     vi.useFakeTimers();
     listCharacters.mockResolvedValue(fixture);
     const rootLoader = vi
@@ -269,4 +300,54 @@ describe("ホームを囲む画面まるごとの状態（板 HomeStates「ほ�
       await vi.waitFor(() => screen.getByRole("heading", { name: "合成のいつもの子" })),
     ).toBeInTheDocument();
   });
+
+  it("ほかの画面：オフライン: 読み込み中でも失敗でも、題と一文と「もう一度」", async () => {
+    setOnline(false);
+    listCharacters.mockResolvedValue(fixture);
+    const rootLoader = vi.fn().mockImplementation(() => new Promise(() => {}));
+    renderHome("/", rootLoader);
+    const loading = await screen.findByRole("alert");
+    expect(within(loading).getByRole("heading", { name: "オフラインです" })).toBeInTheDocument();
+    expect(within(loading).getByText("つながったら、もう一度読み込めます。")).toBeInTheDocument();
+    expect(within(loading).getByRole("button", { name: "もう一度" })).toBeInTheDocument();
+    cleanup();
+    const router = renderHome("/", vi.fn().mockRejectedValue(new Error("synthetic-root-failure")));
+    await vi.waitFor(() => expect(router.state.matches[0]?.status).toBe("error"));
+    const failed = await screen.findByRole("alert");
+    expect(within(failed).getByRole("heading", { name: "オフラインです" })).toBeInTheDocument();
+    expect(within(failed).getByRole("button", { name: "もう一度" })).toBeInTheDocument();
+  });
+
+  // 子の経路は自分の pendingComponent が無いと root の物を使わないので、router の既定が要る
+  it.each([
+    ["/characters/synthetic-character", true],
+    ["/stories", false],
+  ])(
+    "ほかの画面：読み込みが長引いた時: %s への移動でも出し、帯は下タブに重ねない",
+    async (path, tabbed) => {
+      vi.useFakeTimers();
+      const root = createRootRoute({ component: Outlet });
+      const child = createRoute({
+        getParentRoute: (): AnyRootRoute => root,
+        path,
+        loader: () => new Promise(() => {}),
+        component: () => null,
+      });
+      render(
+        <RouterProvider
+          router={createRouter({
+            routeTree: root.addChildren([child]),
+            history: createMemoryHistory({ initialEntries: [path] }),
+            ...appRouterDefaults,
+            defaultPendingMs: 0,
+          })}
+        />,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SLOW_STATE_MS);
+      });
+      const band = screen.getByText("時間がかかっています").parentElement;
+      expect(band?.classList.contains("v2-screen-band--tab")).toBe(tabbed);
+    },
+  );
 });

@@ -95,7 +95,7 @@ const renderHome = async (node: React.ReactNode, path = "/") => {
 afterEach(cleanup);
 
 describe("ホーム（いつもの子が迎える）", () => {
-  it("さいきん話した子の札・新着・名前・吹き出し・主ボタンを板どおり出す", async () => {
+  it("留めた子がいない時（話した子は 1 人だけ）: さいきん話した子の札・新着・名前・吹き出し・主ボタンを板どおり出す", async () => {
     const hero = character({ name: "霜月 鈴", tags: ["夜型のイラストレーター"] });
     const latest = conversation(hero.id);
     await renderHome(
@@ -131,7 +131,7 @@ describe("ホーム（いつもの子が迎える）", () => {
     expect(screen.getByText("いつもの子")).toBeInTheDocument();
   });
 
-  it("つづきからに会話とグループを新しい順に並べ、行き先へ送る", async () => {
+  it("つづきからにグループがある時: 会話とグループを新しい順に並べ、行き先へ送る", async () => {
     const hero = character({ name: "霜月 鈴" });
     const latest = conversation(hero.id, { updatedAt: Date.now() - day });
     const other = character({ name: "さくら" });
@@ -219,6 +219,25 @@ describe("ホーム（いつもの子が迎える）", () => {
     expect(screen.getByText(shown)).toBeInTheDocument();
   });
 
+  it("つづきからにグループがある時: 削除した子の発言は「削除された子」で出す", async () => {
+    const member = character({ name: "ひなた" });
+    const group = {
+      id: "group-removed",
+      title: "宅飲みの夜",
+      updatedAt: Date.now() - day,
+      speakerCharacterId: "removed-character",
+      lastMessage: "また明日",
+      memberIds: [member.id],
+    };
+    await renderHome(
+      <HomeScreen
+        hero={undefined}
+        continuations={[{ kind: "group", group, speaker: undefined, faces: [member] }]}
+      />,
+    );
+    expect(screen.getByText("削除された子「また明日」")).toBeInTheDocument();
+  });
+
   it("1 対 1 が無く場だけある時は主役無しで「つづきから」を出す", async () => {
     const member = character({ name: "ひなた" });
     const group = {
@@ -243,7 +262,7 @@ describe("ホーム（いつもの子が迎える）", () => {
     ).toHaveAttribute("href", "/groups/group-only");
   });
 
-  it("長い名前と長い文（絵が無い子）でも収める: 頭文字の頭・省略・2 行止め", async () => {
+  it("長い名前と長い文（絵が無い子）: 頭文字の頭・省略・2 行止め", async () => {
     const hero = character({
       name: "エレオノーラ・ヴァレンティーナ",
       avatar: null,
@@ -267,7 +286,7 @@ describe("ホーム（いつもの子が迎える）", () => {
 });
 
 describe("ホーム（いつもの子がまだいない時）", () => {
-  it("灯の図像・題・文・「出会うへ」を出す", async () => {
+  it("いつもの子がまだいない時: 灯の図像・題・文・「出会うへ」を出す", async () => {
     await renderHome(<HomeEmptyScreen />);
     expect(screen.getByRole("heading", { name: "まだ、いつもの子はいません" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "設定を開く" })).toHaveAttribute("href", "/settings");
