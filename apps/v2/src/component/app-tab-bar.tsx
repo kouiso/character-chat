@@ -102,6 +102,7 @@ const isMakeSubScreen = (path: string) =>
 const isMySubScreen = (path: string) =>
   startsWithSegment(path, "/settings") ||
   startsWithSegment(path, "/notifications") ||
+  startsWithSegment(path, "/history") ||
   /^\/characters\/[^/]+\/versions/.test(path);
 
 // Talk（会話・グループ会話）とリーダーは絵と入力欄が画面いっぱいなので、ボードどおり帯を出さない

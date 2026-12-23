@@ -1,9 +1,9 @@
 // #171/#309: 会話 1 件の削除入口。確かめは共通のシート（板 DeleteConfirm「会話」）。
 import { useState } from "react";
 
-import { fetchConversations, requestDelete } from "../lib/delete-request";
+import { fetchConversations } from "../lib/delete-request";
 
-import { DeleteConfirmSheet } from "./delete-confirm-sheet";
+import { ConversationDeleteSheet } from "./conversation-delete-sheet";
 
 const TrashIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -53,19 +53,10 @@ export const ConversationDeleteButton = ({
         会話を削除
       </button>
       {confirming && (
-        <DeleteConfirmSheet
-          title="この会話を削除しますか？"
-          body={[
-            `「${name ?? (conversationName || `${characterName}との会話`)}」のやり取りと、`,
-            "この会話の記憶・アルバムが消えます。",
-            "元に戻せません。",
-          ]}
-          failure={{ message: "会話を削除できませんでした。", note: "会話は残っています。" }}
-          onConfirm={() =>
-            requestDelete(
-              `/api/chat/${encodeURIComponent(characterId)}/conversation?conversationId=${encodeURIComponent(conversationId)}`,
-            )
-          }
+        <ConversationDeleteSheet
+          characterId={characterId}
+          conversationId={conversationId}
+          name={name ?? (conversationName || `${characterName}との会話`)}
           onDone={() => {
             toggle(false);
             onDeleted();

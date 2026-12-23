@@ -29,6 +29,16 @@ export const loadConversationMeta = async (
   return metaSchema.parse(await response.json());
 };
 
+const savedListeners = new Set<() => void>();
+
+// 知らせの「元に戻す」はシートの外から送るので、一覧を出している画面はここで取り直しに気づく
+export const subscribeConversationMetaSaved = (listener: () => void) => {
+  savedListeners.add(listener);
+  return () => {
+    savedListeners.delete(listener);
+  };
+};
+
 export const saveConversationMeta = async (
   characterId: string,
   conversationId: string,
@@ -40,4 +50,5 @@ export const saveConversationMeta = async (
     body: JSON.stringify(patch),
   });
   if (!response.ok) throw new ConversationMetaError();
+  for (const listener of savedListeners) listener();
 };
