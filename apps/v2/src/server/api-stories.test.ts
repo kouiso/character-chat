@@ -109,6 +109,10 @@ vi.mock("./platform", () => ({
   getPlatform: vi.fn(async () => ({
     env: {
       DB: {
+        batch: async (statements: { run: () => Promise<unknown> }[]) => {
+          for (const statement of statements) await statement.run();
+          return [];
+        },
         prepare: (sql: string) => ({
           bind: (...args: unknown[]) => ({
             first: async () => firstRow(sql, args),

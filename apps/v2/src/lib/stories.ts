@@ -43,6 +43,11 @@ const readJson = async <T>(res: Response): Promise<T> => {
   return (await res.json()) as T;
 };
 
+// 本文を使わない呼び出しも、失敗は投げて画面の失敗の状態へ回す
+const ensureOk = (res: Response): void => {
+  if (!res.ok) throw new Error(`api ${res.status}`);
+};
+
 export const loadStories = (): Promise<StorySummary[]> =>
   fetch("/api/stories").then((res) => readJson<StorySummary[]>(res));
 
@@ -68,10 +73,13 @@ export const saveStory = (
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
-  }).then(() => undefined);
+  }).then(ensureOk);
 
+// 404 は別の所で消し終わっている。残っていると言うと嘘になるので成功にする
 export const deleteStory = (id: string): Promise<void> =>
-  fetch(`/api/stories/${encodeURIComponent(id)}`, { method: "DELETE" }).then(() => undefined);
+  fetch(`/api/stories/${encodeURIComponent(id)}`, { method: "DELETE" }).then((res) => {
+    if (res.status !== 404) ensureOk(res);
+  });
 
 export const addChapter = (storyId: string): Promise<{ id: string }> =>
   fetch(`/api/stories/${encodeURIComponent(storyId)}/chapters`, {
@@ -89,19 +97,19 @@ export const saveChapter = (
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
-  }).then(() => undefined);
+  }).then(ensureOk);
 
 export const deleteChapter = (storyId: string, chapterId: string): Promise<void> =>
   fetch(`/api/stories/${encodeURIComponent(storyId)}/chapters/${encodeURIComponent(chapterId)}`, {
     method: "DELETE",
-  }).then(() => undefined);
+  }).then(ensureOk);
 
 export const reorderChapters = (storyId: string, ids: string[]): Promise<void> =>
   fetch(`/api/stories/${encodeURIComponent(storyId)}/chapters/reorder`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ids }),
-  }).then(() => undefined);
+  }).then(ensureOk);
 
 export const generateIllustration = (
   storyId: string,
