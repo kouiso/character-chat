@@ -75,6 +75,8 @@ import { TalkIcon } from "./talk-icon";
 import { StartSheet, composeStartText, relationFromStart, type StartChoice } from "./start-sheet";
 import { TalkSceneBar } from "./talk-scene-bar";
 import { TalkFirstLead } from "./talk-first-lead";
+import { TalkNoticeCard } from "./talk-notice-card";
+import { isOpeningFailed } from "./talk-opening";
 import { TalkChipSkeleton, TalkLoadState, type TalkLoadPhase } from "./talk-load-state";
 import { TalkMood } from "./talk-mood";
 import { TalkMenuSheet } from "./talk-menu-sheet";
@@ -582,7 +584,7 @@ const composerCanSubmit = ({
   !isWaitingPhase(phase) &&
   !busy &&
   !imageBusy &&
-  pending === null &&
+  (pending === null || isOpeningFailed(phase, pending)) &&
   input.trim().length > 0 &&
   !overLimit;
 
@@ -978,12 +980,14 @@ const ShowWhen = ({ when, children }: { when: boolean; children: React.ReactNode
 const TurnWaitingSlot = ({
   phase,
   currentReplyVisible,
+  opening,
 }: {
   phase: TurnPhase;
   currentReplyVisible: boolean;
+  opening: boolean;
 }) => {
   if (!isCreationNoticePhase(phase) || currentReplyVisible) return null;
-  return <ChatWaiting phase={phase} />;
+  return <ChatWaiting phase={phase} opening={opening} />;
 };
 
 // ヘッダーの通話ボタン。使えない端末でも出し、押した先で「ここでは通話を使えません」と伝える（板 Call）。
@@ -1163,7 +1167,11 @@ const ChatViewInner = ({
       clearPendingTurn(turn.characterId, turn);
       setPending(null);
       setBubbles(bubbles);
-      setInput((previous) => (previous.trim() ? `${turn.text} ${previous}` : turn.text));
+      // 受け付けられたはじまりの文は利用者が打った物ではないので、入力欄へは入れない。
+      // 届く前の失敗は「自分で決める」で書いた立場が残るよう、これまでどおり戻す。
+      if (turn.opening === undefined || turn.accepted !== true) {
+        setInput((previous) => (previous.trim() ? `${turn.text} ${previous}` : turn.text));
+      }
       setPhase("idle");
       setDailyLimitMessage(null);
     },
@@ -1186,6 +1194,9 @@ const ChatViewInner = ({
         // 保存済みの送信を「入力に戻す」で戻して二重に送らせんため。
         clearPendingTurn(turn.characterId, turn);
         setPending(null);
+        if (turn.opening) {
+          rememberStartRelation(turn.characterId, turn.conversationId, turn.opening.relation);
+        }
         const texts = [...chunks.entries()].sort(([a], [b]) => a - b).map(([, value]) => value);
         const reveal = texts.length > 0;
         if (!reveal) dropPendingAssistant(setBubbles);
@@ -1327,6 +1338,8 @@ const ChatViewInner = ({
         event: ChatSseEvent,
       ): Promise<"exit" | { done: true; sendAt?: number[]; baseAt: number } | null> => {
         markAccepted();
+        // はじまりは受け付けられた所でシートを閉じ、待ちと失敗はトークの側で見せる。
+        if (turn.opening) setStartOpen(false);
         // 部屋が次の試行を始めたら、前の試行で出ていた塊の控えを捨て直す（S-13b）。
         // 受付が確実に部屋へ届き生成が動き出した印なので、送信待ちは「書いています」へ進む。
         if (event.type === "attempt") {
@@ -1924,8 +1937,12 @@ const ChatViewInner = ({
   ]);
 
   // RIT-203: 候補チップからも同じ送信経路を使えるよう本文だけ受ける形に分ける。
-  const sendText = async (text: string): Promise<SendOutcome> => {
-    if (!text || busy || pending) return "skipped";
+  const sendText = async (
+    text: string,
+    options: { opening?: PendingTurn["opening"]; withdrawn?: boolean } = {},
+  ): Promise<SendOutcome> => {
+    // withdrawn: 直前の受付を取り下げた直後。state の pending はまだ前の値なので見ない。
+    if (!text || busy || (pending && !options.withdrawn)) return "skipped";
     // 上限超えはカウンタの行（入力欄の上）が文を出しているので、ここでは止めるだけ。
     if (text.length > MAX_MESSAGE_LENGTH) return "skipped";
     // 板 TalkError 7: オフラインで送信を押した時は POST を出さん。文は入力欄に残す。
@@ -1942,6 +1959,7 @@ const ChatViewInner = ({
       text,
       baseTurn: nextTurn.current,
       accepted: false,
+      ...(options.opening ? { opening: options.opening } : {}),
     };
     voice.beforeSend(turn);
     try {
@@ -1964,7 +1982,8 @@ const ChatViewInner = ({
     setVisibleConversationId(turn.conversationId);
     flushRevealRest();
     setPending(turn);
-    setInput("");
+    // 始まり方を送る時は、打ちかけの文を消さない。
+    if (!options.opening) setInput("");
     setPhase("sending");
     setBubbles((previous) => withPending(previous, nextTurn.current, turn));
     controller.current?.abort();
@@ -1992,7 +2011,7 @@ const ChatViewInner = ({
         ? (await retryTurn())
           ? "sent"
           : "skipped"
-        : await sendText(text);
+        : await sendText(text, { opening: { relation: relationFromStart(choice) } });
     // sendText は部屋の失敗（送れなかった・届かなかった・拒否）でも "sent" で解けるので、
     // 解けた時点の段を見る。cut_off は返事が途中まで届いた=会話は始まっているので閉じる。
     const phase = phaseRef.current;
@@ -2002,11 +2021,55 @@ const ChatViewInner = ({
       phase === "rejected" ||
       phase === "offline";
     if (outcome === "sent" && !startFailed) {
-      rememberStartRelation(characterId, conversationId.current, relationFromStart(choice));
       setStartOpen(false);
       return true;
     }
     return false;
+  };
+
+  // 書けなかったはじまりを部屋から取り下げて、次の送信ができる形にする。
+  // 取り下げを確かめられん時は送らない（後から両方の返事が保存されるのを防ぐ）。
+  const discardOpening = async (turn: PendingTurn): Promise<boolean> => {
+    try {
+      await withdrawChatTurn(
+        turn.characterId,
+        turn.conversationId,
+        turn.requestId,
+        new AbortController().signal,
+      );
+    } catch (cause) {
+      // 会話がまだ無い（404）なら、保存された物も無い。
+      if (!(cause instanceof ChatRequestRejectedError)) {
+        setError(failureMessage(cause));
+        return false;
+      }
+    }
+    clearPendingTurn(turn.characterId, turn);
+    setPending(null);
+    setBubbles((previous) => withoutPending(previous, turn));
+    setPhase("idle");
+    return true;
+  };
+
+  // 「先に話しかけても始められます」と、作り直せない失敗の「もう一度」。
+  const replacingOpening = useRef(false);
+  const replaceOpening = async (text: string) => {
+    if (!pending || replacingOpening.current) return;
+    const turn = pending;
+    replacingOpening.current = true;
+    try {
+      if (!(await discardOpening(turn))) return;
+    } finally {
+      replacingOpening.current = false;
+    }
+    await sendText(text, {
+      withdrawn: true,
+      ...(text === turn.text ? { opening: turn.opening } : {}),
+    });
+  };
+  const retryOpening = async () => {
+    if (phase === "rejected" && pending) await replaceOpening(pending.text);
+    else await retryTurn();
   };
 
   // RIT-213: 通話の画面へ渡す送信・読み上げの口。返事の失敗はトークと同じ段で見る。
@@ -2029,7 +2092,9 @@ const ChatViewInner = ({
 
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
-    await sendText(input.trim());
+    const text = input.trim();
+    if (text && text.length <= MAX_MESSAGE_LENGTH && openingFailed) await replaceOpening(text);
+    else await sendText(text);
   };
 
   const requestImage = () =>
@@ -2168,10 +2233,13 @@ const ChatViewInner = ({
   // 失敗の状態では空の「作成中」吹き出しは出さん（返事は来てへん）。
   const visibleBubbles = bubblesForPhase(bubbles, phase);
   const currentReplyVisible = hasVisibleCurrentReply(visibleBubbles, showInner);
-  const marker = markerText(phase);
-  const failure = failureCopy(phase, dailyLimitMessage);
+  const openingFailed = isOpeningFailed(phase, pending);
+  const marker = openingFailed ? null : markerText(phase);
+  // 1 日の上限は理由を伝える必要があるので、下の失敗の枠も残す。
+  const failure =
+    openingFailed && dailyLimitMessage === null ? null : failureCopy(phase, dailyLimitMessage);
   const failureActions = failureActionsFor(phase, retryTurn, withdrawPending);
-  const actionBubbleIndex = actionIndexFor(phase, pending, visibleBubbles);
+  const actionBubbleIndex = openingFailed ? -1 : actionIndexFor(phase, pending, visibleBubbles);
   const i2iDisabled = i2iLocked(busy, imageBusy, pending);
   // 「覚えた：…」は直近の確定した返事の下にだけ出す（RIT-92）。送信中・枝の
   // 古い行・pending 泡には付けん。key に会話+ターンを入れて、返事が進んだ時は
@@ -2348,7 +2416,19 @@ const ChatViewInner = ({
         <ShowWhen when={marker !== null}>
           <TurnMarker text={marker ?? ""} icon={phase !== "resending"} />
         </ShowWhen>
-        <TurnWaitingSlot phase={phase} currentReplyVisible={currentReplyVisible} />
+        <TurnWaitingSlot
+          phase={phase}
+          currentReplyVisible={currentReplyVisible}
+          opening={pending?.opening !== undefined}
+        />
+        <ShowWhen when={openingFailed}>
+          <TalkNoticeCard
+            kind="alert"
+            title="はじまりを書けませんでした。"
+            note="先に話しかけても始められます。"
+            onRetry={() => void retryOpening()}
+          />
+        </ShowWhen>
         <ShowWhen when={stoppedNotice}>
           <StoppedMarker />
         </ShowWhen>
@@ -2362,7 +2442,9 @@ const ChatViewInner = ({
       />
       <ShowWhen when={loadPhase === "idle" || loadPhase === "loading" || pending !== null}>
         <ChatFooter
-          chipsPending={loadPhase === "loading"}
+          chipsPending={
+            loadPhase === "loading" || (pending?.opening !== undefined && isWaitingPhase(phase))
+          }
           trayContent={
             <>
               <p className="v2-talk-caption">この会話</p>
