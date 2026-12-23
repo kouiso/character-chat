@@ -155,6 +155,8 @@
   --text-title-line: 24px;
   --text-body-size: 16px;
   --text-body-line: 28px;
+  /* リーダーの本文は長く読むので行を広げる（板 Reader） */
+  --text-read-line: 32px;
   --text-row-size: 15px;
   --text-row-line: 20px;
   --text-note-size: 13px;
