@@ -520,6 +520,41 @@ export const MemoryScreen = ({
   );
 };
 
+// まとめて消す側のシート（「…」の枠と、その確かめ）。
+const MemoryResetSheets = ({
+  sheet,
+  characterId,
+  characterName,
+  conversationId,
+  onResetRequest,
+  onReset,
+  onClose,
+}: {
+  sheet: Extract<SheetState, { type: "more" | "reset" }>;
+  characterId: string;
+  characterName: string;
+  conversationId: string | null;
+  onResetRequest: (conversationId: string | null) => void;
+  onReset: () => void;
+  onClose: () => void;
+}) =>
+  sheet.type === "more" ? (
+    <MoreSheet
+      characterName={characterName}
+      conversationId={conversationId}
+      onReset={onResetRequest}
+      onClose={onClose}
+    />
+  ) : (
+    <MemoryResetSheet
+      characterId={characterId}
+      characterName={characterName}
+      conversationId={sheet.conversationId}
+      onDone={onReset}
+      onClose={onClose}
+    />
+  );
+
 // 出し分けるシートの束（足す・書き換え・削除の確かめ・「…」の枠）。
 const MemorySheets = ({
   sheet,
@@ -550,7 +585,8 @@ const MemorySheets = ({
   onResetRequest: (conversationId: string | null) => void;
   onReset: () => void;
 }) => {
-  if (sheet?.type === "add") {
+  if (!sheet) return null;
+  if (sheet.type === "add") {
     return (
       <MemoryAddSheet
         characterId={characterId}
@@ -560,7 +596,7 @@ const MemorySheets = ({
       />
     );
   }
-  if (sheet?.type === "edit") {
+  if (sheet.type === "edit") {
     return (
       <MemoryEditSheet
         key={sheet.memory.id}
@@ -574,7 +610,7 @@ const MemorySheets = ({
       />
     );
   }
-  if (sheet?.type === "delete") {
+  if (sheet.type === "delete") {
     return (
       <MemoryDeleteSheet
         characterId={characterId}
@@ -584,28 +620,17 @@ const MemorySheets = ({
       />
     );
   }
-  if (sheet?.type === "more") {
-    return (
-      <MoreSheet
-        characterName={characterName}
-        conversationId={conversationId}
-        onReset={onResetRequest}
-        onClose={onClose}
-      />
-    );
-  }
-  if (sheet?.type === "reset") {
-    return (
-      <MemoryResetSheet
-        characterId={characterId}
-        characterName={characterName}
-        conversationId={sheet.conversationId}
-        onDone={onReset}
-        onClose={onClose}
-      />
-    );
-  }
-  return null;
+  return (
+    <MemoryResetSheets
+      sheet={sheet}
+      characterId={characterId}
+      characterName={characterName}
+      conversationId={conversationId}
+      onResetRequest={onResetRequest}
+      onReset={onReset}
+      onClose={onClose}
+    />
+  );
 };
 
 // 閉じる確かめのシート（板 B・C 共通）。dirty な時だけ出す。
