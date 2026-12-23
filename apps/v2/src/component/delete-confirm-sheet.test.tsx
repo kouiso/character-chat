@@ -52,6 +52,16 @@ describe("DeleteConfirmSheet", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("開き直した後に届く close の通知では閉じない", () => {
+    const { onClose } = renderSheet(vi.fn());
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent(dialog, new Event("close"));
+    expect(onClose).not.toHaveBeenCalled();
+    dialog.removeAttribute("open");
+    fireEvent(dialog, new Event("close"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("消している間: 両方押せず、二重に消さず、Esc と暗幕でも閉じない", async () => {
     const gate = pending();
     const onConfirm = vi.fn(() => gate.promise);
