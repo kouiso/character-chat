@@ -101,3 +101,11 @@ export const stopActionFor = (
   regeneration: { running: boolean; stop: () => Promise<void> },
   stopTurn: () => void,
 ): (() => void) => (regeneration.running ? () => void regeneration.stop() : stopTurn);
+
+// 板の入力欄の文。はじまりを書いている間は「なに話す？」、返事や別の返事を待つ間は追記を促す。
+export const composerPlaceholder = (
+  phase: TurnPhase,
+  pending: PendingTurn | null,
+  regenerating: boolean,
+): string =>
+  showsStop(phase, regenerating) && !isOpeningPending(pending) ? "つづけて書けます" : "なに話す？";

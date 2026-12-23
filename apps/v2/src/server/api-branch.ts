@@ -100,26 +100,45 @@ const actionSchema = z.discriminatedUnion("action", [
 const STOP_POLL_MS = 300;
 
 // 「止める」は /stop が部屋に印を残す。生成はこの要求の中で回るので、印を見に行って合図を落とす。
-const watchStop = (
+const watchStop = async (
   env: Cloudflare.Env,
   conversationId: string,
   requestId: string | undefined,
-): { signal?: AbortSignal; done: () => void } => {
+): Promise<{ signal?: AbortSignal; done: () => void }> => {
   if (!requestId) return { done: () => {} };
   const room = env.CHAT_ROOMS.getByName(`${LOCAL_USER_ID}:${conversationId}`);
   const abort = new AbortController();
-  const timer = setInterval(() => {
-    void Promise.resolve(room.wasStopped(requestId))
+  const check = () =>
+    Promise.resolve(room.wasStopped(requestId))
       .then((stopped) => {
         if (stopped) abort.abort();
       })
       .catch(() => {});
-  }, STOP_POLL_MS);
+  // 生成の前に届いた「止める」は、ここで拾う。
+  await check();
+  const timer = setInterval(() => void check(), STOP_POLL_MS);
   return { signal: abort.signal, done: () => clearInterval(timer) };
 };
 
 // 指定ターンの assistant を同じユーザー発話で生成し直す。保存は store の
 // branch モードが新しい枝として行うので、ここではストリームを最後まで回すだけ。
+// done が出た後に合図が落ちても、返事は保存済みなので「止めた」にしない。
+const runRegeneration = async (
+  input: Parameters<typeof startTurn>[0],
+): Promise<"saved" | "failed" | "stopped"> => {
+  const { signal } = input;
+  if (signal?.aborted) return "stopped";
+  const seen = new Set<string>();
+  try {
+    const { events } = await startTurn(input);
+    for await (const event of events) seen.add(event.type);
+  } catch (error) {
+    if (!signal?.aborted) throw error;
+  }
+  if (signal?.aborted && !seen.has("done")) return "stopped";
+  return seen.has("error") ? "failed" : "saved";
+};
+
 const regenerate = async (
   characterId: string,
   conversationId: string,
@@ -129,27 +148,11 @@ const regenerate = async (
   const { env } = await getPlatform();
   const text = await activeUserText(env.DB, conversationId, turn);
   if (text === null) return notFound();
-  const stop = watchStop(env, conversationId, requestId);
-  let failed = false;
-  try {
-    const { events } = await startTurn({
-      characterId,
-      conversationId,
-      text,
-      expectedTurn: turn,
-      branch: true,
-      signal: stop.signal,
-    });
-    for await (const event of events) {
-      if (event.type === "error") failed = true;
-    }
-  } catch (error) {
-    if (!stop.signal?.aborted) throw error;
-  } finally {
-    stop.done();
-  }
-  if (stop.signal?.aborted) return json(200, { siblings: [], stopped: true });
-  if (failed) return json(502, { message: "再生成に失敗しました。" });
+  const stop = await watchStop(env, conversationId, requestId);
+  const input = { characterId, conversationId, text, expectedTurn: turn, branch: true };
+  const outcome = await runRegeneration({ ...input, signal: stop.signal }).finally(stop.done);
+  if (outcome === "stopped") return json(200, { siblings: [], stopped: true });
+  if (outcome === "failed") return json(502, { message: "再生成に失敗しました。" });
   const db = createDb(env.DB);
   const siblings = await listBranchSiblings(db, conversationId, turn, "assistant");
   return json(200, { siblings });

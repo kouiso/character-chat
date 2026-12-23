@@ -197,7 +197,7 @@ describe("POST /api/chat/:id/branch", () => {
 
 describe("POST /api/chat/:id/branch regenerate の「止める」（板 TalkWaiting 4）", () => {
   it("部屋に止めた印が付いたら生成の合図を落とし、止めた終わりを返す", async () => {
-    mocks.roomStopped.mockResolvedValue(true);
+    mocks.roomStopped.mockResolvedValueOnce(false).mockResolvedValue(true);
     mocks.startTurn.mockImplementation(async ({ signal }: { signal: AbortSignal }) => ({
       events: (async function* () {
         await new Promise((resolve) => signal.addEventListener("abort", resolve));
@@ -211,5 +211,16 @@ describe("POST /api/chat/:id/branch regenerate の「止める」（板 TalkWait
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ stopped: true });
     expect(mocks.roomStopped).toHaveBeenCalledWith("r1");
+  });
+
+  it("生成の前に止めた受付は、生成を始めない", async () => {
+    mocks.roomStopped.mockResolvedValue(true);
+    mocks.startTurn.mockClear();
+    const response = await handleBranchAction(
+      "char",
+      post({ action: "regenerate", conversationId: "conv", turn: 2, requestId: "r1" }),
+    );
+    expect(await response.json()).toMatchObject({ stopped: true });
+    expect(mocks.startTurn).not.toHaveBeenCalled();
   });
 });

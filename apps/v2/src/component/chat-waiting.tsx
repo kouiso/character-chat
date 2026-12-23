@@ -4,6 +4,14 @@ import type { CreationNoticePhase } from "../lib/turn-phase";
 
 // 待ちの知らせ（板 TalkWaiting 1・2・3）。相手の吹き出しの形をした点 3 つの泡を
 // 発言の並びの中に出す。長引く時だけ泡の右に副の文を足す。
+export const TypingDots = () => (
+  <span className="v2-turn-typing" aria-hidden="true">
+    <span className="v2-typing-dot" />
+    <span className="v2-typing-dot" />
+    <span className="v2-typing-dot" />
+  </span>
+);
+
 export const ChatWaiting = ({
   phase,
   label,
@@ -31,11 +39,7 @@ export const ChatWaiting = ({
       // 出来事の境を確かめられるよう、見た目へ影響しない印として残す。
       data-phase={phase}
     >
-      <span className="v2-turn-typing" aria-hidden="true">
-        <span className="v2-typing-dot" />
-        <span className="v2-typing-dot" />
-        <span className="v2-typing-dot" />
-      </span>
+      <TypingDots />
       {label ? (
         <span className="v2-turn-waiting-sub">{label}</span>
       ) : (

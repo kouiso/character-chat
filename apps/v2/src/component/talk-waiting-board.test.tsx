@@ -129,6 +129,8 @@ describe("TalkWaiting", () => {
     await send();
     expect(await screen.findByText("鈴はペンを置いた。")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "返事を止める" })).toBeInTheDocument();
+    // 次の塊を待つ泡が「…」で見える。
+    expect(document.querySelector(".v2-bubble.pending .v2-turn-typing")).not.toBeNull();
   });
 
   it("長くかかっている時: 「少し時間がかかっています」と「止める」を出す", async () => {

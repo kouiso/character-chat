@@ -66,7 +66,7 @@ import {
   failureActionsFor,
   type FailureAction,
 } from "./chat-turn-failure";
-import { ChatWaiting } from "./chat-waiting";
+import { ChatWaiting, TypingDots } from "./chat-waiting";
 import { VoiceErrorCard } from "./voice-error-card";
 import { VoiceStatusBar } from "./voice-status-bar";
 import { CallScreen, type CallScreenProps } from "./call-screen";
@@ -76,6 +76,7 @@ import { TalkSceneBar } from "./talk-scene-bar";
 import { TalkFirstLead } from "./talk-first-lead";
 import { TalkNoticeCard } from "./talk-notice-card";
 import {
+  composerPlaceholder,
   failedLoadPhase,
   failureViewFor,
   greetingWhenLoaded,
@@ -623,14 +624,26 @@ const TrayToggle = ({ open, onToggle }: { open: boolean; onToggle: () => void })
 // 候補を待つ間は、板どおり空の札にする。候補の部品は外さずに、取りに行くのだけ止める。
 const TalkChoiceSlot = ({
   skeleton,
-  suggestOn,
   ...props
 }: ComponentProps<typeof ChatChoiceChips> & { skeleton: boolean }) => (
   <>
     {skeleton && <TalkChipSkeleton />}
-    <ChatChoiceChips {...props} suggestOn={suggestOn && !skeleton} />
+    {/* 隠すだけにする。入切を倒すと、待ちが終わった時に候補を取り直して呼び出しが増える。 */}
+    <div hidden={skeleton}>
+      <ChatChoiceChips {...props} />
+    </div>
   </>
 );
+
+// 始まり方を選んだ返事を途中で止めても、残った返事があれば選んだ関係は覚える。
+const rememberStoppedOpening = (turn: PendingTurn, outcome: string) => {
+  if (!turn.opening || (outcome !== "truncated" && outcome !== "saved")) return;
+  rememberStartRelation(turn.characterId, turn.conversationId, turn.opening.relation);
+};
+
+// 小出しの途中で、次の塊を待つ泡（板 TalkWaiting 2）。
+const RevealDots = ({ bubble, visible }: { bubble: ChatBubble; visible: boolean }) =>
+  visible && bubble.pending && bubble.role === "assistant" && !bubble.text ? <TypingDots /> : null;
 
 const ChatFooter = ({
   trayContent,
@@ -725,7 +738,7 @@ const ChatFooter = ({
           value={input}
           onChange={(value) => onInput(value)}
           // 板 TalkWaiting: 返事を待っている間は追記を促す文へ変わる。
-          placeholder={isWaitingPhase(phase) ? "つづけて書けます" : "なに話す？"}
+          placeholder={composerPlaceholder(phase, pending, regenerating)}
           disabled={imageBusy}
           canSubmit={canSend}
         />
@@ -1836,6 +1849,7 @@ const ChatViewInner = ({
         bubblesRef.current = mergedHistory;
         return mergedHistory;
       });
+      rememberStoppedOpening(turn, outcome);
       if (outcome === "truncated") {
         setStoppedNotice(true);
         setPhase("stopped");
@@ -2441,6 +2455,7 @@ const ChatViewInner = ({
                 characterName={characterName}
                 streaming={bubble.pending}
               />
+              <RevealDots bubble={bubble} visible={currentReplyVisible} />
               {learnedLinkFor(bubble, index)}
             </div>
             <div className="v2-talk-bubble-controls">
