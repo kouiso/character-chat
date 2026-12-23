@@ -18,6 +18,9 @@ export const SUMMARY_BLOCK_HEADER = "これまでのあらすじ:\n";
 // 本文は保存の時点で 2,000 字に切られとる（apps/v2 user-settings）ので層の上限は 2,011 字。
 export const PERSONA_BLOCK_HEADER = "【ユーザーについて】\n";
 
+// 利用者がこの会話に決めた「ふたりの関係」の見出し（9 字）。本文は API が 300 字までにする。
+export const RELATION_BLOCK_HEADER = "【ふたりの関係】\n";
+
 export const PROMPT_LAYER_BUDGET = {
   system: MAX_SYSTEM_CHARS,
   summary: 2_500,
@@ -25,6 +28,7 @@ export const PROMPT_LAYER_BUDGET = {
   documents: DOCUMENT_CONTEXT_CHARACTERS,
   foreshadow: FORESHADOW_CONTEXT_CHARACTERS,
   persona: 2_011,
+  relation: 309,
   history: 12_000,
   current: 4_000,
 } as const;
@@ -32,7 +36,7 @@ export const PROMPT_LAYER_BUDGET = {
 // 全層の既定上限の合計。どれかの層の上限検査が抜けとっても、合計がこれを超える事は無いはず。
 // 環境変数で層の上限を既定より上げた時に止める最後の網。計算で追従させると
 // 層を足した時に勝手に緩むので、層を足す・上限を上げる時はここも明示して直す。
-export const PROMPT_TOTAL_CHARACTERS = 35_224;
+export const PROMPT_TOTAL_CHARACTERS = 35_533;
 
 // 層の上限検査が抜けた（＝指示文が予算を超えた）時に投げる決定的な失敗。
 // 黙って切り詰めんのがこの票の筋なので、ターンを失敗にして原因を残す。
@@ -73,6 +77,8 @@ export type ContextMeasureParts = {
     documents: string | null;
     foreshadow: string | null;
     persona: string | null;
+    // 決めていない会話では層そのものが無いので、省略できる形にする。
+    relation?: string | null;
   };
   // 実効予算（環境変数の反映後）。summary・history・current はこれで検査する。
   budget?: ContextBudget;
@@ -80,7 +86,7 @@ export type ContextMeasureParts = {
   oldestIncludedTurn: number | null;
 };
 
-const LAYER_KEYS = ["summary", "memory", "documents", "foreshadow", "persona"] as const;
+const LAYER_KEYS = ["summary", "memory", "documents", "foreshadow", "persona", "relation"] as const;
 
 // 指示文を層ごとに測る。計測と組み立てがずれとったら黙って通さず止める
 // （ずれたまま記録すると、落ちた場所の切り分けに使う数字が嘘になる）。
@@ -104,7 +110,7 @@ export const measureContextUsage = (
   let cursor = 0;
   for (const key of LAYER_KEYS) {
     const block = parts.layers[key];
-    if (block === null) continue;
+    if (block === null || block === undefined) continue;
     const message = prompt.messages[cursor];
     if (!message || message.content !== block) {
       throw new Error(`指示文と計測の層がずれとる（${key}）`);
@@ -122,6 +128,7 @@ export const measureContextUsage = (
     usage.documents +
     usage.foreshadow +
     usage.persona +
+    (usage.relation ?? 0) +
     usage.history +
     usage.current;
   assertWithinLayerBudget(usage, parts.budget ?? resolveContextBudget());
@@ -139,11 +146,12 @@ const assertWithinLayerBudget = (usage: ContextUsage, budget: ContextBudget): vo
     documents: PROMPT_LAYER_BUDGET.documents,
     foreshadow: PROMPT_LAYER_BUDGET.foreshadow,
     persona: PROMPT_LAYER_BUDGET.persona,
+    relation: PROMPT_LAYER_BUDGET.relation,
     history: budget.historyCharacters,
     current: budget.currentMessageCharacters,
   };
   const exceeded =
-    (Object.keys(limits) as (keyof typeof limits)[]).some((key) => usage[key] > limits[key]) ||
+    (Object.keys(limits) as (keyof typeof limits)[]).some((key) => (usage[key] ?? 0) > limits[key]) ||
     usage.total > PROMPT_TOTAL_CHARACTERS;
   if (exceeded) throw new PromptBudgetExceededError(usage);
 };

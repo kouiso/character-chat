@@ -5,6 +5,7 @@ import {
   createD1TurnStore,
   createDb,
   listLoreEntries,
+  readConversationMeta,
   matchLoreEntries,
   ensureConversationVersion,
   ensureCurrentVersion,
@@ -287,6 +288,13 @@ export const startTurn = async (
     conversationId,
     storyId: input.storyId,
   });
+  // 会話の行が出来た後に読む。保存した関係は次の返事から効く（板 TalkMenu）。
+  const meta = await readConversationMeta(db, {
+    id: conversationId,
+    userId: LOCAL_USER_ID,
+    characterId: input.characterId,
+  });
+  const relation = meta?.relation || undefined;
   // graph はターンごとに組む。前ターンの状態は intake が D1 から読み直すので checkpointer に
   // 残す必要が無く、character ごとの store を持つ graph をプロセスに溜め込まん方が単純。
   const { env } = await getPlatform();
@@ -304,6 +312,7 @@ export const startTurn = async (
     pov: narrationPov === "first" ? undefined : narrationPov,
     burst: replyStyle === "burst" ? true : undefined,
     userPersona,
+    relation,
     contextBudget,
     // 固定の記憶は vector が無い環境でも指示文へ入れるため、常に渡す（RIT-92）。
     // 中の retrieveMemories が検索箱の部分だけ memoryVectorReady で分ける。

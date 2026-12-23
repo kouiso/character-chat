@@ -838,6 +838,7 @@ export type ConversationSummaryRow = {
   id: string;
   characterId: string;
   title: string;
+  createdAt: number;
   updatedAt: number;
   lastMessage: string | null;
 };
@@ -848,6 +849,7 @@ export const listConversations = async (db: V2Db, userId: string) =>
       id: v2ConversationTable.id,
       characterId: v2ConversationTable.characterId,
       title: v2ConversationTable.title,
+      createdAt: v2ConversationTable.createdAt,
       updatedAt: v2ConversationTable.updatedAt,
       // RIT-30 ギャップ（Saylo 会話一覧の AI 応答プレビュー）: 直近の相手の発話を
       // 一覧へ出す。枝分かれの inactive 行は出さん。
