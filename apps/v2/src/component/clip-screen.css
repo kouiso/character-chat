@@ -586,3 +586,8 @@
 .v2-clip-skeleton-line.short {
   width: 180px;
 }
+
+/* 知らせは下の帯（余白 12 + ボタン 56 + 余白 16）の上に出す */
+body:has(.v2-clip-body.list) .v2-toast {
+  bottom: calc(84px + var(--space-3) + var(--safe-bottom));
+}

@@ -105,7 +105,7 @@ const ImagePicker = (props: {
   onRetry: () => void;
 }) => {
   const body = () => {
-    if (!props.character) return <p className="v2-clip-hint">先にキャラを選んでください。</p>;
+    if (!props.character) return <p className="v2-clip-lead">先にキャラを選んでください。</p>;
     if (props.failed)
       return <ErrorCard message="画像を読み込めませんでした。" onRetry={props.onRetry} />;
     if (props.images === null)
