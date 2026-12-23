@@ -14,6 +14,12 @@
   overflow: hidden;
 }
 
+/* ブラウザ既定のボタンの枠と書体を消す。詳しさを持たせず、各部品の指定が勝つようにする */
+:where(.v2-meet) button {
+  border: 0;
+  font-family: inherit;
+}
+
 /* 左上の題札「出会う｜今夜ひま？」（絵の上の札＝不透明の濃い札＋影） */
 .v2-meet-plate {
   position: absolute;
@@ -249,15 +255,18 @@
 
 .v2-meet-namerow {
   display: flex;
+  /* 長い名前は 1 行を使い切り、状態とプロフィールは次の行へ（板 MeetEmpty） */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  height: 44px;
+  column-gap: 12px;
+  min-height: 44px;
 }
 
 .v2-meet-namerow h1 {
   margin: 0;
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
   font-family: var(--font-display);
   font-size: 32px;
   line-height: 40px;
@@ -270,6 +279,7 @@
 
 .v2-meet-awake {
   flex: none;
+  height: 44px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -350,8 +360,12 @@
   line-height: var(--text-body-line);
   font-weight: 500;
   letter-spacing: var(--text-tracking);
-  /* 台詞は 1〜2 行で見せる（局長の決め J1-1「台詞 1 行」、ホームの吹き出しと同じ 2 行止め）。
+}
+
+/* 台詞は 1〜2 行で見せる（局長の決め J1-1「台詞 1 行」、ホームの吹き出しと同じ 2 行止め）。
      止めんと長いはじまりのひとことで下の面が伸び、絵が潰れて「話す」がカードの外へ押し出される */
+/* 切り詰めは中の要素へ当てる（余白のある面に直に当てると 3 行目が余白に覗く） */
+.v2-meet-bubble > span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -386,6 +400,8 @@
   align-items: center;
   gap: 8px;
   margin-top: auto;
+  /* 下の帯でカードが縮んだ時も、札と操作をくっつけない */
+  padding-top: var(--space-4);
   padding-bottom: 16px;
 }
 
@@ -812,37 +828,149 @@
   white-space: nowrap;
 }
 
-/* 読み込み中の骨組み（デッキ側は絵の枠＋文の枠） */
+/* 読み込み中の骨組み。出てくる物と同じ形・同じ場所に置く（板 MeetEmpty の 4・6） */
 .v2-meet-skeleton-hero {
-  /* 本物のカード（.v2-meet-hero）と同じ縮み方にして、差し替わる時に配置が跳ねんようにする */
-  flex: 0 1 61%;
-  background: linear-gradient(180deg, var(--color-skeleton-hi) 0%, var(--color-skeleton-lo) 100%);
-}
-
-.v2-meet-skeleton-lines {
-  flex: 1;
-  padding: 16px var(--space-gutter) 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: var(--gradient-sheet);
-}
-
-.v2-meet-skeleton-lines span {
-  display: block;
-  border-radius: var(--radius-tail);
+  flex: 1 1 0;
+  min-height: 0;
   background: var(--color-skeleton-lo);
 }
 
-.v2-meet-skeleton-lines .hi {
-  width: 55%;
-  height: 28px;
-  background: var(--color-skeleton-hi);
+.v2-meet-skeleton-lines {
+  flex: none;
+  height: 328px;
+  box-sizing: border-box;
+  padding: 0 var(--space-gutter);
+  display: flex;
+  flex-direction: column;
+  background: var(--gradient-sheet);
 }
 
-.v2-meet-skeleton-lines .lo {
-  width: 80%;
+.v2-meet-skeleton-name {
+  height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.v2-meet-skeleton-role {
   height: 20px;
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--space-4);
+}
+
+.v2-meet-skeleton-bubble {
+  width: 264px;
+  height: 52px;
+  border-radius: var(--radius-bubble-other);
+}
+
+.v2-meet-skeleton-tags {
+  height: 20px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: var(--space-3) 0 var(--space-6);
+}
+
+.v2-meet-skeleton-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2-meet-skeleton-skip {
+  width: 76px;
+}
+
+.v2-meet-skeleton-talk {
+  flex: 1;
+  height: 56px;
+}
+
+.v2-meet-skeleton-tile {
+  height: 188px;
+  border-radius: var(--radius-card);
+}
+
+.v2-meet-skeleton-tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--space-1) var(--space-1) 2px;
+}
+
+/* 一覧の中の空の塊は、道具の行のすぐ下に置く（板 MeetEmpty の 1〜3） */
+.v2-meet-list .v2-screen-block {
+  flex: none;
+  padding: 48px var(--space-gutter) var(--space-6);
+}
+
+.v2-meet .v2-screen-block h1 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.v2-meet .v2-screen-block .v2-surface-btn {
+  margin-top: var(--space-4);
+  padding: 0 var(--space-5);
+}
+
+.v2-meet .v2-screen-block .v2-quiet-link {
+  margin-top: var(--space-2);
+}
+
+.v2-meet-text-button {
+  min-height: var(--height-touch);
+  padding: 0 var(--space-3);
+  background: transparent;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* 下の帯（オフライン・とっておけなかった）の分だけカードを持ち上げる */
+.v2-meet-deck--band {
+  padding-bottom: 52px;
+}
+
+.v2-meet-toast.raised {
+  bottom: calc(var(--tab-bar-total) + 52px + var(--space-2));
+}
+
+.v2-meet-list-error {
+  padding: var(--space-3) var(--space-gutter) 0;
+}
+
+/* 一覧の頭は画面の題（タブの根の画面の題。板 MeetList） */
+.v2-meet-title {
+  position: absolute;
+  left: var(--space-gutter);
+  top: var(--space-edge);
+  z-index: 12;
+  height: 44px;
+  box-sizing: border-box;
+  padding-top: 7px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.v2-meet-title h1 {
+  margin: 0;
+  font-size: var(--text-screen-title-size);
+  line-height: var(--text-screen-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+  white-space: nowrap;
+}
+
+.v2-meet-chip:disabled,
+.v2-meet-want:disabled,
+.v2-meet-search-button:disabled,
+.v2-catalog-kind button:disabled {
+  cursor: default;
 }
 
 /* 空・読めない時の置き場（デッキ中央） */
@@ -916,7 +1044,7 @@
 .v2-catalog-kind {
   display: flex;
   gap: 8px;
-  padding: 72px var(--space-gutter) 0;
+  padding: 72px var(--space-gutter) var(--space-2);
 }
 
 .v2-catalog-kind button {
