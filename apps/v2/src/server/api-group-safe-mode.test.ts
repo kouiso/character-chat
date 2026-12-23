@@ -33,7 +33,7 @@ describe("場のセーフモード", () => {
     mocks.env = { DB: local.d1, OPENROUTER_API_KEY: "test-key" };
     mocks.createOpenRouterModel.mockReturnValue({});
     mocks.runGroupTurn.mockResolvedValue(null);
-  }, 30_000);
+  });
 
   afterEach(async () => {
     await local.dispose();

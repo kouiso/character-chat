@@ -67,7 +67,7 @@ const throwingD1 = (message: string): D1Database => {
 beforeAll(async () => {
   local = await openLocalD1();
   platform.env = { DB: local.d1 };
-}, 60_000);
+});
 
 afterAll(async () => {
   await local?.dispose();

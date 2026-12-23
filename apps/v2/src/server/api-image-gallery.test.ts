@@ -71,7 +71,7 @@ describe("画像履歴 API", () => {
       },
     };
     await seed();
-  }, 60_000);
+  });
 
   beforeEach(async () => {
     deleted.length = 0;

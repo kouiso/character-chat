@@ -150,7 +150,7 @@ describe("character document with local D1", () => {
       createdAt: 1,
     });
     // wrangler のローカル D1 初期化は 10s を超えることがある
-  }, 60_000);
+  });
 
   afterAll(async () => {
     await local?.dispose();
