@@ -186,12 +186,6 @@ export const Clip = ({ chapter, number }: { chapter: ChapterRow; number: number 
       if (error instanceof DOMException && error.name === "NotSupportedError") fail();
     });
   };
-  const seek = (event: React.MouseEvent<HTMLDivElement>) => {
-    const element = video.current;
-    const box = event.currentTarget.getBoundingClientRect();
-    if (!element || !Number.isFinite(element.duration) || box.width === 0) return;
-    element.currentTime = ((event.clientX - box.left) / box.width) * element.duration;
-  };
   return (
     <div className="v2-reader-clip" role="group" aria-label={`第${number}章のクリップ`}>
       <ClientOnly>
@@ -219,7 +213,7 @@ export const Clip = ({ chapter, number }: { chapter: ChapterRow; number: number 
         >
           <PlayIcon playing={playing} />
         </button>
-        <div className="v2-reader-clip-seek" onClick={seek}>
+        <div className="v2-reader-clip-seek">
           <div
             className="v2-reader-clip-track"
             role="progressbar"

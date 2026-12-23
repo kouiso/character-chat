@@ -234,13 +234,11 @@
   height: 20px;
 }
 
-/* 棒は 4px。押して位置を変えるので当たりは帯の高さいっぱいにする */
 .v2-reader-clip-seek {
   flex: 1;
   height: var(--height-touch);
   display: flex;
   align-items: center;
-  cursor: pointer;
 }
 
 .v2-reader-clip-track {
