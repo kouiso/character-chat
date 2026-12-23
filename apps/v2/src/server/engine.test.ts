@@ -9,6 +9,7 @@ const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 const captured = vi.hoisted(() => ({
   budget: undefined as Partial<ContextBudget> | undefined,
   burst: undefined as boolean | undefined,
+  relation: undefined as string | undefined,
   model: undefined as { responses?: string[] } | undefined,
   retrieveLoreEntries: undefined as ((query: string) => Promise<unknown[]>) | undefined,
   retrieveMemories: undefined as
@@ -32,6 +33,7 @@ const loreState = vi.hoisted(() => ({
   }[],
   error: undefined as Error | undefined,
 }));
+const relationState = vi.hoisted(() => ({ stored: "", keys: [] as unknown[] }));
 const versionState = vi.hoisted(() => ({ available: true, calls: [] as string[] }));
 
 vi.mock("./platform", () => ({ getPlatform: async () => platform }));
@@ -50,6 +52,10 @@ vi.mock("./character-data.server", () => ({
 vi.mock("@v2/db", async (importOriginal) => ({
   ...(await importOriginal<typeof V2Db>()),
   createDb: () => ({}),
+  readConversationMeta: async (_db: unknown, key: unknown) => {
+    relationState.keys.push(key);
+    return { title: "", relation: relationState.stored, createdAt: 0 };
+  },
   createD1TurnStore: (_db: unknown, opts: { historyMessageLimit?: number }) => {
     captured.storeOptions = opts;
     return {};
@@ -98,6 +104,7 @@ vi.mock("@v2/engine", async (importOriginal) => ({
   createTurnGraph: (deps: {
     contextBudget?: Partial<ContextBudget>;
     burst?: boolean;
+    relation?: string;
     model?: { responses?: string[] };
     models?: { name: string }[];
     retrieveLoreEntries?: (query: string) => Promise<unknown[]>;
@@ -106,6 +113,7 @@ vi.mock("@v2/engine", async (importOriginal) => ({
     versionState.calls.push("create-graph");
     captured.budget = deps.contextBudget;
     captured.burst = deps.burst;
+    captured.relation = deps.relation;
     captured.model = deps.model;
     modelNameState.names = deps.models?.map((m) => m.name);
     captured.retrieveLoreEntries = deps.retrieveLoreEntries;
@@ -122,6 +130,9 @@ const start = () => startTurn({ characterId: "c", conversationId: "conv", text: 
 beforeEach(() => {
   captured.budget = undefined;
   captured.burst = undefined;
+  captured.relation = undefined;
+  relationState.stored = "";
+  relationState.keys = [];
   captured.model = undefined;
   modelNameState.names = undefined;
   captured.retrieveLoreEntries = undefined;
@@ -164,6 +175,19 @@ const dbWithSafeMode = (safeMode: number | null) => ({
         sql.includes("SELECT safe_mode") && safeMode !== null ? { safe_mode: safeMode } : null,
     }),
   }),
+});
+
+describe("startTurn のふたりの関係（#305）", () => {
+  it.each([
+    ["となりの部屋の住人", "となりの部屋の住人"],
+    ["", undefined],
+  ])("保存した値が %j の時、自分の会話から読んで %j を渡す", async (stored, expected) => {
+    platform.env = { APP_ENV: "test", V2_FAKE_MODEL: "1" };
+    relationState.stored = stored;
+    await start();
+    expect(relationState.keys).toEqual([{ id: "conv", userId: "local", characterId: "c" }]);
+    expect(captured.relation).toBe(expected);
+  });
 });
 
 describe("startTurn のセーフモード（#345 #369）", () => {
