@@ -7,11 +7,13 @@ export const TalkSheet = ({
   onClose,
   children,
   open = true,
+  closeLabel = "閉じる",
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   open?: boolean;
+  closeLabel?: string;
 }) => {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -26,7 +28,7 @@ export const TalkSheet = ({
         <div className="v2-talk-handle" aria-hidden="true" />
         <header>
           <h2>{title}</h2>
-          <button type="button" aria-label="閉じる" onClick={onClose}>
+          <button type="button" aria-label={closeLabel} onClick={onClose}>
             <TalkIcon name="close" />
           </button>
         </header>

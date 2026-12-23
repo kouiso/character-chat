@@ -202,7 +202,7 @@ const NavRow = ({
 }: {
   label: string;
   value?: string;
-  to?: "/" | "/catalog" | "/settings" | "/notifications";
+  to?: "/history" | "/catalog" | "/settings" | "/notifications";
 }) => {
   // まだ行き先の画面が無い項目は、見た目だけ揃えて押せないまま置く
   const inner = (
@@ -370,7 +370,7 @@ export const MyScreen = ({ characters }: { characters: MyCharacter[] }) => {
         <nav className="v2-my-nav" aria-label="マイの行き先">
           <div className="v2-my-card">
             <NavRow label="とっておいた子" to="/catalog" />
-            <NavRow label="履歴" to="/" />
+            <NavRow label="履歴" to="/history" />
           </div>
           <div className="v2-my-card">
             <NavRow label="AI がおぼえた好み" />

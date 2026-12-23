@@ -172,7 +172,7 @@ describe("ホーム（いつもの子が迎える）", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "つづきから" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "履歴" })).toHaveAttribute("href", "/my");
+    expect(screen.getByRole("link", { name: "履歴" })).toHaveAttribute("href", "/history");
     const groupRow = screen.getByRole("link", { name: "宅飲みの夜との会話をつづきから話す" });
     expect(groupRow).toHaveAttribute("href", "/groups/group-1");
     expect(

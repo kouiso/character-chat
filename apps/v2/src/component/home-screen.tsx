@@ -91,7 +91,7 @@ const initialColor = (id: string) => {
   return initialPalette[hash % initialPalette.length];
 };
 
-const FaceTile = ({
+export const FaceTile = ({
   character,
   className,
 }: {
@@ -332,8 +332,7 @@ export const HomeScreen = ({
         <>
           <div className="v2-home-section">
             <h2>つづきから</h2>
-            {/* 履歴の画面は未着工。行き先ができたら差し替える */}
-            <Link to="/my" className="v2-home-history">
+            <Link to="/history" className="v2-home-history">
               <span>履歴</span>
               <ChevronRightIcon />
             </Link>
@@ -402,7 +401,7 @@ export const HomeLoadingScreen = ({ slow, onRetry }: { slow: boolean; onRetry: (
       </div>
       <div className="v2-home-section">
         <h2>つづきから</h2>
-        <Link to="/my" className="v2-home-history">
+        <Link to="/history" className="v2-home-history">
           <span>履歴</span>
           <ChevronRightIcon />
         </Link>

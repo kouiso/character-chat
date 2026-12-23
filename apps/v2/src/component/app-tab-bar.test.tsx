@@ -37,6 +37,7 @@ const renderShell = async (entry: string) => {
     "/groups/$id",
     "/settings",
     "/notifications",
+    "/history",
     "/design-kit",
   ];
   const children = paths.map((path) =>
@@ -109,10 +110,11 @@ describe("AppTabBar", () => {
     expect(screen.queryByRole("navigation", { name: "メイン" })).toBeNull();
   });
 
-  it("マイの奥の画面（設定・通知の設定）では帯を出さない", async () => {
-    for (const path of ["/settings", "/notifications"]) {
+  it("マイの奥の画面（設定・通知の設定・履歴）では帯を出さない", async () => {
+    for (const path of ["/settings", "/notifications", "/history"]) {
       await renderShell(path);
       expect(screen.queryByRole("navigation", { name: "メイン" })).toBeNull();
+      cleanup();
     }
   });
 });
