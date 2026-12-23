@@ -74,6 +74,7 @@ import { CallScreen, type CallScreenProps } from "./call-screen";
 import { TalkIcon } from "./talk-icon";
 import { StartSheet, composeStartText, relationFromStart, type StartChoice } from "./start-sheet";
 import { TalkSceneBar } from "./talk-scene-bar";
+import { TalkFirstLead } from "./talk-first-lead";
 import { TalkChipSkeleton, TalkLoadState, type TalkLoadPhase } from "./talk-load-state";
 import { TalkMood } from "./talk-mood";
 import { TalkMenuSheet } from "./talk-menu-sheet";
@@ -97,6 +98,8 @@ export type ChatViewProps = {
   characterAvatar?: string | null;
   // 会話が始まる前にキャラが差し出す「初回のひとこと」。履歴に無い表示専用の冒頭バブル。
   characterGreeting?: string | null;
+  // 肩書き（先頭）と札。まだ発言が無い会話の頭に出す。
+  characterTags?: string[];
   initialConversationId?: string;
   newConversationKey?: string;
   storyId?: string;
@@ -1005,6 +1008,7 @@ const ChatViewInner = ({
   characterName,
   characterAvatar,
   characterGreeting,
+  characterTags,
   initialConversationId,
   newConversationKey,
   storyId,
@@ -2293,6 +2297,11 @@ const ChatViewInner = ({
             onRetry={() => setLoadAttempt((count) => count + 1)}
           />
         )}
+        <ShowWhen
+          when={Boolean(newConversationKey) && loadPhase === "idle" && bubbles.length === 0}
+        >
+          <TalkFirstLead characterId={characterId} tags={characterTags ?? []} />
+        </ShowWhen>
         <GreetingRow
           name={characterName}
           avatar={characterAvatar}

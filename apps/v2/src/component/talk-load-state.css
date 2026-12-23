@@ -155,3 +155,66 @@
   align-self: stretch;
   margin-top: var(--space-4);
 }
+
+/* まだ発言が無い会話の頭（板 TalkFirst 1・2）。 */
+.v2-talk-first-tags {
+  flex: none;
+  display: flex;
+  gap: var(--space-4);
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-talk-first-tags b {
+  color: var(--color-peach);
+  font-weight: 500;
+}
+
+.v2-talk-continue {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--height-row);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.v2-talk-continue-icon {
+  flex: none;
+  display: flex;
+  color: var(--color-peach);
+}
+
+.v2-talk-continue svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.v2-talk-continue-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-talk-continue-title {
+  font-weight: 700;
+}
+
+.v2-talk-continue-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}

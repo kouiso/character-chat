@@ -55,6 +55,7 @@ const ChatPage = () => {
         characterName={character.name}
         characterAvatar={avatarUrl(character.id, character.avatar)}
         characterGreeting={character.greeting}
+        characterTags={character.tags}
         initialConversationId={conversationId}
         newConversationKey={newChat}
         storyId={storyId}
