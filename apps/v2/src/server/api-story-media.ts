@@ -3,6 +3,7 @@
 import { readSafeMode } from "@v2/db";
 
 import { DELETED_CHARACTER_FAILURE, loadOwnedChapter } from "./api-story-illustration";
+import { discardIfStopped, readJob, STOPPED_FAILURE } from "./chapter-stop";
 import { LOCAL_USER_ID } from "./identity";
 import {
   COMIC_PANEL_COUNT,
@@ -64,6 +65,7 @@ export const generateChapterComic = async (input: {
   env: MediaEnv;
   storyId: string;
   chapterId: string;
+  job?: string;
   fetchImpl?: typeof fetch;
 }): Promise<ChapterComicResult> => {
   const { env } = input;
@@ -111,6 +113,11 @@ export const generateChapterComic = async (input: {
       }),
     ),
   );
+  const made = panels.filter((key): key is string => key !== null);
+  if (await discardIfStopped(env.BUCKET, chapter.id, input.job, made)) return STOPPED_FAILURE;
+  // 1 つも描けなかった時に書くと、前の 4コマが消える
+  if (made.length === 0)
+    return { ok: false, status: 502, message: "4コマを生成できませんでした。" };
   await env.DB.prepare("UPDATE v2_chapter SET comic_keys = ?, updated_at = ? WHERE id = ?")
     .bind(JSON.stringify(panels), Date.now(), chapter.id)
     .run();
@@ -126,9 +133,11 @@ export const generateChapterComic = async (input: {
 export const handleChapterComicPost = async (
   storyId: string,
   chapterId: string,
+  request: Request,
 ): Promise<Response> => {
   const { env } = await getPlatform();
-  const result = await generateChapterComic({ env, storyId, chapterId });
+  const job = readJob(request);
+  const result = await generateChapterComic({ env, storyId, chapterId, job });
   return Response.json(result, { status: result.ok ? 200 : result.status });
 };
 
@@ -258,23 +267,28 @@ export const startChapterVideo = async (input: {
 // 完了した動画の取得→R2→章への保存。
 const completeChapterVideo = async (
   env: MediaEnv,
-  chapterId: string,
-  upstreamUrl: string,
+  task: { chapterId: string; taskId: string; upstreamUrl: string },
   videoUrl: string,
   fetchImpl: typeof fetch,
 ): Promise<ChapterVideoResult> => {
-  const response = await fetchImpl(upstreamUrl);
+  const response = await fetchImpl(task.upstreamUrl);
   if (!response.ok) {
     return { ok: false, status: 502, message: "動画の取得に失敗しました。" };
   }
   const bytes = await response.arrayBuffer();
   const videoKey = `videos/${crypto.randomUUID()}.mp4`;
   await env.BUCKET.put(videoKey, bytes, { httpMetadata: { contentType: "video/mp4" } });
-  await env.DB.prepare(
-    "UPDATE v2_chapter SET video_key = ?, video_task_id = NULL, updated_at = ? WHERE id = ?",
+  // 受け取っている間に止めた・つくり直した task の物は書かない
+  const written = await env.DB.prepare(
+    "UPDATE v2_chapter SET video_key = ?, video_task_id = NULL, updated_at = ? " +
+      "WHERE id = ? AND video_task_id = ? RETURNING id",
   )
-    .bind(videoKey, Date.now(), chapterId)
-    .run();
+    .bind(videoKey, Date.now(), task.chapterId, task.taskId)
+    .first();
+  if (!written) {
+    await env.BUCKET.delete(videoKey);
+    return STOPPED_FAILURE;
+  }
   return { ok: true, status: "ok", videoUrl };
 };
 
@@ -306,9 +320,11 @@ export const pollChapterVideo = async (input: {
   if (!chapter) return { ok: false, status: 404, message: "章が見つかりません。" };
   const media = await loadChapterMedia(env, input.storyId, input.chapterId);
   const videoUrl = `/api/chapter-video/${encodeURIComponent(chapter.id)}`;
-  if (media?.videoKey) return { ok: true, status: "ok", videoUrl };
-  if (!media?.videoTaskId)
+  // task がある間はつくり直し中。前のクリップがあっても完成扱いにしない
+  if (!media?.videoTaskId) {
+    if (media?.videoKey) return { ok: true, status: "ok", videoUrl };
     return { ok: false, status: 409, message: "動画生成を先に起動してください。" };
+  }
 
   const polled = await queryUpstreamVideoUrl(env, media.videoTaskId, input.fetchImpl ?? fetch);
   if (polled.error) {
@@ -319,7 +335,12 @@ export const pollChapterVideo = async (input: {
     };
   }
   if (!polled.url) return { ok: true, status: "processing" };
-  return completeChapterVideo(env, chapter.id, polled.url, videoUrl, input.fetchImpl ?? fetch);
+  return completeChapterVideo(
+    env,
+    { chapterId: chapter.id, taskId: media.videoTaskId, upstreamUrl: polled.url },
+    videoUrl,
+    input.fetchImpl ?? fetch,
+  );
 };
 
 export const handleChapterVideoPost = async (
@@ -338,6 +359,20 @@ export const handleChapterVideoGet = async (
   const { env } = await getPlatform();
   const result = await pollChapterVideo({ env, storyId, chapterId });
   return Response.json(result, { status: result.ok ? 200 : result.status });
+};
+
+// 「止める」。task を外せば、上流で出来上がっても受け取らない
+export const handleChapterVideoDelete = async (
+  storyId: string,
+  chapterId: string,
+): Promise<Response> => {
+  const { env } = await getPlatform();
+  if (!(await loadChapterMedia(env, storyId, chapterId)))
+    return Response.json({ error: "chapter_not_found" }, { status: 404 });
+  await env.DB.prepare("UPDATE v2_chapter SET video_task_id = NULL, updated_at = ? WHERE id = ?")
+    .bind(Date.now(), chapterId)
+    .run();
+  return Response.json({ ok: true });
 };
 
 // 章動画の配信用キー。所有者確認つき。
