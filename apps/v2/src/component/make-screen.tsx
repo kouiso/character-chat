@@ -170,10 +170,15 @@ export const ErrorCard = ({
   message,
   note,
   onRetry,
+  actionLabel,
+  secondary,
 }: {
   message: string;
-  note?: string;
+  note?: React.ReactNode;
   onRetry: () => void;
+  // 「もう一度」でない次の一手（図像は付けない）
+  actionLabel?: string;
+  secondary?: React.ReactNode;
 }) => (
   <div role="alert" className="v2-make-error">
     <div className="v2-make-error-head">
@@ -185,10 +190,13 @@ export const ErrorCard = ({
       </div>
       {note && <div className="v2-make-error-note">{note}</div>}
     </div>
-    <button type="button" className="v2-make-surface-button small" onClick={onRetry}>
-      <RetryIcon />
-      <span>もう一度</span>
-    </button>
+    <div className="v2-make-error-actions">
+      <button type="button" className="v2-make-surface-button small" onClick={onRetry}>
+        {!actionLabel && <RetryIcon />}
+        <span>{actionLabel ?? "もう一度"}</span>
+      </button>
+      {secondary}
+    </div>
   </div>
 );
 

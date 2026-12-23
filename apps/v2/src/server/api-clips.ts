@@ -6,12 +6,16 @@ import { z } from "zod";
 import { ImageGenerationError } from "./image-generation";
 import { LOCAL_USER_ID } from "./identity";
 import { getPlatform } from "./platform";
-import { pollClipGeneration, startClipGeneration } from "./clip-generation";
+import { ClipSourceMissingError, pollClipGeneration, startClipGeneration } from "./clip-generation";
+import { readInstruction, type StoredInstruction } from "./clip-instruction";
 
 const json = (status: number, body: Record<string, unknown>): Response =>
   Response.json(body, { status });
 
-const errorResponse = (error: unknown): Response => {
+export const clipErrorResponse = (error: unknown): Response => {
+  if (error instanceof ClipSourceMissingError) {
+    return json(error.status, { message: error.message, code: "source_missing" });
+  }
   if (error instanceof ImageGenerationError) {
     return json(error.status, { message: error.message });
   }
@@ -22,32 +26,59 @@ export type ClipListItem = {
   id: string;
   characterId: string;
   characterName: string;
+  characterDeleted: boolean;
   status: string;
-  prompt: string;
+  // 利用者が入れた動きの指定。無ければ ""
+  instruction: string;
   playCount: number;
   videoUrl?: string;
-  failureReason?: string;
+  posterUrl?: string;
   createdAt: number;
 };
 
+type ClipListRow = Omit<
+  ClipListItem,
+  "videoUrl" | "posterUrl" | "characterDeleted" | "instruction"
+> &
+  StoredInstruction & {
+    characterDeleted: number;
+    videoKey: string | null;
+    sourceMessageId: string | null;
+  };
+
 // 一覧は新しい順。自分のクリップだけ（個人利用なので user_id=local 固定）。
+// 止めた行と、知らせを閉じた行は出さない。
 export const listClipRows = async (db: D1Database, userId: string): Promise<ClipListItem[]> => {
   const { results } = await db
     .prepare(
       "SELECT cl.id, cl.character_id AS characterId, COALESCE(c.name, '削除された子') AS characterName, " +
-        "cl.status, cl.prompt, " +
-        "cl.play_count AS playCount, cl.video_key AS videoKey, cl.failure_reason AS failureReason, " +
-        "cl.created_at AS createdAt " +
+        "c.id IS NULL AS characterDeleted, cl.status, cl.prompt, cl.instruction, " +
+        "cl.play_count AS playCount, cl.video_key AS videoKey, cl.created_at AS createdAt, " +
+        "ig.message_id AS sourceMessageId, ig.prompt AS sourcePrompt " +
         "FROM v2_clip cl LEFT JOIN character c ON c.id = cl.character_id " +
-        "WHERE cl.user_id = ? ORDER BY cl.created_at DESC LIMIT 100",
+        "LEFT JOIN v2_image_generation ig ON ig.id = cl.source_generation_id " +
+        "WHERE cl.user_id = ? AND cl.canceled_at IS NULL AND cl.dismissed_at IS NULL " +
+        "ORDER BY cl.created_at DESC LIMIT 100",
     )
     .bind(userId)
-    .all<Omit<ClipListItem, "videoUrl"> & { videoKey: string | null }>();
+    .all<ClipListRow>();
   return (results ?? []).map((row) => ({
-    ...row,
+    id: row.id,
+    characterId: row.characterId,
+    characterName: row.characterName,
+    characterDeleted: row.characterDeleted === 1,
+    status: row.status,
+    instruction: readInstruction(row),
+    playCount: row.playCount,
+    createdAt: row.createdAt,
     videoUrl:
       row.status === "ok" && row.videoKey
         ? `/api/clip-media/${encodeURIComponent(row.id)}`
+        : undefined,
+    // 削除された子は顔を出さない（WORDING）
+    posterUrl:
+      row.characterDeleted !== 1 && row.sourceMessageId
+        ? `/api/media/${encodeURIComponent(row.sourceMessageId)}`
         : undefined,
   }));
 };
@@ -103,7 +134,7 @@ export const handleClipStartRequest = async (request: Request): Promise<Response
     });
     return json(200, result);
   } catch (error) {
-    return errorResponse(error);
+    return clipErrorResponse(error);
   }
 };
 
@@ -114,7 +145,7 @@ export const handleClipStatusRequest = async (clipId: string): Promise<Response>
     const result = await pollClipGeneration({ env, userId: LOCAL_USER_ID, clipId });
     return json(200, result);
   } catch (error) {
-    return errorResponse(error);
+    return clipErrorResponse(error);
   }
 };
 

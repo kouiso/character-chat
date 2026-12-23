@@ -648,6 +648,11 @@ export const v2ClipTable = sqliteTable(
     playCount: integer("play_count").notNull().default(0),
     createdAt: integer("created_at").notNull(),
     finishedAt: integer("finished_at"),
+    // 中止と「閉じる」は status に値を足さず印で持つ（CHECK を変えると表の作り直しになる）
+    canceledAt: integer("canceled_at"),
+    dismissedAt: integer("dismissed_at"),
+    // 利用者が入れた動きの指定。prompt は英語の語を足した後なので画面に出せない
+    instruction: text("instruction"),
   },
   (table) => [
     index("v2_clip_character_idx").on(table.characterId, table.createdAt),

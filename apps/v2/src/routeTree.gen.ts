@@ -103,7 +103,10 @@ import { Route as ApiChatIdSuggestRouteImport } from './routes/api/chat/$id_/sug
 import { Route as ApiChatIdTurnRouteImport } from './routes/api/chat/$id_/turn'
 import { Route as ApiChatIdVideoRouteImport } from './routes/api/chat/$id_/video'
 import { Route as ApiChatIdWithdrawRouteImport } from './routes/api/chat/$id_/withdraw'
+import { Route as ApiClipsIdCancelRouteImport } from './routes/api/clips/$id_/cancel'
+import { Route as ApiClipsIdDismissRouteImport } from './routes/api/clips/$id_/dismiss'
 import { Route as ApiClipsIdPlayRouteImport } from './routes/api/clips/$id_/play'
+import { Route as ApiClipsIdRetryRouteImport } from './routes/api/clips/$id_/retry'
 import { Route as ApiGroupsIdMessagesRouteImport } from './routes/api/groups/$id_/messages'
 import { Route as ApiStoriesIdChaptersRouteImport } from './routes/api/stories/$id_/chapters'
 import { Route as ApiStoriesIdForeshadowsRouteImport } from './routes/api/stories/$id_/foreshadows'
@@ -594,9 +597,24 @@ const ApiChatIdWithdrawRoute = ApiChatIdWithdrawRouteImport.update({
   path: '/api/chat/$id/withdraw',
   getParentRoute: () => rootRouteImport,
 })
+const ApiClipsIdCancelRoute = ApiClipsIdCancelRouteImport.update({
+  id: '/$id_/cancel',
+  path: '/$id/cancel',
+  getParentRoute: () => ApiClipsRoute,
+})
+const ApiClipsIdDismissRoute = ApiClipsIdDismissRouteImport.update({
+  id: '/$id_/dismiss',
+  path: '/$id/dismiss',
+  getParentRoute: () => ApiClipsRoute,
+})
 const ApiClipsIdPlayRoute = ApiClipsIdPlayRouteImport.update({
   id: '/$id_/play',
   path: '/$id/play',
+  getParentRoute: () => ApiClipsRoute,
+})
+const ApiClipsIdRetryRoute = ApiClipsIdRetryRouteImport.update({
+  id: '/$id_/retry',
+  path: '/$id/retry',
   getParentRoute: () => ApiClipsRoute,
 })
 const ApiGroupsIdMessagesRoute = ApiGroupsIdMessagesRouteImport.update({
@@ -791,7 +809,10 @@ export interface FileRoutesByFullPath {
   '/api/chat/$id/turn': typeof ApiChatIdTurnRoute
   '/api/chat/$id/video': typeof ApiChatIdVideoRoute
   '/api/chat/$id/withdraw': typeof ApiChatIdWithdrawRoute
+  '/api/clips/$id/cancel': typeof ApiClipsIdCancelRoute
+  '/api/clips/$id/dismiss': typeof ApiClipsIdDismissRoute
   '/api/clips/$id/play': typeof ApiClipsIdPlayRoute
+  '/api/clips/$id/retry': typeof ApiClipsIdRetryRoute
   '/api/groups/$id/messages': typeof ApiGroupsIdMessagesRoute
   '/api/stories/$id/chapters': typeof ApiStoriesIdChaptersRouteWithChildren
   '/api/stories/$id/foreshadows': typeof ApiStoriesIdForeshadowsRouteWithChildren
@@ -905,7 +926,10 @@ export interface FileRoutesByTo {
   '/api/chat/$id/turn': typeof ApiChatIdTurnRoute
   '/api/chat/$id/video': typeof ApiChatIdVideoRoute
   '/api/chat/$id/withdraw': typeof ApiChatIdWithdrawRoute
+  '/api/clips/$id/cancel': typeof ApiClipsIdCancelRoute
+  '/api/clips/$id/dismiss': typeof ApiClipsIdDismissRoute
   '/api/clips/$id/play': typeof ApiClipsIdPlayRoute
+  '/api/clips/$id/retry': typeof ApiClipsIdRetryRoute
   '/api/groups/$id/messages': typeof ApiGroupsIdMessagesRoute
   '/api/stories/$id/chapters': typeof ApiStoriesIdChaptersRouteWithChildren
   '/api/stories/$id/foreshadows': typeof ApiStoriesIdForeshadowsRouteWithChildren
@@ -1020,7 +1044,10 @@ export interface FileRoutesById {
   '/api/chat/$id_/turn': typeof ApiChatIdTurnRoute
   '/api/chat/$id_/video': typeof ApiChatIdVideoRoute
   '/api/chat/$id_/withdraw': typeof ApiChatIdWithdrawRoute
+  '/api/clips/$id_/cancel': typeof ApiClipsIdCancelRoute
+  '/api/clips/$id_/dismiss': typeof ApiClipsIdDismissRoute
   '/api/clips/$id_/play': typeof ApiClipsIdPlayRoute
+  '/api/clips/$id_/retry': typeof ApiClipsIdRetryRoute
   '/api/groups/$id_/messages': typeof ApiGroupsIdMessagesRoute
   '/api/stories/$id_/chapters': typeof ApiStoriesIdChaptersRouteWithChildren
   '/api/stories/$id_/foreshadows': typeof ApiStoriesIdForeshadowsRouteWithChildren
@@ -1136,7 +1163,10 @@ export interface FileRouteTypes {
     | '/api/chat/$id/turn'
     | '/api/chat/$id/video'
     | '/api/chat/$id/withdraw'
+    | '/api/clips/$id/cancel'
+    | '/api/clips/$id/dismiss'
     | '/api/clips/$id/play'
+    | '/api/clips/$id/retry'
     | '/api/groups/$id/messages'
     | '/api/stories/$id/chapters'
     | '/api/stories/$id/foreshadows'
@@ -1250,7 +1280,10 @@ export interface FileRouteTypes {
     | '/api/chat/$id/turn'
     | '/api/chat/$id/video'
     | '/api/chat/$id/withdraw'
+    | '/api/clips/$id/cancel'
+    | '/api/clips/$id/dismiss'
     | '/api/clips/$id/play'
+    | '/api/clips/$id/retry'
     | '/api/groups/$id/messages'
     | '/api/stories/$id/chapters'
     | '/api/stories/$id/foreshadows'
@@ -1364,7 +1397,10 @@ export interface FileRouteTypes {
     | '/api/chat/$id_/turn'
     | '/api/chat/$id_/video'
     | '/api/chat/$id_/withdraw'
+    | '/api/clips/$id_/cancel'
+    | '/api/clips/$id_/dismiss'
     | '/api/clips/$id_/play'
+    | '/api/clips/$id_/retry'
     | '/api/groups/$id_/messages'
     | '/api/stories/$id_/chapters'
     | '/api/stories/$id_/foreshadows'
@@ -2118,11 +2154,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiChatIdWithdrawRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/clips/$id_/cancel': {
+      id: '/api/clips/$id_/cancel'
+      path: '/$id/cancel'
+      fullPath: '/api/clips/$id/cancel'
+      preLoaderRoute: typeof ApiClipsIdCancelRouteImport
+      parentRoute: typeof ApiClipsRoute
+    }
+    '/api/clips/$id_/dismiss': {
+      id: '/api/clips/$id_/dismiss'
+      path: '/$id/dismiss'
+      fullPath: '/api/clips/$id/dismiss'
+      preLoaderRoute: typeof ApiClipsIdDismissRouteImport
+      parentRoute: typeof ApiClipsRoute
+    }
     '/api/clips/$id_/play': {
       id: '/api/clips/$id_/play'
       path: '/$id/play'
       fullPath: '/api/clips/$id/play'
       preLoaderRoute: typeof ApiClipsIdPlayRouteImport
+      parentRoute: typeof ApiClipsRoute
+    }
+    '/api/clips/$id_/retry': {
+      id: '/api/clips/$id_/retry'
+      path: '/$id/retry'
+      fullPath: '/api/clips/$id/retry'
+      preLoaderRoute: typeof ApiClipsIdRetryRouteImport
       parentRoute: typeof ApiClipsRoute
     }
     '/api/groups/$id_/messages': {
@@ -2390,12 +2447,18 @@ const ApiCharactersRouteWithChildren = ApiCharactersRoute._addFileChildren(
 
 interface ApiClipsRouteChildren {
   ApiClipsIdRoute: typeof ApiClipsIdRoute
+  ApiClipsIdCancelRoute: typeof ApiClipsIdCancelRoute
+  ApiClipsIdDismissRoute: typeof ApiClipsIdDismissRoute
   ApiClipsIdPlayRoute: typeof ApiClipsIdPlayRoute
+  ApiClipsIdRetryRoute: typeof ApiClipsIdRetryRoute
 }
 
 const ApiClipsRouteChildren: ApiClipsRouteChildren = {
   ApiClipsIdRoute: ApiClipsIdRoute,
+  ApiClipsIdCancelRoute: ApiClipsIdCancelRoute,
+  ApiClipsIdDismissRoute: ApiClipsIdDismissRoute,
   ApiClipsIdPlayRoute: ApiClipsIdPlayRoute,
+  ApiClipsIdRetryRoute: ApiClipsIdRetryRoute,
 }
 
 const ApiClipsRouteWithChildren = ApiClipsRoute._addFileChildren(
