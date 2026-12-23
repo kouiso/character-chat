@@ -20,7 +20,15 @@ export type ChapterOwnerRow = {
   title: string;
   body: string;
   narration: string;
+  hasCharacter: number;
 };
+
+// 子が居なくても章は読めて直せるが、外見が引けんので新しい生成は止める
+export const DELETED_CHARACTER_FAILURE = {
+  ok: false,
+  status: 409,
+  message: "この子は削除されているため、新しくつくれません。",
+} as const;
 
 // 章＋ストーリー＋キャラを所有者確認つきで引く。他人の章は 404 側へ倒す。
 export const loadOwnedChapter = async (
@@ -29,7 +37,8 @@ export const loadOwnedChapter = async (
   chapterId: string,
 ): Promise<ChapterOwnerRow | null> =>
   env.DB.prepare(
-    "SELECT c.id, c.story_id AS storyId, s.character_id AS characterId, c.title, c.body, c.narration " +
+    "SELECT c.id, c.story_id AS storyId, s.character_id AS characterId, c.title, c.body, c.narration, " +
+      "EXISTS (SELECT 1 FROM character WHERE id = s.character_id) AS hasCharacter " +
       "FROM v2_chapter c JOIN v2_story s ON s.id = c.story_id " +
       "WHERE c.id = ? AND c.story_id = ? AND s.user_id = ?",
   )
@@ -98,6 +107,7 @@ export const generateChapterIllustration = async (input: {
   if (!chapter) {
     return { ok: false, status: 404, message: "章が見つかりません。" };
   }
+  if (chapter.hasCharacter === 0) return DELETED_CHARACTER_FAILURE;
   const visual = await readCharacterVisual(env.DB, chapter.characterId);
   const safeMode = await readSafeMode(env.DB, LOCAL_USER_ID);
   // 章の場面はナレーション＋本文の先頭を assistant 発言として擬制し、会話画像の
