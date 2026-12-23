@@ -46,9 +46,7 @@ const novita = (options: { before?: () => Promise<unknown>; fail?: boolean } = {
     const target = String(url);
     if (target.includes("txt2img")) {
       await options.before?.();
-      return options.fail
-        ? new Response("err", { status: 400 })
-        : Response.json({ task_id: "t1" });
+      return options.fail ? new Response("err", { status: 400 }) : Response.json({ task_id: "t1" });
     }
     if (target.includes("task-result"))
       return Response.json({
@@ -145,15 +143,18 @@ describe("章の削除", () => {
   });
 });
 
-const draw = (job: string, fetchImpl: typeof fetch, kind = generateChapterIllustration) =>
-  kind({
-    env: state.env as Parameters<typeof generateChapterIllustration>[0]["env"] &
-      Parameters<typeof generateChapterComic>[0]["env"],
-    storyId: "s1",
-    chapterId: "c1",
-    job,
-    fetchImpl,
-  });
+const target = (job: string, fetchImpl: typeof fetch) => ({
+  env: state.env as Parameters<typeof generateChapterIllustration>[0]["env"] &
+    Parameters<typeof generateChapterComic>[0]["env"],
+  storyId: "s1",
+  chapterId: "c1",
+  job,
+  fetchImpl,
+});
+const draw = (job: string, fetchImpl: typeof fetch) =>
+  generateChapterIllustration(target(job, fetchImpl));
+const drawComic = (job: string, fetchImpl: typeof fetch) =>
+  generateChapterComic(target(job, fetchImpl));
 
 const JOB = "00000000-0000-4000-8000-000000000001";
 const stop = () => handleChapterJobStop("s1", "c1", JOB);
@@ -172,7 +173,7 @@ describe("描くのを止める", () => {
   });
 
   it("4コマも、止めたあとは前のコマを残す", async () => {
-    const result = await draw(JOB, novita({ before: stop }), generateChapterComic);
+    const result = await drawComic(JOB, novita({ before: stop }));
     expect(result.ok).toBe(false);
     expect(await column("comic_keys")).toEqual({ v: '["images/b.png",null]' });
     expect(objects.size).toBe(4);
@@ -183,7 +184,7 @@ describe("描くのを止める", () => {
   });
 
   it("4コマが 1 つも描けない時は、前のコマを残して失敗を返す", async () => {
-    const result = await draw(JOB, novita({ fail: true }), generateChapterComic);
+    const result = await drawComic(JOB, novita({ fail: true }));
     expect(result).toMatchObject({ ok: false, status: 502 });
     expect(await column("comic_keys")).toEqual({ v: '["images/b.png",null]' });
   });

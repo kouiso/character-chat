@@ -233,7 +233,11 @@ describe("generateChapterIllustration", () => {
   it("handleChapterIllustrationPost は他人の章へ 404 を返す", async () => {
     seed();
     state.stories.set("s1", { ...state.stories.get("s1"), user_id: "other" });
-    const res = await handleChapterIllustrationPost("s1", "c1");
+    const res = await handleChapterIllustrationPost(
+      "s1",
+      "c1",
+      new Request("http://test.invalid/illustration", { method: "POST" }),
+    );
     expect(res.status).toBe(404);
   });
 
