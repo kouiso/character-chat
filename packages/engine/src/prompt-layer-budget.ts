@@ -110,7 +110,7 @@ export const measureContextUsage = (
   let cursor = 0;
   for (const key of LAYER_KEYS) {
     const block = parts.layers[key];
-    if (block === null || block === undefined) continue;
+    if (!block) continue;
     const message = prompt.messages[cursor];
     if (!message || message.content !== block) {
       throw new Error(`指示文と計測の層がずれとる（${key}）`);
@@ -121,16 +121,10 @@ export const measureContextUsage = (
   const window = prompt.messages.slice(cursor);
   for (const message of window.slice(0, -1)) usage.history += message.content.length;
   usage.current = window.at(-1)?.content.length ?? 0;
-  usage.total =
-    usage.system +
-    usage.summary +
-    usage.memory +
-    usage.documents +
-    usage.foreshadow +
-    usage.persona +
-    (usage.relation ?? 0) +
-    usage.history +
-    usage.current;
+  usage.total = LAYER_KEYS.reduce(
+    (total, key) => total + (usage[key] ?? 0),
+    usage.system + usage.history + usage.current,
+  );
   assertWithinLayerBudget(usage, parts.budget ?? resolveContextBudget());
   return usage;
 };
@@ -151,7 +145,8 @@ const assertWithinLayerBudget = (usage: ContextUsage, budget: ContextBudget): vo
     current: budget.currentMessageCharacters,
   };
   const exceeded =
-    (Object.keys(limits) as (keyof typeof limits)[]).some((key) => (usage[key] ?? 0) > limits[key]) ||
-    usage.total > PROMPT_TOTAL_CHARACTERS;
+    (Object.keys(limits) as (keyof typeof limits)[]).some(
+      (key) => (usage[key] ?? 0) > limits[key],
+    ) || usage.total > PROMPT_TOTAL_CHARACTERS;
   if (exceeded) throw new PromptBudgetExceededError(usage);
 };

@@ -4,7 +4,13 @@ import { useRef, useState } from "react";
 import { TurnFailureBox } from "./chat-turn-failure";
 import { ConfirmSheet } from "./confirm-sheet";
 
-export const useTalkRestart = (restart: () => Promise<void>) => {
+// 画面側の移り方を渡されない時は、新しい会話の鍵を付けて開き直す。
+const reloadAsNewChat = async (characterId: string) => {
+  window.location.assign(`/chat/${encodeURIComponent(characterId)}?newChat=${crypto.randomUUID()}`);
+};
+
+export const useTalkRestart = (characterId: string, onRestart?: () => Promise<void>) => {
+  const restart = onRestart ?? (() => reloadAsNewChat(characterId));
   const [state, setState] = useState<"idle" | "confirm" | "starting" | "failed">("idle");
   const running = useRef(false);
 

@@ -876,13 +876,6 @@ const AssistantAvatar = ({ name, avatar }: { name: string; avatar?: string | nul
   </span>
 );
 
-// 画面側の移り方を渡されない時は、新しい会話の鍵を付けて開き直す。
-const reloadAsNewChat = async (characterId: string) => {
-  window.location.assign(
-    `/chat/${encodeURIComponent(characterId)}?newChat=${crypto.randomUUID()}`,
-  );
-};
-
 // 始まり方で選んだ関係・立場を、この会話の「ふたりの関係」の最初の値にする。
 // 失敗しても会話は始まっていて、メニューから入れ直せるので、始まりは止めない。
 const rememberStartRelation = (
@@ -2125,7 +2118,7 @@ const ChatViewInner = ({
     setShowInner(readShowInner());
   }, []);
   const [menuOpen, setMenuOpen] = useState(false);
-  const talkRestart = useTalkRestart(onRestart ?? (() => reloadAsNewChat(characterId)));
+  const talkRestart = useTalkRestart(characterId, onRestart);
   // 返事の候補の入切（板 TalkTray「この会話」カードの行）。切った選択は端末へ残す。
   const [suggestOn, setSuggestOn] = useState(() => readSuggestOn(characterId));
   const toggleSuggest = () => {
