@@ -101,9 +101,9 @@ export const Comic = ({
     return (
       <RouteState
         state="error"
-        title="挿絵を読み込めませんでした。"
+        title="4コマを読み込めませんでした。"
         onRetry={retry}
-        retryLabel="もう一度 挿絵を読み込む"
+        retryLabel="もう一度 4コマを読み込む"
       />
     );
   }

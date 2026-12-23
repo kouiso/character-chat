@@ -9,7 +9,7 @@ import {
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ReaderError, ReaderLoading, ReaderScreen } from "./reader-screen";
+import { ReaderError, ReaderLoading, ReaderNotFound, ReaderScreen } from "./reader-screen";
 
 import type { StoryDetailRow, ChapterRow } from "../server/api-stories";
 import type { AnyRootRoute } from "@tanstack/react-router";
@@ -137,6 +137,20 @@ describe("リーダー", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/chat/char-1"));
     expect(router.state.location.search).toMatchObject({ storyId: "story-1" });
     expect(router.state.location.search).toHaveProperty("newChat");
+  });
+
+  it("4コマの絵を読み込めなかった時: 4コマと言って取り直す", async () => {
+    await show(<ReaderScreen story={story([chapter(0, { comicKeys: '["a","b","c","d"]' })])} />);
+    fireEvent.error(await media(".v2-reader-comic img"));
+    expect(screen.getByRole("alert")).toHaveTextContent("4コマを読み込めませんでした。");
+    fireEvent.click(screen.getByRole("button", { name: "もう一度 4コマを読み込む" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("ストーリーが見つからない時: 一覧へ", async () => {
+    await show(<ReaderNotFound />);
+    expect(screen.getByText("このストーリーが見つかりませんでした")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "一覧へ" })).toHaveAttribute("href", "/stories");
   });
 
   it("章が無い時: 案内と編集へ", async () => {

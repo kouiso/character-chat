@@ -90,8 +90,8 @@ describe("既存ルートの維持", () => {
   // 編集画面の子にすると、親に差し込み口が無いので「読む」を押しても編集画面が出る（#327）。
   it("リーダーは編集画面の子ではなく、別の画面として登録される", () => {
     const tree = readFileSync(resolve(__dirname, "routeTree.gen.ts"), "utf8");
-    expect(tree).toContain("'/stories/$id_/read'");
-    expect(tree).not.toContain("parentRoute: typeof StoriesIdRoute");
+    const declaration = /'\/stories\/\$id_\/read': \{[^}]*\}/.exec(tree)?.[0];
+    expect(declaration).toContain("parentRoute: typeof rootRouteImport");
   });
 
   it("課金の画面と API は routeTree に登録されていない", () => {

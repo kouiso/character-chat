@@ -229,6 +229,24 @@ const SkeletonLines = ({ widths }: { widths: number[] }) => (
   </div>
 );
 
+export const ReaderNotFound = () => (
+  <div className="v2-reader">
+    <Header />
+    <div className="v2-reader-empty">
+      <RouteState
+        state="unavailable"
+        title="このストーリーが見つかりませんでした"
+        action={
+          <Link to="/stories" className="v2-fill-btn">
+            <span>一覧へ</span>
+            <ArrowRightIcon />
+          </Link>
+        }
+      />
+    </div>
+  </div>
+);
+
 // 読み込む前は題が分からないので、頭は戻るだけにする
 export const ReaderLoading = () => (
   <div className="v2-reader">

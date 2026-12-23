@@ -1,9 +1,5 @@
 // リーダーが「{名前}と話す」を出すための名前の結合を実 D1 で見る。
 // @vitest-environment node
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -14,11 +10,9 @@ import {
 import { storyDetailRows } from "./api-stories";
 
 let local: LocalD1;
-let directory = "";
 
 beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), "story-detail-"));
-  local = await openLocalD1({ persistRoot: directory });
+  local = await openLocalD1();
   await local.d1.batch([
     local.d1.prepare(
       "INSERT OR IGNORE INTO user (id, email, created_at) VALUES ('local', 'local@example.invalid', 0)",
@@ -39,8 +33,11 @@ beforeAll(async () => {
 }, FRESH_LOCAL_D1_TIMEOUT_MS);
 
 afterAll(async () => {
+  await local.d1.batch([
+    local.d1.prepare("DELETE FROM v2_story WHERE id LIKE 'detail-%'"),
+    local.d1.prepare("DELETE FROM character WHERE id = 'detail-char'"),
+  ]);
   await local.dispose();
-  await rm(directory, { recursive: true, force: true });
 });
 
 describe("ストーリーの詳細", () => {

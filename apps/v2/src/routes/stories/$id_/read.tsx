@@ -2,7 +2,12 @@
 // 編集画面が出るので、$id_ で別の画面にする。
 import { createFileRoute, getRouteApi, notFound, useRouter } from "@tanstack/react-router";
 
-import { ReaderError, ReaderLoading, ReaderScreen } from "../../../component/reader-screen";
+import {
+  ReaderError,
+  ReaderLoading,
+  ReaderNotFound,
+  ReaderScreen,
+} from "../../../component/reader-screen";
 import { getStory } from "../../../server/stories";
 
 const routeApi = getRouteApi("/stories/$id_/read");
@@ -34,5 +39,6 @@ export const Route = createFileRoute("/stories/$id_/read")({
   },
   pendingComponent: ReaderLoading,
   errorComponent: StoryReaderError,
+  notFoundComponent: ReaderNotFound,
   component: StoryReaderPage,
 });
