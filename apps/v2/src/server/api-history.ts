@@ -1,5 +1,5 @@
 // GET /api/history — 履歴の一覧（会話とグループ）。?q= を付けると本文の中を探す（板 History）。
-import { createDb, listConversations, listGroupContinuations } from "@v2/db";
+import { createDb, deadTurnExclusionText, listConversations, listGroupContinuations } from "@v2/db";
 import { z } from "zod";
 
 import { conversationDisplayTitle } from "../lib/conversation-meta";
@@ -115,7 +115,12 @@ const matchSql = (table: string, key: string, owner: string, extra: string) =>
 
 const searchBody = async (d1: D1Database, query: string): Promise<HistoryHit[]> => {
   const statements = [
-    matchSql("v2_message", "conversation_id", "v2_conversation", "AND m.active = 1"),
+    matchSql(
+      "v2_message",
+      "conversation_id",
+      "v2_conversation",
+      `AND m.active = 1 AND ${deadTurnExclusionText("m")}`,
+    ),
     matchSql("v2_group_message", "group_id", "v2_group", ""),
   ].map((sql) => d1.prepare(sql).bind(LOCAL_USER_ID, query));
   const [items, chat, group] = await Promise.all([

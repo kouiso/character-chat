@@ -39,12 +39,20 @@ const conversation = async (id: string, userId: string, title: string, updatedAt
   );
 };
 
-const message = (id: string, conversationId: string, turn: number, content: string, active = 1) =>
+const message = (
+  id: string,
+  conversationId: string,
+  turn: number,
+  content: string,
+  active = 1,
+  role: "user" | "assistant" = "assistant",
+) =>
   run(
-    "INSERT INTO v2_message (id, conversation_id, turn, role, content, active, created_at) VALUES (?, ?, ?, 'assistant', ?, ?, ?)",
+    "INSERT INTO v2_message (id, conversation_id, turn, role, content, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     id,
     conversationId,
     turn,
+    role,
     content,
     active,
     turn,
@@ -97,6 +105,12 @@ beforeAll(async () => {
   await message("m1", "cafe", 1, "<action>カップを置く</action>また、あのカフェで");
   await message("m2", "cafe", 2, "<dialogue>おやすみ</dialogue>");
   await message("m3", "cafe", 3, "消した枝のプラネタリウム", 0);
+  // 返事が空白だけで終わった turn。会話画面は丸ごと隠す
+  await conversation("failed", "local", "雨の日の相談", 10);
+  await message("f1", "failed", 1, "傘を借りてもいい？", 1, "user");
+  await message("f2", "failed", 1, "どうぞ");
+  await message("f3", "failed", 2, "望遠鏡の話をしよう", 1, "user");
+  await message("f4", "failed", 2, "\n\u3000");
   await conversation("theirs", "other-user", "よその会話", 30);
   await message("m4", "theirs", 1, "よそのカフェ");
   await group("room", "local", ["history-a", "gone"], "缶コーヒーを買ってきたよ");
@@ -112,14 +126,14 @@ afterAll(async () => {
 describe("GET /api/history", () => {
   it("自分の会話とグループを新しい順に返し、抜けた子は名前に出さない", async () => {
     const list = await items();
-    expect(list.map((item) => item.id)).toEqual(["cafe", "room", "empty-room"]);
+    expect(list.map((item) => item.id)).toEqual(["cafe", "failed", "room", "empty-room"]);
     expect(list[0]).toMatchObject({
       names: "さくら",
       title: "閉店まぎわのカフェで",
       lastMessage: "おやすみ",
     });
-    expect(list[1]).toMatchObject({ kind: "group", names: "さくら" });
-    expect(list[2]).toMatchObject({ names: "", faces: [] });
+    expect(list[2]).toMatchObject({ kind: "group", names: "さくら" });
+    expect(list[3]).toMatchObject({ names: "", faces: [] });
   });
 
   it("本文の中を探し、札を外した抜き書きを自分の分だけ返す", async () => {
@@ -136,6 +150,11 @@ describe("GET /api/history", () => {
   it("札の名前と表示していない枝には当たらない", async () => {
     expect(await hits("action")).toEqual([]);
     expect(await hits("プラネタリウム")).toEqual([]);
+  });
+
+  it("返事が空で終わった turn の発言には当たらず、返事のある turn の発言には当たる", async () => {
+    expect(await hits("望遠鏡")).toEqual([]);
+    expect((await hits("借りて")).map((hit) => hit.item.id)).toEqual(["failed"]);
   });
 
   it("LIKE の記号はそのままの字として探し、長い言葉も落ちない", async () => {
