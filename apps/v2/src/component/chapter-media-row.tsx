@@ -269,7 +269,7 @@ const ThumbButton = ({
 };
 
 export const ChapterMediaRow = (row: Row) => {
-  const { kind, chapterId, state } = row;
+  const { kind, state } = row;
   const word = WORD[kind];
   const { media } = state;
   const present = kind === "comic" ? media.comic.some(Boolean) : Boolean(media[kind]);
