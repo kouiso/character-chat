@@ -122,9 +122,7 @@
 
 .v2-call-mark-dot[data-live="true"] {
   background: var(--color-peach);
-  box-shadow:
-    0 0 0 4px rgba(255, 170, 125, 0.16),
-    0 0 10px rgba(255, 170, 125, 0.6);
+  box-shadow: var(--shadow-live-dot);
 }
 
 .v2-call-mark-wait {
