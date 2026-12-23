@@ -46,18 +46,16 @@ const RowSheet = ({
   onChanged: () => void;
 }) => {
   const [step, setStep] = useState<"menu" | "rename" | "delete">("menu");
-  const deleted = (text: string) => () => {
-    onClose();
-    showToast({ text });
-    onChanged();
-  };
 
   if (step === "delete") {
     return item.characterId === null ? (
       <GroupDeleteSheet
         groupId={item.id}
         title={item.title}
-        onDone={deleted("グループを削除しました")}
+        onDone={() => {
+          onClose();
+          onChanged();
+        }}
         onClose={onClose}
       />
     ) : (
@@ -65,7 +63,11 @@ const RowSheet = ({
         characterId={item.characterId}
         conversationId={item.id}
         name={item.title}
-        onDone={deleted("会話を削除しました")}
+        onDone={() => {
+          onClose();
+          showToast({ text: "会話を削除しました" });
+          onChanged();
+        }}
         onClose={onClose}
       />
     );
