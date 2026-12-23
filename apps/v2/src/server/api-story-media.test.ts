@@ -54,7 +54,17 @@ const firstKeys = (sql: string, args: unknown[]): Record<string, unknown> | null
   return { videoKey: (ch.video_key as string | undefined) ?? null };
 };
 
+// 完成の書き込みは task が変わっていない時だけ。RETURNING なので first で届く
+const finishVideo = (args: unknown[]): { id: unknown } | null => {
+  const ch = state.chapters.get(`${args[2]}`);
+  if (!ch || ch.video_task_id !== args[3]) return null;
+  ch.video_key = args[0];
+  ch.video_task_id = undefined;
+  return { id: args[2] };
+};
+
 const firstRow = (sql: string, args: unknown[]): unknown => {
+  if (sql.includes("RETURNING id")) return finishVideo(args);
   if (sql.includes("video_task_id AS videoTaskId")) return firstChapterMedia(args);
   if (sql.includes("video_key AS videoKey")) return firstVideoKey(args);
   if (sql.includes("comic_keys AS keys")) return firstKeys(sql, args);
@@ -70,11 +80,6 @@ const writeChapterUpdate = (sql: string, args: unknown[]): boolean => {
     if (ch) ch.comic_keys = args[0];
   } else if (sql.includes("SET video_task_id = ?")) {
     if (ch) ch.video_task_id = args[0];
-  } else if (sql.includes("video_task_id = NULL") && sql.includes("video_key = ?")) {
-    if (ch) {
-      ch.video_key = args[0];
-      ch.video_task_id = undefined;
-    }
   } else if (sql.includes("video_task_id = NULL")) {
     if (ch) ch.video_task_id = undefined;
   } else return false;
