@@ -309,10 +309,6 @@
   margin: 0 0 var(--space-3);
 }
 
-.v2-make-surface-button.small.v2-chapter-to-character {
-  margin: 0 0 0 var(--space-chapter-indent);
-}
-
 /* 下の帯の失敗は札の面を重ねない */
 .v2-chapter-bar .v2-make-error {
   padding: 0 var(--space-1);

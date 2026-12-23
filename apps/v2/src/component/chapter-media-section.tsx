@@ -41,7 +41,7 @@ const NoVisualCard = ({ characterId }: { characterId: string }) => (
     <Link
       to="/characters/$id"
       params={{ id: characterId }}
-      className="v2-make-surface-button small v2-chapter-to-character"
+      className="v2-make-surface-button small"
     >
       <span>キャラの編集へ</span>
       <ArrowIcon size={18} />
