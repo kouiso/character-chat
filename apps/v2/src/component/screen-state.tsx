@@ -207,8 +207,8 @@ export const RetryFillButton = ({ onRetry }: { onRetry: () => void }) => (
   </button>
 );
 
-export const RetrySurfaceButton = ({ onRetry }: { onRetry: () => void }) => (
-  <button type="button" className="v2-surface-btn" onClick={onRetry}>
+export const RetrySurfaceButton = ({ onRetry, label }: { onRetry: () => void; label?: string }) => (
+  <button type="button" className="v2-surface-btn" aria-label={label} onClick={onRetry}>
     <RefreshIcon />
     <span>もう一度</span>
   </button>

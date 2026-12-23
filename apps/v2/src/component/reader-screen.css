@@ -1,0 +1,380 @@
+/* 板 Reader。値は design-token.css の変数だけ使う。 */
+.v2-reader {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--gradient-ground);
+  color: var(--color-text);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+}
+
+.v2-reader button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.v2-reader-header {
+  flex: none;
+  height: var(--height-header);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+}
+
+.v2-reader-back {
+  flex: none;
+  width: var(--height-touch);
+  height: var(--height-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-reader-back svg,
+.v2-reader-primary svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.v2-reader-story {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-sub);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-reader-edit,
+.v2-reader-prev {
+  flex: none;
+  height: var(--height-touch);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.v2-reader-edit {
+  padding: 0 var(--space-3);
+}
+
+.v2-reader-body {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-gutter) var(--space-8);
+}
+
+.v2-reader-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-4);
+}
+
+.v2-reader-position {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-reader-position span:first-child {
+  color: var(--color-peach);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-reader-heading h1 {
+  margin: 0;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+  overflow-wrap: anywhere;
+}
+
+.v2-reader-flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-6);
+}
+
+.v2-reader-flow p {
+  margin: 0;
+  line-height: var(--text-read-line);
+  line-break: strict;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.v2-reader-sub {
+  color: var(--color-text-sub);
+}
+
+.v2-reader-flow [data-block="illustration"],
+.v2-reader-flow [data-block="comic"],
+.v2-reader-flow [data-block="clip"] {
+  padding: var(--space-2) 0;
+}
+
+.v2-reader-illustration,
+.v2-reader-clip {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 5 / 4;
+  border-radius: var(--radius-card);
+  background: var(--color-ground-low);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-reader-illustration img,
+.v2-reader-clip video,
+.v2-reader-panel img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.v2-reader-comic-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.v2-reader-comic {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.v2-reader-panel {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 4 / 5;
+  border-radius: var(--radius-control);
+  background: var(--color-ground-low);
+}
+
+.v2-reader-panel--missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-well);
+  color: var(--color-text-sub);
+}
+
+.v2-reader-panel--missing svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.v2-reader-note {
+  padding-top: var(--space-2);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-reader-clip-bar {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  left: var(--space-2);
+  height: var(--height-touch);
+  padding-right: var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  box-shadow: var(--shadow-plate);
+  display: flex;
+  align-items: center;
+}
+
+.v2-reader-clip-bar button {
+  flex: none;
+  width: var(--height-touch);
+  height: var(--height-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-reader-clip-bar button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.v2-reader-clip-seek {
+  flex: 1;
+  height: var(--height-touch);
+  display: flex;
+  align-items: center;
+}
+
+.v2-reader-clip-track {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-well);
+  box-shadow: inset 0 0 0 1px var(--color-well-border);
+}
+
+.v2-reader-clip-track div {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-peach);
+}
+
+.v2-reader-more {
+  min-height: var(--height-touch);
+  color: var(--color-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.v2-reader-more svg,
+.v2-reader-prev svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-sub);
+}
+
+.v2-reader-unwritten {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: var(--space-6);
+}
+
+.v2-reader-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--height-touch);
+  padding-top: var(--space-6);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-reader-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
+  background: var(--color-bar);
+  box-shadow: var(--edge-top);
+}
+
+.v2-reader-prev {
+  gap: 6px;
+  padding: 0 var(--space-4) 0 var(--space-1);
+}
+
+.v2-reader-primary {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--height-fill-button);
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-peach);
+  box-shadow: var(--shadow-peach);
+  color: var(--color-on-peach);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.v2-reader-primary-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 板は頭の下 96px から空の塊を置く */
+.v2-reader-empty {
+  padding: 96px var(--space-gutter) var(--space-6);
+}
+
+.v2-reader-empty .v2-fill-btn {
+  margin-top: var(--space-2);
+  padding: 0 var(--space-6);
+}
+
+.v2-reader-failed {
+  padding-top: var(--space-2);
+}
+
+.v2-reader-skel-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 22px;
+}
+
+.v2-reader-skel-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-top: var(--space-8);
+}
+
+.v2-reader-skel-lines .v2-skel,
+.v2-reader-skel-heading .v2-skel {
+  max-width: 100%;
+}
+
+.v2-reader-skel-image {
+  height: 240px;
+  margin-top: var(--space-8);
+  border-radius: var(--radius-card);
+  background: var(--color-skeleton-lo);
+}

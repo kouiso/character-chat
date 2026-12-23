@@ -7,6 +7,8 @@ export type RouteStateProps = {
   title: string;
   description?: string;
   onRetry?: () => void;
+  // 同じ画面に「もう一度」が並ぶ時の、読み上げの名前
+  retryLabel?: string;
   action?: ReactNode;
 };
 
@@ -15,7 +17,14 @@ const EMPTY_ICON = {
   unavailable: <SearchIcon />,
 };
 
-export const RouteState = ({ state, title, description, onRetry, action }: RouteStateProps) => {
+export const RouteState = ({
+  state,
+  title,
+  description,
+  onRetry,
+  retryLabel,
+  action,
+}: RouteStateProps) => {
   if (state === "loading") {
     return (
       <div
@@ -44,7 +53,7 @@ export const RouteState = ({ state, title, description, onRetry, action }: Route
           <h1>{title}</h1>
         </div>
         {description && <div className="v2-route-error-note">{description}</div>}
-        {onRetry && <RetrySurfaceButton onRetry={onRetry} />}
+        {onRetry && <RetrySurfaceButton onRetry={onRetry} label={retryLabel} />}
       </div>
     );
   }

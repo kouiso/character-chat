@@ -128,8 +128,8 @@ const removeFirstImage = async () => {
   closeUserActions();
   fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
   fireEvent.click(screen.getByRole("button", { name: "画像履歴" }));
-  fireEvent.click(await screen.findByRole("button", { name: "消す" }));
-  fireEvent.click(await screen.findByRole("button", { name: "本当に消す" }));
+  fireEvent.click(await screen.findByRole("button", { name: "削除" }));
+  fireEvent.click(await screen.findByRole("button", { name: "削除する" }));
   await waitFor(() => {
     expect(document.querySelector('[data-message-id="m-image"]')).toBeNull();
   });

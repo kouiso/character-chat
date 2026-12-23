@@ -45,6 +45,7 @@ import { shortCharacterName } from "../lib/character-name";
 
 import { BranchControls } from "./branch-controls";
 import { BookmarkPanel } from "./bookmark-panel";
+import { showToastAfterReload } from "../lib/toast";
 import { ConversationDeleteButton } from "./conversation-delete-button";
 import { ConversationForeshadowPanel } from "./chat-foreshadow";
 import { ChatHeaderControls } from "./chat-header-controls";
@@ -893,36 +894,42 @@ const TalkMenuSheet = ({
   onChanged: () => void;
   onDeleted: () => void;
   onClose: () => void;
-}) => (
-  <TalkSheet title="メニュー" onClose={onClose}>
-    <p className="v2-talk-caption">{characterName}との設定</p>
-    <ProactiveToggle characterId={characterId} />
-    <a
-      className="v2-talk-menu-row"
-      href={`/chat/${encodeURIComponent(characterId)}?newChat=${crypto.randomUUID()}`}
-    >
-      新しい会話
-    </a>
-    <a className="v2-talk-menu-row" href={`/chat/${encodeURIComponent(characterId)}/memory`}>
-      記憶
-    </a>
-    <a className="v2-talk-menu-row" href={`/chat/${encodeURIComponent(characterId)}/documents`}>
-      資料
-    </a>
-    <GalleryPanel
-      characterId={characterId}
-      getConversationId={getConversationId}
-      onJumpToMessage={onJumpToMessage}
-      onChanged={onChanged}
-    />
-    <ConversationDeleteButton
-      characterId={characterId}
-      characterName={characterName}
-      conversationId={getConversationId()}
-      onDeleted={onDeleted}
-    />
-  </TalkSheet>
-);
+}) => {
+  // 削除の確かめを出している間はメニューを隠す（板はシートだけ）
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  return (
+    <TalkSheet title="メニュー" onClose={onClose} open={!confirmingDelete}>
+      <p className="v2-talk-caption">{characterName}との設定</p>
+      <ProactiveToggle characterId={characterId} />
+      <a
+        className="v2-talk-menu-row"
+        href={`/chat/${encodeURIComponent(characterId)}?newChat=${crypto.randomUUID()}`}
+      >
+        新しい会話
+      </a>
+      <a className="v2-talk-menu-row" href={`/chat/${encodeURIComponent(characterId)}/memory`}>
+        記憶
+      </a>
+      <a className="v2-talk-menu-row" href={`/chat/${encodeURIComponent(characterId)}/documents`}>
+        資料
+      </a>
+      <GalleryPanel
+        characterId={characterId}
+        characterName={characterName}
+        getConversationId={getConversationId}
+        onJumpToMessage={onJumpToMessage}
+        onChanged={onChanged}
+      />
+      <ConversationDeleteButton
+        characterId={characterId}
+        characterName={characterName}
+        conversationId={getConversationId()}
+        onDeleted={onDeleted}
+        onOpenChange={setConfirmingDelete}
+      />
+    </TalkSheet>
+  );
+};
 
 const TalkBack = ({ slot }: { slot?: React.ReactNode }) =>
   slot ?? (
@@ -2274,6 +2281,7 @@ const ChatViewInner = ({
             // 消した会話の画面へ残ると、履歴の読み直しや送信が 404/409 を追いかける。
             // 成功の板どおり一覧へ戻す。履歴を書き換える router 遷移より、保存済み状態を
             // 読み直す完全な遷移の方が確実なので location を使う。
+            showToastAfterReload("会話を削除しました");
             window.location.assign("/");
           }}
           onClose={() => setMenuOpen(false)}
