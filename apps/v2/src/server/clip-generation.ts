@@ -25,12 +25,24 @@ export type ClipRow = {
   videoKey: string | null;
   playCount: number;
   failureReason: string | null;
+  canceledAt: number | null;
 };
+
+// 元の画像が無い時は、画面が「画像を選び直す」を出せるよう見分けを付ける
+export class ClipSourceMissingError extends ImageGenerationError {
+  constructor() {
+    super("元画像が見つかりません。", 404);
+  }
+}
+
+// 中止・削除・別の画面の問い合わせが先に決着を付けた行は、後から来た結果で書き換えない
+const STILL_RUNNING = "status IN ('queued','processing') AND canceled_at IS NULL";
 
 const markClipFailed = async (db: D1Database, id: string, reason: string): Promise<void> => {
   await db
     .prepare(
-      "UPDATE v2_clip SET status = 'failed', failure_reason = ?, finished_at = ? WHERE id = ?",
+      "UPDATE v2_clip SET status = 'failed', failure_reason = ?, finished_at = ? " +
+        `WHERE id = ? AND ${STILL_RUNNING}`,
     )
     .bind(reason, Date.now(), id)
     .run();
@@ -49,7 +61,7 @@ const readSourceImage = async (
     )
     .bind(imageGenerationId, characterId)
     .first<{ imageKey: string; prompt: string }>();
-  if (!row) throw new ImageGenerationError("元画像が見つかりません。", 404);
+  if (!row) throw new ClipSourceMissingError();
   return row;
 };
 
@@ -62,6 +74,7 @@ const insertClip = async (
     sourceGenerationId: string;
     taskId: string | null;
     prompt: string;
+    instruction: string;
     status: "failed" | "processing";
     failureReason?: string;
   },
@@ -70,7 +83,8 @@ const insertClip = async (
   await db
     .prepare(
       "INSERT INTO v2_clip (id, user_id, character_id, source_generation_id, task_id, model, " +
-        "prompt, status, failure_reason, created_at, finished_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "prompt, status, failure_reason, created_at, finished_at, instruction) " +
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
     )
     .bind(
       input.id,
@@ -84,6 +98,7 @@ const insertClip = async (
       input.failureReason ?? null,
       now,
       input.status === "failed" ? now : null,
+      input.instruction,
     )
     .run();
 };
@@ -117,6 +132,7 @@ export const startClipGeneration = async (input: {
     characterId: input.characterId,
     sourceGenerationId: input.imageGenerationId,
     prompt,
+    instruction: input.instruction?.trim() ?? "",
   };
   const fail = async (reason: string): Promise<never> => {
     await insertClip(env.DB, {
@@ -132,7 +148,7 @@ export const startClipGeneration = async (input: {
   const mediaUUID = await uploadFrameImage(env, fetchImpl, source.imageKey).catch(
     async (uploadError) => {
       if (uploadError instanceof ImageGenerationError && uploadError.status === 404) {
-        throw uploadError;
+        throw new ClipSourceMissingError();
       }
       return await fail(uploadError instanceof Error ? uploadError.message : String(uploadError));
     },
@@ -168,11 +184,14 @@ const finishClip = async (input: {
   const bytes = await response.arrayBuffer();
   const videoKey = `videos/${crypto.randomUUID()}.mp4`;
   await env.BUCKET.put(videoKey, bytes, { httpMetadata: { contentType: "video/mp4" } });
-  await env.DB.prepare(
-    "UPDATE v2_clip SET status = 'ok', video_key = ?, finished_at = ? WHERE id = ?",
+  const updated = await env.DB.prepare(
+    "UPDATE v2_clip SET status = 'ok', video_key = ?, finished_at = ? " +
+      `WHERE id = ? AND ${STILL_RUNNING}`,
   )
     .bind(videoKey, Date.now(), row.id)
     .run();
+  // 取り込んでいる間に止められた動画は、どこからも指されないので残さない
+  if (!updated.meta.changes) await env.BUCKET.delete(videoKey);
 };
 
 export type ClipPollResult = {
@@ -187,6 +206,7 @@ const toClipVideoUrl = (clipId: string, row: ClipRow): string | undefined =>
   row.status === "ok" && row.videoKey ? `/api/clip-media/${encodeURIComponent(clipId)}` : undefined;
 
 const terminalClipResult = (row: ClipRow): ClipPollResult | null => {
+  if (row.canceledAt !== null) return { clipId: row.id, status: "canceled" };
   if (row.status === "ok") {
     return { clipId: row.id, status: "ok", videoUrl: toClipVideoUrl(row.id, row) };
   }
@@ -201,7 +221,7 @@ const readClip = async (db: D1Database, userId: string, clipId: string): Promise
   db
     .prepare(
       "SELECT id, character_id AS characterId, status, task_id AS taskId, video_key AS videoKey, " +
-        "play_count AS playCount, failure_reason AS failureReason " +
+        "play_count AS playCount, failure_reason AS failureReason, canceled_at AS canceledAt " +
         "FROM v2_clip WHERE id = ? AND user_id = ?",
     )
     .bind(clipId, userId)
@@ -219,6 +239,13 @@ export const pollClipGeneration = async (input: {
   const terminal = terminalClipResult(row);
   if (terminal) return { ...terminal, playCount: row.playCount };
 
+  // 書き込みは中止や削除に負ける事があるので、返す状態は行を読み直して決める
+  const settled = async (): Promise<ClipPollResult> => {
+    const latest = await readClip(env.DB, input.userId, input.clipId);
+    if (!latest) throw new ImageGenerationError("クリップが見つかりません。", 404);
+    return terminalClipResult(latest) ?? { clipId: latest.id, status: latest.status };
+  };
+
   const fetchImpl = input.fetchImpl ?? fetch;
   const { data, error } = await runwareCall(env, fetchImpl, {
     taskType: "getResponse",
@@ -226,23 +253,16 @@ export const pollClipGeneration = async (input: {
   });
   if (error) {
     await markClipFailed(env.DB, row.id, error);
-    return { clipId: row.id, status: "failed", failureReason: error };
+    return await settled();
   }
   const item = findTaskItem(data, "videoInference", row.taskId as string);
   const videoUrl = item && typeof item.videoURL === "string" ? item.videoURL : undefined;
-  if (!videoUrl) {
-    return { clipId: row.id, status: "processing" };
-  }
+  if (!videoUrl) return await settled();
   try {
     await finishClip({ env, row, videoUrl, fetchImpl });
   } catch (finishError) {
     const reason = finishError instanceof Error ? finishError.message : String(finishError);
     await markClipFailed(env.DB, row.id, reason);
-    return { clipId: row.id, status: "failed", failureReason: reason };
   }
-  return {
-    clipId: row.id,
-    status: "ok",
-    videoUrl: `/api/clip-media/${encodeURIComponent(row.id)}`,
-  };
+  return await settled();
 };
