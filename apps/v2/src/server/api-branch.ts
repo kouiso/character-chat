@@ -126,16 +126,16 @@ const watchStop = async (
 const runRegeneration = async (
   input: Parameters<typeof startTurn>[0],
 ): Promise<"saved" | "failed" | "stopped"> => {
-  const { signal } = input;
-  if (signal?.aborted) return "stopped";
+  const stopped = () => input.signal?.aborted === true;
+  if (stopped()) return "stopped";
   const seen = new Set<string>();
   try {
     const { events } = await startTurn(input);
     for await (const event of events) seen.add(event.type);
   } catch (error) {
-    if (!signal?.aborted) throw error;
+    if (!stopped()) throw error;
   }
-  if (signal?.aborted && !seen.has("done")) return "stopped";
+  if (stopped() && !seen.has("done")) return "stopped";
   return seen.has("error") ? "failed" : "saved";
 };
 
