@@ -16,9 +16,7 @@ const child: BulkDeleteScope = {
 };
 
 const stubResults = (...results: unknown[]) => {
-  const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-    Response.json(results.shift()),
-  );
+  const fetchMock = vi.fn<typeof fetch>(async () => Response.json(results.shift()));
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 };
