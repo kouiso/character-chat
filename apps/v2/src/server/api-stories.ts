@@ -3,7 +3,13 @@
 import { z } from "zod";
 
 import { parseComicKeys } from "../lib/stories";
-import { STORY_TITLE_MAX, STORY_WORLDVIEW_MAX } from "../lib/story-limits";
+import {
+  CHAPTER_BODY_MAX,
+  CHAPTER_NARRATION_MAX,
+  CHAPTER_TITLE_MAX,
+  STORY_TITLE_MAX,
+  STORY_WORLDVIEW_MAX,
+} from "../lib/story-limits";
 import { LOCAL_USER_ID } from "./identity";
 import { canAccessCharacter } from "./character-access";
 import { deleteExternalCopies } from "./external-delete";
@@ -169,36 +175,32 @@ const mediaKeysFromRows = (rows: ChapterMediaKeyRow[]): string[] =>
     .filter((key): key is string => Boolean(key));
 
 // 章の挿絵・4コマ・クリップの R2 キー。行を消すと辿れなくなるので先に集める
-const storyMediaKeys = async (db: D1Database, storyId: string): Promise<string[]> => {
+const mediaKeys = async (
+  db: D1Database,
+  column: "story_id" | "id",
+  value: string,
+): Promise<string[]> => {
   const { results } = await db
     .prepare(
-      "SELECT image_key AS imageKey, comic_keys AS comicKeys, video_key AS videoKey FROM v2_chapter WHERE story_id = ?",
+      `SELECT image_key AS imageKey, comic_keys AS comicKeys, video_key AS videoKey FROM v2_chapter WHERE ${column} = ?`,
     )
-    .bind(storyId)
+    .bind(value)
     .all<ChapterMediaKeyRow>();
   return mediaKeysFromRows(results);
 };
 
-const chapterMediaKeys = async (db: D1Database, chapterId: string): Promise<string[]> => {
-  const row = await db
-    .prepare(
-      "SELECT image_key AS imageKey, comic_keys AS comicKeys, video_key AS videoKey FROM v2_chapter WHERE id = ?",
-    )
-    .bind(chapterId)
-    .first<ChapterMediaKeyRow>();
-  return mediaKeysFromRows(row ? [row] : []);
-};
+const removeMedia = (env: Cloudflare.Env, r2Keys: string[]): Promise<boolean> =>
+  deleteExternalCopies(env, { memories: [], r2Keys }).then(
+    () => true,
+    () => false,
+  );
 
 export const handleStoryDelete = async (storyId: string): Promise<Response> => {
   const { env } = await getPlatform();
   if (!(await ownsStory(env.DB, storyId))) return json(404, { error: "story_not_found" });
   // 実体を消せんうちは行を残し、やり直せるようにする
-  const r2Keys = await storyMediaKeys(env.DB, storyId);
-  const removed = await deleteExternalCopies(env, { memories: [], r2Keys }).then(
-    () => true,
-    () => false,
-  );
-  if (!removed) return json(500, { error: "story_media_delete_failed" });
+  if (!(await removeMedia(env, await mediaKeys(env.DB, "story_id", storyId))))
+    return json(500, { error: "story_media_delete_failed" });
   // 伏線と解放の記録は外部キーの cascade で消える
   await env.DB.batch([
     env.DB.prepare("DELETE FROM v2_chapter WHERE story_id = ?").bind(storyId),
@@ -208,9 +210,9 @@ export const handleStoryDelete = async (storyId: string): Promise<Response> => {
 };
 
 const chapterBodySchema = z.object({
-  title: z.string().max(120).optional(),
-  body: z.string().max(40000).optional(),
-  narration: z.string().max(8000).optional(),
+  title: z.string().max(CHAPTER_TITLE_MAX).optional(),
+  body: z.string().max(CHAPTER_BODY_MAX).optional(),
+  narration: z.string().max(CHAPTER_NARRATION_MAX).optional(),
 });
 
 export const handleChapterPost = async (storyId: string, request: Request): Promise<Response> => {
@@ -308,12 +310,9 @@ export const handleChapterDelete = async (
   if (!(await ownsChapter(env.DB, storyId, chapterId)))
     return json(404, { error: "chapter_not_found" });
   // 章単位の削除でも実体を残さない。消せんうちは行を残してやり直せるようにする
-  const r2Keys = await chapterMediaKeys(env.DB, chapterId);
-  const removed = await deleteExternalCopies(env, { memories: [], r2Keys }).then(
-    () => true,
-    () => false,
-  );
-  if (!removed) return json(500, { error: "chapter_media_delete_failed" });
+  if (!(await removeMedia(env, await mediaKeys(env.DB, "id", chapterId))))
+    return json(500, { error: "chapter_media_delete_failed" });
+
   await env.DB.prepare("DELETE FROM v2_chapter WHERE id = ?").bind(chapterId).run();
   await repackChapterOrd(env.DB, storyId);
   return json(200, { ok: true });
