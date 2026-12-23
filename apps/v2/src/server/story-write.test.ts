@@ -27,8 +27,7 @@ let bucketFails = false;
 const put = (body: unknown) =>
   new Request("http://test.invalid/api/stories/s", { method: "PUT", body: JSON.stringify(body) });
 
-const count = async (sql: string) =>
-  (await local.d1.prepare(sql).first<{ n: number }>())?.n ?? 0;
+const count = async (sql: string) => (await local.d1.prepare(sql).first<{ n: number }>())?.n ?? 0;
 
 beforeAll(async () => {
   persistRoot = await mkdtemp(join(tmpdir(), "story-write-test-"));

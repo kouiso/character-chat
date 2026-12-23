@@ -1,0 +1,322 @@
+/* 板 Stories・StoryEdit。色と寸法は design-token.css の変数だけ。 */
+
+/* 一覧の先頭の行には線を引かない */
+.v2-story-rows .v2-make-row:first-child,
+.v2-story-rows .v2-make-skeleton-row:first-child {
+  box-shadow: none;
+}
+
+.v2-story-none {
+  padding: 96px 0 0;
+}
+
+.v2-story-more {
+  margin: 0 calc(var(--space-2) * -1) 0 0;
+  color: var(--color-text-sub);
+}
+
+.v2-story-head-more {
+  color: var(--color-text-sub);
+}
+
+.v2-story-gone {
+  background: var(--gradient-surface);
+  color: var(--color-text-sub);
+}
+
+.v2-story-sheet-head h2 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-story-action-icon {
+  flex: none;
+  color: var(--color-text-sub);
+  display: flex;
+}
+
+.v2-make-choice.v2-story-danger,
+.v2-story-danger .v2-story-action-icon {
+  color: var(--color-danger);
+}
+
+.v2-story-summary,
+.v2-story-cast {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.v2-story-summary {
+  height: var(--height-row);
+}
+
+.v2-story-cast {
+  height: 56px;
+}
+
+.v2-story-heading {
+  flex: none;
+  height: var(--height-touch);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-story-empty {
+  margin: 0;
+  color: var(--color-text-sub);
+}
+
+.v2-story-chapters,
+.v2-story-skel-card {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-story-chapters li {
+  height: var(--height-setting-row);
+  display: flex;
+  align-items: center;
+}
+
+.v2-story-chapters li + li,
+.v2-story-skel-card div + div {
+  box-shadow: var(--edge-top);
+}
+
+.v2-make .v2-story-grip {
+  flex: none;
+  width: var(--height-touch);
+  height: var(--height-setting-row);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-sub);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.v2-make .v2-story-grip:disabled {
+  cursor: default;
+}
+
+.v2-story-chapter {
+  flex: 1;
+  min-width: 0;
+  height: var(--height-setting-row);
+  padding: 0 var(--space-3) 0 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.v2-story-chapter-number {
+  flex: none;
+  min-width: 12px;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-story-chapter-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-story-fields {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.v2-story-fields p {
+  margin: 0;
+}
+
+.v2-story-textarea {
+  height: 136px;
+  margin: 0;
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-4);
+  outline: none;
+  resize: none;
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  border: 1px solid var(--color-well-border);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.v2-story-textarea::placeholder {
+  color: var(--color-text-sub);
+  opacity: 1;
+}
+
+.v2-story-fields [aria-invalid="true"] {
+  border-color: var(--color-error-border);
+}
+
+.v2-story-field-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-danger);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-story-field-error svg {
+  width: 14px;
+  height: 14px;
+}
+
+.v2-story-failure {
+  padding: var(--space-4) 0 0;
+}
+
+/* 板に無い伏線の欄。札の外で幅いっぱいに置く */
+.v2-story-extra {
+  flex: none;
+}
+
+/* 下の帯。本文の末尾に置いて下へ貼り付けるので、札が増えて高くなっても本文を隠さない */
+.v2-story-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  flex: none;
+  margin: var(--space-6) calc(var(--space-gutter) * -1) -32px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
+  background: var(--color-bar);
+  box-shadow: var(--edge-top);
+}
+
+.v2-story-bar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2-story-read {
+  flex: none;
+  height: var(--height-touch);
+  padding: 0 var(--space-3) 0 var(--space-1);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+  white-space: nowrap;
+}
+
+.v2-story-bar-note {
+  flex: none;
+  padding: 0 var(--space-3) 0 var(--space-1);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  white-space: nowrap;
+}
+
+.v2-story-save {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-title-size);
+}
+
+/* 知らせは下の帯の上に出す */
+body:has(.v2-story-bar) .v2-toast {
+  bottom: calc(84px + var(--safe-bottom) + var(--space-3));
+}
+
+.v2-story-not-found {
+  padding: 96px 0 0;
+}
+
+.v2-story-not-found .v2-make-empty-lamp svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+/* 小さいボタンの左寄せより強く書いて、真ん中に置く */
+.v2-make-surface-button.small.v2-story-to-list {
+  align-self: center;
+  padding: 0 var(--space-3) 0 var(--space-4);
+}
+
+/* 長すぎる時の文は横に並ばないので、数えを下の行の右端へ置く（WORDING） */
+.v2-story-fields .v2-char-count.over {
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.v2-story-fields .v2-char-count.over .v2-char-count-num {
+  align-self: flex-end;
+}
+
+.v2-story-skel,
+.v2-story-summary .v2-make-skeleton-face {
+  display: block;
+  border-radius: var(--radius-tail);
+  background: var(--color-skeleton-hi);
+}
+
+.v2-story-summary .v2-make-skeleton-face {
+  border-radius: var(--radius-pill);
+}
+
+/* 入力欄の形は 1 段沈んだ色で、欄の角に合わせる */
+.v2-story-skel.field {
+  border-radius: var(--radius-control);
+  background: var(--color-skeleton-lo);
+}
+
+.v2-story-skel-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v2-story-skel-heading {
+  height: var(--height-touch);
+  margin: var(--space-2) 0 0;
+  display: flex;
+  align-items: center;
+}
+
+.v2-story-skel-heading.wide {
+  margin: var(--space-6) 0 0;
+}
+
+.v2-story-skel-card div {
+  height: var(--height-setting-row);
+  padding: 0 var(--space-4);
+  display: flex;
+  align-items: center;
+}
