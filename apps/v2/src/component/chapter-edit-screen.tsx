@@ -123,7 +123,11 @@ const ChapterFields = ({ form }: { form: ReturnType<typeof useChapterForm> }) =>
         </label>
         <textarea
           id="chapter-body"
-          className="v2-story-textarea v2-chapter-body"
+          className={
+            form.saved.body
+              ? "v2-story-textarea v2-chapter-body"
+              : "v2-story-textarea v2-chapter-body blank"
+          }
           value={fields.body}
           placeholder="この章の本文"
           aria-invalid={fields.body.length > CHAPTER_BODY_MAX}

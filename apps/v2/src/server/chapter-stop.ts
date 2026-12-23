@@ -13,7 +13,11 @@ export const readJob = (request: Request): string | undefined => {
   return job && JOB_PATTERN.test(job) ? job : undefined;
 };
 
-export const STOPPED_FAILURE = { ok: false, status: 409, message: "stopped" } as const;
+export const STOPPED_FAILURE: { ok: false; status: 409; message: string } = {
+  ok: false,
+  status: 409,
+  message: "stopped",
+};
 
 // 止められていたら、描き上がった実体を捨てて true
 export const discardIfStopped = async (
