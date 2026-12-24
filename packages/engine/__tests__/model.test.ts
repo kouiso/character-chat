@@ -17,7 +17,7 @@ const providerOf = (candidate: { model: unknown }) =>
 describe("createOpenRouterModel のセーフモード", () => {
   test("safeMode=true はセーフ側チェーンの先頭を使う", () => {
     const model = createOpenRouterModel({ OPENROUTER_API_KEY: "test-key" }, { safeMode: true });
-    expect(fieldOf(model, "model")).toBe("openai/gpt-4.1-mini");
+    expect(fieldOf(model, "model")).toBe("openai/gpt-6-luna");
   });
 });
 
@@ -157,7 +157,7 @@ describe("createModelChain（RIT-104）", () => {
 describe("createModelChain セーフモード（RIT-199）", () => {
   test("safeMode=true はセーフ既定チェーン（主流モデル）になる", () => {
     const chain = createModelChain({ OPENROUTER_API_KEY: "test-key" }, { safeMode: true });
-    expect(chain.map((c) => c.name)).toEqual(["openai/gpt-4.1-mini", "google/gemini-2.5-flash"]);
+    expect(chain.map((c) => c.name)).toEqual(["openai/gpt-6-luna", "google/gemini-3.5-flash-lite"]);
   });
 
   test("safeMode=false・未指定は従来チェーンのまま", () => {
@@ -188,7 +188,10 @@ describe("createModelChain セーフモード（RIT-199）", () => {
         { OPENROUTER_API_KEY: "test-key", V2_SAFE_MODEL_CHAIN: broken },
         { safeMode: true },
       );
-      expect(chain.map((c) => c.name)).toEqual(["openai/gpt-4.1-mini", "google/gemini-2.5-flash"]);
+      expect(chain.map((c) => c.name)).toEqual([
+        "openai/gpt-6-luna",
+        "google/gemini-3.5-flash-lite",
+      ]);
     }
   });
 
@@ -231,7 +234,7 @@ describe("createModelChain チャットモード（RIT-205）", () => {
       { OPENROUTER_API_KEY: "test-key" },
       { safeMode: true, chatMode: "quality" },
     );
-    expect(chain.map((c) => c.name)).toEqual(["openai/gpt-4.1-mini", "google/gemini-2.5-flash"]);
+    expect(chain.map((c) => c.name)).toEqual(["openai/gpt-6-luna", "google/gemini-3.5-flash-lite"]);
   });
 
   test("V2_QUALITY_MODEL_CHAIN / V2_LIGHT_MODEL_CHAIN で上書きできる", () => {
@@ -273,6 +276,30 @@ describe("推論モデルの effort 指定", () => {
     });
     expect(kwargsOf(candidate)).toEqual({ reasoning: { effort: "minimal" } });
   });
+
+  it("セーフチェーンは本命の推論を切り、控えは minimal にする（返事の途中切れ防止）", () => {
+    const chain = createModelChain({ OPENROUTER_API_KEY: "test-key" }, { safeMode: true });
+    expect(chain.map(kwargsOf)).toEqual([
+      { reasoning: { effort: "none" } },
+      { reasoning: { effort: "minimal" } },
+    ]);
+  });
+
+  it.each(["openai/gpt-6-astra", "openai/gpt-6-luna-pro"])(
+    "推論を切れない gpt-6 系 %s は effort=low にする",
+    (model) => {
+      const [candidate] = createModelChain({ OPENROUTER_API_KEY: "test-key", V2_MODEL: model });
+      expect(kwargsOf(candidate)).toEqual({ reasoning: { effort: "low" } });
+    },
+  );
+
+  it.each(["openai/gpt-5-mini", "openai/o3-mini", "google/gemini-2.5-flash"])(
+    "既存の推論モデル %s は effort=minimal のまま",
+    (model) => {
+      const [candidate] = createModelChain({ OPENROUTER_API_KEY: "test-key", V2_MODEL: model });
+      expect(kwargsOf(candidate)).toEqual({ reasoning: { effort: "minimal" } });
+    },
+  );
 
   it.each(["cognitivecomputations/dolphin-mistral-24b-venice-edition", "sao10k/l3.3-euryale-70b"])(
     "非推論モデル %s には reasoning を付けない",
