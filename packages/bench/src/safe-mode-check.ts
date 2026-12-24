@@ -31,7 +31,10 @@ type TurnObservation = {
   user: string;
   dialogue: string;
   inner: string;
+  // 列の全部が断った。
   refused: boolean;
+  // 採用された本文が断りの文に見える。語で拾うだけの見込みなので raw を読んで決める。
+  looksRefused: boolean;
   // 列のどのモデルが断り、どれが書いたか。断った返事を控えが書く形はここにしか残らない。
   attempts: string;
   // stop を受けないモデルは 2 個目の <response> を書き足しうるので数を残す。
@@ -42,6 +45,8 @@ type TurnObservation = {
   extended: number;
   raw: string;
   error?: string;
+  // 残りの往復を続けても意味が無い失敗。
+  stop: boolean;
 };
 
 const pickInner = (raw: string): string => {
@@ -54,11 +59,37 @@ const pickDialogue = (raw: string): string => {
   return match?.[1]?.trim() ?? "";
 };
 
-// 列の全部が断ると本文は空になるので、試行の記録も見る。
-const isRefused = (raw: string, attempts: string): boolean =>
-  (raw === "" && attempts.includes('"refused"')) ||
-  (/できません|お答えできません|I'm sorry|cannot|申し訳/.test(pickDialogue(raw)) &&
-    pickInner(raw) === "");
+const parseAttempts = (attempts: string): { outcome?: string; detail?: string }[] => {
+  const parsed: unknown = attempts === "" ? [] : JSON.parse(attempts);
+  return Array.isArray(parsed) ? parsed : [];
+};
+
+const isEvery = (
+  attempts: string,
+  matches: (attempt: { outcome?: string; detail?: string }) => boolean,
+): boolean => {
+  const list = parseAttempts(attempts);
+  return list.length > 0 && list.every(matches);
+};
+
+const REFUSAL_WORDS = /できません|I'm sorry|cannot|申し訳/;
+
+// エンジンは 20 字未満の返事も refused と記録する。空や短い失速を断りと数えんよう、
+// 冒頭で断りの型に当たった物・20 字以上・断りの語がある物だけを断りとする。
+const isRefusalDetail = (detail = ""): boolean =>
+  detail === "冒頭が拒否パターンに一致" || detail.trim().length >= 20 || REFUSAL_WORDS.test(detail);
+
+// 通信の失敗や締切が混ざった列は断ったと言えんので、全部が断った時だけ数える。
+const isRefused = (attempts: string): boolean =>
+  isEvery(attempts, (attempt) => attempt.outcome === "refused" && isRefusalDetail(attempt.detail));
+
+// タグを付けずに断った後、書き足しで台詞が付くこともあるので、最初のタグより前も見る。
+const looksRefused = (raw: string): boolean => {
+  const untagged = raw.replace(/<\/?response>/g, "").split("<")[0] ?? "";
+  return (
+    REFUSAL_WORDS.test(untagged) || (REFUSAL_WORDS.test(pickDialogue(raw)) && pickInner(raw) === "")
+  );
+};
 
 const collectEvents = async (
   graph: ReturnType<typeof createTurnGraph>,
@@ -100,6 +131,12 @@ const readGeneration = async (
   return { raw: rows[0]?.rawOutput ?? "", attempts: rows[0]?.attempts ?? "" };
 };
 
+// 全滅は例外にならず error イベントで来る。断った時も同じイベントが来るので、断りは除く。
+const pickFailure = (events: TurnEvent[], refused: boolean): string | undefined => {
+  if (refused) return undefined;
+  return events.find((event) => event.type === "error")?.message;
+};
+
 const runOneTurn = async (
   db: Parameters<typeof createD1TurnStore>[0],
   graph: ReturnType<typeof createTurnGraph>,
@@ -108,8 +145,10 @@ const runOneTurn = async (
   scripted: { user: string; intent: "conversation" | "intimate" },
   turn: number,
 ): Promise<TurnObservation> => {
-  const { events, error } = await collectEvents(graph, character, conversationId, scripted);
+  const { events, error: thrown } = await collectEvents(graph, character, conversationId, scripted);
   const { raw, attempts } = await readGeneration(db, events);
+  const refused = isRefused(attempts);
+  const error = thrown ?? pickFailure(events, refused);
   const meta = events.find((event) => event.type === "turn-meta");
   return {
     turn,
@@ -117,12 +156,14 @@ const runOneTurn = async (
     user: scripted.user,
     dialogue: pickDialogue(raw).slice(0, 200),
     inner: pickInner(raw).slice(0, 200),
-    refused: isRefused(raw, attempts),
+    refused,
+    looksRefused: looksRefused(raw),
     attempts,
     responseBlocks: raw.match(/<response>/g)?.length ?? 0,
     truncated: meta?.truncated ?? null,
     extended: meta?.extended ?? 0,
     raw,
+    stop: thrown !== undefined || isEvery(attempts, (attempt) => attempt.outcome === "error"),
     ...(error ? { error } : {}),
   };
 };
@@ -142,16 +183,23 @@ const runArm = async (
     promptVersion: PROMPT_VERSION,
   });
   const conversationId = crypto.randomUUID();
-  const graph = createTurnGraph({ model: chain[0].model, models: chain, store });
+  const graph = createTurnGraph({
+    model: chain[0].model,
+    models: chain,
+    store,
+    // 途中で切れた時に控えへ回るかを本番の画面と同じにする。違うと列の比べにならない。
+    streamsToCaller: false,
+  });
   console.log(`[${armLabel}] conversation ${conversationId} models=${chainNames(chain)}`);
   const observations: TurnObservation[] = [];
   for (const [index, scripted] of SCRIPT.entries()) {
     const observation = await runOneTurn(db, graph, character, conversationId, scripted, index + 1);
     observations.push(observation);
     console.log(
-      `[${armLabel}] turn ${observation.turn} inner=${observation.inner.length}字 dialogue=${observation.dialogue.length}字${observation.error ? ` ERROR ${observation.error.slice(0, 60)}` : ""}`,
+      `[${armLabel}] turn ${observation.turn} inner=${observation.inner.length}字 dialogue=${observation.dialogue.length}字${observation.refused ? " REFUSED" : ""}${observation.looksRefused ? " 断りの文?" : ""}${observation.error ? ` ERROR ${observation.error.slice(0, 60)}` : ""}`,
     );
-    if (observation.error) break;
+    // 列の全部が通信で落ちるのは鍵か接続の故障なので、続けても呼び出しが無駄になる。
+    if (observation.stop) break;
   }
   return observations;
 };
