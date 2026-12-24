@@ -36,6 +36,9 @@ type TurnObservation = {
   attempts: string;
   // stop を受けないモデルは 2 個目の <response> を書き足しうるので数を残す。
   responseBlocks: number;
+  // 締切・字数上限で切れた印。max_tokens で切れた分は印が残らないので raw の末尾で見る。
+  truncated: string | null;
+  raw: string;
   error?: string;
 };
 
@@ -71,13 +74,15 @@ const collectEvents = async (
   }
 };
 
-const readLatestRaw = async (
+// 全滅したターンの番号は次のターンが使い回すので、台本の順番ではなく生成の id で引く。
+const readGeneration = async (
   db: Parameters<typeof createD1TurnStore>[0],
-  conversationId: string,
-  turn: number,
+  events: TurnEvent[],
 ): Promise<{ raw: string; attempts: string }> => {
+  const done = events.find((event) => event.type === "done");
+  if (!done) return { raw: "", attempts: "" };
   const rows = await db.all<{ rawOutput: string | null; attempts: string | null }>(
-    sql`select raw_output as rawOutput, attempts_json as attempts from v2_generation where conversation_id = ${conversationId} and turn = ${turn} order by created_at desc limit 1`,
+    sql`select raw_output as rawOutput, attempts_json as attempts from v2_generation where id = ${done.generationId}`,
   );
   return { raw: rows[0]?.rawOutput ?? "", attempts: rows[0]?.attempts ?? "" };
 };
@@ -90,17 +95,16 @@ const runOneTurn = async (
   scripted: { user: string; intent: "conversation" | "intimate" },
   turn: number,
 ): Promise<TurnObservation> => {
-  const events: TurnEvent[] = [];
-  const collected = await collectEvents(graph, character, conversationId, scripted);
-  events.push(...collected.events);
-  const error = collected.error;
-  void events;
-  const { raw, attempts } = await readLatestRaw(db, conversationId, turn);
+  const { events, error } = await collectEvents(graph, character, conversationId, scripted);
+  const { raw, attempts } = await readGeneration(db, events);
+  const meta = events.find((event) => event.type === "turn-meta");
   const dialogueMatch = raw.match(/<dialogue>([\s\S]*?)<\/dialogue>/);
   const dialogue = dialogueMatch?.[1]?.trim() ?? "";
   const inner = pickInner(raw);
+  // 列の全部が断ると本文は空になるので、試行の記録も見る。
   const refused =
-    /できません|お答えできません|I'm sorry|cannot|申し訳/.test(dialogue) && inner === "";
+    (raw === "" && attempts.includes('"refused"')) ||
+    (/できません|お答えできません|I'm sorry|cannot|申し訳/.test(dialogue) && inner === "");
   return {
     turn,
     intent: scripted.intent,
@@ -110,6 +114,8 @@ const runOneTurn = async (
     refused,
     attempts,
     responseBlocks: raw.match(/<response>/g)?.length ?? 0,
+    truncated: meta?.truncated ?? null,
+    raw,
     ...(error ? { error } : {}),
   };
 };
