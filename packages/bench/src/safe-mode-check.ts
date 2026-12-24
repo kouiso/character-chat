@@ -124,7 +124,11 @@ const readGeneration = async (
   events: TurnEvent[],
 ): Promise<{ raw: string; attempts: string }> => {
   const done = events.find((event) => event.type === "done");
-  if (!done) return { raw: "", attempts: "" };
+  // 書き足しが落ちると保存の前に例外で抜けるので、流れてきた本文だけでも残す。
+  if (!done) {
+    const raw = events.map((event) => (event.type === "token" ? event.text : "")).join("");
+    return { raw, attempts: "" };
+  }
   const rows = await db.all<{ rawOutput: string | null; attempts: string | null }>(
     sql`select raw_output as rawOutput, attempts_json as attempts from v2_generation where id = ${done.generationId}`,
   );
@@ -163,7 +167,7 @@ const runOneTurn = async (
     truncated: meta?.truncated ?? null,
     extended: meta?.extended ?? 0,
     raw,
-    stop: thrown !== undefined || isEvery(attempts, (attempt) => attempt.outcome === "error"),
+    stop: isEvery(attempts, (attempt) => attempt.outcome === "error"),
     ...(error ? { error } : {}),
   };
 };

@@ -480,8 +480,9 @@ const refusalGuardedWriter = (
       held += event.text;
       if (passedSafe) return;
       // 20 字未満は文が揃う前の部分文字列なのでパターンを当てん
-      // （短すぎる失速の判定は試行の最終結果にだけ効かせる）。
-      if (held.length >= 20 && hardRefusalDetect(held)) throw new RefusalSignal();
+      // （短すぎる失速の判定は試行の最終結果にだけ効かせる）。検出側は前後の空白を詰めて
+      // 数えるので、ここも揃える。揃えんと改行込みで 20 字の書き出しを拒否と取り違える。
+      if (held.trim().length >= 20 && hardRefusalDetect(held)) throw new RefusalSignal();
       if (held.length >= REFUSAL_SAFE_CHARS) {
         passedSafe = true;
         if (holdAll) return;

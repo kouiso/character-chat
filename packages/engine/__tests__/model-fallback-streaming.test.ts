@@ -97,6 +97,20 @@ const tokenText = (streamed: TurnEvent[]) =>
     .join("");
 
 describe("逐次配信を受け取らん呼び出しの逃げ道（#193）", () => {
+  test("改行込みでちょうど 20 字まで届いた書き出しを拒否と取り違えん", async () => {
+    // FakeListChatModel は 1 字ずつ流すので、"<response>\n<action>\n"（20 字・前後を詰めると 19 字）で必ず一度止まる。
+    const opening = VALID_XML.replace(/^<response>\s*<action>/, "<response>\n<action>\n");
+    expect(opening.startsWith("<response>\n<action>\n")).toBe(true);
+    const { generation } = await run(
+      [
+        { name: "first", model: new FakeListChatModel({ responses: [opening] }) },
+        { name: "escape1", model: new FakeListChatModel({ responses: [VALID_XML] }) },
+      ],
+      false,
+    );
+    expect(generation.attempts?.map((a) => [a.model, a.outcome])).toEqual([["first", "ok"]]);
+  });
+
   test("1 本目が 300 字越えの後に締切で切れても 2 本目が試され、その本文が採用される", async () => {
     const { generation, streamed } = await run(
       [
