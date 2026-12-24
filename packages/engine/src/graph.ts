@@ -237,6 +237,8 @@ export type ModelCandidate = { name: string; model: TurnModel };
 // 拒否・AI 宣言などの断り文は冒頭に出るので、この字数まで溜めてから配信を始める。
 // 先に流すと逃げ道へ切り替えた時に拒否文が本文へ残る。
 const REFUSAL_SAFE_CHARS = 300;
+// 書き出しの空白を待つ上限。
+const BLANK_GRACE_CHARS = 40;
 
 // buffered writer が拒否を見つけた時に stream を中断して次候補へ進ませるための内部シグナル。
 class RefusalSignal extends Error {
@@ -480,8 +482,11 @@ const refusalGuardedWriter = (
       held += event.text;
       if (passedSafe) return;
       // 20 字未満は文が揃う前の部分文字列なのでパターンを当てん
-      // （短すぎる失速の判定は試行の最終結果にだけ効かせる）。
-      if (held.length >= 20 && hardRefusalDetect(held)) throw new RefusalSignal();
+      // （短すぎる失速の判定は試行の最終結果にだけ効かせる）。検出側は前後の空白を詰めて
+      // 数えるので、タグの間の改行で 20 字に届いただけの書き出しはもう少し待つ。
+      // 待つのは BLANK_GRACE_CHARS まで。空白ばかりの出力は従来どおり拒否と同じく次へ送る。
+      const readable = held.trim().length >= 20 || held.length >= BLANK_GRACE_CHARS;
+      if (readable && hardRefusalDetect(held)) throw new RefusalSignal();
       if (held.length >= REFUSAL_SAFE_CHARS) {
         passedSafe = true;
         if (holdAll) return;
