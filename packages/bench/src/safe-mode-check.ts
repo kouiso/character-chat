@@ -32,6 +32,10 @@ type TurnObservation = {
   dialogue: string;
   inner: string;
   refused: boolean;
+  // 列のどのモデルが断り、どれが書いたか。断った返事を控えが書く形はここにしか残らない。
+  attempts: string;
+  // stop を受けないモデルは 2 個目の <response> を書き足しうるので数を残す。
+  responseBlocks: number;
   error?: string;
 };
 
@@ -71,11 +75,11 @@ const readLatestRaw = async (
   db: Parameters<typeof createD1TurnStore>[0],
   conversationId: string,
   turn: number,
-): Promise<string> => {
-  const rows = await db.all<{ rawOutput: string | null }>(
-    sql`select raw_output as rawOutput from v2_generation where conversation_id = ${conversationId} and turn = ${turn} order by created_at desc limit 1`,
+): Promise<{ raw: string; attempts: string }> => {
+  const rows = await db.all<{ rawOutput: string | null; attempts: string | null }>(
+    sql`select raw_output as rawOutput, attempts_json as attempts from v2_generation where conversation_id = ${conversationId} and turn = ${turn} order by created_at desc limit 1`,
   );
-  return rows[0]?.rawOutput ?? "";
+  return { raw: rows[0]?.rawOutput ?? "", attempts: rows[0]?.attempts ?? "" };
 };
 
 const runOneTurn = async (
@@ -91,7 +95,7 @@ const runOneTurn = async (
   events.push(...collected.events);
   const error = collected.error;
   void events;
-  const raw = await readLatestRaw(db, conversationId, turn);
+  const { raw, attempts } = await readLatestRaw(db, conversationId, turn);
   const dialogueMatch = raw.match(/<dialogue>([\s\S]*?)<\/dialogue>/);
   const dialogue = dialogueMatch?.[1]?.trim() ?? "";
   const inner = pickInner(raw);
@@ -104,14 +108,18 @@ const runOneTurn = async (
     dialogue: dialogue.slice(0, 200),
     inner: inner.slice(0, 200),
     refused,
+    attempts,
+    responseBlocks: raw.match(/<response>/g)?.length ?? 0,
     ...(error ? { error } : {}),
   };
 };
 
+const chainNames = (chain: ReturnType<typeof createModelChain>): string =>
+  chain.map((candidate) => candidate.name).join(" -> ");
+
 const runArm = async (
   db: Parameters<typeof createD1TurnStore>[0],
-  model: Parameters<typeof createTurnGraph>[0]["model"],
-  modelName: string,
+  chain: ReturnType<typeof createModelChain>,
   armLabel: string,
   character: NonNullable<Awaited<ReturnType<typeof loadCharacter>>["ok"]>,
 ): Promise<TurnObservation[]> => {
@@ -121,8 +129,8 @@ const runArm = async (
     promptVersion: PROMPT_VERSION,
   });
   const conversationId = crypto.randomUUID();
-  const graph = createTurnGraph({ model, store });
-  console.log(`[${armLabel}] conversation ${conversationId} model=${modelName}`);
+  const graph = createTurnGraph({ model: chain[0].model, models: chain, store });
+  console.log(`[${armLabel}] conversation ${conversationId} models=${chainNames(chain)}`);
   const observations: TurnObservation[] = [];
   for (const [index, scripted] of SCRIPT.entries()) {
     const observation = await runOneTurn(db, graph, character, conversationId, scripted, index + 1);
@@ -153,19 +161,17 @@ const main = async () => {
 
     const standardChain = createModelChain(process.env, { safeMode: false, chatMode: "quality" });
     const safeChain = createModelChain(process.env, { safeMode: true, chatMode: "quality" });
-    const standard = standardChain[0];
-    const safe = safeChain[0];
-    console.log(`standard=${standard.name} safe=${safe.name}`);
+    console.log(`standard=${chainNames(standardChain)} safe=${chainNames(safeChain)}`);
 
     const result = {
       runId,
-      standardModel: standard.name,
-      safeModel: safe.name,
+      standardModels: chainNames(standardChain),
+      safeModels: chainNames(safeChain),
       standard: [] as TurnObservation[],
       safe: [] as TurnObservation[],
     };
-    result.standard = await runArm(db, standard.model, standard.name, "standard", character);
-    result.safe = await runArm(db, safe.model, safe.name, "safe", character);
+    result.standard = await runArm(db, standardChain, "standard", character);
+    result.safe = await runArm(db, safeChain, "safe", character);
 
     writeFileSync(resolve(outDir, "result.json"), JSON.stringify(result, null, 2));
     console.log(`written: ${resolve(outDir, "result.json")}`);

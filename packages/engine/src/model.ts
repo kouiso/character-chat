@@ -84,8 +84,8 @@ export class OpenRouterKeyMissingError extends Error {
 // 推論する可能性のある系は effort を一番弱い段に倒す（非対応モデルでは OpenRouter が無視する）。
 // deepseek-v4.1-flash も推論モデルで、本文 396 字欠落の実害が出た（2026-11-16 本番実測）。
 const reasoningEffort = (model: string): "none" | "minimal" | "low" | undefined => {
-  // gpt-6 系は minimal を受けず、指定が無いと medium で推論する。推論を none で切れるのは
-  // luna と sol だけなので、ほかの gpt-6 系は受け付ける中で一番弱い low にする。
+  // gpt-6 系は minimal を受けず、指定が無いと medium で推論する。none を受けると公式の文で
+  // 確かめたのは gpt-6 の luna と sol だけなので、ほかは確実に受ける low にする。
   if (/^openai\/gpt-6-(luna|sol)(?!-pro)/.test(model)) return "none";
   if (/^openai\/gpt-6/.test(model)) return "low";
   if (/(^openai\/(gpt-5|o[1-9])|deepseek\/|google\/gemini-(2\.5|3))/.test(model)) return "minimal";
