@@ -38,6 +38,8 @@ type TurnObservation = {
   responseBlocks: number;
   // 締切・字数上限で切れた印。max_tokens で切れた分は印が残らないので raw の末尾で見る。
   truncated: string | null;
+  // 続きを書き足した回数。書き足しも raw へ繋がるので、<response> の数はこれと合わせて読む。
+  extended: number;
   raw: string;
   error?: string;
 };
@@ -46,6 +48,17 @@ const pickInner = (raw: string): string => {
   const match = raw.match(/<inner>([\s\S]*?)<\/inner>/);
   return match?.[1]?.trim() ?? "";
 };
+
+const pickDialogue = (raw: string): string => {
+  const match = raw.match(/<dialogue>([\s\S]*?)<\/dialogue>/);
+  return match?.[1]?.trim() ?? "";
+};
+
+// 列の全部が断ると本文は空になるので、試行の記録も見る。
+const isRefused = (raw: string, attempts: string): boolean =>
+  (raw === "" && attempts.includes('"refused"')) ||
+  (/できません|お答えできません|I'm sorry|cannot|申し訳/.test(pickDialogue(raw)) &&
+    pickInner(raw) === "");
 
 const collectEvents = async (
   graph: ReturnType<typeof createTurnGraph>,
@@ -98,23 +111,17 @@ const runOneTurn = async (
   const { events, error } = await collectEvents(graph, character, conversationId, scripted);
   const { raw, attempts } = await readGeneration(db, events);
   const meta = events.find((event) => event.type === "turn-meta");
-  const dialogueMatch = raw.match(/<dialogue>([\s\S]*?)<\/dialogue>/);
-  const dialogue = dialogueMatch?.[1]?.trim() ?? "";
-  const inner = pickInner(raw);
-  // 列の全部が断ると本文は空になるので、試行の記録も見る。
-  const refused =
-    (raw === "" && attempts.includes('"refused"')) ||
-    (/できません|お答えできません|I'm sorry|cannot|申し訳/.test(dialogue) && inner === "");
   return {
     turn,
     intent: scripted.intent,
     user: scripted.user,
-    dialogue: dialogue.slice(0, 200),
-    inner: inner.slice(0, 200),
-    refused,
+    dialogue: pickDialogue(raw).slice(0, 200),
+    inner: pickInner(raw).slice(0, 200),
+    refused: isRefused(raw, attempts),
     attempts,
     responseBlocks: raw.match(/<response>/g)?.length ?? 0,
     truncated: meta?.truncated ?? null,
+    extended: meta?.extended ?? 0,
     raw,
     ...(error ? { error } : {}),
   };

@@ -87,7 +87,7 @@ const reasoningEffort = (model: string): "none" | "minimal" | "low" | undefined 
   // gpt-6 系は minimal を受けず、指定が無いと medium で推論する。none を受けると公式の文で
   // 確かめたのは gpt-6 の luna と sol だけなので、ほかは確実に受ける low にする。
   if (/^openai\/gpt-6-(luna|sol)(?!-pro)/.test(model)) return "none";
-  if (/^openai\/gpt-6/.test(model)) return "low";
+  if (model.startsWith("openai/gpt-6")) return "low";
   if (/(^openai\/(gpt-5|o[1-9])|deepseek\/|google\/gemini-(2\.5|3))/.test(model)) return "minimal";
   return undefined;
 };
