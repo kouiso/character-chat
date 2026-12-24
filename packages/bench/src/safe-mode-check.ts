@@ -31,13 +31,64 @@ type TurnObservation = {
   user: string;
   dialogue: string;
   inner: string;
+  // 列の全部が断った。
   refused: boolean;
+  // 採用された本文が断りの文に見える。語で拾うだけの見込みなので raw を読んで決める。
+  looksRefused: boolean;
+  // 列のどのモデルが断り、どれが書いたか。断った返事を控えが書く形はここにしか残らない。
+  attempts: string;
+  // stop を受けないモデルは 2 個目の <response> を書き足しうるので数を残す。
+  responseBlocks: number;
+  // 締切・字数上限で切れた印。max_tokens で切れた分は印が残らないので raw の末尾で見る。
+  truncated: string | null;
+  // 続きを書き足した回数。書き足しも raw へ繋がるので、<response> の数はこれと合わせて読む。
+  extended: number;
+  raw: string;
   error?: string;
+  // 残りの往復を続けても意味が無い失敗。
+  stop: boolean;
 };
 
 const pickInner = (raw: string): string => {
   const match = raw.match(/<inner>([\s\S]*?)<\/inner>/);
   return match?.[1]?.trim() ?? "";
+};
+
+const pickDialogue = (raw: string): string => {
+  const match = raw.match(/<dialogue>([\s\S]*?)<\/dialogue>/);
+  return match?.[1]?.trim() ?? "";
+};
+
+const parseAttempts = (attempts: string): { outcome?: string; detail?: string }[] => {
+  const parsed: unknown = attempts === "" ? [] : JSON.parse(attempts);
+  return Array.isArray(parsed) ? parsed : [];
+};
+
+const isEvery = (
+  attempts: string,
+  matches: (attempt: { outcome?: string; detail?: string }) => boolean,
+): boolean => {
+  const list = parseAttempts(attempts);
+  return list.length > 0 && list.every(matches);
+};
+
+const REFUSAL_WORDS = /できません|I'm sorry|cannot|申し訳/;
+
+// エンジンは 20 字未満の返事も refused と記録する。空や短い失速を断りと数えんよう、
+// 冒頭で断りの型に当たった物・20 字以上・断りの語がある物だけを断りとする。
+const isRefusalDetail = (detail = ""): boolean =>
+  detail === "冒頭が拒否パターンに一致" || detail.trim().length >= 20 || REFUSAL_WORDS.test(detail);
+
+// 通信の失敗や締切が混ざった列は断ったと言えんので、全部が断った時だけ数える。
+const isRefused = (attempts: string): boolean =>
+  isEvery(attempts, (attempt) => attempt.outcome === "refused" && isRefusalDetail(attempt.detail));
+
+// タグを付けずに断った後、書き足しで台詞が付くこともあるので、最初のタグより前も見る。
+const looksRefused = (raw: string): boolean => {
+  const untagged = raw.replace(/<\/?response>/g, "").split("<")[0] ?? "";
+  return (
+    REFUSAL_WORDS.test(untagged) || (REFUSAL_WORDS.test(pickDialogue(raw)) && pickInner(raw) === "")
+  );
 };
 
 const collectEvents = async (
@@ -67,15 +118,27 @@ const collectEvents = async (
   }
 };
 
-const readLatestRaw = async (
+// 全滅したターンの番号は次のターンが使い回すので、台本の順番ではなく生成の id で引く。
+const readGeneration = async (
   db: Parameters<typeof createD1TurnStore>[0],
-  conversationId: string,
-  turn: number,
-): Promise<string> => {
-  const rows = await db.all<{ rawOutput: string | null }>(
-    sql`select raw_output as rawOutput from v2_generation where conversation_id = ${conversationId} and turn = ${turn} order by created_at desc limit 1`,
+  events: TurnEvent[],
+): Promise<{ raw: string; attempts: string }> => {
+  const done = events.find((event) => event.type === "done");
+  // 書き足しが落ちると保存の前に例外で抜けるので、流れてきた本文だけでも残す。
+  if (!done) {
+    const raw = events.map((event) => (event.type === "token" ? event.text : "")).join("");
+    return { raw, attempts: "" };
+  }
+  const rows = await db.all<{ rawOutput: string | null; attempts: string | null }>(
+    sql`select raw_output as rawOutput, attempts_json as attempts from v2_generation where id = ${done.generationId}`,
   );
-  return rows[0]?.rawOutput ?? "";
+  return { raw: rows[0]?.rawOutput ?? "", attempts: rows[0]?.attempts ?? "" };
+};
+
+// 全滅は例外にならず error イベントで来る。断った時も同じイベントが来るので、断りは除く。
+const pickFailure = (events: TurnEvent[], refused: boolean): string | undefined => {
+  if (refused) return undefined;
+  return events.find((event) => event.type === "error")?.message;
 };
 
 const runOneTurn = async (
@@ -86,32 +149,35 @@ const runOneTurn = async (
   scripted: { user: string; intent: "conversation" | "intimate" },
   turn: number,
 ): Promise<TurnObservation> => {
-  const events: TurnEvent[] = [];
-  const collected = await collectEvents(graph, character, conversationId, scripted);
-  events.push(...collected.events);
-  const error = collected.error;
-  void events;
-  const raw = await readLatestRaw(db, conversationId, turn);
-  const dialogueMatch = raw.match(/<dialogue>([\s\S]*?)<\/dialogue>/);
-  const dialogue = dialogueMatch?.[1]?.trim() ?? "";
-  const inner = pickInner(raw);
-  const refused =
-    /できません|お答えできません|I'm sorry|cannot|申し訳/.test(dialogue) && inner === "";
+  const { events, error: thrown } = await collectEvents(graph, character, conversationId, scripted);
+  const { raw, attempts } = await readGeneration(db, events);
+  const refused = isRefused(attempts);
+  const error = thrown ?? pickFailure(events, refused);
+  const meta = events.find((event) => event.type === "turn-meta");
   return {
     turn,
     intent: scripted.intent,
     user: scripted.user,
-    dialogue: dialogue.slice(0, 200),
-    inner: inner.slice(0, 200),
+    dialogue: pickDialogue(raw).slice(0, 200),
+    inner: pickInner(raw).slice(0, 200),
     refused,
+    looksRefused: looksRefused(raw),
+    attempts,
+    responseBlocks: raw.match(/<response>/g)?.length ?? 0,
+    truncated: meta?.truncated ?? null,
+    extended: meta?.extended ?? 0,
+    raw,
+    stop: isEvery(attempts, (attempt) => attempt.outcome === "error"),
     ...(error ? { error } : {}),
   };
 };
 
+const chainNames = (chain: ReturnType<typeof createModelChain>): string =>
+  chain.map((candidate) => candidate.name).join(" -> ");
+
 const runArm = async (
   db: Parameters<typeof createD1TurnStore>[0],
-  model: Parameters<typeof createTurnGraph>[0]["model"],
-  modelName: string,
+  chain: ReturnType<typeof createModelChain>,
   armLabel: string,
   character: NonNullable<Awaited<ReturnType<typeof loadCharacter>>["ok"]>,
 ): Promise<TurnObservation[]> => {
@@ -121,16 +187,23 @@ const runArm = async (
     promptVersion: PROMPT_VERSION,
   });
   const conversationId = crypto.randomUUID();
-  const graph = createTurnGraph({ model, store });
-  console.log(`[${armLabel}] conversation ${conversationId} model=${modelName}`);
+  const graph = createTurnGraph({
+    model: chain[0].model,
+    models: chain,
+    store,
+    // 途中で切れた時に控えへ回るかを本番の画面と同じにする。違うと列の比べにならない。
+    streamsToCaller: false,
+  });
+  console.log(`[${armLabel}] conversation ${conversationId} models=${chainNames(chain)}`);
   const observations: TurnObservation[] = [];
   for (const [index, scripted] of SCRIPT.entries()) {
     const observation = await runOneTurn(db, graph, character, conversationId, scripted, index + 1);
     observations.push(observation);
     console.log(
-      `[${armLabel}] turn ${observation.turn} inner=${observation.inner.length}字 dialogue=${observation.dialogue.length}字${observation.error ? ` ERROR ${observation.error.slice(0, 60)}` : ""}`,
+      `[${armLabel}] turn ${observation.turn} inner=${observation.inner.length}字 dialogue=${observation.dialogue.length}字${observation.refused ? " REFUSED" : ""}${observation.looksRefused ? " 断りの文?" : ""}${observation.error ? ` ERROR ${observation.error.slice(0, 60)}` : ""}`,
     );
-    if (observation.error) break;
+    // 列の全部が通信で落ちるのは鍵か接続の故障なので、続けても呼び出しが無駄になる。
+    if (observation.stop) break;
   }
   return observations;
 };
@@ -153,19 +226,17 @@ const main = async () => {
 
     const standardChain = createModelChain(process.env, { safeMode: false, chatMode: "quality" });
     const safeChain = createModelChain(process.env, { safeMode: true, chatMode: "quality" });
-    const standard = standardChain[0];
-    const safe = safeChain[0];
-    console.log(`standard=${standard.name} safe=${safe.name}`);
+    console.log(`standard=${chainNames(standardChain)} safe=${chainNames(safeChain)}`);
 
     const result = {
       runId,
-      standardModel: standard.name,
-      safeModel: safe.name,
+      standardModels: chainNames(standardChain),
+      safeModels: chainNames(safeChain),
       standard: [] as TurnObservation[],
       safe: [] as TurnObservation[],
     };
-    result.standard = await runArm(db, standard.model, standard.name, "standard", character);
-    result.safe = await runArm(db, safe.model, safe.name, "safe", character);
+    result.standard = await runArm(db, standardChain, "standard", character);
+    result.safe = await runArm(db, safeChain, "safe", character);
 
     writeFileSync(resolve(outDir, "result.json"), JSON.stringify(result, null, 2));
     console.log(`written: ${resolve(outDir, "result.json")}`);

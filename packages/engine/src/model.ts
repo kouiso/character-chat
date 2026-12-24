@@ -51,8 +51,8 @@ const ESCAPE_MODELS: { model: string; providerOnly?: string[] }[] = [
 // RIT-199: セーフモードの既定チェーン。アダルト応答をモデル自身が拒否する側へ倒す
 // （プロンプトへ安全枠を注入せんのは no-injected-ai-filter の約束事）。
 const SAFE_DEFAULT_MODELS: ChainSpec[] = [
-  { model: "openai/gpt-4.1-mini" },
-  { model: "google/gemini-2.5-flash" },
+  { model: "openai/gpt-6-luna" },
+  { model: "google/gemini-3.5-flash-lite" },
 ];
 
 // RIT-205 チャットモード。quality は評価で文体が勝った euryale 系を筆頭にしていたが、
@@ -81,10 +81,16 @@ export class OpenRouterKeyMissingError extends Error {
 }
 
 // 推論系のモデル。reasoning が max_tokens を食って本文が途中切れになるのを防ぐため、
-// 推論する可能性のある系は effort=minimal に倒す（非対応モデルでは OpenRouter が無視する）。
+// 推論する可能性のある系は effort を一番弱い段に倒す（非対応モデルでは OpenRouter が無視する）。
 // deepseek-v4.1-flash も推論モデルで、本文 396 字欠落の実害が出た（2026-11-16 本番実測）。
-const isReasoningModel = (model: string): boolean =>
-  /(^openai\/(gpt-5|o[1-9])|deepseek\/|google\/gemini-2\.5)/.test(model);
+const reasoningEffort = (model: string): "none" | "minimal" | "low" | undefined => {
+  // gpt-6 系は minimal を受けず、指定が無いと medium で推論する。none を受けると公式の文で
+  // 確かめたのは gpt-6 の luna と sol だけなので、ほかは確実に受ける low にする。
+  if (/^openai\/gpt-6-(luna|sol)(?!-pro)/.test(model)) return "none";
+  if (model.startsWith("openai/gpt-6")) return "low";
+  if (/(^openai\/(gpt-5|o[1-9])|deepseek\/|google\/gemini-(2\.5|3))/.test(model)) return "minimal";
+  return undefined;
+};
 
 type ChainSpec = { model: string; providerOnly?: string[] };
 
@@ -152,6 +158,7 @@ const buildModel = (
   env: ModelEnv & { OPENROUTER_API_KEY: string },
   spec: ChainSpec,
 ): ChatOpenRouter => {
+  const effort = reasoningEffort(spec.model);
   const model = new ChatOpenRouter({
     model: spec.model,
     apiKey: env.OPENROUTER_API_KEY,
@@ -163,7 +170,7 @@ const buildModel = (
     // 推論モデル（gpt-5 系）は既定の推論で max_tokens を食い尽くして本文が空になる
     // （2026-09-05 CI v2-arm gpt-5-mini）。本文の分だけ残すため推論を最小にする。
     // OpenRouter の reasoning パラメータは対応せんモデルでは無視される。
-    modelKwargs: isReasoningModel(spec.model) ? { reasoning: { effort: "minimal" } } : undefined,
+    modelKwargs: effort ? { reasoning: { effort } } : undefined,
   });
   const gatewayHeaders = aiGatewayHeaders(env.V2_OPENROUTER_BASE_URL);
   if (Object.keys(gatewayHeaders).length > 0) attachAiGatewayHeaders(model, gatewayHeaders);
