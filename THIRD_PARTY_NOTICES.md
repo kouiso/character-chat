@@ -15,6 +15,7 @@
 | `workers-best-practices`・`wrangler`・`durable-objects` | https://github.com/cloudflare/skills （`skills/<名前>`） | ff191de7d903788eceaf516a514ae7d3b56b924a | Apache-2.0（下記 8。上流に NOTICE ファイルは無い） |
 | `llm-evaluation`・`llm-application-architecture` | https://github.com/swadhinbiswas/SKILLS （`skills/ai/<名前>`。本文が指す `skills/ai/` の他の skill は入れていない） | 4498d6dff1a196ea7a6a516df9f9daeb92476518 | MIT（下記 9） |
 | `llm-as-a-judge` | https://github.com/maragudk/evals-skills （`skills/llm-as-a-judge`） | cb4ff15894ccb9e727974700624143293a905e15 | CC0-1.0（著作権表示を求めないので全文は写さない） |
+| `eval-audit`・`validate-evaluator`・`error-discovery` | https://github.com/ai-evals-course/evals-skills （`skills/<名前>`。本文が指す `write-judge-prompt` などの他の skill は入れていない） | 80d5f7b0127c7572ed9e9339937adbfd7240ffeb | Apache-2.0（許諾の全文は下記 8 と同じ。上流に NOTICE ファイルは無い） |
 | `react-best-practices` | https://github.com/vercel-labs/agent-skills （`skills/react-best-practices`） | 5a37a6329fbad3666c3207392a6a7c0110e92efb | MIT（`SKILL.md` の `license: MIT`。上流のリポジトリ直下に LICENSE ファイルは無く、全文は写せない） |
 
 `sickn33/agentic-awesome-skills` は、独自の文書（コード以外の文章）に CC BY 4.0 を適用すると同リポジトリの `LICENSE-CONTENT` で述べています。`ai-engineer` の `SKILL.md` に CC BY 4.0 の表記そのものは含まれていません。出典のリポジトリ名と版は `SKILL.md` の `metadata.github-repo` と `metadata.github-pinned` に残してあり、帰属表示はこの文書でも行います。
