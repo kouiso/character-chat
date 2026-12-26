@@ -1,12 +1,180 @@
 {
   "version": 2,
   "skills": {
+    "add-python-package": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/add-python-package/SKILL.md",
+      "computedHash": "cd8eb852cb76a1724d662c342c3be44f04fa79d02c79ff24542a6165dd881ff2"
+    },
+    "analyze": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/analyze/SKILL.md",
+      "computedHash": "e2357b25219372781f4ade269f1548c7f95c51ca57e1955a8640a7a0cd56b39c"
+    },
+    "audit-ml-pipeline": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/audit-ml-pipeline/SKILL.md",
+      "computedHash": "ec050d542e820883bd50e94cb7a44536786cfb0d0b45b1bea2e22a18159d0282"
+    },
+    "build-dashboard": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/build-dashboard/SKILL.md",
+      "computedHash": "e37e26000f4642eac60fcaf689cea136dfead1be7719cbb138639c3f6c42dfd7"
+    },
+    "build-ml-pipeline": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/build-ml-pipeline/SKILL.md",
+      "computedHash": "05dc1d41879bef4d1e10b392b59963897e220c93bbbe754f38e86e2099d2e84b"
+    },
+    "choose-python-library": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/choose-python-library/SKILL.md",
+      "computedHash": "c324ed01348497c310e3b9d092dbc8d8b15c385d1b73b48147c5da86d3529ab6"
+    },
+    "create-viz": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/create-viz/SKILL.md",
+      "computedHash": "5fb839a14d8a38d2516fcfc749026cf80c2ec04526754f9059f280f29e926707"
+    },
+    "data-context-extractor": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/data-context-extractor/SKILL.md",
+      "computedHash": "12def1688b911e63324761d526d8da588fb64959e61f0a94da76db5ec8c3cbd3"
+    },
+    "data-scientist": {
+      "source": "borghei/Claude-Skills",
+      "commit": "8af464db1719d78007b18bb60079f805ab857739",
+      "sourceType": "github",
+      "skillPath": "data-analytics/data-scientist/SKILL.md",
+      "computedHash": "08a545ddc92508fd4c95ade653a8f2734744540665f84c0be18490856f825d0e"
+    },
+    "data-visualization": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/data-visualization/SKILL.md",
+      "computedHash": "2d313aa0dc3624db43c11139b10cb2e3e7a264fae1a687ad097d3d0a2fad016b"
+    },
+    "error-discovery": {
+      "source": "ai-evals-course/evals-skills",
+      "commit": "80d5f7b0127c7572ed9e9339937adbfd7240ffeb",
+      "sourceType": "github",
+      "skillPath": "skills/error-discovery/SKILL.md",
+      "computedHash": "4fc622aea4e3f4a366dc8626d0bf84b24b1b43f6bc3a422cfa5110f1628fcf40"
+    },
+    "eval-audit": {
+      "source": "ai-evals-course/evals-skills",
+      "commit": "80d5f7b0127c7572ed9e9339937adbfd7240ffeb",
+      "sourceType": "github",
+      "skillPath": "skills/eval-audit/SKILL.md",
+      "computedHash": "0c434322783f198e95320f9997c17582bb7d31a12703b7fe260c20529ab7a95a"
+    },
+    "evaluate-ml-pipeline": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/evaluate-ml-pipeline/SKILL.md",
+      "computedHash": "50ed5fa5f33bbcde62ea37daa7f5f9692918126db7c69b96c446810666de1dee"
+    },
+    "explore-data": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/explore-data/SKILL.md",
+      "computedHash": "d70b247b5675b4bcd7f3c2921f0d4b230f967288ad7c4e66fe553ea682a8ab2f"
+    },
+    "explore-ml-data": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/explore-ml-data/SKILL.md",
+      "computedHash": "9ea9f45e2af240e09c0311a66e603ddf56307a18da82cc1d04cc14ba2c507ce5"
+    },
+    "export-ml-notebook": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/export-ml-notebook/SKILL.md",
+      "computedHash": "2539f71028df8e8cbe68a336fc7ded5dde635c23a76546693cdb3e32985f7f35"
+    },
+    "export-ml-project": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/export-ml-project/SKILL.md",
+      "computedHash": "0107f1f7b3bfd3f0b16483f5bf5b4bff06d4c20341a48cb370f8de7a6d36eaf7"
+    },
+    "export-ml-site": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/export-ml-site/SKILL.md",
+      "computedHash": "d4034ed3349f86c1e0fc4fdd5e651a94af662b07f3fe06240f7b10503078f7ed"
+    },
+    "frame-ml-problem": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/frame-ml-problem/SKILL.md",
+      "computedHash": "680f12e143bc7ad067bf1a1d8660931a2bd40a9a4c2ca92e7d471a047b4a1ff1"
+    },
     "hybrid-search-implementation": {
       "source": "wshobson/agents",
       "commit": "c96b5f6552dba32e4492307493ee613581430715",
       "sourceType": "github",
       "skillPath": "plugins/llm-application-dev/skills/hybrid-search-implementation/SKILL.md",
       "computedHash": "9c2de36a9f82940de449fa550bbad7d6be9d53b5ecd5e9f2d93c548c3fa6cfaf"
+    },
+    "hypothesis-generation": {
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "commit": "e4e38c16181e688f379e7fbe287a9fae882b447d",
+      "sourceType": "github",
+      "skillPath": "skills/hypothesis-generation/SKILL.md",
+      "computedHash": "f7175c0bcc5fbc820bc6e6e5b8e7260fcc688a99c848fed120e917784961af2c"
+    },
+    "manage-ml-backlog": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/manage-ml-backlog/SKILL.md",
+      "computedHash": "174ec9a3994a3bdb5bce8027e7f9d55a478f81565ed789e96675f1d0691a9fa7"
+    },
+    "model-ml-pipeline": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/model-ml-pipeline/SKILL.md",
+      "computedHash": "3e2372e708d8b4f27305325efc9b85a70143a8d56950232608506d11d82b59a9"
+    },
+    "persist-ml-git": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/persist-ml-git/SKILL.md",
+      "computedHash": "05b394c40c0428f2a60a98a71e6f6f16ca850f070844069c81dedca73fac620b"
+    },
+    "plot-ml-figure": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/plot-ml-figure/SKILL.md",
+      "computedHash": "c9a8f35f47b0c7bcb43ccf94de21399e2aee099a7d5580e8fc76a7e2e18b7ea4"
     },
     "prompt-engineer": {
       "source": "Jeffallan/claude-skills",
@@ -21,6 +189,132 @@
       "sourceType": "github",
       "skillPath": "plugins/llm-application-dev/skills/rag-implementation/SKILL.md",
       "computedHash": "f488cd68c88657f8e0fb6476b4b6acf0142ab4aa17ceb036f0106829a94935ab"
+    },
+    "research-ml-practice": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/research-ml-practice/SKILL.md",
+      "computedHash": "0c68ae7153c2aa265e65da88e1287d85d95a01ae7a6c00e28e523aa1eb4342fd"
+    },
+    "review-ml-choices": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/review-ml-choices/SKILL.md",
+      "computedHash": "937629b877e91d6f5a57c8e9cb68a53dc717445bdaf31ea9f6e2554e42cb8868"
+    },
+    "review-ml-experiment": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/review-ml-experiment/SKILL.md",
+      "computedHash": "8ad182c5a0ab3b991261e5bf6893dde6ca3a4ef1e5480161aa23ca3efbba2b7f"
+    },
+    "search-ml-literature": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/search-ml-literature/SKILL.md",
+      "computedHash": "94fc2d647ce8af293cd158025091a827474863fbfb2426cf8f926b28be8445eb"
+    },
+    "setup-git": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/setup-git/SKILL.md",
+      "computedHash": "6bd0b265f0995e4c5ffbfa88de2bb60bb60208e37988e27f4e5de234e5f67cc1"
+    },
+    "setup-ml-project": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/setup-ml-project/SKILL.md",
+      "computedHash": "c4e3b4c48109e857a7e5db0711efa2a2a3f652e07f2f476d8992c46765bd5e5b"
+    },
+    "setup-python-env": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/setup-python-env/SKILL.md",
+      "computedHash": "5a5da54af2f691430a91360c6ad657439bd6a43bed1b88193ce33010ef6a48ce"
+    },
+    "setup-workspace": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/setup-workspace/SKILL.md",
+      "computedHash": "2a2053f6d0418168c12e6894285f1b8ca1e85ac2e560341b29a04d79fa038bc8"
+    },
+    "shape-user-idea": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/shape-user-idea/SKILL.md",
+      "computedHash": "38771aa41638ef92ceb71cf7ff8107601f6cee1352b26fb7f1943eb2f5cf5b02"
+    },
+    "smoke-test-ml-pipeline": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/smoke-test-ml-pipeline/SKILL.md",
+      "computedHash": "e9bdf6d10c1eccf9b516a3a57a9a875d2c483cb84cd212c1c99c2b38667adce0"
+    },
+    "sql-queries": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/sql-queries/SKILL.md",
+      "computedHash": "b466ccfeda5f2b46338652bf0994ff8f6938bc1743cf18d65cb6cb42f7551429"
+    },
+    "statistical-analysis": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/statistical-analysis/SKILL.md",
+      "computedHash": "4242cec3fbadc3d0621935c2d2c31546320aa8447059d529df61b7ceb7fb849d"
+    },
+    "statistical-power": {
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "commit": "e4e38c16181e688f379e7fbe287a9fae882b447d",
+      "sourceType": "github",
+      "skillPath": "skills/statistical-power/SKILL.md",
+      "computedHash": "00ea894caf662fb80b00504f8e5a60e97e973812ef9e4fa36b95d531e245b5af"
+    },
+    "sync-ml-reports": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/sync-ml-reports/SKILL.md",
+      "computedHash": "487092c5740974dc78f62704c9cdd56d0e6431b685cbbf34b9a3d183fbc70f07"
+    },
+    "triage-ml-task": {
+      "source": "probabl-ai/skills",
+      "commit": "23ebe6567637f81c4130fd962ad2d2fca0bf2260",
+      "sourceType": "github",
+      "skillPath": "skills/triage-ml-task/SKILL.md",
+      "computedHash": "abcd5176b87e2113de608932f6e209851b5afde382a7768f96d9281909dd80a6"
+    },
+    "validate-data": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/validate-data/SKILL.md",
+      "computedHash": "987f2eed5fcb84cc84f62f3c38636dffffe0356c8b1caa36bd152568987e25c3"
+    },
+    "validate-evaluator": {
+      "source": "ai-evals-course/evals-skills",
+      "commit": "80d5f7b0127c7572ed9e9339937adbfd7240ffeb",
+      "sourceType": "github",
+      "skillPath": "skills/validate-evaluator/SKILL.md",
+      "computedHash": "b91c80127ea44c6859e904ee6018f8af9ae2e49a23af21b8839d0ca3a5200dc3"
+    },
+    "write-query": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/write-query/SKILL.md",
+      "computedHash": "61003e8fe94e9f44de8920f54dbf98c4252153e2c2ac014d7c867d69f02606c4"
     }
   }
 }

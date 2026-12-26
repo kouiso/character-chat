@@ -26,6 +26,10 @@
     "coverage/**",
     ".work/**",
     ".worktrees/**",
-    ".wrangler/**"
+    ".wrangler/**",
+    ".claude/skills/build-ml-pipeline/**",
+    ".claude/skills/data-scientist/**",
+    ".claude/skills/hypothesis-generation/**",
+    ".claude/skills/setup-workspace/**"
   ]
 }
