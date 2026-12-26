@@ -1,6 +1,6 @@
 # 第三者の著作権表示と許諾文
 
-`.claude/skills/` 配下の次の skill は、公開リポジトリから取り込んだ物です。各リポジトリの許諾（MIT）が求める著作権表示と許諾文を、ここにまとめて同梱します。
+`.claude/skills/` 配下の次の skill は、公開リポジトリから取り込んだ物です。各リポジトリの許諾が求める著作権表示と許諾文を、ここにまとめて同梱します。
 
 | skill | 出典 | 取得した版 | 許諾 |
 | --- | --- | --- | --- |
@@ -16,6 +16,11 @@
 | `llm-evaluation`・`llm-application-architecture` | https://github.com/swadhinbiswas/SKILLS （`skills/ai/<名前>`。本文が指す `skills/ai/` の他の skill は入れていない） | 4498d6dff1a196ea7a6a516df9f9daeb92476518 | MIT（下記 9） |
 | `llm-as-a-judge` | https://github.com/maragudk/evals-skills （`skills/llm-as-a-judge`） | cb4ff15894ccb9e727974700624143293a905e15 | CC0-1.0（著作権表示を求めないので全文は写さない） |
 | `react-best-practices` | https://github.com/vercel-labs/agent-skills （`skills/react-best-practices`） | 5a37a6329fbad3666c3207392a6a7c0110e92efb | MIT（`SKILL.md` の `license: MIT`。上流のリポジトリ直下に LICENSE ファイルは無く、全文は写せない） |
+| `analyze`・`build-dashboard`・`create-viz`・`data-context-extractor`・`data-visualization`・`explore-data`・`sql-queries`・`statistical-analysis`・`validate-data`・`write-query` | https://github.com/anthropics/knowledge-work-plugins （`data/skills/<名前>`） | cda82fc853026cda5cfac488ea6d931cf5c89859 | Apache-2.0（全文は下記 8 と同じ）。本文の CONNECTORS.md と DWH 向けの MCP 接続は入れていない |
+| `hypothesis-generation`・`statistical-power` | https://github.com/K-Dense-AI/scientific-agent-skills （`skills/<名前>`） | e4e38c16181e688f379e7fbe287a9fae882b447d | MIT（下記 10） |
+| `data-scientist` | https://github.com/borghei/Claude-Skills （`data-analytics/<名前>`） | 8af464db1719d78007b18bb60079f805ab857739 | MIT + Commons Clause（下記 11。この skill の価値が大部分を占める製品やサービスの販売は禁止） |
+| `add-python-package`・`audit-ml-pipeline`・`build-ml-pipeline`・`choose-python-library`・`evaluate-ml-pipeline`・`explore-ml-data`・`export-ml-notebook`・`export-ml-project`・`export-ml-site`・`frame-ml-problem`・`manage-ml-backlog`・`model-ml-pipeline`・`persist-ml-git`・`plot-ml-figure`・`research-ml-practice`・`review-ml-choices`・`review-ml-experiment`・`search-ml-literature`・`setup-git`・`setup-ml-project`・`setup-python-env`・`setup-workspace`・`shape-user-idea`・`smoke-test-ml-pipeline`・`sync-ml-reports`・`triage-ml-task` | https://github.com/probabl-ai/skills （`skills/<名前>`） | 23ebe6567637f81c4130fd962ad2d2fca0bf2260 | BSD-3-Clause（下記 12） |
+| `error-discovery`・`eval-audit`・`validate-evaluator` | https://github.com/ai-evals-course/evals-skills （`skills/<名前>`） | 80d5f7b0127c7572ed9e9339937adbfd7240ffeb | Apache-2.0（全文は下記 8 と同じ） |
 
 `sickn33/agentic-awesome-skills` は、独自の文書（コード以外の文章）に CC BY 4.0 を適用すると同リポジトリの `LICENSE-CONTENT` で述べています。`ai-engineer` の `SKILL.md` に CC BY 4.0 の表記そのものは含まれていません。出典のリポジトリ名と版は `SKILL.md` の `metadata.github-repo` と `metadata.github-pinned` に残してあり、帰属表示はこの文書でも行います。
 
@@ -402,3 +407,126 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## 10. K-Dense-AI/scientific-agent-skills
+
+MIT License
+
+Copyright (c) 2025 K-Dense Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## 11. borghei/Claude-Skills
+
+Commons Clause License Condition v1.0 + MIT
+
+The Software is provided to you by the Licensor under the License, as
+defined below, subject to the following condition.
+
+Without limiting other conditions in the License, the grant of rights under
+the License will not include, and the License does not grant to you, the
+right to Sell the Software.
+
+For purposes of the foregoing, "Sell" means practicing any or all of the
+rights granted to you under the License to provide to third parties, for a
+fee or other consideration (including without limitation fees for hosting or
+consulting/support services related to the Software), a product or service
+whose value derives, entirely or substantially, from the functionality of
+the Software. Any license notice or attribution required by the License must
+also include this Commons Clause License Condition notice.
+
+Software: Claude Skills Library
+License: MIT
+Licensor: Amin Borghei (borghei)
+
+---
+
+MIT License
+
+Copyright (c) 2025-2026 Amin Borghei
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, and distribute copies of the Software,
+and to permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice, this permission notice, and the Commons Clause
+condition shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+PLAIN LANGUAGE SUMMARY (not a legal substitute):
+
+  You CAN:
+    - Use this software freely in open-source projects
+    - Use this software for personal, educational, and internal business use
+    - Modify, fork, and distribute the software
+    - Use the Python tools and skills in your own workflows
+
+  You CANNOT:
+    - Sell this software or substantially similar copies of it
+    - Repackage these skills as a paid product or service
+    - Offer a commercial hosted service whose primary value comes from this software
+    - Remove the license or attribution notices
+
+  You MUST:
+    - Include this license in any copies or distributions
+    - Give attribution to the original project
+
+## 12. probabl-ai/skills
+
+BSD 3-Clause License
+
+Copyright (c) 2026, :probabl.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

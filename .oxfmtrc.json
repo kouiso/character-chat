@@ -26,6 +26,16 @@
     "coverage/**",
     ".work/**",
     ".worktrees/**",
-    ".wrangler/**"
+    ".wrangler/**",
+    ".claude/skills/build-ml-pipeline/evals/evals.json",
+    ".claude/skills/data-scientist/assets/contract.json",
+    ".claude/skills/data-scientist/assets/flawed_experiments.json",
+    ".claude/skills/data-scientist/assets/malformed_experiments.json",
+    ".claude/skills/data-scientist/assets/sound_experiments.json",
+    ".claude/skills/hypothesis-generation/assets/falsification_controls_template.json",
+    ".claude/skills/hypothesis-generation/assets/hypothesis_record_template.json",
+    ".claude/skills/hypothesis-generation/assets/operationalization_template.json",
+    ".claude/skills/hypothesis-generation/assets/search_boundary_template.json",
+    ".claude/skills/setup-workspace/evals/evals.json"
   ]
 }
