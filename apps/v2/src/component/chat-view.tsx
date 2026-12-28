@@ -1218,9 +1218,9 @@ const ChatViewInner = ({
       clearPendingTurn(turn.characterId, turn);
       setPending(null);
       setBubbles(bubbles);
-      // 受け付けられたはじまりの文は利用者が打った物ではないので、入力欄へは入れない。
-      // 届く前の失敗は「自分で決める」で書いた立場が残るよう、これまでどおり戻す。
-      if (turn.opening === undefined || turn.accepted !== true) {
+      // 受け付けられた用意のはじまりは利用者が打った物ではないので、入力欄へは入れない。
+      // 「自分で決める」は選んだ立場を畳んだだけで利用者の入力なので、届いたあとでも戻す。
+      if (turn.opening === undefined || turn.opening.custom === true || turn.accepted !== true) {
         setInput((previous) => (previous.trim() ? `${turn.text} ${previous}` : turn.text));
       }
       setPhase("idle");
@@ -2052,6 +2052,11 @@ const ChatViewInner = ({
     return "sent";
   };
 
+  const openingForStart = (choice: StartChoice): PendingTurn["opening"] => ({
+    relation: relationFromStart(choice),
+    ...(choice.kind === "custom" ? { custom: true } : {}),
+  });
+
   // 板 Start: 選んだ始まり方で会話を始める。場面・自分で決めるは文を畳んで初手にし、
   // ふつうに話しかける（文を組まない）はシートを閉じるだけで、自分で書いて始める。
   // 送れなかった時は false を返し、シート側が「始められなかった時」の状態に写る。
@@ -2068,7 +2073,7 @@ const ChatViewInner = ({
         ? (await retryTurn())
           ? "sent"
           : "skipped"
-        : await sendText(text, { opening: { relation: relationFromStart(choice) } });
+        : await sendText(text, { opening: openingForStart(choice) });
     // sendText は部屋の失敗（送れなかった・届かなかった・拒否）でも "sent" で解けるので、
     // 解けた時点の段を見る。cut_off は返事が途中まで届いた=会話は始まっているので閉じる。
     const phase = phaseRef.current;
@@ -2087,12 +2092,15 @@ const ChatViewInner = ({
   // 書けなかったはじまりを部屋から取り下げて、次の送信ができる形にする。
   // 取り下げを確かめられん時は送らない（後から両方の返事が保存されるのを防ぐ）。
   const discardOpening = async (turn: PendingTurn): Promise<boolean> => {
+    let result: Awaited<ReturnType<typeof withdrawChatTurn>> | null = null;
     try {
-      await withdrawChatTurn(
+      const firstVisibleTurn = bubblesRef.current.find((bubble) => bubble.turn !== undefined)?.turn;
+      result = await withdrawChatTurn(
         turn.characterId,
         turn.conversationId,
         turn.requestId,
         new AbortController().signal,
+        firstVisibleTurn,
       );
     } catch (cause) {
       // 会話がまだ無い（404）なら、保存された物も無い。
@@ -2101,9 +2109,24 @@ const ChatViewInner = ({
         return false;
       }
     }
+    if (isPendingSaved(turn, result?.storedTurn) && result !== null) {
+      // 取り下げのつもりでも返事まで保存されていた時は、新しい送信の土台を保存済みの履歴へ
+      // 合わせる。消してしまうと、届いた返事が画面だけ無かったことになる
+      historyPageGeneration.current += 1;
+      setLoadPhase("idle");
+      bubblesRef.current = result.bubbles;
+      setHasOlderHistory(result.hasMore);
+      nextBeforeTurnRef.current = result.nextBeforeTurn;
+      nextTurn.current = result.nextTurn;
+      setBubbles(result.bubbles);
+      if (turn.opening) {
+        rememberStartRelation(turn.characterId, turn.conversationId, turn.opening.relation);
+      }
+    } else {
+      setBubbles((previous) => withoutPending(previous, turn));
+    }
     clearPendingTurn(turn.characterId, turn);
     setPending(null);
-    setBubbles((previous) => withoutPending(previous, turn));
     setPhase("idle");
     return true;
   };

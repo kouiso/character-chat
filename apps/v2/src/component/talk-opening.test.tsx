@@ -29,34 +29,62 @@ const doneResponse = () =>
 
 type Sent = { requestId: string; text: string };
 
-const stub = (reply: (sent: Sent[]) => Response) => {
+const stub = (
+  reply: (sent: Sent[]) => Response,
+  withdrawReply: () => Response = () => Response.json({ turn: 1, history: [], storedTurn: null }),
+) => {
   const sent: Sent[] = [];
   const stops: string[] = [];
   const withdrawals: string[] = [];
+  const metaPatches: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       const path = String(url);
-      if (path.includes("/openings")) {
-        return Response.json({ openings: [{ scene: "夜の居酒屋で", relation: "飲み友だち" }] });
-      }
-      if (path === "/api/chat/a") {
-        sent.push(JSON.parse(String(init?.body)));
-        return reply(sent);
-      }
-      if (path.endsWith("/stop")) {
-        stops.push(String(init?.body));
-        return Response.json({ outcome: "stopped", turn: 1 });
-      }
-      if (path.endsWith("/withdraw")) {
-        withdrawals.push(String(init?.body));
-        return Response.json({ turn: 1, history: [], storedTurn: null });
-      }
-      if (path.includes("/conversations")) return Response.json({ conversations: [] });
-      return Response.json({ turn: 1, history: [] });
+      const routes: { matches: () => boolean; respond: () => Response }[] = [
+        {
+          matches: () => path.includes("/openings"),
+          respond: () =>
+            Response.json({ openings: [{ scene: "夜の居酒屋で", relation: "飲み友だち" }] }),
+        },
+        {
+          matches: () => path === "/api/chat/a",
+          respond: () => {
+            sent.push(JSON.parse(String(init?.body)));
+            return reply(sent);
+          },
+        },
+        {
+          matches: () => path.endsWith("/stop"),
+          respond: () => {
+            stops.push(String(init?.body));
+            return Response.json({ outcome: "stopped", turn: 1 });
+          },
+        },
+        {
+          matches: () => path.endsWith("/withdraw"),
+          respond: () => {
+            withdrawals.push(String(init?.body));
+            return withdrawReply();
+          },
+        },
+        {
+          matches: () => path.includes("/conversation?") && init?.method === "PATCH",
+          respond: () => {
+            metaPatches.push(String(init?.body));
+            return Response.json({ ok: true });
+          },
+        },
+        {
+          matches: () => path.includes("/conversations"),
+          respond: () => Response.json({ conversations: [] }),
+        },
+      ];
+      const route = routes.find((candidate) => candidate.matches());
+      return route ? route.respond() : Response.json({ turn: 1, history: [] });
     }),
   );
-  return { sent, stops, withdrawals };
+  return { sent, stops, withdrawals, metaPatches };
 };
 
 const start = async () => {
@@ -65,6 +93,16 @@ const start = async () => {
   );
   await screen.findByText("夜の居酒屋で");
   fireEvent.click(screen.getByRole("button", { name: "話す" }));
+};
+
+const startCustom = async () => {
+  render(
+    <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+  );
+  await screen.findByText("夜の居酒屋で");
+  fireEvent.click(screen.getByText("自分で決める"));
+  fireEvent.click(screen.getByText("王様"));
+  fireEvent.click(screen.getByText("これで話す"));
 };
 
 const input = () => screen.getByRole("textbox", { name: "メッセージ" });
@@ -98,6 +136,41 @@ describe("TalkFirst はじまり", () => {
     expect(input()).toHaveValue("");
     expect(screen.queryByText(DIRECTION)).not.toBeInTheDocument();
     expect(readChatSession("a").pending).toBeNull();
+  });
+
+  it("自分で決めた立場で始めた時: 「止める」を押すと畳まれた文を入力欄へ戻す", async () => {
+    const { stops } = stub(writingResponse);
+    await startCustom();
+    await screen.findByText("はじまりを書いています");
+    fireEvent.click(screen.getByRole("button", { name: "返事を止める" }));
+    await waitFor(() => expect(screen.queryByText("はじまりを書いています")).toBeNull());
+    expect(stops).toHaveLength(1);
+    expect(input()).toHaveValue("（わたしの立場は王様）");
+  });
+
+  it("取り下げたはじまりが保存済みなら、次の送信の前に届いた返事と関係を残す", async () => {
+    const { sent, withdrawals, metaPatches } = stub(
+      (all) => (all.length === 1 ? failedResponse() : doneResponse()),
+      () =>
+        Response.json({
+          turn: 2,
+          history: [
+            { id: "u1", turn: 1, role: "user", content: DIRECTION },
+            { id: "a1", turn: 1, role: "assistant", content: "保存済みの返事" },
+          ],
+          storedTurn: { turn: 1, user: DIRECTION, answered: true },
+        }),
+    );
+    await start();
+    await screen.findByText("はじまりを書けませんでした。");
+    fireEvent.change(input(), { target: { value: "こんばんは" } });
+    fireEvent.click(screen.getByRole("button", { name: "送信" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(withdrawals).toHaveLength(1);
+    expect(screen.getByText("保存済みの返事")).toBeInTheDocument();
+    expect(screen.getByText(DIRECTION)).toBeInTheDocument();
+    await waitFor(() => expect(metaPatches).toHaveLength(1));
+    expect(metaPatches[0]).toContain("飲み友だち");
   });
 
   it("はじまりを書くのに時間がかかっている時: 文を差し替える", async () => {
