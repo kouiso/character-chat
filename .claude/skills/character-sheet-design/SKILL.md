@@ -140,14 +140,14 @@ sqlite/D1 の character.system_prompt、script/seed.ts、drizzle/00xx_*.sql
 名前: 月島みつき
 ```
 
-`src/lib/name-identity-reminder.ts:251` が `^名前:\s*(.+)$` で拾う。この行が無いと
+`src/lib/name-identity-reminder.ts:332` が `^名前:\s*(.+)$` で拾う。この行が無いと
 名前訂正機能が **無言で何もせん**。`0065` 適用前のシートにはこれが無くて、
 12 アーム・275 ターンの計測が全部その状態やった。
 【キャラカード】側の `name:` は別物で、訂正には使われん。
 
 ### 声は実物を書く。カテゴリ名を書かん
 
-`extractCharacterVoice`（`route-context.ts:6177`）が読むのは **この 3 つだけ**:
+`extractCharacterVoice`（`route-context.ts:7132`）が読むのは **この 3 つだけ**:
 
 ```
 speech_endings: 〜でしょ？、〜じゃない？、〜かしらね
@@ -189,7 +189,7 @@ forbidden_words: 僕、俺、私、気持ちいい、感じる
 
 ### 節の置き場所で寿命が変わる
 
-`sanitizeCharacterPromptForConversation`（`route-context.ts:6116`）は conversation phase で:
+`sanitizeCharacterPromptForConversation`（`route-context.ts:7071`）は conversation phase で:
 
 | 削るもの | 結果 |
 |---|---|
