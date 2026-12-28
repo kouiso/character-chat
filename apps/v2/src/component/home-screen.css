@@ -225,6 +225,8 @@
 
 /* 板に無い「新しい会話」の入口。新着の行の右端に置き、押せる高さは余白へはみ出させる */
 .v2-home-secondary {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   min-height: 44px;

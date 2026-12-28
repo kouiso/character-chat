@@ -342,6 +342,14 @@ describe("上の安全域（切り欠きのある端末）", () => {
       expect(rule(css, selector)).toContain("top: var(--space-edge);");
     }
   });
+
+  // 余白へはみ出した押し枠は、前後の絵や名前より前に置かないと 44px を押せない
+  it("新しい会話は 44px の押し枠を前に出す", () => {
+    const secondary = rule(read("home-screen.css"), ".v2-home-secondary");
+    expect(secondary).toContain("min-height: 44px");
+    expect(secondary).toContain("position: relative");
+    expect(secondary).toContain("z-index: 1");
+  });
 });
 
 describe("日付の書き方（WORDING.md）", () => {
