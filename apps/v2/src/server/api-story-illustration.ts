@@ -87,9 +87,16 @@ const runIllustration = async (deps: {
     await env.BUCKET.put(imageKey, bytes, { httpMetadata: { contentType: "image/png" } });
     if (await discardIfStopped(env.BUCKET, deps.chapterId, deps.job, [imageKey]))
       return STOPPED_FAILURE;
-    await env.DB.prepare("UPDATE v2_chapter SET image_key = ?, updated_at = ? WHERE id = ?")
+    // 生成中に章が消えていたら行へ紐付けられない。先に置いた実体は残さない
+    const written = await env.DB.prepare(
+      "UPDATE v2_chapter SET image_key = ?, updated_at = ? WHERE id = ? RETURNING id",
+    )
       .bind(imageKey, Date.now(), deps.chapterId)
-      .run();
+      .first();
+    if (!written) {
+      await env.BUCKET.delete(imageKey);
+      return { ok: false, status: 404, message: "章が見つかりません。" };
+    }
     return {
       ok: true,
       imageUrl: `/api/chapter-media/${encodeURIComponent(deps.chapterId)}`,

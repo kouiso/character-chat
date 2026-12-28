@@ -118,9 +118,16 @@ export const generateChapterComic = async (input: {
   // 1 つも描けなかった時に書くと、前の 4コマが消える
   if (made.length === 0)
     return { ok: false, status: 502, message: "4コマを生成できませんでした。" };
-  await env.DB.prepare("UPDATE v2_chapter SET comic_keys = ?, updated_at = ? WHERE id = ?")
+  // 生成中に章が消えていたら行へ紐付けられない。先に置いた実体は残さない
+  const written = await env.DB.prepare(
+    "UPDATE v2_chapter SET comic_keys = ?, updated_at = ? WHERE id = ? RETURNING id",
+  )
     .bind(JSON.stringify(panels), Date.now(), chapter.id)
-    .run();
+    .first();
+  if (!written) {
+    await Promise.all(made.map((key) => env.BUCKET.delete(key)));
+    return { ok: false, status: 404, message: "章が見つかりません。" };
+  }
   return {
     ok: true,
     panels,
@@ -297,15 +304,42 @@ const queryUpstreamVideoUrl = async (
   env: MediaEnv,
   taskId: string,
   fetchImpl: typeof fetch,
-): Promise<{ url?: string; error?: string }> => {
-  const { data, error } = await runwareCall(env, fetchImpl, {
+): Promise<{ url?: string; error?: string; taskError?: string }> => {
+  const { data, error, taskError } = await runwareCall(env, fetchImpl, {
     taskType: "getResponse",
     taskUUID: taskId,
   });
-  if (error) return { error };
+  if (error) return { error, taskError };
   const item = findTaskItem(data, "videoInference", taskId);
   const url = item && typeof item.videoURL === "string" ? item.videoURL : undefined;
   return { url };
+};
+
+// 起動済みの task を上流へ問い合わせ、失敗・未完了・完成へ終端化する。
+const settleChapterVideo = async (deps: {
+  env: MediaEnv;
+  chapterId: string;
+  taskId: string;
+  videoUrl: string;
+  fetchImpl: typeof fetch;
+}): Promise<ChapterVideoResult> => {
+  const polled = await queryUpstreamVideoUrl(deps.env, deps.taskId, deps.fetchImpl);
+  // 上流が task の失敗を返した時だけ番号を外す。通信の失敗で外すと完成品を受け取れない
+  if (polled.taskError) return failVideo(deps.env, deps.chapterId, polled.taskError);
+  if (polled.error) {
+    return {
+      ok: false,
+      status: 502,
+      message: `動画の状態を取得できませんでした（${polled.error}）。`,
+    };
+  }
+  if (!polled.url) return { ok: true, status: "processing" };
+  return completeChapterVideo(
+    deps.env,
+    { chapterId: deps.chapterId, taskId: deps.taskId, upstreamUrl: polled.url },
+    deps.videoUrl,
+    deps.fetchImpl,
+  );
 };
 
 // 完了問い合わせ。videoURL が来たら R2 へ保存して video_key を章へ書く。
@@ -325,22 +359,13 @@ export const pollChapterVideo = async (input: {
     if (media?.videoKey) return { ok: true, status: "ok", videoUrl };
     return { ok: false, status: 409, message: "動画生成を先に起動してください。" };
   }
-
-  const polled = await queryUpstreamVideoUrl(env, media.videoTaskId, input.fetchImpl ?? fetch);
-  if (polled.error) {
-    return {
-      ok: false,
-      status: 502,
-      message: `動画の状態を取得できませんでした（${polled.error}）。`,
-    };
-  }
-  if (!polled.url) return { ok: true, status: "processing" };
-  return completeChapterVideo(
+  return settleChapterVideo({
     env,
-    { chapterId: chapter.id, taskId: media.videoTaskId, upstreamUrl: polled.url },
+    chapterId: chapter.id,
+    taskId: media.videoTaskId,
     videoUrl,
-    input.fetchImpl ?? fetch,
-  );
+    fetchImpl: input.fetchImpl ?? fetch,
+  });
 };
 
 export const handleChapterVideoPost = async (
