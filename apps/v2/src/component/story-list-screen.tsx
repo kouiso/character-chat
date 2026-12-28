@@ -1,5 +1,5 @@
 // 板 Stories の 13 状態。一覧・新規作成・削除と、読み込みの待ちと失敗。
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 
@@ -306,6 +306,15 @@ export const StoryListScreen = ({
 export const StoryListLoading = () => {
   const router = useRouter();
   const slow = useSlowFlag();
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", () => {
+        // 読み込み中に押した「つくる」は、この読み込みが終わった時だけ引き受ける。
+        // 保留のまま別の画面へ移ると、次に一覧を開いた時に勝手に開く
+        openWhenLoaded = false;
+      }),
+    [router],
+  );
   return (
     <main className="v2-make">
       <SubHeader title="ストーリー" back="/create" />

@@ -113,7 +113,7 @@
   touch-action: none;
 }
 
-.v2-make .v2-story-grip:disabled {
+.v2-make .v2-story-grip[aria-disabled="true"] {
   cursor: default;
 }
 

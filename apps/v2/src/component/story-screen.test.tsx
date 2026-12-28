@@ -26,11 +26,18 @@ const server = vi.hoisted(() => ({
   stories: [] as unknown[],
   story: null as unknown,
   fail: false,
+  holdStories: false,
+  releaseStories: undefined as undefined | (() => void),
 }));
 vi.mock("../server/characters", () => ({ listCharacters: async () => server.characters }));
 vi.mock("../server/stories", () => ({
   listStories: async () => {
     if (server.fail) throw new Error("load");
+    if (server.holdStories) {
+      await new Promise<void>((resolve) => {
+        server.releaseStories = resolve;
+      });
+    }
     return server.stories;
   },
   getStory: async () => {
@@ -101,6 +108,8 @@ beforeEach(() => {
   server.stories = [row()];
   server.story = detail();
   server.fail = false;
+  server.holdStories = false;
+  server.releaseStories = undefined;
   reply = () => ok({ id: "new-1" });
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const call = {
@@ -121,7 +130,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const show = async (path: string) => {
+const show = async (path: string, options?: { wait?: boolean }) => {
   const root = createRootRoute({ component: Outlet });
   const stub = (to: string, text: string) =>
     createRoute({
@@ -143,6 +152,11 @@ const show = async (path: string) => {
     history: createMemoryHistory({ initialEntries: [path] }),
   });
   render(<RouterProvider router={router} />);
+  if (options?.wait === false) {
+    void router.load();
+    await act(async () => {});
+    return router;
+  }
   await act(() => router.load());
   return router;
 };
@@ -242,6 +256,28 @@ describe("板 Stories", () => {
     expect(screen.getByRole("status", { name: "読み込んでいます" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "ストーリーをつくる" })).toBeInTheDocument();
     expect(screen.queryByText("時間がかかっています。")).toBeNull();
+  });
+
+  it("読み込み中に「つくる」を押した時: 一覧が出たらシートを開く", async () => {
+    server.holdStories = true;
+    await show("/stories", { wait: false });
+    await click("ストーリーをつくる");
+    server.holdStories = false;
+    server.releaseStories?.();
+    expect(await screen.findByRole("dialog", { name: "新しいストーリー" })).toBeInTheDocument();
+  });
+
+  it("読み込み中に「つくる」を押して別の画面へ移った時: 次の一覧では開かない", async () => {
+    server.holdStories = true;
+    const router = await show("/stories", { wait: false });
+    await click("ストーリーをつくる");
+    await act(() => router.navigate({ to: "/create" }));
+    expect(await text("つくる画面")).toBeInTheDocument();
+    server.holdStories = false;
+    server.releaseStories?.();
+    await act(() => router.navigate({ to: "/stories" }));
+    expect(await text("公園の記録")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "新しいストーリー" })).toBeNull();
   });
 
   it("読み込みが長引いた時", async () => {
@@ -364,6 +400,21 @@ describe("板 StoryEdit", () => {
     );
   });
 
+  it("並べ替えを送っている間も、つまむ印からフォーカスを外さない", async () => {
+    reply = pending;
+    await showEdit();
+    const grip = screen.getByRole("button", { name: "「池のそば」をつまんで並べ替える" });
+    grip.focus();
+    fireEvent.keyDown(grip, { key: "ArrowDown" });
+    await waitFor(() => expect(grip).toHaveAttribute("aria-disabled", "true"));
+    expect(grip).not.toBeDisabled();
+    expect(document.activeElement).toBe(grip);
+    fireEvent.keyDown(grip, { key: "ArrowDown" });
+    expect(
+      calls.filter((call) => call.url === "/api/stories/story-1/chapters/reorder"),
+    ).toHaveLength(1);
+  });
+
   it("あらすじが長すぎる時", async () => {
     await showEdit();
     type(synopsisField(), "あ".repeat(2035));
@@ -379,7 +430,9 @@ describe("板 StoryEdit", () => {
     await click("保存");
     expect(await button("保存しています")).toBeDisabled();
     expect(screen.getByRole("button", { name: "章を足す" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "「池のそば」をつまんで並べ替える" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "「池のそば」をつまんで並べ替える" }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   it("章を足している間", async () => {

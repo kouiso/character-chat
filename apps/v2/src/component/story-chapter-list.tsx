@@ -71,9 +71,12 @@ export const StoryChapterList = ({
             type="button"
             className="v2-story-grip"
             aria-label={`「${chapterName(chapter)}」をつまんで並べ替える`}
-            disabled={disabled}
-            onPointerDown={() => grab(chapter.id)}
+            aria-disabled={disabled}
+            onPointerDown={() => {
+              if (!disabled) grab(chapter.id);
+            }}
             onKeyDown={(event) => {
+              if (disabled) return;
               const delta = { ArrowUp: -1, ArrowDown: 1 }[event.key];
               if (delta === undefined) return;
               event.preventDefault();
