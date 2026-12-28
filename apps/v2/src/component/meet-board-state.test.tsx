@@ -203,6 +203,24 @@ describe("板 MeetEmpty", () => {
     );
   });
 
+  it("札で絞ったまま名前でさがす時: 名前の合う子が隠れているだけなら『まだいません』と言わない", async () => {
+    await renderList([meet({ name: "鈴" })]);
+    fireEvent.click(screen.getByRole("button", { name: "禁断" }));
+    search("鈴");
+    expect(screen.getByRole("heading", { name: "見つかりませんでした" })).toBeInTheDocument();
+    expect(screen.queryByText(/まだいません/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "絞り込みを外す" }));
+    expect(screen.getByRole("link", { name: "鈴のプロフィール" })).toBeInTheDocument();
+  });
+
+  it("見たい子で絞ったまま名前でさがす時: 名前の合う子が隠れているだけなら『まだいません』と言わない", async () => {
+    await renderList([meet({ name: "鈴", official: true, own: false })]);
+    pickWant("つくった子");
+    search("鈴");
+    expect(screen.getByRole("heading", { name: "見つかりませんでした" })).toBeInTheDocument();
+    expect(screen.queryByText(/まだいません/)).not.toBeInTheDocument();
+  });
+
   it("とっておいた子が、まだいない時: 1 人ずつ見るで戻る", async () => {
     await renderList([meet()]);
     pickWant("とっておいた子");

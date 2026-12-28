@@ -18,6 +18,7 @@ export const MeetListEmpty = ({
   query,
   want,
   keptCount,
+  hiddenByFilters,
   onClear,
   onShowDeck,
 }: {
@@ -25,32 +26,35 @@ export const MeetListEmpty = ({
   query: string;
   want: WantFilter;
   keptCount: number;
+  hiddenByFilters: boolean;
   onClear: () => void;
   onShowDeck: () => void;
 }) => {
   // とっておいた子がいるのに札で外れただけの時は「まだいません」と言わない
   const noneKept = want === "kept" && keptCount === 0;
+  // 名前は合うのに札や見たい子で隠れている時は、その子が居ないかのような文にしない
+  const searchMissesAll = searching && !hiddenByFilters;
   return (
     <ScreenBlock
       role="status"
       iconTone="peach"
       icon={<LampIcon />}
       title={
-        searching
+        searchMissesAll
           ? `「${query}」に合う子は、まだいません`
           : noneKept
             ? "まだ、とっておいた子はいません"
             : "見つかりませんでした"
       }
       note={
-        searching
+        searchMissesAll
           ? "この言葉のまま、つくれます。"
           : noneKept
             ? "1 人ずつ見ている時に、とっておけます。"
             : "絞り込みを外すか、自分でつくれます。"
       }
     >
-      {searching ? (
+      {searchMissesAll ? (
         <Link to="/characters/new" search={{ name: query }} className="v2-surface-btn">
           <span>「{query}」のままつくる</span>
           <ArrowRightIcon />

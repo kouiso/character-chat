@@ -611,6 +611,9 @@ const MeetListView = ({
         (q === "" || item.name.includes(q)),
     );
   }, [items, want, chips, query, keptIds]);
+  const q = query.trim();
+  const hiddenByFilters =
+    q !== "" && filtered.length === 0 && items.some((item) => item.name.includes(q));
 
   return (
     <div className="v2-meet-list">
@@ -650,6 +653,7 @@ const MeetListView = ({
           query={query.trim()}
           want={want}
           keptCount={keptIds.size}
+          hiddenByFilters={hiddenByFilters}
           onClear={() => {
             setChips([]);
             onWant("all");
