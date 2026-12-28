@@ -19,7 +19,6 @@
 | `analyze`・`build-dashboard`・`create-viz`・`data-context-extractor`・`data-visualization`・`explore-data`・`sql-queries`・`statistical-analysis`・`validate-data`・`write-query` | https://github.com/anthropics/knowledge-work-plugins （`data/skills/<名前>`） | cda82fc853026cda5cfac488ea6d931cf5c89859 | Apache-2.0（全文は下記 8 と同じ）。本文の CONNECTORS.md と DWH 向けの MCP 接続は入れていない |
 | `hypothesis-generation`・`statistical-power` | https://github.com/K-Dense-AI/scientific-agent-skills （`skills/<名前>`） | e4e38c16181e688f379e7fbe287a9fae882b447d | MIT（下記 10） |
 | `data-scientist` | https://github.com/borghei/Claude-Skills （`data-analytics/<名前>`） | 8af464db1719d78007b18bb60079f805ab857739 | MIT + Commons Clause（下記 11。この skill の価値が大部分を占める製品やサービスの販売は禁止） |
-| `add-python-package`・`audit-ml-pipeline`・`build-ml-pipeline`・`choose-python-library`・`evaluate-ml-pipeline`・`explore-ml-data`・`export-ml-notebook`・`export-ml-project`・`export-ml-site`・`frame-ml-problem`・`manage-ml-backlog`・`model-ml-pipeline`・`persist-ml-git`・`plot-ml-figure`・`research-ml-practice`・`review-ml-choices`・`review-ml-experiment`・`search-ml-literature`・`setup-git`・`setup-ml-project`・`setup-python-env`・`setup-workspace`・`shape-user-idea`・`smoke-test-ml-pipeline`・`sync-ml-reports`・`triage-ml-task` | https://github.com/probabl-ai/skills （`skills/<名前>`） | 23ebe6567637f81c4130fd962ad2d2fca0bf2260 | BSD-3-Clause（下記 12） |
 | `error-discovery`・`eval-audit`・`validate-evaluator` | https://github.com/ai-evals-course/evals-skills （`skills/<名前>`） | 80d5f7b0127c7572ed9e9339937adbfd7240ffeb | Apache-2.0（全文は下記 8 と同じ） |
 
 `sickn33/agentic-awesome-skills` は、独自の文書（コード以外の文章）に CC BY 4.0 を適用すると同リポジトリの `LICENSE-CONTENT` で述べています。`ai-engineer` の `SKILL.md` に CC BY 4.0 の表記そのものは含まれていません。出典のリポジトリ名と版は `SKILL.md` の `metadata.github-repo` と `metadata.github-pinned` に残してあり、帰属表示はこの文書でも行います。
@@ -499,34 +498,3 @@ PLAIN LANGUAGE SUMMARY (not a legal substitute):
   You MUST:
     - Include this license in any copies or distributions
     - Give attribution to the original project
-
-## 12. probabl-ai/skills
-
-BSD 3-Clause License
-
-Copyright (c) 2026, :probabl.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its
-   contributors may be used to endorse or promote products derived from
-   this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
