@@ -15,6 +15,7 @@ import {
 import { generateChapterIllustration } from "./api-story-illustration";
 import { generateChapterComic, startChapterVideo } from "./api-story-media";
 import {
+  handleChapterDelete,
   handleChapterReorder,
   handleStoriesPost,
   handleStoryDelete,
@@ -86,6 +87,20 @@ describe("ストーリーの削除", () => {
     expect((await handleStoryDelete("s2")).status).toBe(404);
     expect(removed).toEqual([]);
     expect(await count("SELECT COUNT(*) AS n FROM v2_story WHERE id = 's2'")).toBe(1);
+  });
+});
+
+describe("章の削除", () => {
+  it("挿絵・4コマ・クリップの実体を消してから章の行を消す", async () => {
+    expect((await handleChapterDelete("s1", "c1")).status).toBe(200);
+    expect(removed.sort()).toEqual(["images/a.png", "images/b.png", "videos/c.mp4"]);
+    expect(await count("SELECT COUNT(*) AS n FROM v2_chapter WHERE id = 'c1'")).toBe(0);
+  });
+
+  it("実体を消せない時は、章を残して失敗を返す", async () => {
+    bucketFails = true;
+    expect((await handleChapterDelete("s1", "c1")).status).toBe(500);
+    expect(await count("SELECT COUNT(*) AS n FROM v2_chapter WHERE id = 'c1'")).toBe(1);
   });
 });
 

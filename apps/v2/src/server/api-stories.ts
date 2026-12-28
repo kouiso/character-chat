@@ -161,6 +161,13 @@ export const handleStoryPut = async (storyId: string, request: Request): Promise
   return json(200, { ok: true });
 };
 
+type ChapterMediaKeyRow = Pick<ChapterRow, "imageKey" | "comicKeys" | "videoKey">;
+
+const mediaKeysFromRows = (rows: ChapterMediaKeyRow[]): string[] =>
+  rows
+    .flatMap((row) => [row.imageKey, row.videoKey, ...parseComicKeys(row.comicKeys)])
+    .filter((key): key is string => Boolean(key));
+
 // 章の挿絵・4コマ・クリップの R2 キー。行を消すと辿れなくなるので先に集める
 const storyMediaKeys = async (db: D1Database, storyId: string): Promise<string[]> => {
   const { results } = await db
@@ -168,10 +175,18 @@ const storyMediaKeys = async (db: D1Database, storyId: string): Promise<string[]
       "SELECT image_key AS imageKey, comic_keys AS comicKeys, video_key AS videoKey FROM v2_chapter WHERE story_id = ?",
     )
     .bind(storyId)
-    .all<Pick<ChapterRow, "imageKey" | "comicKeys" | "videoKey">>();
-  return results
-    .flatMap((row) => [row.imageKey, row.videoKey, ...parseComicKeys(row.comicKeys)])
-    .filter((key): key is string => Boolean(key));
+    .all<ChapterMediaKeyRow>();
+  return mediaKeysFromRows(results);
+};
+
+const chapterMediaKeys = async (db: D1Database, chapterId: string): Promise<string[]> => {
+  const row = await db
+    .prepare(
+      "SELECT image_key AS imageKey, comic_keys AS comicKeys, video_key AS videoKey FROM v2_chapter WHERE id = ?",
+    )
+    .bind(chapterId)
+    .first<ChapterMediaKeyRow>();
+  return mediaKeysFromRows(row ? [row] : []);
 };
 
 export const handleStoryDelete = async (storyId: string): Promise<Response> => {
@@ -292,6 +307,13 @@ export const handleChapterDelete = async (
   const { env } = await getPlatform();
   if (!(await ownsChapter(env.DB, storyId, chapterId)))
     return json(404, { error: "chapter_not_found" });
+  // 章単位の削除でも実体を残さない。消せんうちは行を残してやり直せるようにする
+  const r2Keys = await chapterMediaKeys(env.DB, chapterId);
+  const removed = await deleteExternalCopies(env, { memories: [], r2Keys }).then(
+    () => true,
+    () => false,
+  );
+  if (!removed) return json(500, { error: "chapter_media_delete_failed" });
   await env.DB.prepare("DELETE FROM v2_chapter WHERE id = ?").bind(chapterId).run();
   await repackChapterOrd(env.DB, storyId);
   return json(200, { ok: true });
@@ -312,7 +334,11 @@ export const handleChapterReorder = async (
     .all<{ id: string }>();
   const valid = new Set(results.map((r) => r.id));
   // 送られてきた ids は当該ストーリーの章集合と完全一致のみ受理（部分集合だと欠番化する）。
-  if (parsed.data.ids.length !== valid.size || parsed.data.ids.some((id) => !valid.has(id)))
+  if (
+    parsed.data.ids.length !== valid.size ||
+    new Set(parsed.data.ids).size !== valid.size ||
+    parsed.data.ids.some((id) => !valid.has(id))
+  )
     return json(400, { error: "invalid_ids" });
   // 途中で落ちて順番が半端に残らんよう、まとめて書く
   await env.DB.batch(
