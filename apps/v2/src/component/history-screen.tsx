@@ -76,7 +76,7 @@ const SearchBar = ({ value, onChange }: { value: string; onChange: (value: strin
 export const HistoryScreen = ({ now }: { now?: number }) => {
   // 開いている間は同じ日で束ねる
   const [openedAt] = useState(() => now ?? Date.now());
-  const { items, failed, reload } = useHistoryList();
+  const { items, failed, reload, removeDeleted } = useHistoryList();
   const [value, setValue] = useState("");
   const query = value.trim();
   const { search, retry } = useHistorySearch(query, items);
@@ -152,7 +152,17 @@ export const HistoryScreen = ({ now }: { now?: number }) => {
           )}
         </>
       )}
-      {sheet && <HistorySheet target={sheet} onClose={() => setSheet(null)} onChanged={reload} />}
+      {sheet && (
+        <HistorySheet
+          target={sheet}
+          onClose={() => setSheet(null)}
+          onChanged={reload}
+          onDeleted={(deleted) => {
+            removeDeleted(deleted);
+            reload();
+          }}
+        />
+      )}
     </div>
   );
 };

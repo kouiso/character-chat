@@ -228,6 +228,24 @@ describe("履歴", () => {
     });
   });
 
+  it("会話を消した後の取り直しが失敗した時: 消えた行は一覧へ戻さない", async () => {
+    mount();
+    expect(
+      await screen.findByRole("link", { name: "さくら「閉店まぎわのカフェで」のつづきを話す" }),
+    ).toBeInTheDocument();
+    list = { status: 500 };
+    fireEvent.click(await rowMenu());
+    fireEvent.click(screen.getByRole("button", { name: "会話を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    await waitFor(() => expect(listCalls()).toBe(2));
+    expect(
+      screen.queryByRole("link", { name: "さくら「閉店まぎわのカフェで」のつづきを話す" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "ひなた・さくら「夜勤明けの朝ごはん」のつづきを話す" }),
+    ).toBeInTheDocument();
+  });
+
   it("右上の「…」を押した時: 履歴をすべて削除を出す", async () => {
     mount();
     fireEvent.click(await screen.findByRole("button", { name: "もっと（履歴をすべて削除）" }));

@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { conversationDisplayTitle } from "../lib/conversation-meta";
 import { HISTORY_QUERY_MAX } from "../lib/history-limit";
-import { messageLayers } from "../lib/message-layers";
+import { messageLayers, RESPONSE_TAGS } from "../lib/message-layers";
 
 import { crossSiteError } from "./cross-origin";
 import { LOCAL_USER_ID } from "./identity";
@@ -105,13 +105,21 @@ const listItems = async (d1: D1Database): Promise<HistoryItem[]> => {
 
 type MatchRow = { id: string; content: string; at: number };
 
-// 1 会話につき新しい方から数件だけ取る（札の名前にだけ当たった発言を後で飛ばせるように）。
+// 検索を制御の札の名前へ当てない。札だけの当たりが新しい方の枠を使い切ると、
+// その後ろにある本当の当たりまで落ちる
+const visibleContentSql = (column: string) =>
+  RESPONSE_TAGS.reduce(
+    (expression, tag) => `replace(replace(${expression}, '<${tag}>', ''), '</${tag}>', '')`,
+    column,
+  );
+
+// 1 会話につき新しい方から数件だけ取る（1 会話 1 件の抜き書きに足りるように）。
 // LIKE は D1 の上限（50 バイト）で日本語 17 字から落ちるので instr を使う
 const matchSql = (table: string, key: string, owner: string, extra: string) =>
   `SELECT id, content, at FROM (SELECT m.${key} AS id, m.content AS content, m.created_at AS at, ` +
   `row_number() OVER (PARTITION BY m.${key} ORDER BY m.turn DESC) AS n FROM ${table} m ` +
   `JOIN ${owner} o ON o.id = m.${key} WHERE o.user_id = ?1 ${extra} ` +
-  "AND instr(lower(m.content), lower(?2)) > 0) WHERE n <= 5 ORDER BY at DESC";
+  `AND instr(lower(${visibleContentSql("m.content")}), lower(?2)) > 0) WHERE n <= 5 ORDER BY at DESC`;
 
 const searchBody = async (d1: D1Database, query: string): Promise<HistoryHit[]> => {
   const statements = [

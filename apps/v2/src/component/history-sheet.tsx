@@ -9,6 +9,7 @@ import { GroupDeleteSheet } from "./group-delete-sheet";
 import { TalkSheet } from "./talk-sheet";
 import { ConversationNameForm } from "./talk-conversation-forms";
 
+import type { HistoryDeletion } from "../hook/use-history";
 import type { HistoryItem } from "../server/api-history";
 
 import "./talk-screen.css";
@@ -39,11 +40,11 @@ const DeleteItem = ({ label, onClick }: { label: string; onClick: () => void }) 
 const RowSheet = ({
   item,
   onClose,
-  onChanged,
+  onDeleted,
 }: {
   item: HistoryItem;
   onClose: () => void;
-  onChanged: () => void;
+  onDeleted: (deleted: HistoryDeletion) => void;
 }) => {
   const [step, setStep] = useState<"menu" | "rename" | "delete">("menu");
 
@@ -54,7 +55,7 @@ const RowSheet = ({
         title={item.title}
         onDone={() => {
           onClose();
-          onChanged();
+          onDeleted({ kind: "row", item });
         }}
         onClose={onClose}
       />
@@ -66,7 +67,7 @@ const RowSheet = ({
         onDone={() => {
           onClose();
           showToast({ text: "会話を削除しました" });
-          onChanged();
+          onDeleted({ kind: "row", item });
         }}
         onClose={onClose}
       />
@@ -103,7 +104,15 @@ const RowSheet = ({
   );
 };
 
-const AllSheet = ({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) => {
+const AllSheet = ({
+  onClose,
+  onChanged,
+  onDeleted,
+}: {
+  onClose: () => void;
+  onChanged: () => void;
+  onDeleted: (deleted: HistoryDeletion) => void;
+}) => {
   const [confirming, setConfirming] = useState(false);
   if (confirming) {
     return (
@@ -112,7 +121,7 @@ const AllSheet = ({ onClose, onChanged }: { onClose: () => void; onChanged: () =
         onDone={() => {
           onClose();
           showToast({ text: "会話を削除しました" });
-          onChanged();
+          onDeleted({ kind: "all" });
         }}
         onClose={() => {
           onClose();
@@ -135,13 +144,15 @@ export const HistorySheet = ({
   target,
   onClose,
   onChanged,
+  onDeleted,
 }: {
   target: HistorySheetTarget;
   onClose: () => void;
   onChanged: () => void;
+  onDeleted: (deleted: HistoryDeletion) => void;
 }) =>
   target.kind === "all" ? (
-    <AllSheet onClose={onClose} onChanged={onChanged} />
+    <AllSheet onClose={onClose} onChanged={onChanged} onDeleted={onDeleted} />
   ) : (
-    <RowSheet item={target.item} onClose={onClose} onChanged={onChanged} />
+    <RowSheet item={target.item} onClose={onClose} onDeleted={onDeleted} />
   );

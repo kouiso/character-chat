@@ -8,6 +8,8 @@ import type { HistoryHit, HistoryItem } from "../server/api-history";
 // 打っている途中の 1 字ごとに本文を探しに行かない
 const SEARCH_DELAY_MS = 250;
 
+export type HistoryDeletion = { kind: "row"; item: HistoryItem } | { kind: "all" };
+
 export const useHistoryList = () => {
   const [items, setItems] = useState<HistoryItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -33,8 +35,19 @@ export const useHistoryList = () => {
     return subscribeConversationMetaSaved(reload);
   }, [reload]);
 
+  // 消えた行だけは手元から先に外す。取り直しが電波で落ちても、無い会話を開かせない
+  const removeDeleted = useCallback((deleted: HistoryDeletion) => {
+    setItems((current) => {
+      if (current === null) return current;
+      if (deleted.kind === "all") return current.filter((item) => item.kind !== "chat");
+      return current.filter(
+        (item) => !(item.kind === deleted.item.kind && item.id === deleted.item.id),
+      );
+    });
+  }, []);
+
   // 一覧が出ている時の取り直しの失敗では、出ている中身を消さない
-  return { items, failed: failed && items === null, reload };
+  return { items, failed: failed && items === null, reload, removeDeleted };
 };
 
 export type HistorySearch =
