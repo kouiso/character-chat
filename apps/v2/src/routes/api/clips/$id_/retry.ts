@@ -6,7 +6,7 @@ import { handleClipRetryRequest } from "../../../../server/api-clip-action";
 export const Route = createFileRoute("/api/clips/$id_/retry")({
   server: {
     handlers: {
-      POST: ({ params }) => handleClipRetryRequest(params.id),
+      POST: ({ params, request }) => handleClipRetryRequest(params.id, request),
     },
   },
 });

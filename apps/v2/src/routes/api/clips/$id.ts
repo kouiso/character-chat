@@ -8,7 +8,7 @@ export const Route = createFileRoute("/api/clips/$id")({
   server: {
     handlers: {
       GET: ({ params }) => handleClipStatusRequest(params.id),
-      DELETE: ({ params }) => handleClipDeleteRequest(params.id),
+      DELETE: ({ params, request }) => handleClipDeleteRequest(params.id, request),
     },
   },
 });

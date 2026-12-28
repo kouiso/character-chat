@@ -4,11 +4,13 @@ import { z } from "zod";
 export class ClipRequestError extends Error {
   readonly status: number;
   readonly code: string | undefined;
+  readonly clipId: string | undefined;
 
-  constructor(status: number, code?: string) {
+  constructor(status: number, code?: string, clipId?: string) {
     super(`clip request failed: ${status}`);
     this.status = status;
     this.code = code;
+    this.clipId = clipId;
   }
 }
 
@@ -23,7 +25,7 @@ const request = async (url: string, init?: RequestInit) => {
   const response = await fetch(url, init);
   const parsed = bodySchema.safeParse(await response.json().catch(() => null));
   const body = parsed.success ? parsed.data : {};
-  if (!response.ok) throw new ClipRequestError(response.status, body.code);
+  if (!response.ok) throw new ClipRequestError(response.status, body.code, body.clipId);
   return body;
 };
 

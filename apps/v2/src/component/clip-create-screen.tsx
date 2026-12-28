@@ -40,6 +40,13 @@ const failureOf = (error: unknown): Failure => {
   return !navigator.onLine || error instanceof TypeError ? "offline" : "failed";
 };
 
+const rememberStartFailure = (error: unknown, remember: (clipId: string) => void): void => {
+  if (error instanceof ClipRequestError && error.clipId) remember(error.clipId);
+};
+
+const listReadyFor = (accepted: boolean, phase: Exclude<Phase, { kind: "form" }>): boolean =>
+  accepted || phase.kind === "done";
+
 // 選ぶ札は名前の後ろ（下の名前）だけ。板の 5 列に収める
 const ClipHeader = () => <SubHeader title="クリップをつくる" back="/create" />;
 
@@ -199,12 +206,23 @@ const Subject = ({
   </div>
 );
 
-const ToList = ({ primary }: { primary?: boolean }) => (
-  <Link to="/clips" className={primary ? "v2-make-primary v2-clip-grow" : "v2-make-surface-button"}>
-    <span>一覧へ</span>
-    <ArrowIcon size={primary ? 20 : 18} />
-  </Link>
-);
+const ToList = ({ primary, disabled }: { primary?: boolean; disabled?: boolean }) => {
+  const className = primary ? "v2-make-primary v2-clip-grow" : "v2-make-surface-button";
+  if (disabled) {
+    return (
+      <button type="button" disabled className={className}>
+        <span>一覧へ</span>
+        <ArrowIcon size={primary ? 20 : 18} />
+      </button>
+    );
+  }
+  return (
+    <Link to="/clips" className={className}>
+      <span>一覧へ</span>
+      <ArrowIcon size={primary ? 20 : 18} />
+    </Link>
+  );
+};
 
 const Making = ({ since, onStop }: { since: number; onStop: () => void }) => {
   const elapsedMs = useElapsed(since);
@@ -235,6 +253,7 @@ const ClipProgressView = ({
   onStop,
   onRestart,
   onAgain,
+  listReady,
 }: {
   character: CharacterListItem;
   imageUrl: string | undefined;
@@ -243,6 +262,7 @@ const ClipProgressView = ({
   onStop: () => void;
   onRestart: () => void;
   onAgain: () => void;
+  listReady: boolean;
 }) => (
   <main className="v2-make">
     <ClipHeader />
@@ -270,7 +290,7 @@ const ClipProgressView = ({
           <ToList primary />
         </div>
       ) : (
-        <ToList />
+        <ToList disabled={!listReady} />
       )}
     </div>
   </main>
@@ -334,6 +354,8 @@ export const ClipCreateScreen = ({ characters }: { characters: CharacterListItem
   const failedId = useRef<string | null>(null);
   // 描き直しの前の二度押しは state では防げない
   const starting = useRef(false);
+  // 受付の応答が返るまでは一覧に行が無い。空の一覧へ先に出さない
+  const [accepted, setAccepted] = useState(false);
   const character = characters.find((item) => item.id === characterId);
   const image = images?.find((item) => item.imageGenerationId === imageId);
 
@@ -391,6 +413,7 @@ export const ClipCreateScreen = ({ characters }: { characters: CharacterListItem
     const since = Date.now();
     current.current = run;
     setFailure(null);
+    setAccepted(false);
     setPhase({ kind: "busy", clipId: null, since });
     void startClip({
       characterId,
@@ -398,6 +421,8 @@ export const ClipCreateScreen = ({ characters }: { characters: CharacterListItem
       instruction: instruction.trim() || undefined,
     })
       .then(async (clipId) => {
+        // 止めた回のあとに次の生成を始めている時は、前の受付で次の「一覧へ」を開かない
+        if (current.current === run) setAccepted(true);
         const previous = failedId.current;
         failedId.current = null;
         if (previous) void postClipAction(previous, "dismiss").catch(() => {});
@@ -409,6 +434,9 @@ export const ClipCreateScreen = ({ characters }: { characters: CharacterListItem
       })
       .catch((error: unknown) => {
         if (current.current !== run || run.stopped) return;
+        rememberStartFailure(error, (clipId) => {
+          failedId.current = clipId;
+        });
         setFailure(failureOf(error));
         setPhase({ kind: "form" });
       });
@@ -432,6 +460,7 @@ export const ClipCreateScreen = ({ characters }: { characters: CharacterListItem
         phase={phase}
         onStop={stop}
         onRestart={start}
+        listReady={listReadyFor(accepted, phase)}
         onAgain={() => {
           current.current = null;
           setPhase({ kind: "form" });

@@ -6,7 +6,7 @@ import { handleClipCancelRequest } from "../../../../server/api-clip-action";
 export const Route = createFileRoute("/api/clips/$id_/cancel")({
   server: {
     handlers: {
-      POST: ({ params }) => handleClipCancelRequest(params.id),
+      POST: ({ params, request }) => handleClipCancelRequest(params.id, request),
     },
   },
 });

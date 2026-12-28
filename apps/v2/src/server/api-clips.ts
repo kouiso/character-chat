@@ -6,8 +6,14 @@ import { z } from "zod";
 import { ImageGenerationError } from "./image-generation";
 import { LOCAL_USER_ID } from "./identity";
 import { getPlatform } from "./platform";
-import { ClipSourceMissingError, pollClipGeneration, startClipGeneration } from "./clip-generation";
+import {
+  ClipGenerationFailedError,
+  ClipSourceMissingError,
+  pollClipGeneration,
+  startClipGeneration,
+} from "./clip-generation";
 import { readInstruction, type StoredInstruction } from "./clip-instruction";
+import { crossOriginError, crossSiteError } from "./cross-origin";
 
 const json = (status: number, body: Record<string, unknown>): Response =>
   Response.json(body, { status });
@@ -15,6 +21,9 @@ const json = (status: number, body: Record<string, unknown>): Response =>
 export const clipErrorResponse = (error: unknown): Response => {
   if (error instanceof ClipSourceMissingError) {
     return json(error.status, { message: error.message, code: "source_missing" });
+  }
+  if (error instanceof ClipGenerationFailedError) {
+    return json(error.status, { message: error.message, clipId: error.clipId });
   }
   if (error instanceof ImageGenerationError) {
     return json(error.status, { message: error.message });
@@ -119,6 +128,8 @@ const startSchema = z.object({
 
 // POST /api/clips — クリップ生成の登録。完了までは数分掛かるので id を返し GET でポーリング。
 export const handleClipStartRequest = async (request: Request): Promise<Response> => {
+  const requestError = crossOriginError(request) ?? crossSiteError(request);
+  if (requestError) return requestError;
   const parsed = startSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return json(400, { message: "characterIdとimageGenerationIdを指定してください。" });
@@ -150,7 +161,12 @@ export const handleClipStatusRequest = async (clipId: string): Promise<Response>
 };
 
 // POST /api/clips/:id/play — 再生数を1足す。自分のクリップだけ加算可。
-export const handleClipPlayRequest = async (clipId: string): Promise<Response> => {
+export const handleClipPlayRequest = async (
+  clipId: string,
+  request: Request,
+): Promise<Response> => {
+  const requestError = crossOriginError(request) ?? crossSiteError(request);
+  if (requestError) return requestError;
   const { env } = await getPlatform();
   const updated = await env.DB.prepare(
     "UPDATE v2_clip SET play_count = play_count + 1 WHERE id = ? AND user_id = ? AND status = 'ok'",

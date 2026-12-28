@@ -35,6 +35,16 @@ export class ClipSourceMissingError extends ImageGenerationError {
   }
 }
 
+// 起動に失敗した時も失敗の行は残す。画面が後でその知らせを閉じられるよう、
+// 応答へ行の id を載せるための区別
+export class ClipGenerationFailedError extends ImageGenerationError {
+  readonly clipId: string;
+  constructor(clipId: string) {
+    super("動画を生成できませんでした。", 502);
+    this.clipId = clipId;
+  }
+}
+
 // 中止・削除・別の画面の問い合わせが先に決着を付けた行は、後から来た結果で書き換えない
 const STILL_RUNNING = "status IN ('queued','processing') AND canceled_at IS NULL";
 
@@ -141,7 +151,7 @@ export const startClipGeneration = async (input: {
       status: "failed",
       failureReason: reason,
     });
-    throw new ImageGenerationError("動画を生成できませんでした。", 502);
+    throw new ClipGenerationFailedError(clipId);
   };
 
   const fetchImpl = input.fetchImpl ?? fetch;

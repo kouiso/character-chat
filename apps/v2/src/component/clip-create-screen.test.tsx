@@ -169,19 +169,23 @@ describe("クリップをつくる", () => {
     await submit();
     press("クリップをつくるのを止める");
     expect(screen.getByText("つくるのを止めました")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "一覧へ" })).toBeDisabled();
     await act(async () => release());
     await waitFor(() => expect(calls).toContain("POST /api/clips/k1/cancel"));
+    expect(screen.getByRole("link", { name: "一覧へ" })).toBeInTheDocument();
   });
 
-  it("つくれなかった時: 入れた内容を残し、もう一度でつくる", async () => {
-    replies["POST /api/clips"] = { status: 502, body: {} };
+  it("つくれなかった時: 入れた内容を残し、もう一度でつくって前の失敗を閉じる", async () => {
+    replies["POST /api/clips"] = { status: 502, body: { clipId: "bad1" } };
     await show();
     await submit();
     expect(await screen.findByRole("alert")).toHaveTextContent("クリップをつくれませんでした。");
     expect(screen.getByText("入れた内容は残っています。")).toBeInTheDocument();
     expect(screen.getByLabelText("動きの指定（任意）")).toHaveValue("手を振る");
+    replies["POST /api/clips"] = { body: { clipId: "k1", status: "processing" } };
     press("もう一度");
     await waitFor(() => expect(posts()).toHaveLength(2));
+    await waitFor(() => expect(calls).toContain("POST /api/clips/bad1/dismiss"));
   });
 
   it("オフラインでつくれなかった時: つながったら作れる事を出す", async () => {

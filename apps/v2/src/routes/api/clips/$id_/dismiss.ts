@@ -6,7 +6,7 @@ import { handleClipDismissRequest } from "../../../../server/api-clip-action";
 export const Route = createFileRoute("/api/clips/$id_/dismiss")({
   server: {
     handlers: {
-      POST: ({ params }) => handleClipDismissRequest(params.id),
+      POST: ({ params, request }) => handleClipDismissRequest(params.id, request),
     },
   },
 });
