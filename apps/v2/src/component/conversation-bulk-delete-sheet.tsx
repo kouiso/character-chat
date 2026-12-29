@@ -53,11 +53,7 @@ const readFailedIds = (url: string, acrossScopes: boolean): string[] => {
     .map(([id]) => id);
 };
 
-const writeFailedIds = (
-  url: string,
-  attemptedIds: string[],
-  failedIds: string[],
-): void => {
+const writeFailedIds = (url: string, attemptedIds: string[], failedIds: string[]): void => {
   try {
     const store = readStore();
     const originalUrlById = new Map(Object.entries(store));
