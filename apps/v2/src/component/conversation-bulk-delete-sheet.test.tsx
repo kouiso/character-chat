@@ -98,9 +98,44 @@ describe("ConversationBulkDeleteSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "すべて削除する" }));
     await waitFor(() => expect(secondDone).toHaveBeenCalled());
     expect(String(fetchMock.mock.calls[0]?.[1]?.body)).toContain('"retry":["v2"]');
-    expect(
-      sessionStorage.getItem("v2:bulk-delete-failed:/api/characters/c1/conversations"),
-    ).toBeNull();
+    expect(sessionStorage.getItem("v2:bulk-delete-failed")).toBeNull();
+  });
+
+  it("この子の削除で残った id は、履歴の全消しでもやり直しへ渡す", async () => {
+    stubResults({ deleted: 1, failed: ["v2"], pending: 0 });
+    const first = render(
+      <ConversationBulkDeleteSheet scope={child} onDone={vi.fn()} onClose={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "すべて削除する" }));
+    await screen.findByRole("alert");
+    first.unmount();
+
+    const fetchMock = stubResults({ deleted: 1, failed: [], pending: 0 });
+    const allDone = vi.fn();
+    render(
+      <ConversationBulkDeleteSheet scope={{ kind: "all" }} onDone={allDone} onClose={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "すべて削除する" }));
+    await waitFor(() => expect(allDone).toHaveBeenCalled());
+    expect(String(fetchMock.mock.calls[0]?.[1]?.body)).toContain('"retry":["v2"]');
+    expect(sessionStorage.getItem("v2:bulk-delete-failed")).toBeNull();
+  });
+
+  it("この子のやり直しには、ほかの口で残った id を混ぜない", async () => {
+    sessionStorage.setItem(
+      "v2:bulk-delete-failed",
+      JSON.stringify({
+        other: "/api/characters/c2/conversations",
+      }),
+    );
+    stubResults({ deleted: 1, failed: [], pending: 0 });
+    render(<ConversationBulkDeleteSheet scope={child} onDone={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "すべて削除する" }));
+    await waitFor(() =>
+      expect(sessionStorage.getItem("v2:bulk-delete-failed")).toBe(
+        JSON.stringify({ other: "/api/characters/c2/conversations" }),
+      ),
+    );
   });
 });
 
