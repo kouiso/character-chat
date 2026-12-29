@@ -122,9 +122,7 @@
 
 .v2-call-mark-dot[data-live="true"] {
   background: var(--color-peach);
-  box-shadow:
-    0 0 0 4px rgba(255, 170, 125, 0.16),
-    0 0 10px rgba(255, 170, 125, 0.6);
+  box-shadow: var(--shadow-live-dot);
 }
 
 .v2-call-mark-wait {
@@ -235,6 +233,11 @@
   line-height: var(--text-row-line);
   font-weight: 700;
   letter-spacing: var(--text-tracking-strong);
+}
+
+/* 印の無いボタンは左右を同じにする（板の「続ける」）。 */
+.v2-call-side[data-plain="true"] {
+  padding: 0 var(--space-5);
 }
 
 .v2-call-side[aria-pressed="false"] {

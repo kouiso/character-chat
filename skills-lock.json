@@ -1,12 +1,82 @@
 {
   "version": 2,
   "skills": {
+    "analyze": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/analyze/SKILL.md",
+      "computedHash": "e2357b25219372781f4ade269f1548c7f95c51ca57e1955a8640a7a0cd56b39c"
+    },
+    "build-dashboard": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/build-dashboard/SKILL.md",
+      "computedHash": "e37e26000f4642eac60fcaf689cea136dfead1be7719cbb138639c3f6c42dfd7"
+    },
+    "create-viz": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/create-viz/SKILL.md",
+      "computedHash": "5fb839a14d8a38d2516fcfc749026cf80c2ec04526754f9059f280f29e926707"
+    },
+    "data-context-extractor": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/data-context-extractor/SKILL.md",
+      "computedHash": "12def1688b911e63324761d526d8da588fb64959e61f0a94da76db5ec8c3cbd3"
+    },
+    "data-scientist": {
+      "source": "borghei/Claude-Skills",
+      "commit": "8af464db1719d78007b18bb60079f805ab857739",
+      "sourceType": "github",
+      "skillPath": "data-analytics/data-scientist/SKILL.md",
+      "computedHash": "08a545ddc92508fd4c95ade653a8f2734744540665f84c0be18490856f825d0e"
+    },
+    "data-visualization": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/data-visualization/SKILL.md",
+      "computedHash": "2d313aa0dc3624db43c11139b10cb2e3e7a264fae1a687ad097d3d0a2fad016b"
+    },
+    "error-discovery": {
+      "source": "ai-evals-course/evals-skills",
+      "commit": "80d5f7b0127c7572ed9e9339937adbfd7240ffeb",
+      "sourceType": "github",
+      "skillPath": "skills/error-discovery/SKILL.md",
+      "computedHash": "4fc622aea4e3f4a366dc8626d0bf84b24b1b43f6bc3a422cfa5110f1628fcf40"
+    },
+    "eval-audit": {
+      "source": "ai-evals-course/evals-skills",
+      "commit": "80d5f7b0127c7572ed9e9339937adbfd7240ffeb",
+      "sourceType": "github",
+      "skillPath": "skills/eval-audit/SKILL.md",
+      "computedHash": "0c434322783f198e95320f9997c17582bb7d31a12703b7fe260c20529ab7a95a"
+    },
+    "explore-data": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/explore-data/SKILL.md",
+      "computedHash": "d70b247b5675b4bcd7f3c2921f0d4b230f967288ad7c4e66fe553ea682a8ab2f"
+    },
     "hybrid-search-implementation": {
       "source": "wshobson/agents",
       "commit": "c96b5f6552dba32e4492307493ee613581430715",
       "sourceType": "github",
       "skillPath": "plugins/llm-application-dev/skills/hybrid-search-implementation/SKILL.md",
       "computedHash": "9c2de36a9f82940de449fa550bbad7d6be9d53b5ecd5e9f2d93c548c3fa6cfaf"
+    },
+    "hypothesis-generation": {
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "commit": "e4e38c16181e688f379e7fbe287a9fae882b447d",
+      "sourceType": "github",
+      "skillPath": "skills/hypothesis-generation/SKILL.md",
+      "computedHash": "f7175c0bcc5fbc820bc6e6e5b8e7260fcc688a99c848fed120e917784961af2c"
     },
     "prompt-engineer": {
       "source": "Jeffallan/claude-skills",
@@ -21,6 +91,48 @@
       "sourceType": "github",
       "skillPath": "plugins/llm-application-dev/skills/rag-implementation/SKILL.md",
       "computedHash": "f488cd68c88657f8e0fb6476b4b6acf0142ab4aa17ceb036f0106829a94935ab"
+    },
+    "sql-queries": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/sql-queries/SKILL.md",
+      "computedHash": "b466ccfeda5f2b46338652bf0994ff8f6938bc1743cf18d65cb6cb42f7551429"
+    },
+    "statistical-analysis": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/statistical-analysis/SKILL.md",
+      "computedHash": "4242cec3fbadc3d0621935c2d2c31546320aa8447059d529df61b7ceb7fb849d"
+    },
+    "statistical-power": {
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "commit": "e4e38c16181e688f379e7fbe287a9fae882b447d",
+      "sourceType": "github",
+      "skillPath": "skills/statistical-power/SKILL.md",
+      "computedHash": "00ea894caf662fb80b00504f8e5a60e97e973812ef9e4fa36b95d531e245b5af"
+    },
+    "validate-data": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/validate-data/SKILL.md",
+      "computedHash": "987f2eed5fcb84cc84f62f3c38636dffffe0356c8b1caa36bd152568987e25c3"
+    },
+    "validate-evaluator": {
+      "source": "ai-evals-course/evals-skills",
+      "commit": "80d5f7b0127c7572ed9e9339937adbfd7240ffeb",
+      "sourceType": "github",
+      "skillPath": "skills/validate-evaluator/SKILL.md",
+      "computedHash": "b91c80127ea44c6859e904ee6018f8af9ae2e49a23af21b8839d0ca3a5200dc3"
+    },
+    "write-query": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "sourceType": "github",
+      "skillPath": "data/skills/write-query/SKILL.md",
+      "computedHash": "61003e8fe94e9f44de8920f54dbf98c4252153e2c2ac014d7c867d69f02606c4"
     }
   }
 }

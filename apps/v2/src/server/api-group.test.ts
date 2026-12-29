@@ -29,7 +29,7 @@ describe("listGroups", () => {
 
   beforeEach(async () => {
     local = await openLocalD1();
-  }, 30000);
+  });
 
   afterEach(async () => {
     await local.dispose();
@@ -55,7 +55,7 @@ describe("loadGroupView", () => {
 
   beforeEach(async () => {
     local = await openLocalD1();
-  }, 30000);
+  });
 
   afterEach(async () => {
     await local.dispose();

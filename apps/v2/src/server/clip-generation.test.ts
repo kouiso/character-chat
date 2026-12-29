@@ -159,7 +159,7 @@ describe("クリップ生成", () => {
         NOW,
       )
       .run();
-  }, 60_000);
+  });
 
   beforeEach(async () => {
     await local.d1.prepare("DELETE FROM v2_clip WHERE user_id = 'local'").run();

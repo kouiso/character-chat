@@ -243,7 +243,7 @@ const Actions = ({
         </button>
       )}
       {view === "output_lost" && (
-        <button type="button" className="v2-call-side" onClick={onContinue}>
+        <button type="button" className="v2-call-side" data-plain="true" onClick={onContinue}>
           続ける
         </button>
       )}

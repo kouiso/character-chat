@@ -14,7 +14,6 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
-  FRESH_LOCAL_D1_TIMEOUT_MS,
   openLocalD1,
   type LocalD1,
 } from "../../../../packages/db/src/test/local-d1";
@@ -153,8 +152,8 @@ describe("character document with local D1", () => {
       tags: [],
       createdAt: 1,
     });
-    // migration を空の store へ当てるので、既定では混んだ実行機で 60s を超える
-  }, FRESH_LOCAL_D1_TIMEOUT_MS);
+    // wrangler のローカル D1 初期化は 10s を超えることがある
+  });
 
   afterAll(async () => {
     await local?.dispose();

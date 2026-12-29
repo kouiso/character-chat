@@ -36,7 +36,7 @@ beforeAll(async () => {
     )
     .bind(CONV, CHAR, CONV)
     .run();
-}, 60_000);
+});
 
 afterAll(async () => {
   await local?.dispose();

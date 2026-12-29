@@ -214,7 +214,7 @@ describe("画像→動画変換", () => {
         NOW,
       )
       .run();
-  }, 60_000);
+  });
 
   beforeEach(async () => {
     await local.d1

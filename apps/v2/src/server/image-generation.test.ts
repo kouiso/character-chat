@@ -162,7 +162,7 @@ describe("generateConversationImage", () => {
       content: "海辺を歩きながら微笑んだ。潮風が髪を揺らす。",
       createdAt: NOW,
     });
-  }, 60_000);
+  });
 
   // 共有ローカル D1 は前回 run の行が残る。対象会話の生成・画像行を毎回掃除して
   // 「最後の行」を今回のテスト生成に確定させる。
@@ -982,7 +982,7 @@ describe("generateConversationComic", () => {
       content: "浜辺を歩く。貝を拾った。波が寄せる。夕日が沈む。",
       createdAt: NOW,
     });
-  }, 60_000);
+  });
 
   beforeEach(async () => {
     await local.d1
