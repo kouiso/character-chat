@@ -200,6 +200,18 @@ const StoryRow = ({
 // 読み込み中に押した「つくる」は、一覧が出たらシートを開く
 let openWhenLoaded = false;
 
+const useCancelPendingCreateOnNavigate = () => {
+  const router = useRouter();
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", () => {
+        // 保留のまま別の画面へ移ると、次に一覧を開いた時に勝手に開く
+        openWhenLoaded = false;
+      }),
+    [router],
+  );
+};
+
 export const StoryListScreen = ({
   characters,
   stories,
@@ -306,15 +318,7 @@ export const StoryListScreen = ({
 export const StoryListLoading = () => {
   const router = useRouter();
   const slow = useSlowFlag();
-  useEffect(
-    () =>
-      router.subscribe("onBeforeNavigate", () => {
-        // 読み込み中に押した「つくる」は、この読み込みが終わった時だけ引き受ける。
-        // 保留のまま別の画面へ移ると、次に一覧を開いた時に勝手に開く
-        openWhenLoaded = false;
-      }),
-    [router],
-  );
+  useCancelPendingCreateOnNavigate();
   return (
     <main className="v2-make">
       <SubHeader title="ストーリー" back="/create" />
@@ -353,6 +357,7 @@ export const StoryListLoading = () => {
 
 export const StoryListError = () => {
   const router = useRouter();
+  useCancelPendingCreateOnNavigate();
   const offline = typeof navigator !== "undefined" && !navigator.onLine;
   return (
     <main className="v2-make">

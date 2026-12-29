@@ -32,12 +32,12 @@ const server = vi.hoisted(() => ({
 vi.mock("../server/characters", () => ({ listCharacters: async () => server.characters }));
 vi.mock("../server/stories", () => ({
   listStories: async () => {
-    if (server.fail) throw new Error("load");
     if (server.holdStories) {
       await new Promise<void>((resolve) => {
         server.releaseStories = resolve;
       });
     }
+    if (server.fail) throw new Error("load");
     return server.stories;
   },
   getStory: async () => {
@@ -275,6 +275,22 @@ describe("板 Stories", () => {
     expect(await text("つくる画面")).toBeInTheDocument();
     server.holdStories = false;
     server.releaseStories?.();
+    await act(() => router.navigate({ to: "/stories" }));
+    expect(await text("公園の記録")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "新しいストーリー" })).toBeNull();
+  });
+
+  it("読み込みが失敗した後に別の画面へ移った時も: 次の一覧では開かない", async () => {
+    server.holdStories = true;
+    const router = await show("/stories", { wait: false });
+    await click("ストーリーをつくる");
+    server.fail = true;
+    server.holdStories = false;
+    server.releaseStories?.();
+    expect(await text("ストーリーを読み込めませんでした。")).toBeInTheDocument();
+    await act(() => router.navigate({ to: "/create" }));
+    expect(await text("つくる画面")).toBeInTheDocument();
+    server.fail = false;
     await act(() => router.navigate({ to: "/stories" }));
     expect(await text("公園の記録")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "新しいストーリー" })).toBeNull();
