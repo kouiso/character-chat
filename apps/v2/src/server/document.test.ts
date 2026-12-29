@@ -13,7 +13,11 @@ import {
 } from "@v2/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
+import {
+  FRESH_LOCAL_D1_TIMEOUT_MS,
+  openLocalD1,
+  type LocalD1,
+} from "../../../../packages/db/src/test/local-d1";
 
 import {
   chunkDocumentText,
@@ -149,8 +153,8 @@ describe("character document with local D1", () => {
       tags: [],
       createdAt: 1,
     });
-    // wrangler のローカル D1 初期化は 10s を超えることがある
-  }, 60_000);
+    // migration を空の store へ当てるので、既定では混んだ実行機で 60s を超える
+  }, FRESH_LOCAL_D1_TIMEOUT_MS);
 
   afterAll(async () => {
     await local?.dispose();
