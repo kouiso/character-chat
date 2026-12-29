@@ -154,7 +154,10 @@ const show = async (path: string, options?: { wait?: boolean }) => {
   render(<RouterProvider router={router} />);
   if (options?.wait === false) {
     void router.load();
-    await act(async () => {});
+    // CI の worker が重い時は、最初の描画が 1 拍より後になる。読み込み中の試験なので、描画を待ってから返す
+    expect(
+      await screen.findByRole("status", { name: "読み込んでいます" }, { timeout: 10_000 }),
+    ).toBeInTheDocument();
     return router;
   }
   await act(() => router.load());
