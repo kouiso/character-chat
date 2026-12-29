@@ -13,10 +13,7 @@ import {
 } from "@v2/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import {
-  openLocalD1,
-  type LocalD1,
-} from "../../../../packages/db/src/test/local-d1";
+import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
 import {
   chunkDocumentText,
