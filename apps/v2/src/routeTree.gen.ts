@@ -68,7 +68,7 @@ import { Route as CharactersIdVoiceRouteImport } from './routes/characters/$id_/
 import { Route as ChatIdAlbumRouteImport } from './routes/chat/$id_/album'
 import { Route as ChatIdDocumentsRouteImport } from './routes/chat/$id_/documents'
 import { Route as ChatIdMemoryRouteImport } from './routes/chat/$id_/memory'
-import { Route as StoriesIdReadRouteImport } from './routes/stories/$id/read'
+import { Route as StoriesIdReadRouteImport } from './routes/stories/$id_/read'
 import { Route as ApiCatalogIdCommentsRouteImport } from './routes/api/catalog/$id_/comments'
 import { Route as ApiCatalogIdFollowRouteImport } from './routes/api/catalog/$id_/follow'
 import { Route as ApiCatalogIdForkRouteImport } from './routes/api/catalog/$id_/fork'
@@ -415,9 +415,9 @@ const ChatIdMemoryRoute = ChatIdMemoryRouteImport.update({
   getParentRoute: () => rootRouteImport,
 })
 const StoriesIdReadRoute = StoriesIdReadRouteImport.update({
-  id: '/read',
-  path: '/read',
-  getParentRoute: () => StoriesIdRoute,
+  id: '/stories/$id_/read',
+  path: '/stories/$id/read',
+  getParentRoute: () => rootRouteImport,
 })
 const ApiCatalogIdCommentsRoute = ApiCatalogIdCommentsRouteImport.update({
   id: '/$id_/comments',
@@ -708,7 +708,7 @@ export interface FileRoutesByFullPath {
   '/chat/$id': typeof ChatIdRoute
   '/clips/new': typeof ClipsNewRoute
   '/groups/$id': typeof GroupsIdRoute
-  '/stories/$id': typeof StoriesIdRouteWithChildren
+  '/stories/$id': typeof StoriesIdRoute
   '/groups/': typeof GroupsIndexRoute
   '/stories/': typeof StoriesIndexRoute
   '/api/admin/character-check': typeof ApiAdminCharacterCheckRoute
@@ -819,7 +819,7 @@ export interface FileRoutesByTo {
   '/chat/$id': typeof ChatIdRoute
   '/clips/new': typeof ClipsNewRoute
   '/groups/$id': typeof GroupsIdRoute
-  '/stories/$id': typeof StoriesIdRouteWithChildren
+  '/stories/$id': typeof StoriesIdRoute
   '/groups': typeof GroupsIndexRoute
   '/stories': typeof StoriesIndexRoute
   '/api/admin/character-check': typeof ApiAdminCharacterCheckRoute
@@ -931,7 +931,7 @@ export interface FileRoutesById {
   '/chat/$id': typeof ChatIdRoute
   '/clips_/new': typeof ClipsNewRoute
   '/groups/$id': typeof GroupsIdRoute
-  '/stories/$id': typeof StoriesIdRouteWithChildren
+  '/stories/$id': typeof StoriesIdRoute
   '/groups/': typeof GroupsIndexRoute
   '/stories/': typeof StoriesIndexRoute
   '/api/admin/character-check': typeof ApiAdminCharacterCheckRoute
@@ -960,7 +960,7 @@ export interface FileRoutesById {
   '/chat/$id_/album': typeof ChatIdAlbumRoute
   '/chat/$id_/documents': typeof ChatIdDocumentsRoute
   '/chat/$id_/memory': typeof ChatIdMemoryRoute
-  '/stories/$id/read': typeof StoriesIdReadRoute
+  '/stories/$id_/read': typeof StoriesIdReadRoute
   '/api/catalog/$id_/comments': typeof ApiCatalogIdCommentsRouteWithChildren
   '/api/catalog/$id_/follow': typeof ApiCatalogIdFollowRoute
   '/api/catalog/$id_/fork': typeof ApiCatalogIdForkRoute
@@ -1295,7 +1295,7 @@ export interface FileRouteTypes {
     | '/chat/$id_/album'
     | '/chat/$id_/documents'
     | '/chat/$id_/memory'
-    | '/stories/$id/read'
+    | '/stories/$id_/read'
     | '/api/catalog/$id_/comments'
     | '/api/catalog/$id_/follow'
     | '/api/catalog/$id_/fork'
@@ -1378,7 +1378,7 @@ export interface RootRouteChildren {
   ChatIdRoute: typeof ChatIdRoute
   ClipsNewRoute: typeof ClipsNewRoute
   GroupsIdRoute: typeof GroupsIdRoute
-  StoriesIdRoute: typeof StoriesIdRouteWithChildren
+  StoriesIdRoute: typeof StoriesIdRoute
   GroupsIndexRoute: typeof GroupsIndexRoute
   StoriesIndexRoute: typeof StoriesIndexRoute
   ApiAdminCharacterCheckRoute: typeof ApiAdminCharacterCheckRoute
@@ -1400,6 +1400,7 @@ export interface RootRouteChildren {
   ChatIdAlbumRoute: typeof ChatIdAlbumRoute
   ChatIdDocumentsRoute: typeof ChatIdDocumentsRoute
   ChatIdMemoryRoute: typeof ChatIdMemoryRoute
+  StoriesIdReadRoute: typeof StoriesIdReadRoute
   ApiChatIdBranchRoute: typeof ApiChatIdBranchRoute
   ApiChatIdBranchOptionsRoute: typeof ApiChatIdBranchOptionsRoute
   ApiChatIdComicRoute: typeof ApiChatIdComicRoute
@@ -1834,12 +1835,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatIdMemoryRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/stories/$id/read': {
-      id: '/stories/$id/read'
-      path: '/read'
+    '/stories/$id_/read': {
+      id: '/stories/$id_/read'
+      path: '/stories/$id/read'
       fullPath: '/stories/$id/read'
       preLoaderRoute: typeof StoriesIdReadRouteImport
-      parentRoute: typeof StoriesIdRoute
+      parentRoute: typeof rootRouteImport
     }
     '/api/catalog/$id_/comments': {
       id: '/api/catalog/$id_/comments'
@@ -2403,18 +2404,6 @@ const ApiStoriesRouteWithChildren = ApiStoriesRoute._addFileChildren(
   ApiStoriesRouteChildren,
 )
 
-interface StoriesIdRouteChildren {
-  StoriesIdReadRoute: typeof StoriesIdReadRoute
-}
-
-const StoriesIdRouteChildren: StoriesIdRouteChildren = {
-  StoriesIdReadRoute: StoriesIdReadRoute,
-}
-
-const StoriesIdRouteWithChildren = StoriesIdRoute._addFileChildren(
-  StoriesIdRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AlbumRoute: AlbumRoute,
@@ -2446,7 +2435,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChatIdRoute: ChatIdRoute,
   ClipsNewRoute: ClipsNewRoute,
   GroupsIdRoute: GroupsIdRoute,
-  StoriesIdRoute: StoriesIdRouteWithChildren,
+  StoriesIdRoute: StoriesIdRoute,
   GroupsIndexRoute: GroupsIndexRoute,
   StoriesIndexRoute: StoriesIndexRoute,
   ApiAdminCharacterCheckRoute: ApiAdminCharacterCheckRoute,
@@ -2468,6 +2457,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChatIdAlbumRoute: ChatIdAlbumRoute,
   ChatIdDocumentsRoute: ChatIdDocumentsRoute,
   ChatIdMemoryRoute: ChatIdMemoryRoute,
+  StoriesIdReadRoute: StoriesIdReadRoute,
   ApiChatIdBranchRoute: ApiChatIdBranchRoute,
   ApiChatIdBranchOptionsRoute: ApiChatIdBranchOptionsRoute,
   ApiChatIdComicRoute: ApiChatIdComicRoute,
