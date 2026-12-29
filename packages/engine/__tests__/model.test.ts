@@ -285,7 +285,15 @@ describe("推論モデルの effort 指定", () => {
     ]);
   });
 
-  it.each(["openai/gpt-6-astra", "openai/gpt-6-luna-pro"])(
+  it.each(["openai/gpt-6-sol", "openai/gpt-6-luna-2026-10-01", "openai/gpt-6-luna:batch"])(
+    "推論を切れる gpt-6 系 %s は effort=none にする",
+    (model) => {
+      const [candidate] = createModelChain({ OPENROUTER_API_KEY: "test-key", V2_MODEL: model });
+      expect(kwargsOf(candidate)).toEqual({ reasoning: { effort: "none" } });
+    },
+  );
+
+  it.each(["openai/gpt-6-astra", "openai/gpt-6-luna-pro", "openai/gpt-6-luna-decisions"])(
     "推論を切れない gpt-6 系 %s は effort=low にする",
     (model) => {
       const [candidate] = createModelChain({ OPENROUTER_API_KEY: "test-key", V2_MODEL: model });
