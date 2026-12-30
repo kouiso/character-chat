@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 
 import {
   v2GroupMemberTable,
@@ -19,6 +19,57 @@ export type GroupMessage = {
 };
 
 export type GroupSetting = { scene: string; userRole: string; lead: "auto" | "user" | "member" };
+
+// 心の声は本人の中だけの言葉なので、一覧・他の子の指示文・記憶には出さない
+export const withoutInnerVoice = (content: string): string =>
+  content.replace(/<inner>[\s\S]*?(<\/inner>|$)/g, "").trim();
+
+export type GroupRecord = GroupSetting & {
+  userId: string;
+  title: string;
+  replyCount: number;
+  showInner: boolean;
+};
+
+export const readGroup = async (db: V2Db, groupId: string): Promise<GroupRecord | null> => {
+  const [row] = await db
+    .select({
+      userId: v2GroupTable.userId,
+      title: v2GroupTable.title,
+      scene: v2GroupTable.scene,
+      userRole: v2GroupTable.userRole,
+      lead: v2GroupTable.lead,
+      replyCount: v2GroupTable.replyCount,
+      showInner: v2GroupTable.showInner,
+    })
+    .from(v2GroupTable)
+    .where(eq(v2GroupTable.id, groupId));
+  return row ? { ...row, showInner: row.showInner !== 0 } : null;
+};
+
+export type GroupSettingPatch = {
+  userRole?: string;
+  lead?: GroupSetting["lead"];
+  replyCount?: number;
+  showInner?: boolean;
+};
+
+export const updateGroupSetting = async (
+  db: V2Db,
+  groupId: string,
+  patch: GroupSettingPatch,
+  now: number,
+): Promise<void> => {
+  const { showInner, ...rest } = patch;
+  await db
+    .update(v2GroupTable)
+    .set({
+      ...rest,
+      ...(showInner === undefined ? {} : { showInner: showInner ? 1 : 0 }),
+      updatedAt: now,
+    })
+    .where(eq(v2GroupTable.id, groupId));
+};
 
 export const createGroup = async (
   db: V2Db,
@@ -146,6 +197,10 @@ export const listGroupContinuations = async (
       ),
     );
   if (groups.length === 0) return [];
+  const visible = groups.map((g) => ({
+    ...g,
+    lastMessage: g.lastMessage === null ? null : withoutInnerVoice(g.lastMessage),
+  }));
   // inArray に全場 ID を渡すと場 101 件目で D1 のバインド上限（100 個）を越えるので、
   // メンバー側からユーザーの場へ JOIN して取る（パラメーターは userId の 1 個だけ）。
   const members = await db
@@ -158,7 +213,7 @@ export const listGroupContinuations = async (
   for (const m of members) {
     byGroup.set(m.groupId, [...(byGroup.get(m.groupId) ?? []), m.characterId]);
   }
-  return groups.map((g) => ({ ...g, memberIds: byGroup.get(g.id) ?? [] }));
+  return visible.map((g) => ({ ...g, memberIds: byGroup.get(g.id) ?? [] }));
 };
 
 export const listGroupMembers = async (db: V2Db, groupId: string): Promise<GroupMember[]> =>
@@ -227,6 +282,63 @@ export const listGroupHistory = async (
     .where(eq(v2GroupMessageTable.groupId, groupId))
     .orderBy(asc(v2GroupMessageTable.turn));
   return limit === undefined ? rows : rows.slice(-limit);
+};
+
+// 書き直し・言い直しで内容を差し替える。記憶にも古い文を残さない
+export const replaceGroupMessage = async (
+  db: V2Db,
+  input: {
+    groupId: string;
+    turn: number;
+    content: string;
+    memory: { before: string; after: string };
+  },
+): Promise<void> => {
+  await db
+    .update(v2GroupMessageTable)
+    .set({ content: input.content })
+    .where(
+      and(eq(v2GroupMessageTable.groupId, input.groupId), eq(v2GroupMessageTable.turn, input.turn)),
+    );
+  await db
+    .update(v2GroupMemoryTable)
+    .set({ content: input.memory.after })
+    .where(
+      and(
+        eq(v2GroupMemoryTable.groupId, input.groupId),
+        eq(v2GroupMemoryTable.content, input.memory.before),
+      ),
+    );
+};
+
+// 発言の書き直し: その発言から後ろと、そこから後に覚えた事を消す
+export const deleteGroupMessagesFrom = async (
+  db: V2Db,
+  input: { groupId: string; turn: number },
+): Promise<void> => {
+  const [first] = await db
+    .select({ createdAt: v2GroupMessageTable.createdAt })
+    .from(v2GroupMessageTable)
+    .where(
+      and(eq(v2GroupMessageTable.groupId, input.groupId), eq(v2GroupMessageTable.turn, input.turn)),
+    );
+  if (!first) return;
+  await db
+    .delete(v2GroupMessageTable)
+    .where(
+      and(
+        eq(v2GroupMessageTable.groupId, input.groupId),
+        gte(v2GroupMessageTable.turn, input.turn),
+      ),
+    );
+  await db
+    .delete(v2GroupMemoryTable)
+    .where(
+      and(
+        eq(v2GroupMemoryTable.groupId, input.groupId),
+        gte(v2GroupMemoryTable.createdAt, first.createdAt),
+      ),
+    );
 };
 
 // 場の出来事は場にいた全員の記憶へ同じ文面で入れる（決まりは単純な方が検査しやすい）。

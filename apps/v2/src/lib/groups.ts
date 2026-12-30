@@ -11,12 +11,6 @@ export type GroupLead = (typeof GROUP_LEADS)[number];
 // 入れた内容のせいで断られた時は、同じ内容で送り直しても通らないので理由を見せる
 export class GroupRejectedError extends Error {}
 
-export type GroupReply = {
-  speakerCharacterId: string;
-  text: string;
-  voiceMismatch: number;
-};
-
 export const createGroup = async (input: {
   title: string;
   characterIds: string[];
@@ -37,18 +31,43 @@ export const createGroup = async (input: {
   return await res.json();
 };
 
-export const postGroupMessage = async (
-  groupId: string,
-  content: string,
-): Promise<{ replies: GroupReply[] }> => {
-  const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}/messages`, {
-    method: "POST",
+export type GroupTurnRequest = {
+  content?: string;
+  speakers?: string[];
+  regenerate?: boolean;
+  rewindTo?: number;
+  mood?: string;
+};
+
+export type GroupSettingPatch = {
+  userRole?: string;
+  lead?: GroupLead;
+  replyCount?: number;
+  showInner?: boolean;
+};
+
+const groupPath = (groupId: string) => `/api/groups/${encodeURIComponent(groupId)}`;
+
+const sendJson = (url: string, method: string, body: unknown, signal?: AbortSignal) =>
+  fetch(url, {
+    method,
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ content }),
+    body: JSON.stringify(body),
+    signal,
   });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw new Error(body?.message ?? "送信できませんでした。");
-  }
-  return await res.json();
+
+// 応答は 1 人分ずつの SSE（lib/group-events.ts）
+export const postGroupTurn = (groupId: string, body: GroupTurnRequest, signal: AbortSignal) =>
+  sendJson(`${groupPath(groupId)}/messages`, "POST", body, signal);
+
+export const saveGroupSetting = async (groupId: string, patch: GroupSettingPatch) => {
+  const res = await sendJson(groupPath(groupId), "PATCH", patch);
+  if (res.ok) return;
+  const body = (await res.json().catch(() => null)) as { message?: string } | null;
+  throw new Error(body?.message ?? "保存できませんでした。");
+};
+
+export const chooseGroupReply = async (groupId: string, turn: number, content: string) => {
+  const res = await sendJson(`${groupPath(groupId)}/messages`, "PUT", { turn, content });
+  if (!res.ok) throw new Error("返事を選べませんでした。");
 };

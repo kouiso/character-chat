@@ -64,7 +64,7 @@ export const SubHeader = ({
   children,
 }: {
   title: string;
-  back: "/create" | "/stories";
+  back: "/create" | "/stories" | "/groups";
   // 右端の操作（「…」など）
   children?: React.ReactNode;
 }) => (

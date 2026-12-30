@@ -1,0 +1,127 @@
+// 開いているシートを出し分ける。
+import { useNavigate } from "@tanstack/react-router";
+
+import { GroupDeleteSheet } from "./group-delete-sheet";
+import { GroupRoleSheet } from "./group-role-sheet";
+import {
+  GroupCountSheet,
+  GroupMenuSheet,
+  GroupMoodSheet,
+  GroupOwnActionSheet,
+  GroupReplyActionSheet,
+  GroupSceneSheet,
+  type GroupMood,
+} from "./group-talk-sheet";
+
+import type { TalkMessage } from "../hook/use-group-talk";
+import type { useGroupSetting } from "../hook/use-group-setting";
+import type { GroupView } from "../server/api-group";
+
+export type SheetName =
+  | "menu"
+  | "delete"
+  | "count"
+  | "scene"
+  | "mood"
+  | "role"
+  | "own"
+  | "reply"
+  | null;
+
+type SheetProps = {
+  groupId: string;
+  view: GroupView;
+  setSheet: (sheet: SheetName) => void;
+  settings: ReturnType<typeof useGroupSetting>;
+  mood: GroupMood;
+  onMood: (value: GroupMood) => void;
+  target: TalkMessage | null;
+  onRewrite: (message: TalkMessage) => void;
+};
+
+const DeleteSheet = ({ groupId, view, setSheet }: SheetProps) => {
+  const navigate = useNavigate();
+  return (
+    <GroupDeleteSheet
+      groupId={groupId}
+      title={view.group.title}
+      onDone={() => void navigate({ to: "/groups" })}
+      onClose={() => setSheet(null)}
+    />
+  );
+};
+
+// 立場と返事の数は、開いている間は画面だけ直し、閉じる時に 1 回保存する
+const CountSheet = ({ settings: { setting, edit, save }, setSheet }: SheetProps) => (
+  <GroupCountSheet
+    count={setting.replyCount}
+    onCount={(replyCount) => edit((current) => ({ ...current, replyCount }))}
+    onClose={() => {
+      setSheet(null);
+      void save({ replyCount: setting.replyCount });
+    }}
+  />
+);
+
+const RoleSheet = ({ settings: { setting, edit, save }, setSheet }: SheetProps) => (
+  <GroupRoleSheet
+    userRole={setting.userRole}
+    lead={setting.lead}
+    onUserRole={(userRole) => edit((current) => ({ ...current, userRole }))}
+    onLead={(lead) => edit((current) => ({ ...current, lead }))}
+    onClose={() => {
+      setSheet(null);
+      void save({ userRole: setting.userRole.trim(), lead: setting.lead });
+    }}
+  />
+);
+
+const SHEETS: Record<Exclude<SheetName, null>, (props: SheetProps) => React.ReactNode> = {
+  menu: ({ view, setSheet }) => (
+    <GroupMenuSheet
+      title={view.group.title}
+      names={view.members.map((m) => m.name)}
+      onDelete={() => setSheet("delete")}
+      onClose={() => setSheet(null)}
+    />
+  ),
+  delete: (props) => <DeleteSheet {...props} />,
+  count: (props) => <CountSheet {...props} />,
+  role: (props) => <RoleSheet {...props} />,
+  scene: ({ settings, setSheet }) => (
+    <GroupSceneSheet scene={settings.setting.scene} onClose={() => setSheet(null)} />
+  ),
+  mood: ({ mood, onMood, setSheet }) => (
+    <GroupMoodSheet
+      mood={mood}
+      onPick={(value) => {
+        onMood(value);
+        setSheet(null);
+      }}
+      onClose={() => setSheet(null)}
+    />
+  ),
+  own: ({ target, onRewrite, setSheet }) =>
+    target && (
+      <GroupOwnActionSheet
+        onRewrite={() => {
+          onRewrite(target);
+          setSheet(null);
+        }}
+        onClose={() => setSheet(null)}
+      />
+    ),
+  reply: ({ target, setSheet }) =>
+    target && (
+      <GroupReplyActionSheet
+        onCopy={() => {
+          void navigator.clipboard.writeText(target.content.replace(/<[^>]*>/g, ""));
+          setSheet(null);
+        }}
+        onClose={() => setSheet(null)}
+      />
+    ),
+};
+
+export const GroupSheets = ({ sheet, ...props }: SheetProps & { sheet: SheetName }) =>
+  sheet && SHEETS[sheet](props);

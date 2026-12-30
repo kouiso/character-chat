@@ -10,7 +10,7 @@ import {
   type LocalD1,
 } from "../../../../packages/db/src/test/local-d1";
 
-import { pickNextSpeaker, postUserToGroup, runGroupTurn } from "./group-turn";
+import { pickNextSpeaker, postUserToGroup, regenerateGroupReply, runGroupTurn } from "./group-turn";
 
 const CHARACTERS: Record<string, { name: string; systemPrompt: string }> = {
   "char-a": { name: "爺や", systemPrompt: "あなたは爺やです。一人称は「わし」。" },
@@ -180,5 +180,102 @@ describe("runGroupTurn", () => {
       expect(row.content).not.toContain("tone");
       expect(row.content).not.toContain("whisper");
     }
+  });
+});
+
+describe("返事の失敗と止める", () => {
+  let local: LocalD1;
+  let groupId: string;
+
+  beforeEach(async () => {
+    local = await openLocalD1();
+    groupId = await setup(local);
+  }, FRESH_LOCAL_D1_TIMEOUT_MS);
+
+  afterEach(async () => {
+    await local.dispose();
+  });
+
+  const deps = (responder: (speaker: string) => string) => ({
+    db: local.db,
+    model: makeModel(responder),
+    loadCharacter: async (id: string) => CHARACTERS[id] ?? null,
+    now: () => 1,
+  });
+
+  // 2 人目が失敗しても 1 人目と利用者の発言は残る
+  it("1 人の失敗で、先に届いた返事と打った文を消さない", async () => {
+    let calls = 0;
+    const turnDeps = deps(() => {
+      if (calls++ === 1) throw new Error("upstream");
+      return "うん。";
+    });
+    await postUserToGroup(local.db, { groupId, content: "ただいま", now: 1 });
+    await runGroupTurn(turnDeps, { groupId });
+    await runGroupTurn(turnDeps, { groupId }).catch(() => null);
+    const rows = await listGroupHistory(local.db, groupId);
+    expect(rows.map((r) => r.speakerCharacterId)).toEqual([null, "char-a"]);
+  });
+
+  it("指名した子が話し、参加していない子は話さない", async () => {
+    const turnDeps = deps(() => "うん。");
+    expect(
+      (await runGroupTurn(turnDeps, { groupId, speakerCharacterId: "char-c" }))?.speakerCharacterId,
+    ).toBe("char-c");
+    expect(await runGroupTurn(turnDeps, { groupId, speakerCharacterId: "gone" })).toBeNull();
+  });
+
+  it("止めたあとの返事は保存しない", async () => {
+    const abort = new AbortController();
+    const turnDeps = deps(() => {
+      abort.abort();
+      return "うん。";
+    });
+    await expect(runGroupTurn(turnDeps, { groupId, signal: abort.signal })).rejects.toThrow();
+    expect(await listGroupHistory(local.db, groupId)).toEqual([]);
+  });
+
+  it("心の声は本文に札を残し、記憶と次の指示文には出さない", async () => {
+    const prompts: string[] = [];
+    const turnDeps = {
+      ...deps(() => "unused"),
+      model: makeModel(() => "<dialogue>やあ</dialogue><inner>ひみつ</inner>", prompts),
+    };
+    const first = await runGroupTurn(turnDeps, { groupId });
+    expect(first?.text).toBe("やあ<inner>ひみつ</inner>");
+    await runGroupTurn(turnDeps, { groupId });
+    expect(prompts[1]).toContain("爺や: やあ");
+    expect(prompts[1]).not.toContain("ひみつ");
+  });
+
+  it("雰囲気は選んだ時だけ指示文に入る", async () => {
+    const prompts: string[] = [];
+    const turnDeps = { ...deps(() => "unused"), model: makeModel(() => "はい", prompts) };
+    await runGroupTurn(turnDeps, { groupId });
+    await runGroupTurn(turnDeps, { groupId, mood: "親しい" });
+    expect(prompts[0]).not.toContain("雰囲気:");
+    expect(prompts[1]).toContain("雰囲気: 親しい");
+  });
+
+  it("再生成は直前の返事を同じ子の返事に差し替え、失敗したら残す", async () => {
+    await runGroupTurn(
+      deps(() => "最初"),
+      { groupId },
+    );
+    const next = await regenerateGroupReply(
+      deps(() => "次"),
+      { groupId },
+    );
+    expect(next).toMatchObject({ speakerCharacterId: "char-a", text: "次", turn: 1 });
+    await regenerateGroupReply(
+      deps(() => {
+        throw new Error("upstream");
+      }),
+      { groupId },
+    ).catch(() => null);
+    expect((await listGroupHistory(local.db, groupId)).map((r) => r.content)).toEqual(["次"]);
+    expect(await listGroupMemories(local.db, { groupId, characterId: "char-a" })).toEqual([
+      "爺や: 次",
+    ]);
   });
 });

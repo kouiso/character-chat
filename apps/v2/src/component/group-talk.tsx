@@ -1,0 +1,309 @@
+// 板 GroupTalk。グループの会話。返事は 1 人分ずつ届き、失敗しても先の返事と打った文は残る。
+import { useEffect, useRef, useState } from "react";
+
+import { Link } from "@tanstack/react-router";
+
+import { useGroupSetting } from "../hook/use-group-setting";
+import { useGroupTalk, type TalkMessage, type TalkPhase } from "../hook/use-group-talk";
+import { useVoicePlayer } from "../hook/use-voice-player";
+import { shortCharacterName } from "../lib/character-name";
+import { showToast } from "../lib/toast";
+import { voicePlayer } from "../lib/voice-player";
+import { splitVoiceSegments } from "../lib/voice-segments";
+
+import { MemberMessage, OwnMessage } from "./group-talk-message";
+import {
+  Closed,
+  Composer,
+  DeletedNotice,
+  EmptyTalk,
+  Header,
+  Lineup,
+  PhaseNotice,
+  ReplyControls,
+  SceneChips,
+  Suggestions,
+} from "./group-talk-part";
+import { GROUP_MOODS, GroupTray, type GroupMood } from "./group-talk-sheet";
+import { GroupSheets, type SheetName } from "./group-talk-sheets";
+import { SubHeader } from "./make-screen";
+import { VoiceErrorCard } from "./voice-error-card";
+
+import "./group-talk.css";
+
+import type { GroupView } from "../server/api-group";
+
+const DELETED_NAME = "削除された子";
+
+// 端末ごとの選択。サーバの描画と食い違わないよう、表示の後で読む
+const useStored = (key: string, fallback: string) => {
+  const [value, setValue] = useState(fallback);
+  useEffect(() => {
+    setValue(localStorage.getItem(key) ?? fallback);
+  }, [key, fallback]);
+  const save = (next: string) => {
+    setValue(next);
+    localStorage.setItem(key, next);
+  };
+  return [value, save] as const;
+};
+
+const NotFound = () => (
+  <main className="v2-make">
+    <SubHeader title="グループ" back="/groups" />
+    <div className="v2-clip-body">
+      <div role="alert" className="v2-group-talk-missing">
+        このグループが
+        <br />
+        見つかりませんでした。
+      </div>
+      <Link to="/groups" className="v2-group-talk-chip">
+        一覧へ
+      </Link>
+    </div>
+  </main>
+);
+
+const speak = (groupId: string, message: TalkMessage) => {
+  if (!message.speakerId) return;
+  const key = `group-${groupId}:${message.turn}:0`;
+  voicePlayer.stop();
+  voicePlayer.unlock();
+  voicePlayer.enqueue(
+    splitVoiceSegments(message.content).map((segment, index) => ({
+      key: `${key}:0:${index}`,
+      characterId: message.speakerId ?? "",
+      ...segment,
+    })),
+    { source: "manual" },
+  );
+};
+
+const Reply = ({
+  groupId,
+  message,
+  name,
+  present,
+  showInner,
+  children,
+}: {
+  groupId: string;
+  message: TalkMessage;
+  name: string;
+  present: boolean;
+  showInner: boolean;
+  children?: React.ReactNode;
+}) => {
+  const voice = useVoicePlayer();
+  return (
+    <>
+      <MemberMessage
+        name={name}
+        content={message.content}
+        showInner={showInner}
+        onListen={present ? () => speak(groupId, message) : undefined}
+      >
+        {children}
+      </MemberMessage>
+      {voice.status === "failed" &&
+        voice.failedReplyKey === `group-${groupId}:${message.turn}:0` && (
+          <VoiceErrorCard afterStart={voice.failedAfterStart} onRetry={voicePlayer.retry} />
+        )}
+    </>
+  );
+};
+
+const useMood = (groupId: string) => {
+  const [stored, setMood] = useStored(`v2-group-mood:${groupId}`, "ふだん");
+  const mood: GroupMood = GROUP_MOODS.find((value) => value === stored) ?? "ふだん";
+  // 選んでいない時は指示文に何も足さない
+  return { mood, setMood, requestMood: mood === "ふだん" ? undefined : mood };
+};
+
+// 打っている文と、書き直しの印。送れない時は打った文を残す
+const useDraft = (talk: ReturnType<typeof useGroupTalk>, mood: string | undefined) => {
+  const [input, setInput] = useState("");
+  const [rewindTo, setRewindTo] = useState<number | undefined>(undefined);
+  const send = (content: string) => {
+    if (!content || talk.blocked) return false;
+    void talk.run({ content, mood, rewindTo });
+    setRewindTo(undefined);
+    return true;
+  };
+  return {
+    input,
+    setInput,
+    send,
+    submit: () => {
+      if (send(input.trim())) setInput("");
+    },
+    withdraw: () => {
+      const back = talk.withdraw();
+      setInput(back.content);
+      setRewindTo(back.rewindTo);
+    },
+    stop: async () => {
+      const back = await talk.stop();
+      // 止めた後に打ち始めた文は上書きしない
+      if (back) setInput((current) => current || back);
+    },
+    rewrite: (message: TalkMessage) => {
+      setInput(message.content);
+      setRewindTo(message.turn ?? undefined);
+    },
+  };
+};
+
+const useScrollToEnd = (messages: TalkMessage[], phase: TalkPhase) => {
+  const log = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [messages, phase]);
+  useEffect(() => () => voicePlayer.stop(), []);
+  return log;
+};
+
+const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) => {
+  const talk = useGroupTalk(groupId, view);
+  const settings = useGroupSetting(groupId, view.group);
+  const { setting, save } = settings;
+  const { mood, setMood, requestMood } = useMood(groupId);
+  const draft = useDraft(talk, requestMood);
+  const [suggest, setSuggest] = useStored(`v2-group-suggest:${groupId}`, "on");
+  const [sheet, setSheet] = useState<SheetName>(null);
+  const [trayOpen, setTrayOpen] = useState(false);
+  const [target, setTarget] = useState<TalkMessage | null>(null);
+  const log = useScrollToEnd(talk.messages, talk.phase);
+
+  const { members } = view;
+  const byId = new Map(members.map((m) => [m.characterId, shortCharacterName(m.name)]));
+  const nameOf = (id: string) => byId.get(id) ?? DELETED_NAME;
+  const waiting = talk.phase.kind === "waiting";
+  const empty = talk.messages.length === 0;
+  const lastDeleted = talk.messages.findLast((m) => m.speakerId && !byId.has(m.speakerId));
+  const last = talk.messages.at(-1);
+
+  const ask = (request: { speakers?: string[]; regenerate?: boolean }) => {
+    if (!talk.blocked) void talk.run({ ...request, mood: requestMood });
+  };
+  const open = (name: SheetName, message: TalkMessage) => {
+    setTarget(message);
+    setSheet(name);
+  };
+  const controls = (message: TalkMessage) =>
+    message === last && byId.has(message.speakerId ?? "") && !waiting ? (
+      <ReplyControls
+        variants={talk.variants?.turn === message.turn ? talk.variants : null}
+        onChoose={(index) =>
+          void talk
+            .chooseVariant(index)
+            .catch(() => showToast({ text: "返事を選べませんでした。" }))
+        }
+        onRegenerate={() => ask({ regenerate: true })}
+        onMore={() => open("reply", message)}
+      />
+    ) : null;
+
+  return (
+    <main className="v2-group-talk">
+      <Header title={view.group.title} count={members.length} onMenu={() => setSheet("menu")} />
+      {members.length > 2 && <Lineup members={members} />}
+      {members.length > 0 && (
+        <SceneChips
+          members={members}
+          blocked={talk.blocked}
+          scene={setting.scene}
+          mood={mood}
+          onSpeak={(id) => ask({ speakers: [id] })}
+          onScene={() => setSheet("scene")}
+          onMood={() => setSheet("mood")}
+        />
+      )}
+      <div ref={log} className="v2-group-talk-log">
+        {empty && members.length > 0 && <EmptyTalk members={members} />}
+        {talk.messages.map((message) => (
+          <div key={message.key} className="v2-group-talk-item">
+            {message.speakerId ? (
+              <Reply
+                groupId={groupId}
+                message={message}
+                name={nameOf(message.speakerId)}
+                present={byId.has(message.speakerId)}
+                showInner={setting.showInner}
+              >
+                {controls(message)}
+              </Reply>
+            ) : (
+              <OwnMessage
+                content={message.content}
+                onAction={message.turn === null ? undefined : () => open("own", message)}
+              />
+            )}
+            {message === lastDeleted && members.length > 0 && <DeletedNotice />}
+          </div>
+        ))}
+        <PhaseNotice
+          phase={talk.phase}
+          slow={talk.slow}
+          nameOf={nameOf}
+          onRetry={talk.retry}
+          onWithdraw={draft.withdraw}
+        />
+      </div>
+      {members.length === 0 ? (
+        <Closed />
+      ) : (
+        <footer className="v2-group-talk-footer">
+          {trayOpen && (
+            <GroupTray
+              mood={mood}
+              showInner={setting.showInner}
+              suggestOn={suggest === "on"}
+              replyCount={setting.replyCount}
+              scene={setting.scene}
+              userRole={setting.userRole}
+              onMood={() => setSheet("mood")}
+              onInner={() => void save({ showInner: !setting.showInner })}
+              onSuggest={() => setSuggest(suggest === "on" ? "off" : "on")}
+              onCount={() => setSheet("count")}
+              onScene={() => setSheet("scene")}
+              onRole={() => setSheet("role")}
+            />
+          )}
+          {!trayOpen && suggest === "on" && (
+            <Suggestions
+              empty={empty}
+              blocked={talk.blocked}
+              onAuto={() => ask({})}
+              onPick={draft.send}
+            />
+          )}
+          <Composer
+            input={draft.input}
+            onInput={draft.setInput}
+            trayOpen={trayOpen}
+            onTray={() => setTrayOpen((value) => !value)}
+            waiting={waiting}
+            blocked={talk.blocked}
+            onSend={draft.submit}
+            onStop={() => void draft.stop()}
+          />
+        </footer>
+      )}
+      <GroupSheets
+        groupId={groupId}
+        view={view}
+        sheet={sheet}
+        setSheet={setSheet}
+        settings={settings}
+        mood={mood}
+        onMood={setMood}
+        target={target}
+        onRewrite={draft.rewrite}
+      />
+    </main>
+  );
+};
+
+export const GroupTalk = ({ groupId, view }: { groupId: string; view: GroupView | null }) =>
+  view ? <Conversation groupId={groupId} view={view} /> : <NotFound />;

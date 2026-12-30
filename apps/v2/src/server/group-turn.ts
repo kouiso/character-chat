@@ -4,10 +4,13 @@ import {
   listGroupMemories,
   readGroupSetting,
   rememberGroupEvent,
+  replaceGroupMessage,
   saveGroupMessage,
+  withoutInnerVoice,
 } from "@v2/db";
 import { extractVoice, stripToneTags, voiceCheck } from "@v2/judge";
 
+import { MINOR_PROMPT_LINE } from "./minor-guard";
 import { resolveProvider } from "./openrouter-lookup";
 
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
@@ -50,7 +53,8 @@ export type GroupTurnDeps = {
 // tone を足すだけでは「whisper」が本文に残る。
 const stripTags = (raw: string): string =>
   stripToneTags(raw)
-    .replace(/<\/?(?:response|action|dialogue|inner|think)[^>]*>/g, "")
+    // <inner> は画面で心の声として分けて出すので、札を残して保存する
+    .replace(/<\/?(?:response|action|dialogue|think)[^>]*>/g, "")
     .trim()
     .slice(0, 2000);
 
@@ -84,13 +88,14 @@ const buildGroupPrompt = (
   memories: string[],
   history: GroupMessage[],
   setting: GroupSetting | null,
+  mood: string | undefined,
 ): string => {
   const historyText = history
     .slice(-HISTORY_TAIL)
     .map((row) =>
       row.speakerCharacterId === null
         ? `ユーザー: ${row.content}`
-        : `${names.get(row.speakerCharacterId) ?? row.speakerCharacterId}: ${row.content}`,
+        : `${names.get(row.speakerCharacterId) ?? row.speakerCharacterId}: ${withoutInnerVoice(row.content)}`,
     )
     .join("\n");
   return [
@@ -99,11 +104,13 @@ const buildGroupPrompt = (
     `【指示】あなたは${speaker.name}として、複数人の場で会話に参加しています。`,
     `同じ場のメンバー: ${memberIds.map((id) => names.get(id) ?? id).join("、")}`,
     ...settingLines(setting),
+    mood ? `雰囲気: ${mood}` : "",
     "自分の番が来たので一言から数文で発言してください。他のキャラの発言や口調を真似せず、自分の話し方を保ってください。",
     memories.length ? `この場で覚えていること:\n${memories.map((m) => `- ${m}`).join("\n")}` : "",
     historyText ? `場の流れ:\n${historyText}` : "",
     "",
     "発言だけを出力してください。",
+    MINOR_PROMPT_LINE,
   ]
     .filter((line) => line !== "")
     .join("\n");
@@ -121,26 +128,27 @@ const pendingProviderKey = (
 ): { messageId: string; upstreamId: string } | Record<string, never> =>
   upstreamId !== null && provider === "unknown" ? { messageId, upstreamId } : {};
 
-// 1ターン回す: 話者選定→生成→声検査→保存→メンバー全員の記憶へ。
-export const runGroupTurn = async (
+export type GroupTurnInput = {
+  groupId: string;
+  generationId?: string;
+  // 指名された子。無ければ順番で選ぶ
+  speakerCharacterId?: string;
+  // この回で返事を作れなかった子は選び直さない
+  exclude?: readonly string[];
+  // 利用者が画面で選んだ雰囲気。選んでいなければ指示文に何も足さない
+  mood?: string;
+  signal?: AbortSignal;
+};
+
+const generateReply = async (
   deps: GroupTurnDeps,
-  input: { groupId: string; generationId?: string },
-): Promise<{
-  speakerCharacterId: string;
-  text: string;
-  voiceMismatch: number;
-  // 実行先の遅延解決に必要な行と鍵（RIT-100）。引けなかった時だけ埋まる。
-  messageId?: string;
-  upstreamId?: string;
-} | null> => {
-  const members = await listGroupMembers(deps.db, input.groupId);
-  const memberIds = members.map((m) => m.characterId);
-  const history = await listGroupHistory(deps.db, input.groupId);
-  const speakerId = pickNextSpeaker(memberIds, history);
-  if (!speakerId) return null;
+  input: GroupTurnInput,
+  memberIds: string[],
+  speakerId: string,
+  history: GroupMessage[],
+) => {
   const speaker = await deps.loadCharacter(speakerId);
   if (!speaker) return null;
-
   const names = await resolveNames(deps, memberIds, speakerId, speaker);
   const memories = await listGroupMemories(deps.db, {
     groupId: input.groupId,
@@ -148,18 +156,55 @@ export const runGroupTurn = async (
     limit: MEMORY_LIMIT,
   });
   const setting = await readGroupSetting(deps.db, input.groupId);
-  const prompt = buildGroupPrompt(speaker, memberIds, names, memories, history, setting);
+  const prompt = buildGroupPrompt(
+    speaker,
+    memberIds,
+    names,
+    memories,
+    history,
+    setting,
+    input.mood,
+  );
 
-  const response = await deps.model.invoke([{ role: "user", content: prompt }]);
+  const response = await deps.model.invoke([{ role: "user", content: prompt }], {
+    signal: input.signal,
+  });
   const text = stripTags(typeof response.content === "string" ? response.content : "");
-  if (!text) return null;
+  if (!withoutInnerVoice(text)) return null;
 
   const voice = extractVoice(speaker.systemPrompt);
-  const result = voiceCheck(text, voice, speaker.name);
+  const result = voiceCheck(withoutInnerVoice(text), voice, speaker.name);
   // 混ざり記録は一人称・呼称・三人称の違反に語尾の不一致も数える（RIT-112 の検査対象）。
   const voiceMismatch = result.ok && !result.endingsMismatch ? 0 : 1;
+  return { speaker, text, voiceMismatch, responseId: response.id };
+};
 
-  const { provider, upstreamId } = await resolveProvider(response.id, deps.providerLookup);
+// 1ターン回す: 話者選定→生成→声検査→保存→メンバー全員の記憶へ。
+export const runGroupTurn = async (
+  deps: GroupTurnDeps,
+  input: GroupTurnInput,
+): Promise<{
+  speakerCharacterId: string;
+  text: string;
+  voiceMismatch: number;
+  turn: number;
+  // 実行先の遅延解決に必要な行と鍵（RIT-100）。引けなかった時だけ埋まる。
+  messageId?: string;
+  upstreamId?: string;
+} | null> => {
+  const members = await listGroupMembers(deps.db, input.groupId);
+  const memberIds = members.map((m) => m.characterId);
+  const history = await listGroupHistory(deps.db, input.groupId);
+  const candidates = memberIds.filter((id) => !input.exclude?.includes(id));
+  const speakerId = input.speakerCharacterId ?? pickNextSpeaker(candidates, history);
+  if (!speakerId || !memberIds.includes(speakerId)) return null;
+  const reply = await generateReply(deps, input, memberIds, speakerId, history);
+  if (!reply) return null;
+  const { speaker, text, voiceMismatch, responseId } = reply;
+
+  const { provider, upstreamId } = await resolveProvider(responseId, deps.providerLookup);
+  // 「止める」を押したあとの返事は残さない
+  input.signal?.throwIfAborted();
 
   const now = deps.now?.() ?? Date.now();
   const saved = await saveGroupMessage(deps.db, {
@@ -175,7 +220,7 @@ export const runGroupTurn = async (
   await rememberGroupEvent(deps.db, {
     groupId: input.groupId,
     characterIds: memberIds,
-    content: `${speaker.name}: ${text}`,
+    content: `${speaker.name}: ${withoutInnerVoice(text)}`,
     now,
   });
   // unknown のまま入った分は呼び出し側が /generation の索引待ちで引き直す。
@@ -183,17 +228,50 @@ export const runGroupTurn = async (
     speakerCharacterId: speakerId,
     text,
     voiceMismatch,
+    turn: saved.turn,
     ...pendingProviderKey(saved.id, upstreamId, provider),
   };
+};
+
+// 直前の返事の作り直し。新しい返事ができた時だけ差し替えるので、失敗しても元の返事は残る
+export const regenerateGroupReply = async (
+  deps: GroupTurnDeps,
+  input: GroupTurnInput,
+): Promise<{ speakerCharacterId: string; text: string; turn: number } | null> => {
+  const history = await listGroupHistory(deps.db, input.groupId);
+  const last = history.at(-1);
+  if (!last?.speakerCharacterId) return null;
+  const members = await listGroupMembers(deps.db, input.groupId);
+  const memberIds = members.map((m) => m.characterId);
+  if (!memberIds.includes(last.speakerCharacterId)) return null;
+  const reply = await generateReply(
+    deps,
+    input,
+    memberIds,
+    last.speakerCharacterId,
+    history.slice(0, -1),
+  );
+  if (!reply) return null;
+  input.signal?.throwIfAborted();
+  await replaceGroupMessage(deps.db, {
+    groupId: input.groupId,
+    turn: last.turn,
+    content: reply.text,
+    memory: {
+      before: `${reply.speaker.name}: ${withoutInnerVoice(last.content)}`,
+      after: `${reply.speaker.name}: ${withoutInnerVoice(reply.text)}`,
+    },
+  });
+  return { speakerCharacterId: last.speakerCharacterId, text: reply.text, turn: last.turn };
 };
 
 // ユーザーの発言を場へ積む（話者 NULL）。保存だけして次ターンは runGroupTurn が回す。
 export const postUserToGroup = async (
   db: V2Db,
   input: { groupId: string; content: string; now?: number },
-): Promise<void> => {
+): Promise<number> => {
   const now = input.now ?? Date.now();
-  await saveGroupMessage(db, {
+  const saved = await saveGroupMessage(db, {
     groupId: input.groupId,
     speakerCharacterId: null,
     content: input.content,
@@ -206,4 +284,5 @@ export const postUserToGroup = async (
     content: `ユーザー: ${input.content}`,
     now,
   });
+  return saved.turn;
 };

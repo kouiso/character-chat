@@ -2,18 +2,25 @@ import {
   addGroupMember,
   createDb,
   createGroup,
+  deleteGroupMessagesFrom,
   listGroupHistory,
   listGroupMembers,
   listGroups,
+  readGroup,
   readSafeMode,
+  replaceGroupMessage,
   updateGroupMessageProvider,
+  updateGroupSetting,
+  withoutInnerVoice,
   type GroupMessage,
 } from "@v2/db";
-import { createOpenRouterModel } from "@v2/engine";
+import { createOpenRouterModel, fakeModelCandidates } from "@v2/engine";
 import { PROMPT_VERSION } from "@v2/prompt";
 import { waitUntil } from "cloudflare:workers";
 import { z } from "zod";
 
+import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
+import { encodeGroupEvent, GROUP_REPLY_COUNT_MAX, type GroupEvent } from "../lib/group-events";
 import {
   GROUP_LEADS,
   GROUP_MEMBERS_MAX,
@@ -21,13 +28,16 @@ import {
   GROUP_ROLE_MAX,
   GROUP_SCENE_MAX,
   GROUP_TITLE_MAX,
+  type GroupLead,
 } from "../lib/groups";
 import { readCharacter } from "./character-data.server";
-import { postUserToGroup, runGroupTurn } from "./group-turn";
+import { crossOriginError, crossSiteError } from "./cross-origin";
+import { pickNextSpeaker, postUserToGroup, regenerateGroupReply, runGroupTurn } from "./group-turn";
 import { LOCAL_USER_ID } from "./identity";
 import { assertAdultOnly, MinorContentError } from "./minor-guard";
 import { createProviderLookup, retryProviderLookup } from "./openrouter-lookup";
 import { getPlatform } from "./platform";
+import { SSE_HEADERS } from "./sse";
 
 import type { V2Db } from "@v2/db";
 
@@ -41,10 +51,44 @@ const CreateGroupBody = z.object({
 });
 
 const PostMessageBody = z.object({
-  content: z.string().min(1).max(4000),
-  // ユーザーの一言に全員が一度ずつ応えるのが自然な既定。上限は暴走防止。
-  replyCount: z.number().int().min(1).max(8).optional(),
+  // 本文が無い時は、利用者の発言を積まずに返事だけを作る（指名・成り行きで・もう一度）
+  content: z.string().min(1).max(MAX_MESSAGE_LENGTH).optional(),
+  speakers: z.array(z.string().min(1)).min(1).max(GROUP_REPLY_COUNT_MAX).optional(),
+  regenerate: z.boolean().optional(),
+  // この発言から後ろを消してから積む（書き直し）
+  rewindTo: z.number().int().min(1).optional(),
+  mood: z.enum(["親しい", "深まる", "最高潮", "余韻"]).optional(),
 });
+type PostMessage = z.infer<typeof PostMessageBody>;
+
+const SettingBody = z
+  .object({
+    userRole: z.string().max(GROUP_ROLE_MAX),
+    lead: z.enum(GROUP_LEADS),
+    replyCount: z.number().int().min(1).max(GROUP_REPLY_COUNT_MAX),
+    showInner: z.boolean(),
+  })
+  .partial();
+
+const ChooseReplyBody = z.object({
+  turn: z.number().int().min(1),
+  content: z.string().min(1).max(2000),
+});
+
+const notFound = () => Response.json({ message: "場が見つかりません。" }, { status: 404 });
+
+const minorRejection = (texts: readonly (string | undefined)[]): Response | null => {
+  try {
+    assertAdultOnly(texts);
+    return null;
+  } catch (error) {
+    if (!(error instanceof MinorContentError)) throw error;
+    return Response.json(
+      { message: `未成年を思わせる表現「${error.matched}」が含まれているため保存できません` },
+      { status: 422 },
+    );
+  }
+};
 
 const loadGroupCharacter = async (characterId: string) => {
   const { ok } = await readCharacter(characterId);
@@ -58,15 +102,8 @@ export const handleCreateGroup = async (request: Request): Promise<Response> => 
   }
   const { title, scene, userRole, lead } = parsed.data;
   // 題・場面・立場は利用者が自由に書けるので、保存する前に確かめる
-  try {
-    assertAdultOnly([title, scene, userRole]);
-  } catch (error) {
-    if (!(error instanceof MinorContentError)) throw error;
-    return Response.json(
-      { message: `未成年を思わせる表現「${error.matched}」が含まれているため保存できません` },
-      { status: 422 },
-    );
-  }
+  const rejected = minorRejection([title, scene, userRole]);
+  if (rejected) return rejected;
   const { env } = await getPlatform();
   const db = createDb(env.DB);
   for (const characterId of parsed.data.characterIds) {
@@ -110,29 +147,45 @@ const deferProviderResolution = (
 };
 
 export type GroupViewMessage = GroupMessage & { speakerName: string | null };
+export type GroupViewMember = { characterId: string; name: string; avatar: string | null };
 export type GroupView = {
-  members: { characterId: string; name: string }[];
+  group: {
+    id: string;
+    title: string;
+    scene: string;
+    userRole: string;
+    lead: GroupLead;
+    replyCount: number;
+    showInner: boolean;
+  };
+  members: GroupViewMember[];
   messages: GroupViewMessage[];
 };
 
+type LoadedName = string | { name: string; avatar?: string | null } | null;
+
 // 場の表示データ。名前解決だけ注入して API と server fn で共有する。
+// 参加していた子が全員削除されても場と発言は残るので、場の行の有無で存在を決める。
 export const loadGroupView = async (
   db: V2Db,
   groupId: string,
-  loadName: (characterId: string) => Promise<string | null>,
+  loadName: (characterId: string) => Promise<LoadedName>,
 ): Promise<GroupView | null> => {
-  const members = await listGroupMembers(db, groupId);
-  if (members.length === 0) return null;
-  const names = new Map<string, string>();
-  for (const member of members) {
-    names.set(member.characterId, (await loadName(member.characterId)) ?? member.characterId);
+  const record = await readGroup(db, groupId);
+  if (!record) return null;
+  const members: GroupViewMember[] = [];
+  for (const { characterId } of await listGroupMembers(db, groupId)) {
+    const loaded = await loadName(characterId);
+    const character = typeof loaded === "string" ? { name: loaded, avatar: null } : loaded;
+    if (!character) continue;
+    members.push({ characterId, name: character.name, avatar: character.avatar ?? null });
   }
+  const names = new Map(members.map((m) => [m.characterId, m.name]));
   const history = await listGroupHistory(db, groupId);
+  const { title, scene, userRole, lead, replyCount, showInner } = record;
   return {
-    members: members.map((m) => ({
-      characterId: m.characterId,
-      name: names.get(m.characterId) ?? m.characterId,
-    })),
+    group: { id: groupId, title, scene, userRole, lead, replyCount, showInner },
+    members,
     messages: history.map((row) => ({
       ...row,
       // null はユーザーの発言。居なくなった子の発言をユーザーに化けさせない
@@ -143,9 +196,9 @@ export const loadGroupView = async (
   };
 };
 
-const loadCharacterName = async (characterId: string): Promise<string | null> => {
+export const loadGroupMemberName = async (characterId: string): Promise<LoadedName> => {
   const { ok } = await readCharacter(characterId);
-  return ok?.name ?? null;
+  return ok ? { name: ok.name, avatar: ok.avatar } : null;
 };
 
 // GET /api/groups — 自分の場一覧。memberIds はフロント側で名前へ解決する。
@@ -156,40 +209,202 @@ export const handleListGroups = async (): Promise<Response> => {
   return Response.json({ groups });
 };
 
-export const handleGroupMessages = async (request: Request, groupId: string): Promise<Response> => {
+const readOwnGroup = async (db: V2Db, groupId: string) => {
+  const group = await readGroup(db, groupId);
+  return group?.userId === LOCAL_USER_ID ? group : null;
+};
+
+export const handleGroupSetting = async (request: Request, groupId: string): Promise<Response> => {
+  const requestError = crossOriginError(request) ?? crossSiteError(request);
+  if (requestError) return requestError;
+  const parsed = SettingBody.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return Response.json({ message: "設定を確認してください。" }, { status: 400 });
+  }
+  const rejected = minorRejection([parsed.data.userRole]);
+  if (rejected) return rejected;
   const { env } = await getPlatform();
   const db = createDb(env.DB);
-  const members = await listGroupMembers(db, groupId);
-  if (members.length === 0) {
-    return Response.json({ message: "場が見つかりません。" }, { status: 404 });
-  }
+  if (!(await readOwnGroup(db, groupId))) return notFound();
+  await updateGroupSetting(db, groupId, parsed.data, Date.now());
+  return Response.json({ saved: true });
+};
 
-  if (request.method === "GET") {
-    const view = await loadGroupView(db, groupId, loadCharacterName);
-    return Response.json(view ?? { members: [], messages: [] });
+const createGroupModel = async () => {
+  const { env } = await getPlatform();
+  if (env.APP_ENV === "test" && env.V2_FAKE_MODEL === "1") {
+    return fakeModelCandidates(env)[0].model;
   }
+  return createOpenRouterModel(env, { safeMode: await readSafeMode(env.DB, LOCAL_USER_ID) });
+};
 
+type TurnDeps = Parameters<typeof runGroupTurn>[0];
+type Reply = NonNullable<Awaited<ReturnType<typeof runGroupTurn>>>;
+
+// この回の話者。指名があればその順、無ければ失敗した子を除いて順番で選ぶ
+const speakerAt = async (
+  deps: TurnDeps,
+  groupId: string,
+  named: string[] | undefined,
+  index: number,
+  failed: readonly string[],
+): Promise<string | null | undefined> => {
+  if (named) return named[index];
+  const members = await listGroupMembers(deps.db, groupId);
+  return pickNextSpeaker(
+    members.map((m) => m.characterId).filter((id) => !failed.includes(id)),
+    await listGroupHistory(deps.db, groupId),
+  );
+};
+
+const tryTurn = async (deps: TurnDeps, input: Parameters<typeof runGroupTurn>[1]) =>
+  runGroupTurn(deps, input).catch(() => null);
+
+// 1 人分ずつ流す。1 人の失敗は、先に届いた返事と残りの子の番を消さない
+const replyEvents = async function* (
+  deps: TurnDeps,
+  groupId: string,
+  body: PostMessage,
+  replyCount: number,
+  signal: AbortSignal,
+): AsyncGenerator<GroupEvent> {
+  const failed: string[] = [];
+  const replies: Reply[] = [];
+  const count = body.speakers?.length ?? replyCount;
+  for (let i = 0; i < count && !signal.aborted; i++) {
+    const speakerCharacterId = await speakerAt(deps, groupId, body.speakers, i, failed);
+    if (!speakerCharacterId) break;
+    yield { type: "speaker", characterId: speakerCharacterId };
+    const result = await tryTurn(deps, { groupId, speakerCharacterId, mood: body.mood, signal });
+    if (result) {
+      replies.push(result);
+      const { turn, text } = result;
+      yield { type: "reply", characterId: speakerCharacterId, turn, text };
+    } else {
+      failed.push(speakerCharacterId);
+      yield { type: "failed", characterId: speakerCharacterId };
+    }
+  }
+  deferProviderResolution(deps.db, deps.providerLookup ?? (async () => null), replies);
+};
+
+const regenerateEvents = async function* (
+  deps: TurnDeps,
+  groupId: string,
+  mood: string | undefined,
+  signal: AbortSignal,
+): AsyncGenerator<GroupEvent> {
+  const last = (await listGroupHistory(deps.db, groupId)).at(-1);
+  if (!last?.speakerCharacterId) return;
+  const characterId = last.speakerCharacterId;
+  yield { type: "speaker", characterId };
+  try {
+    const result = await regenerateGroupReply(deps, { groupId, mood, signal });
+    if (!result) throw new Error("empty reply");
+    yield { type: "reply", characterId, turn: result.turn, text: result.text };
+  } catch {
+    if (!signal.aborted) yield { type: "failed", characterId };
+  }
+};
+
+// 「止める」で画面が読むのをやめたら、生成も打ち切る
+const eventResponse = (
+  request: Request,
+  run: (signal: AbortSignal) => AsyncGenerator<GroupEvent>,
+): Response => {
+  const abort = new AbortController();
+  const signal = AbortSignal.any([request.signal, abort.signal]);
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: GroupEvent) => {
+        if (!signal.aborted) controller.enqueue(encoder.encode(encodeGroupEvent(event)));
+      };
+      for await (const event of run(signal)) send(event);
+      send({ type: "done" });
+      if (!abort.signal.aborted) controller.close();
+    },
+    cancel() {
+      abort.abort();
+    },
+  });
+  return new Response(stream, { headers: SSE_HEADERS });
+};
+
+// 別の返事を見比べて選んだ物を、直前の返事として残す（次の返事の流れが画面とずれないように）
+const chooseReply = async (request: Request, db: V2Db, groupId: string): Promise<Response> => {
+  const parsed = ChooseReplyBody.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return Response.json({ message: "返事を確認してください。" }, { status: 400 });
+  }
+  const rejected = minorRejection([parsed.data.content]);
+  if (rejected) return rejected;
+  const last = (await listGroupHistory(db, groupId)).at(-1);
+  if (!last?.speakerCharacterId || last.turn !== parsed.data.turn) {
+    return Response.json({ message: "直前の返事ではありません。" }, { status: 409 });
+  }
+  const name = (await readCharacter(last.speakerCharacterId)).ok?.name ?? "";
+  await replaceGroupMessage(db, {
+    groupId,
+    turn: last.turn,
+    content: parsed.data.content,
+    memory: {
+      before: `${name}: ${withoutInnerVoice(last.content)}`,
+      after: `${name}: ${withoutInnerVoice(parsed.data.content)}`,
+    },
+  });
+  return Response.json({ saved: true });
+};
+
+const postMessage = async (
+  request: Request,
+  db: V2Db,
+  groupId: string,
+  replyCount: number,
+): Promise<Response> => {
   const parsed = PostMessageBody.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json({ message: "発言の本文が要ります。" }, { status: 400 });
   }
-  await postUserToGroup(db, { groupId, content: parsed.data.content, now: Date.now() });
-
+  const { content, regenerate, rewindTo, mood } = parsed.data;
+  // 保存より前に、断る理由と失敗しうる準備を済ませる。応答が始まれば発言は保存されている
+  const rejected = minorRejection([content]);
+  if (rejected) return rejected;
+  if ((await listGroupMembers(db, groupId)).length === 0) {
+    return Response.json({ message: "話せる子がいません。" }, { status: 409 });
+  }
+  const { env } = await getPlatform();
   const deps = {
     db,
-    model: createOpenRouterModel(env, {
-      safeMode: await readSafeMode(env.DB, LOCAL_USER_ID),
-    }),
+    model: await createGroupModel(),
     loadCharacter: loadGroupCharacter,
     providerLookup: createProviderLookup(env),
   };
-  const replyCount = Math.min(parsed.data.replyCount ?? members.length, members.length);
-  const replies = [];
-  for (let i = 0; i < replyCount; i++) {
-    const result = await runGroupTurn(deps, { groupId });
-    if (!result) break;
-    replies.push(result);
+  if (regenerate) {
+    return eventResponse(request, (signal) => regenerateEvents(deps, groupId, mood, signal));
   }
-  deferProviderResolution(db, deps.providerLookup, replies);
-  return Response.json({ replies });
+  let userTurn: number | null = null;
+  if (content !== undefined) {
+    if (rewindTo !== undefined) await deleteGroupMessagesFrom(db, { groupId, turn: rewindTo });
+    userTurn = await postUserToGroup(db, { groupId, content, now: Date.now() });
+  }
+  return eventResponse(request, async function* (signal) {
+    if (userTurn !== null) yield { type: "user", turn: userTurn };
+    yield* replyEvents(deps, groupId, parsed.data, replyCount, signal);
+  });
+};
+
+export const handleGroupMessages = async (request: Request, groupId: string): Promise<Response> => {
+  const { env } = await getPlatform();
+  const db = createDb(env.DB);
+  const group = await readOwnGroup(db, groupId);
+  if (!group) return notFound();
+
+  if (request.method === "GET") {
+    return Response.json(await loadGroupView(db, groupId, loadGroupMemberName));
+  }
+  const requestError = crossOriginError(request) ?? crossSiteError(request);
+  if (requestError) return requestError;
+  if (request.method === "PUT") return chooseReply(request, db, groupId);
+  return postMessage(request, db, groupId, group.replyCount);
 };

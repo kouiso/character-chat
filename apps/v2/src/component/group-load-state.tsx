@@ -7,11 +7,19 @@ import { useSlowFlag } from "./screen-state";
 import "./clip-screen.css";
 import "./group-screen.css";
 
-export const GroupLoadError = ({ onRetry }: { onRetry: () => void }) => {
+type Back = "/create" | "/groups";
+
+export const GroupLoadError = ({
+  onRetry,
+  back = "/create",
+}: {
+  onRetry: () => void;
+  back?: Back;
+}) => {
   const online = useChatOnline();
   return (
     <main className="v2-make">
-      <SubHeader title="グループ" back="/create" />
+      <SubHeader title="グループ" back={back} />
       <div className="v2-clip-body">
         <ErrorCard
           message={online ? "グループを読み込めませんでした。" : "オフラインです。"}
@@ -23,13 +31,19 @@ export const GroupLoadError = ({ onRetry }: { onRetry: () => void }) => {
   );
 };
 
-export const GroupLoading = ({ onRetry }: { onRetry: () => void }) => {
+export const GroupLoading = ({
+  onRetry,
+  back = "/create",
+}: {
+  onRetry: () => void;
+  back?: Back;
+}) => {
   const online = useChatOnline();
   const slow = useSlowFlag();
-  if (!online) return <GroupLoadError onRetry={onRetry} />;
+  if (!online) return <GroupLoadError onRetry={onRetry} back={back} />;
   return (
     <main className="v2-make">
-      <SubHeader title="グループ" back="/create" />
+      <SubHeader title="グループ" back={back} />
       <div className="v2-clip-body">
         <div role="status" aria-label="読み込んでいます" className="v2-clip-skeleton">
           {[0, 1, 2].map((key) => (
