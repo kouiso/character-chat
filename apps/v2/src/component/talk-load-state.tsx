@@ -8,7 +8,11 @@ export type TalkLoadPhase = "idle" | "loading" | "failed" | "offline";
 
 // 返事の候補が来る場所の形（板 TalkFirst 3・6）。
 export const TalkChipSkeleton = () => (
-  <div className="v2-talk-chip-skeleton v2-skel-anim" aria-hidden="true">
+  <div
+    className="v2-talk-chip-skeleton v2-skel-anim"
+    role="status"
+    aria-label="返事の候補を用意しています"
+  >
     <Skel width={104} height={44} hi pill />
     <Skel width={120} height={44} hi pill />
     <Skel width={88} height={44} hi pill />

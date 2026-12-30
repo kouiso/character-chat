@@ -5,6 +5,8 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { FRESH_LOCAL_D1_TIMEOUT_MS } from "../../db/src/test/local-d1";
+
 import { applyLocalMigrations } from "./migrate";
 
 import { createPlatform, type Platform } from "./index";
@@ -23,10 +25,11 @@ describe("createPlatform", () => {
       rmSync(persistRoot, { recursive: true, force: true });
       throw error;
     }
-  });
+    // 空の store へ全 migration を当てるので、混んだ実行機では 60s を超える
+  }, FRESH_LOCAL_D1_TIMEOUT_MS);
 
   afterAll(async () => {
-    await platform.dispose();
+    if (platform) await platform.dispose();
     rmSync(persistRoot, { recursive: true, force: true });
   });
 

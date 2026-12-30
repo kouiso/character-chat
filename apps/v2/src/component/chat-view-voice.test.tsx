@@ -135,9 +135,8 @@ describe("会話画面の声（RIT-211）", () => {
     render(<ChatView characterId="a" characterName="霜月 鈴" />);
     send("こんばんは");
     await waitFor(() => expect(ttsCalls.map((call) => call.text)).toEqual(["ん。", "…座れば。"]));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      /鈴の声(を用意しています|で聞いています)/,
-    );
+    // 返事の候補の場所も status を持つので、声の帯は文で探す。
+    expect(await screen.findByText(/鈴の声(を用意しています|で聞いています)/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^声(で聞くのを|を)止める$/ })).toBeInTheDocument();
   });
 
@@ -173,14 +172,23 @@ describe("会話画面の声（RIT-211）", () => {
     expect(ttsCalls).toEqual([]);
   });
 
-  it("「もっと」の「声で聞く」は、その返事の台詞だけを鳴らし、台詞ごとの 🔊 は無い", async () => {
+  it("吹き出しの声のボタンは返事に 1 つだけで、その返事の台詞だけを鳴らす", async () => {
     writeSession();
     stubServer({ autoplay: false, history: savedHistory });
     render(<ChatView characterId="a" characterName="霜月 鈴" />);
     await screen.findByText("こっち向いて。");
-    expect(screen.queryByRole("button", { name: "この返事を声で聞く" })).toBeNull();
     const row = turnRow("こっち向いて。");
-    fireEvent.click(within(row).getByRole("button", { name: "発言の操作" }));
+    fireEvent.click(within(row).getByRole("button", { name: "この返事を声で聞く" }));
+    await waitFor(() => expect(ttsCalls.map((call) => call.text)).toEqual(["こっち向いて。"]));
+  });
+
+  it("「もっと」の「声で聞く」も、その返事の台詞だけを鳴らす", async () => {
+    writeSession();
+    stubServer({ autoplay: false, history: savedHistory });
+    render(<ChatView characterId="a" characterName="霜月 鈴" />);
+    await screen.findByText("こっち向いて。");
+    const row = turnRow("こっち向いて。");
+    fireEvent.click(within(row).getByRole("button", { name: /この返事の操作/ }));
     fireEvent.click(screen.getByRole("button", { name: "声で聞く" }));
     await waitFor(() => expect(ttsCalls.map((call) => call.text)).toEqual(["こっち向いて。"]));
   });
@@ -221,7 +229,7 @@ describe("会話画面の声（RIT-211）", () => {
     render(<ChatView characterId="a" characterName="霜月 鈴" />);
     await screen.findByText("こっち向いて。");
     const row = turnRow("こっち向いて。");
-    fireEvent.click(within(row).getByRole("button", { name: "発言の操作" }));
+    fireEvent.click(within(row).getByRole("button", { name: /この返事の操作/ }));
     fireEvent.click(screen.getByRole("button", { name: "声で聞く" }));
     const card = await within(row).findByRole("alert");
     expect(card).toHaveTextContent("声を出せませんでした。");
@@ -230,6 +238,28 @@ describe("会話画面の声（RIT-211）", () => {
     ttsStatus = 200;
     fireEvent.click(within(card).getByRole("button", { name: "もう一度" }));
     await waitFor(() => expect(ttsCalls).toHaveLength(2));
+    await waitFor(() => expect(within(row).queryByRole("alert")).toBeNull());
+  });
+});
+
+describe("初回のひとことの声", () => {
+  it("出せなかった時は、ひとことの下に札を出し、もう一度で鳴らし直せる", async () => {
+    ttsStatus = 503;
+    stubServer({ autoplay: false });
+    render(
+      <ChatView
+        characterId="a"
+        characterName="霜月 鈴"
+        characterGreeting="<dialogue>待ってた。</dialogue>"
+      />,
+    );
+    await screen.findByText("待ってた。");
+    const row = turnRow("待ってた。");
+    fireEvent.click(within(row).getByRole("button", { name: "この返事を声で聞く" }));
+    const card = await within(row).findByRole("alert");
+    expect(card).toHaveTextContent("声を出せませんでした。");
+    ttsStatus = 200;
+    fireEvent.click(within(card).getByRole("button", { name: "もう一度" }));
     await waitFor(() => expect(within(row).queryByRole("alert")).toBeNull());
   });
 });
