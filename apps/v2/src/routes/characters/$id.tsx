@@ -1,11 +1,9 @@
-import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 
 import { DeleteCharacterSection } from "../../component/character-delete-button";
-import { CharacterEditor } from "../../component/character-editor";
 import { PublishToggle } from "../../component/publish-toggle";
 import { avatarUrl } from "../../lib/avatar-url";
 import { getCharacter } from "../../server/characters";
-import { readCharacterEditorIdentity } from "../../server/character-editor-identity";
 
 import "../../component/profile-screen.css";
 
@@ -78,10 +76,9 @@ const ProfileTags = ({ tags }: { tags: string[] }) => {
   );
 };
 
-const EditCharacterPage = () => {
-  const { ownerUserId, character } = routeApi.useLoaderData();
+const CharacterProfilePage = () => {
+  const { character } = routeApi.useLoaderData();
   const { id } = routeApi.useParams();
-  const navigate = useNavigate();
   return (
     <main className="v2-profile-page">
       {character && <ProfileHead character={character} />}
@@ -108,19 +105,9 @@ const EditCharacterPage = () => {
         </Link>
 
         <div className="v2-profile-spacer-24" aria-hidden="true" />
-        <h2 className="v2-profile-section">編集</h2>
-        <CharacterEditor
-          key={id}
-          characterId={id}
-          ownerUserId={ownerUserId}
-          onSaved={async (characterId) => {
-            await navigate({
-              to: "/chat/$id",
-              params: { id: characterId },
-              search: { newChat: crypto.randomUUID() },
-            });
-          }}
-        />
+        <Link to="/characters/$id/edit" params={{ id }} className="v2-profile-edit">
+          編集
+        </Link>
         <PublishToggle characterId={id} />
 
         <DeleteCharacterSection characterId={id} name={character?.name} />
@@ -130,12 +117,8 @@ const EditCharacterPage = () => {
 };
 
 export const Route = createFileRoute("/characters/$id")({
-  loader: async ({ params, abortController }) => {
-    const [owner, character] = await Promise.all([
-      readCharacterEditorIdentity(),
-      getCharacter({ data: params.id, signal: abortController.signal }),
-    ]);
-    return { ...owner, character };
-  },
-  component: EditCharacterPage,
+  loader: async ({ params, abortController }) => ({
+    character: await getCharacter({ data: params.id, signal: abortController.signal }),
+  }),
+  component: CharacterProfilePage,
 });

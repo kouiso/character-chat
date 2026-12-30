@@ -51,3 +51,17 @@ export const chooseAvatarImage = (characterId: string, messageId: string): Promi
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ messageId }),
   });
+
+// 「絵の見た目」の 4 欄
+export type AvatarLook = { hair: string; eyes: string; body: string; outfit: string };
+
+export const drawAvatar = (
+  characterId: string | undefined,
+  look: AvatarLook,
+  signal: AbortSignal,
+): Promise<string> =>
+  send(avatarPath(characterId), {
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ look }),
+    signal,
+  });

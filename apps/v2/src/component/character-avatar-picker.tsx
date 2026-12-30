@@ -1,22 +1,57 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { listAvatarCandidates, type AvatarCandidate } from "../lib/avatar-album";
 import {
   checkAvatarFile,
   chooseAvatarImage,
+  drawAvatar,
   uploadAvatarFile,
   AvatarRequestError,
+  type AvatarLook,
 } from "../lib/avatar-client";
 import { avatarUrl, unsavedAvatarUrl } from "../lib/avatar-url";
 
+import { AlertIcon } from "./screen-state";
+
+// 画像 1 枚の生成がこれを超えたら「まだ描いています」に替える
+export const AVATAR_DRAW_SLOW_MS = 15_000;
+
+const PickerSheet = ({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) => (
+  <div className="v2-edit-scrim">
+    <div className="v2-edit-sheet" role="dialog" aria-label={title}>
+      <div className="v2-edit-sheet-head">
+        <h2>{title}</h2>
+        <button type="button" aria-label={`${title}を閉じる`} onClick={onClose}>
+          ×
+        </button>
+      </div>
+      {children}
+    </div>
+  </div>
+);
+
 const AvatarAlbumSheet = ({
   characterId,
+  name,
   sending,
+  onClose,
+  onDraw,
   onChoose,
 }: {
   characterId: string;
+  name: string;
   sending: boolean;
-  onChoose: (item: AvatarCandidate) => Promise<void>;
+  onClose: () => void;
+  onDraw: () => void;
+  onChoose: (item: AvatarCandidate) => void;
 }) => {
   const [album, setAlbum] = useState<"loading" | "failed" | AvatarCandidate[]>("loading");
   const [picked, setPicked] = useState<AvatarCandidate | null>(null);
@@ -33,15 +68,21 @@ const AvatarAlbumSheet = ({
     };
   }, [characterId, attempt]);
 
+  const images = `${name}の画像`;
   return (
-    <div className="v2-avatar-picker-album" aria-label="アルバムから選ぶ">
-      <h3>アルバムから選ぶ</h3>
-      {album === "loading" && <p role="status">アルバムを読み込んでいます</p>}
+    <PickerSheet title="アルバムから選ぶ" onClose={onClose}>
+      {album === "loading" && (
+        <div className="v2-edit-skeleton" role="status" aria-label="読み込んでいます" />
+      )}
       {album === "failed" && (
-        <>
-          <p role="alert">アルバムを読み込めませんでした。</p>
+        <div className="v2-edit-card" role="alert">
+          <span className="v2-edit-card-icon">
+            <AlertIcon />
+          </span>
+          <span className="v2-edit-card-text">アルバムを読み込めませんでした。</span>
           <button
             type="button"
+            className="v2-edit-surface"
             onClick={() => {
               setAlbum("loading");
               setAttempt((value) => value + 1);
@@ -49,86 +90,44 @@ const AvatarAlbumSheet = ({
           >
             もう一度
           </button>
-        </>
+        </div>
       )}
       {Array.isArray(album) && album.length === 0 && (
         <>
           <p>この子の画像は、まだありません。</p>
-          <p className="v2-editor-note">トークで画像をもらうと、ここで選べます。</p>
+          <p className="v2-edit-note">トークで画像をもらうと、ここで選べます。</p>
+          <button type="button" className="v2-edit-surface" onClick={onDraw}>
+            描き直す
+          </button>
         </>
       )}
       {Array.isArray(album) && album.length > 0 && (
         <>
-          <p className="v2-editor-note">選んだ画像を、丸く切り抜いて顔にします。</p>
-          <ul>
+          <div className="v2-edit-album" role="group" aria-label={images}>
             {album.map((item) => (
-              <li key={item.messageId}>
-                <button
-                  type="button"
-                  aria-pressed={picked?.messageId === item.messageId}
-                  aria-label="この画像を選ぶ"
-                  onClick={() => setPicked(item)}
-                >
-                  <img src={item.imageUrl} alt="" loading="lazy" />
-                </button>
-              </li>
+              <button
+                key={item.messageId}
+                type="button"
+                aria-pressed={picked?.messageId === item.messageId}
+                aria-label={images}
+                onClick={() => setPicked(item)}
+              >
+                <img src={item.imageUrl} alt="" loading="lazy" />
+              </button>
             ))}
-          </ul>
+          </div>
+          <p className="v2-edit-note">選んだ画像を、丸く切り抜いて顔にします。</p>
           <button
             type="button"
+            className="v2-edit-surface"
             disabled={!picked || sending}
-            onClick={() => picked && void onChoose(picked)}
+            onClick={() => picked && onChoose(picked)}
           >
             これにする
           </button>
         </>
       )}
-    </div>
-  );
-};
-
-const AvatarMenu = ({
-  sending,
-  canAlbum,
-  hasAvatar,
-  onFile,
-  onAlbum,
-  onClear,
-}: {
-  sending: boolean;
-  canAlbum: boolean;
-  hasAvatar: boolean;
-  onFile: (file: File | undefined) => void;
-  onAlbum: () => void;
-  onClear: () => void;
-}) => {
-  const fileInput = useRef<HTMLInputElement>(null);
-  return (
-    <div className="v2-avatar-picker-menu">
-      <input
-        ref={fileInput}
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
-        aria-label="顔にする画像のファイル"
-        hidden
-        onChange={(event) => {
-          onFile(event.target.files?.[0]);
-          event.target.value = "";
-        }}
-      />
-      <button type="button" disabled={sending} onClick={() => fileInput.current?.click()}>
-        自分の画像を使う
-      </button>
-      <button type="button" disabled={sending || !canAlbum} onClick={onAlbum}>
-        アルバムから選ぶ
-      </button>
-      {!canAlbum && <p className="v2-editor-note">アルバムは、この子を保存したあとに選べます。</p>}
-      {hasAvatar && (
-        <button type="button" disabled={sending} onClick={onClear}>
-          顔を外す
-        </button>
-      )}
-    </div>
+    </PickerSheet>
   );
 };
 
@@ -149,41 +148,226 @@ const currentAvatarSrc = ({
   return preview ?? unsavedAvatarUrl(characterId, avatarRef);
 };
 
-// 板 CharacterEdit「顔を変える」。「描き直す」は別の作業単位なのでここには置かない。
+type Panel = "menu" | "album" | null;
+type DrawState = "idle" | "drawing" | "slow" | "failed" | "stopped" | "no-look";
+type SendError = { message: string; retry: (() => void) | null };
+
+const DrawProblem = ({ noLook, onPress }: { noLook: boolean; onPress: () => void }) => (
+  <div className="v2-edit-card" role="alert">
+    <span className="v2-edit-card-icon">
+      <AlertIcon />
+    </span>
+    <span className="v2-edit-card-text">
+      <span>{noLook ? "顔を描けません。" : "顔を描けませんでした。"}</span>
+      <span className="v2-edit-card-note">
+        {noLook ? "「絵の見た目」が、まだ空です。" : "いまの顔は残っています。"}
+      </span>
+    </span>
+    <button type="button" className="v2-edit-surface" onClick={onPress}>
+      {noLook ? "絵の見た目を入れる" : "もう一度"}
+    </button>
+  </div>
+);
+
+const DrawWaiting = ({ slow, onStop }: { slow: boolean; onStop: () => void }) => (
+  <div className="v2-edit-wait" role="status">
+    <span>{slow ? "まだ描いています" : "顔を描いています"}</span>
+    <button type="button" aria-label="顔を描くのを止める" onClick={onStop}>
+      止める
+    </button>
+    {slow && <div className="v2-edit-note">このまま待てます。</div>}
+  </div>
+);
+
+const DrawStatus = ({
+  state,
+  onStop,
+  onDraw,
+  onNeedLook,
+}: {
+  state: DrawState;
+  onStop: () => void;
+  onDraw: () => void;
+  onNeedLook: () => void;
+}) => {
+  if (state === "idle") return null;
+  if (state === "drawing" || state === "slow") {
+    return <DrawWaiting slow={state === "slow"} onStop={onStop} />;
+  }
+  if (state === "stopped") {
+    return (
+      <div className="v2-edit-wait" role="status">
+        <span>顔を描くのを止めました</span>
+        <button type="button" onClick={onDraw}>
+          もう一度描く
+        </button>
+      </div>
+    );
+  }
+  const noLook = state === "no-look";
+  return <DrawProblem noLook={noLook} onPress={noLook ? onNeedLook : onDraw} />;
+};
+
+const AvatarMenu = ({
+  canAlbum,
+  hasAvatar,
+  onClose,
+  onUpload,
+  onDraw,
+  onAlbum,
+  onClear,
+}: {
+  canAlbum: boolean;
+  hasAvatar: boolean;
+  onClose: () => void;
+  onUpload: () => void;
+  onDraw: () => void;
+  onAlbum: () => void;
+  onClear: () => void;
+}) => (
+  <PickerSheet title="顔を変える" onClose={onClose}>
+    <button type="button" className="v2-edit-surface" onClick={onUpload}>
+      自分の画像を使う
+    </button>
+    <button type="button" className="v2-edit-surface" onClick={onDraw}>
+      描き直す
+    </button>
+    <button type="button" className="v2-edit-surface" disabled={!canAlbum} onClick={onAlbum}>
+      アルバムから選ぶ
+    </button>
+    {!canAlbum && <p className="v2-edit-note">アルバムは、この子を保存したあとに選べます。</p>}
+    {hasAvatar && (
+      <button type="button" className="v2-edit-surface" onClick={onClear}>
+        顔を外す
+      </button>
+    )}
+  </PickerSheet>
+);
+
+const SendStatus = ({ sending, error }: { sending: boolean; error: SendError | null }) => (
+  <>
+    {sending && (
+      <div className="v2-edit-wait" role="status">
+        顔を送っています
+      </div>
+    )}
+    {error && (
+      <div className="v2-edit-card" role="alert">
+        <span className="v2-edit-card-icon">
+          <AlertIcon />
+        </span>
+        <span className="v2-edit-card-text">{error.message}</span>
+        {error.retry && (
+          <button type="button" className="v2-edit-surface" onClick={error.retry}>
+            もう一度
+          </button>
+        )}
+      </div>
+    )}
+  </>
+);
+
+// 顔の「描き直す」。止めた後や画面を離れた後に返った絵は使わない。
+const useAvatarDraw = (
+  characterId: string | undefined,
+  onDrawn: (ref: string) => void,
+  onBusyChange?: (busy: boolean) => void,
+) => {
+  const [state, setState] = useState<DrawState>("idle");
+  const running = useRef<AbortController | null>(null);
+
+  useEffect(() => () => running.current?.abort(), []);
+  useEffect(() => {
+    if (state !== "drawing") return;
+    const timer = window.setTimeout(() => setState("slow"), AVATAR_DRAW_SLOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
+  const start = async (look: AvatarLook) => {
+    if (!Object.values(look).some((value) => value.trim())) {
+      setState("no-look");
+      return;
+    }
+    const controller = new AbortController();
+    running.current = controller;
+    setState("drawing");
+    onBusyChange?.(true);
+    try {
+      const ref = await drawAvatar(characterId, look, controller.signal);
+      if (controller.signal.aborted) return;
+      onDrawn(ref);
+      setState("idle");
+    } catch {
+      if (!controller.signal.aborted) setState("failed");
+    } finally {
+      if (running.current === controller) onBusyChange?.(false);
+    }
+  };
+
+  const stop = () => {
+    running.current?.abort();
+    running.current = null;
+    onBusyChange?.(false);
+    setState("stopped");
+  };
+
+  return { state, start, stop, reset: () => setState("idle") };
+};
+
+// 保存前の顔の見た目。object URL は差し替える時と画面を離れる時に捨てる。
+const usePreview = () => {
+  const [preview, setPreview] = useState<string | null>(null);
+  const revocableUrl = useRef<string | null>(null);
+  useEffect(
+    () => () => {
+      if (revocableUrl.current) URL.revokeObjectURL(revocableUrl.current);
+    },
+    [],
+  );
+  const show = (url: string | null, revocable: boolean) => {
+    if (revocableUrl.current) URL.revokeObjectURL(revocableUrl.current);
+    revocableUrl.current = revocable ? url : null;
+    setPreview(url);
+  };
+  return { preview, show };
+};
+
+// 板 CharacterEdit の顔の行と「顔を変える」。
 export const CharacterAvatarPicker = ({
   characterId,
+  name,
+  tagline,
+  look,
   savedAvatarRef,
   avatarRef,
   onChange,
   onSendingChange,
+  onNeedLook,
 }: {
   characterId?: string;
+  name: string;
+  tagline: string;
+  look: AvatarLook;
   // 保存済みの値。これと同じ間は通常の配信 URL で、違う間は選択直後の見た目か保存前の配信 URL で出す。
   savedAvatarRef: string | null;
   avatarRef: string | null;
   onChange: (ref: string | null) => void;
   onSendingChange?: (sending: boolean) => void;
+  onNeedLook: () => void;
 }) => {
-  const [open, setOpen] = useState(false);
-  const [albumOpen, setAlbumOpen] = useState(false);
+  const [panel, setPanel] = useState<Panel>(null);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const previewUrl = useRef<string | null>(null);
-
-  useEffect(
-    () => () => {
-      if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+  const [error, setError] = useState<SendError | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const { preview, show } = usePreview();
+  const draw = useAvatarDraw(
+    characterId,
+    (ref) => {
+      show(null, false);
+      onChange(ref);
     },
-    [],
+    onSendingChange,
   );
-
-  const showPreview = (url: string | null, revocable: boolean) => {
-    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
-    previewUrl.current = revocable ? url : null;
-    setPreview(url);
-  };
-
   const current = currentAvatarSrc({ characterId, savedAvatarRef, avatarRef, preview });
 
   const updateSending = (value: boolean) => {
@@ -191,16 +375,21 @@ export const CharacterAvatarPicker = ({
     onSendingChange?.(value);
   };
 
-  const apply = async (task: () => Promise<string>, shown: string, revocable: boolean) => {
-    updateSending(true);
+  const send = async (task: () => Promise<string>, shown: () => string, revocable: boolean) => {
+    const url = shown();
+    setPanel(null);
+    draw.reset();
     setError(null);
+    updateSending(true);
     try {
       onChange(await task());
-      showPreview(shown, revocable);
-      setAlbumOpen(false);
+      show(url, revocable);
     } catch (cause) {
-      if (revocable) URL.revokeObjectURL(shown);
-      setError(cause instanceof AvatarRequestError ? cause.message : "顔を送れませんでした。");
+      if (revocable) URL.revokeObjectURL(url);
+      setError({
+        message: cause instanceof AvatarRequestError ? cause.message : "顔を送れませんでした。",
+        retry: () => void send(task, shown, revocable),
+      });
     } finally {
       updateSending(false);
     }
@@ -210,45 +399,98 @@ export const CharacterAvatarPicker = ({
     if (!file) return;
     const reason = checkAvatarFile(file);
     if (reason) {
-      setError(reason);
+      setPanel(null);
+      setError({ message: reason, retry: null });
       return;
     }
-    void apply(() => uploadAvatarFile(characterId, file), URL.createObjectURL(file), true);
+    void send(
+      () => uploadAvatarFile(characterId, file),
+      () => URL.createObjectURL(file),
+      true,
+    );
   };
 
+  const startDraw = () => {
+    setPanel(null);
+    setError(null);
+    void draw.start(look);
+  };
+
+  const busy = sending || draw.state === "drawing" || draw.state === "slow";
   return (
     <section className="v2-avatar-picker" aria-label="顔">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        顔を変える
-      </button>
-      {current && <img className="v2-avatar-picker-face" src={current} alt="いまの顔" />}
-      {open && (
+      <div className="v2-edit-face">
+        {current ? (
+          <img className="v2-avatar-picker-face" src={current} alt="いまの顔" />
+        ) : (
+          <span className="v2-avatar-picker-face" aria-hidden="true" />
+        )}
+        <span className="v2-edit-face-text">
+          <span className="v2-edit-face-name">{name}</span>
+          <span className="v2-edit-face-tagline">{tagline}</span>
+        </span>
+        <button
+          type="button"
+          className="v2-edit-surface"
+          aria-expanded={panel === "menu"}
+          disabled={busy}
+          onClick={() => setPanel("menu")}
+        >
+          顔を変える
+        </button>
+      </div>
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        aria-label="顔にする画像のファイル"
+        hidden
+        onChange={(event) => {
+          onFile(event.target.files?.[0]);
+          event.target.value = "";
+        }}
+      />
+      {panel === "menu" && (
         <AvatarMenu
-          sending={sending}
           canAlbum={Boolean(characterId)}
           hasAvatar={Boolean(avatarRef)}
-          onFile={onFile}
-          onAlbum={() => {
-            setError(null);
-            setAlbumOpen(true);
-          }}
+          onClose={() => setPanel(null)}
+          onUpload={() => fileInput.current?.click()}
+          onDraw={startDraw}
+          onAlbum={() => setPanel("album")}
           onClear={() => {
             onChange(null);
-            showPreview(null, false);
+            show(null, false);
+            setPanel(null);
           }}
         />
       )}
-      {sending && <p role="status">顔を送っています</p>}
-      {error && <p role="alert">{error}</p>}
-      {albumOpen && characterId && (
+      {panel === "album" && characterId && (
         <AvatarAlbumSheet
           characterId={characterId}
+          name={name}
           sending={sending}
+          onClose={() => setPanel(null)}
+          onDraw={startDraw}
           onChoose={(item) =>
-            apply(() => chooseAvatarImage(characterId, item.messageId), item.imageUrl, false)
+            void send(
+              () => chooseAvatarImage(characterId, item.messageId),
+              () => item.imageUrl,
+              false,
+            )
           }
         />
       )}
+      <SendStatus sending={sending} error={error} />
+      <DrawStatus
+        state={draw.state}
+        onStop={draw.stop}
+        onDraw={startDraw}
+        onNeedLook={() => {
+          draw.reset();
+          onNeedLook();
+        }}
+      />
     </section>
   );
 };

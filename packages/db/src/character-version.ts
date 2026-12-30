@@ -9,6 +9,8 @@ export const CHARACTER_CONTENT_SCHEMA_VERSION = 1;
 // systemPrompt をそのまま snapshot できるよう人格系の max だけ外す。新規・編集はこちらを通す。
 export const characterContentSchema = z.object({
   name: z.string().trim().min(1).max(80),
+  // 名前の下に出る 1 行。紹介（bio）とは別に持つ。
+  tagline: z.string().trim().max(60).default(""),
   bio: z.string().trim().max(500).default(""),
   personality: z.string().trim().min(1).max(2000),
   speechStyle: z.string().trim().min(1).max(1000),
@@ -17,6 +19,18 @@ export const characterContentSchema = z.object({
   worldSetting: z.string().trim().max(4000).default(""),
   prologue: z.string().trim().max(4000).default(""),
   greeting: z.string().trim().min(1).max(2000),
+  // 話し始める時に選べる場面。空欄は保存の時点で落とす。
+  openingScenes: z
+    .array(z.string().trim().max(500))
+    .max(5)
+    .transform((scenes) => scenes.filter((scene) => scene !== ""))
+    .default([]),
+  // 画像の生成に渡す見た目。character_visual は drizzle で作る D1 に無いので版の中に持ち、
+  // 保存の時に character.visual_prompt へ写す。
+  lookHair: z.string().trim().max(100).default(""),
+  lookEyes: z.string().trim().max(100).default(""),
+  lookBody: z.string().trim().max(100).default(""),
+  lookOutfit: z.string().trim().max(100).default(""),
   privateNotes: z.string().trim().max(4000).default(""),
   // このキャラがユーザーを呼ぶ名前。空は指定なし（設定画面の「あなたの設定」に任せる）。
   // 「」『』は指示文の書式（judge が語尾として拾う）と衝突するので、保存の時点で取り除く。
@@ -34,7 +48,7 @@ export const characterContentSchema = z.object({
   memoryInstruction: z.string().trim().max(2000).default(""),
   // 記憶として残す種類。空配列は何も覚えん指示になる。
   memoryKinds: z.array(z.enum(["fact", "preference"])).default(["fact", "preference"]),
-  tags: z.array(z.string().trim().min(1).max(30)).max(5).default([]),
+  tags: z.array(z.string().trim().min(1).max(50)).max(20).default([]),
   voiceRef: z.string().trim().max(200).nullable().default(null),
   avatarRef: z.string().trim().max(500).nullable().default(null),
   visibility: z.enum(["private", "shared", "public"]).default("private"),
@@ -63,6 +77,12 @@ export const legacyCharacterContent = (row: {
   avatar: string | null;
 }): CharacterContent => ({
   name: row.name,
+  tagline: "",
+  openingScenes: [],
+  lookHair: "",
+  lookEyes: "",
+  lookBody: "",
+  lookOutfit: "",
   bio: "",
   personality: row.systemPrompt,
   speechStyle: "",
@@ -85,18 +105,30 @@ export const legacyCharacterContent = (row: {
 
 // contentJson の正規形。キー順を固定して同内容は同じハッシュになるようにする
 //（同内容の再送で版を増やさん契約の判定に使う）。
-// userCallName・userRelationship は空なら含めない。項目を足す前に保存した版と同じ内容が
+// 後から足した項目は空なら含めない。項目を足す前に保存した版と同じ内容が
 // 同じハッシュになり、無編集の保存で版が増えんようにする。
+const OMIT_WHEN_EMPTY = new Set([
+  "userCallName",
+  "userRelationship",
+  "tagline",
+  "openingScenes",
+  "lookHair",
+  "lookEyes",
+  "lookBody",
+  "lookOutfit",
+]);
+
 export const canonicalContentJson = (content: CharacterContent): string =>
   JSON.stringify(
     content,
-    Object.keys(content)
+    Object.entries(content)
       .filter(
-        (key) =>
-          (key !== "userCallName" || content.userCallName !== "") &&
-          (key !== "userRelationship" || content.userRelationship !== ""),
+        ([key, value]) =>
+          !OMIT_WHEN_EMPTY.has(key) ||
+          (value !== "" && !(Array.isArray(value) && value.length === 0)),
       )
-      .sort() as (keyof CharacterContent)[],
+      .map(([key]) => key)
+      .sort(),
   );
 
 export const characterContentHash = async (content: CharacterContent): Promise<string> => {
@@ -106,6 +138,19 @@ export const characterContentHash = async (content: CharacterContent): Promise<s
   );
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
+
+type LookFields = Pick<CharacterContent, "lookHair" | "lookEyes" | "lookBody" | "lookOutfit">;
+
+// 画像のプロンプトはタグの並びなので、何の値かが残るように英語の名詞を添える。
+export const composeVisualPrompt = (content: LookFields): string =>
+  [
+    content.lookHair && `${content.lookHair} hair`,
+    content.lookEyes && `${content.lookEyes} eyes`,
+    content.lookBody && `${content.lookBody} body`,
+    content.lookOutfit && `wearing ${content.lookOutfit}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
 // 「あなたの設定」は会話履歴の直前に別枠で入るので、食い違う時にキャラ側を勝たせる一文を節の中に持たせる。
 // 「」は judge の extractVoice が語尾として拾うので『』を使う。judge は同じ書式でこの名前を読む。

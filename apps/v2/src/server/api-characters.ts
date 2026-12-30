@@ -14,12 +14,31 @@ import {
   updateCharacterWithVersion,
 } from "@v2/db";
 import { z } from "zod";
+import { CHARACTER_LIMIT } from "../lib/character-limit";
 import { cleanupUnreferencedAvatarObjects, isUploadedAvatarRef } from "./avatar-cleanup";
 import { crossOriginError, crossSiteError } from "./cross-origin";
 import { deleteExternalCopies, ExternalDeleteError } from "./external-delete";
 import { reportFailure } from "./log";
 import { LOCAL_USER_ID, resolveEditorUserId } from "./identity";
 import { getPlatform, runAfterResponse } from "./platform";
+
+const limitedText = (max: number) => z.string().trim().max(max).default("");
+const requiredText = (max: number) => z.string().trim().min(1).max(max);
+
+// 版の契約より狭い、画面から入れる時の上限。保存済みの長い版を読めなくしないよう、
+// 版の schema ではなく受け口で絞る。
+const editorContentSchema = characterContentSchema.extend({
+  name: requiredText(CHARACTER_LIMIT.name),
+  personality: requiredText(CHARACTER_LIMIT.personality),
+  speechStyle: requiredText(CHARACTER_LIMIT.speechStyle),
+  greeting: requiredText(CHARACTER_LIMIT.greeting),
+  appearance: limitedText(CHARACTER_LIMIT.appearance),
+  background: limitedText(CHARACTER_LIMIT.background),
+  worldSetting: limitedText(CHARACTER_LIMIT.worldSetting),
+  prologue: limitedText(CHARACTER_LIMIT.prologue),
+  privateNotes: limitedText(CHARACTER_LIMIT.privateNotes),
+  memoryInstruction: limitedText(CHARACTER_LIMIT.memoryInstruction),
+});
 
 const idSchema = z.string().min(1).max(120);
 const revisionSchema = z.number().int().nonnegative();
@@ -95,8 +114,15 @@ const missingUploadedAvatar = async (
   return (await env.BUCKET.head(`avatars/${avatarRef}`)) === null;
 };
 
+// 版の食い違いと同じ 409 なので、画面が見分けられるように code を付ける
 const missingAvatarResponse = () =>
-  message(409, "選んだ顔の画像が見つかりません。画像を選び直してください。");
+  privateJson(
+    {
+      code: "avatar_missing",
+      message: "選んだ顔の画像が見つかりません。画像を選び直してください。",
+    },
+    409,
+  );
 
 const cleanupAfterWrite = (result: unknown): void => {
   if (!result) return;
@@ -126,7 +152,7 @@ export const handleCharactersRequest = async (request: Request): Promise<Respons
   if (request.method !== "POST") return message(405, "この操作には対応していません。");
   const requestError = mutationRequestError(request);
   if (requestError) return requestError;
-  const content = await readBody(request, characterContentSchema);
+  const content = await readBody(request, editorContentSchema);
   if (content instanceof Response) return content;
   try {
     return await createCharacter(content);
@@ -144,7 +170,7 @@ const updateCharacter = async (
   if (requestError) return requestError;
   const payload = await readBody(request, updateSchema);
   if (payload instanceof Response) return payload;
-  const content = characterContentSchema.safeParse(payload.content);
+  const content = editorContentSchema.safeParse(payload.content);
   if (!content.success) return message(422, "入力内容を確認してください。");
   const { env } = await getPlatform();
   if (await missingUploadedAvatar(env, content.data.avatarRef)) return missingAvatarResponse();

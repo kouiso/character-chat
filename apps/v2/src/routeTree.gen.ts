@@ -67,6 +67,7 @@ import { Route as ApiPushSubscriptionsRouteImport } from './routes/api/push/subs
 import { Route as ApiPushVapidKeyRouteImport } from './routes/api/push/vapid-key'
 import { Route as ApiStoriesIdRouteImport } from './routes/api/stories/$id'
 import { Route as ApiTtsStatusRouteImport } from './routes/api/tts_/status'
+import { Route as CharactersIdEditRouteImport } from './routes/characters/$id_/edit'
 import { Route as CharactersIdVersionsRouteImport } from './routes/characters/$id_/versions'
 import { Route as CharactersIdVoiceRouteImport } from './routes/characters/$id_/voice'
 import { Route as ChatIdAlbumRouteImport } from './routes/chat/$id_/album'
@@ -416,6 +417,11 @@ const ApiStoriesIdRoute = ApiStoriesIdRouteImport.update({
 const ApiTtsStatusRoute = ApiTtsStatusRouteImport.update({
   id: '/api/tts_/status',
   path: '/api/tts/status',
+  getParentRoute: () => rootRouteImport,
+})
+const CharactersIdEditRoute = CharactersIdEditRouteImport.update({
+  id: '/characters/$id_/edit',
+  path: '/characters/$id/edit',
   getParentRoute: () => rootRouteImport,
 })
 const CharactersIdVersionsRoute = CharactersIdVersionsRouteImport.update({
@@ -791,6 +797,7 @@ export interface FileRoutesByFullPath {
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/tts/status': typeof ApiTtsStatusRoute
+  '/characters/$id/edit': typeof CharactersIdEditRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/characters/$id/voice': typeof CharactersIdVoiceRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
@@ -911,6 +918,7 @@ export interface FileRoutesByTo {
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/tts/status': typeof ApiTtsStatusRoute
+  '/characters/$id/edit': typeof CharactersIdEditRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/characters/$id/voice': typeof CharactersIdVoiceRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
@@ -1032,6 +1040,7 @@ export interface FileRoutesById {
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/tts_/status': typeof ApiTtsStatusRoute
+  '/characters/$id_/edit': typeof CharactersIdEditRoute
   '/characters/$id_/versions': typeof CharactersIdVersionsRoute
   '/characters/$id_/voice': typeof CharactersIdVoiceRoute
   '/chat/$id_/album': typeof ChatIdAlbumRoute
@@ -1154,6 +1163,7 @@ export interface FileRouteTypes {
     | '/api/push/vapid-key'
     | '/api/stories/$id'
     | '/api/tts/status'
+    | '/characters/$id/edit'
     | '/characters/$id/versions'
     | '/characters/$id/voice'
     | '/chat/$id/album'
@@ -1274,6 +1284,7 @@ export interface FileRouteTypes {
     | '/api/push/vapid-key'
     | '/api/stories/$id'
     | '/api/tts/status'
+    | '/characters/$id/edit'
     | '/characters/$id/versions'
     | '/characters/$id/voice'
     | '/chat/$id/album'
@@ -1394,6 +1405,7 @@ export interface FileRouteTypes {
     | '/api/push/vapid-key'
     | '/api/stories/$id'
     | '/api/tts_/status'
+    | '/characters/$id_/edit'
     | '/characters/$id_/versions'
     | '/characters/$id_/voice'
     | '/chat/$id_/album'
@@ -1507,6 +1519,7 @@ export interface RootRouteChildren {
   ApiPushSubscriptionsRoute: typeof ApiPushSubscriptionsRoute
   ApiPushVapidKeyRoute: typeof ApiPushVapidKeyRoute
   ApiTtsStatusRoute: typeof ApiTtsStatusRoute
+  CharactersIdEditRoute: typeof CharactersIdEditRoute
   CharactersIdVersionsRoute: typeof CharactersIdVersionsRoute
   CharactersIdVoiceRoute: typeof CharactersIdVoiceRoute
   ChatIdAlbumRoute: typeof ChatIdAlbumRoute
@@ -1939,6 +1952,13 @@ declare module '@tanstack/react-router' {
       path: '/api/tts/status'
       fullPath: '/api/tts/status'
       preLoaderRoute: typeof ApiTtsStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/characters/$id_/edit': {
+      id: '/characters/$id_/edit'
+      path: '/characters/$id/edit'
+      fullPath: '/characters/$id/edit'
+      preLoaderRoute: typeof CharactersIdEditRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/characters/$id_/versions': {
@@ -2641,6 +2661,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPushSubscriptionsRoute: ApiPushSubscriptionsRoute,
   ApiPushVapidKeyRoute: ApiPushVapidKeyRoute,
   ApiTtsStatusRoute: ApiTtsStatusRoute,
+  CharactersIdEditRoute: CharactersIdEditRoute,
   CharactersIdVersionsRoute: CharactersIdVersionsRoute,
   CharactersIdVoiceRoute: CharactersIdVoiceRoute,
   ChatIdAlbumRoute: ChatIdAlbumRoute,

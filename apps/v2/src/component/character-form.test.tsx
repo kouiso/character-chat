@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { characterDraftKey, writeGeneratedCharacterDraft } from "../lib/character-draft";
 
 import { CharacterForm } from "./character-form";
+import { CharacterRequestError } from "../lib/character-editor";
 
 const content = characterContentSchema.parse({
   name: "案内役",
@@ -12,7 +13,19 @@ const content = characterContentSchema.parse({
   speechStyle: "丁寧に話す",
   greeting: "こんにちは。",
 });
-const submitName = "保存して新しい会話を始める";
+const submitName = "保存";
+
+const openAll = () => {
+  for (const toggle of document.querySelectorAll<HTMLElement>(
+    '.v2-edit-toggle[aria-expanded="false"], .v2-memory-section-toggle[aria-expanded="false"]',
+  ))
+    fireEvent.click(toggle);
+};
+const show = (ui: React.ReactElement) => {
+  const view = render(ui);
+  openAll();
+  return view;
+};
 
 afterEach(() => {
   cleanup();
@@ -26,37 +39,47 @@ describe("CharacterForm", () => {
     writeGeneratedCharacterDraft(key, {
       name: "ミナト",
       bio: "紹介",
-      personality: "人格",
+      personality: "性格",
       speechStyle: "口調",
       greeting: "ひとこと",
     });
-    render(<CharacterForm revision={0} draftKey={key} onSubmit={vi.fn()} />);
+    show(<CharacterForm onReload={vi.fn()} revision={0} draftKey={key} onSubmit={vi.fn()} />);
     expect(screen.getByLabelText("名前")).toHaveValue("ミナト");
-    expect(screen.getByLabelText("初回のひとこと")).toHaveValue("ひとこと");
+    expect(screen.getByLabelText("はじまりのひとこと")).toHaveValue("ひとこと");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("未完成の下書きと元のrevisionを復元し、別所有者には混ぜない", async () => {
     const key = characterDraftKey("owner", "character");
-    const first = render(
-      <CharacterForm initial={content} revision={2} draftKey={key} onSubmit={vi.fn()} />,
+    const first = show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={content}
+        revision={2}
+        draftKey={key}
+        onSubmit={vi.fn()}
+      />,
     );
     fireEvent.change(screen.getByLabelText("名前"), { target: { value: "編集中" } });
     await waitFor(() => expect(localStorage.getItem(key)).toContain("編集中"));
     first.unmount();
-    const save = vi.fn().mockResolvedValue(false);
-    const second = render(
-      <CharacterForm initial={content} revision={3} draftKey={key} onSubmit={save} />,
+    const second = show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={content}
+        revision={3}
+        draftKey={key}
+        onSubmit={vi.fn()}
+      />,
     );
     expect(screen.getByLabelText("名前")).toHaveValue("編集中");
-    expect(screen.getByRole("alert")).toHaveTextContent("古い版");
-    fireEvent.click(screen.getByRole("button", { name: submitName }));
-    await waitFor(() =>
-      expect(save).toHaveBeenCalledWith(expect.objectContaining({ name: "編集中" }), 2),
-    );
+    expect(screen.getByRole("alert")).toHaveTextContent("ほかの画面で変えた内容があります。");
+    expect(screen.getByRole("button", { name: "読み直す" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: submitName })).toBeNull();
     second.unmount();
-    render(
+    show(
       <CharacterForm
+        onReload={vi.fn()}
         initial={content}
         revision={3}
         draftKey={characterDraftKey("other", "character")}
@@ -83,8 +106,9 @@ describe("CharacterForm", () => {
           tagsText: "",
         }),
       );
-      render(
+      show(
         <CharacterForm
+          onReload={vi.fn()}
           initial={characterId ? content : undefined}
           revision={1}
           characterId={characterId}
@@ -100,8 +124,14 @@ describe("CharacterForm", () => {
 
   it("検索語を新規作成の名前へ入れ、既存の下書きを優先する", () => {
     const key = characterDraftKey("owner", "new");
-    const first = render(
-      <CharacterForm initialName="ななし" revision={0} draftKey={key} onSubmit={vi.fn()} />,
+    const first = show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initialName="ななし"
+        revision={0}
+        draftKey={key}
+        onSubmit={vi.fn()}
+      />,
     );
     expect(screen.getByLabelText("名前")).toHaveValue("ななし");
     first.unmount();
@@ -115,37 +145,101 @@ describe("CharacterForm", () => {
         tagsText: "",
       }),
     );
-    render(<CharacterForm initialName="ななし" revision={0} draftKey={key} onSubmit={vi.fn()} />);
+    show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initialName="ななし"
+        revision={0}
+        draftKey={key}
+        onSubmit={vi.fn()}
+      />,
+    );
     expect(screen.getByLabelText("名前")).toHaveValue("下書きの名前");
   });
 
   it("保存失敗で入力を保持し、成功した時だけ下書きを消す", async () => {
-    const save = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const save = vi
+      .fn()
+      .mockRejectedValueOnce(new CharacterRequestError(500))
+      .mockResolvedValueOnce(1);
     const key = characterDraftKey("owner", "character");
-    render(<CharacterForm initial={content} revision={0} draftKey={key} onSubmit={save} />);
-    fireEvent.change(screen.getByLabelText("タグ"), { target: { value: "案内、旅行" } });
+    show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={content}
+        revision={0}
+        draftKey={key}
+        onSubmit={save}
+      />,
+    );
+    for (const tag of ["案内", "旅行"]) {
+      fireEvent.change(screen.getByLabelText("足すタグ"), { target: { value: tag } });
+      fireEvent.click(screen.getByRole("button", { name: "タグを足す" }));
+    }
     fireEvent.click(screen.getByRole("button", { name: submitName }));
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("キャラを保存できませんでした。")).toBeInTheDocument();
     expect(localStorage.getItem(key)).toContain("旅行");
-    fireEvent.click(await screen.findByRole("button", { name: submitName }));
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
     expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ["案内", "旅行"] }), 0);
   });
 
-  it("上限を超えた入力は送らず、入力内容を残す", async () => {
-    const save = vi.fn();
-    render(<CharacterForm initial={content} revision={0} draftKey="draft" onSubmit={save} />);
-    fireEvent.change(screen.getByLabelText("タグ"), { target: { value: "1,2,3,4,5,6" } });
+  it("18歳未満の確認などで断られた時は理由を出し、入力を残す", async () => {
+    const save = vi.fn().mockRejectedValue(new CharacterRequestError(422, "保存できない理由です"));
+    show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={content}
+        revision={0}
+        draftKey="rejected"
+        onSubmit={save}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("名前"), { target: { value: "改名" } });
     fireEvent.click(screen.getByRole("button", { name: submitName }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("上限");
+    expect(await screen.findByText("保存できない理由です")).toBeInTheDocument();
+    expect(screen.getByLabelText("名前")).toHaveValue("改名");
+  });
+
+  it("上限を超えた入力は送れず、入力内容を残す", () => {
+    const save = vi.fn();
+    show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={content}
+        revision={0}
+        draftKey="draft"
+        onSubmit={save}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("名前"), { target: { value: "あ".repeat(41) } });
+    expect(screen.getByRole("button", { name: submitName })).toBeDisabled();
+    expect(screen.getByText("まだ保存できません。")).toBeInTheDocument();
     expect(save).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("タグ")).toHaveValue("1,2,3,4,5,6");
+    expect(screen.getByLabelText("名前")).toHaveValue("あ".repeat(41));
+  });
+
+  it("必須が空のまま保存すると、送らずに欄を示す", () => {
+    const save = vi.fn();
+    render(<CharacterForm onReload={vi.fn()} revision={0} draftKey="empty" onSubmit={save} />);
+    fireEvent.click(screen.getByRole("button", { name: submitName }));
+    expect(screen.getByText("名前を入れてください。")).toBeInTheDocument();
+    expect(screen.getByLabelText("性格")).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
   });
 
   it("音声の参照IDの入力欄を出さず、保存済みの値は編集保存でも引き継ぐ", async () => {
     const saved = characterContentSchema.parse({ ...content, voiceRef: "voice-ref-123" });
-    const save = vi.fn().mockResolvedValue(true);
-    render(<CharacterForm initial={saved} revision={1} draftKey="draft" onSubmit={save} />);
+    const save = vi.fn().mockResolvedValue(1);
+    show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={saved}
+        revision={1}
+        draftKey="draft"
+        onSubmit={save}
+      />,
+    );
     expect(screen.queryByLabelText("音声の参照ID")).toBeNull();
     expect(screen.queryByText(/音声の参照ID/)).toBeNull();
     fireEvent.change(screen.getByLabelText("名前"), { target: { value: "改名" } });
@@ -159,8 +253,16 @@ describe("CharacterForm", () => {
   });
 
   it("呼び方を入れて保存すると userCallName として送る", async () => {
-    const save = vi.fn().mockResolvedValue(true);
-    render(<CharacterForm initial={content} revision={1} draftKey="call-name" onSubmit={save} />);
+    const save = vi.fn().mockResolvedValue(1);
+    show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={content}
+        revision={1}
+        draftKey="call-name"
+        onSubmit={save}
+      />,
+    );
     const input = screen.getByLabelText("あなたの呼び方（このキャラがあなたを呼ぶ名前）");
     expect(input).toHaveValue("");
     fireEvent.change(input, { target: { value: "先輩" } });
@@ -171,9 +273,15 @@ describe("CharacterForm", () => {
   });
 
   it("関係性を入れて保存すると userRelationship として送る", async () => {
-    const save = vi.fn().mockResolvedValue(true);
-    render(
-      <CharacterForm initial={content} revision={1} draftKey="relationship" onSubmit={save} />,
+    const save = vi.fn().mockResolvedValue(1);
+    show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={content}
+        revision={1}
+        draftKey="relationship"
+        onSubmit={save}
+      />,
     );
     const input = screen.getByLabelText("あなたとの関係性（幼なじみ・上司と部下など）");
     expect(input).toHaveValue("");
@@ -202,9 +310,10 @@ describe("CharacterForm", () => {
       "URL",
       Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() }),
     );
-    const save = vi.fn().mockResolvedValue(false);
-    const { container } = render(
+    const save = vi.fn().mockResolvedValue(1);
+    const { container } = show(
       <CharacterForm
+        onReload={vi.fn()}
         initial={content}
         revision={1}
         characterId="character"
@@ -218,9 +327,8 @@ describe("CharacterForm", () => {
       target: { files: [file] },
     });
 
-    const sendingButton = await screen.findByRole("button", { name: "顔を送っています" });
-    expect(sendingButton).toBeDisabled();
-    fireEvent.click(sendingButton);
+    expect(await screen.findByText("顔を送っています")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: submitName })).toBeDisabled();
     const form = container.querySelector("form");
     expect(form).not.toBeNull();
     if (form) fireEvent.submit(form);
@@ -245,16 +353,17 @@ describe("CharacterForm", () => {
       vi
         .fn()
         .mockResolvedValue(
-          new Response(JSON.stringify({ message: "画像を読めませんでした。" }), { status: 500 }),
+          new Response(JSON.stringify({ message: "画像を読めませんでした。" }), { status: 415 }),
         ),
     );
     vi.stubGlobal(
       "URL",
       Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() }),
     );
-    const save = vi.fn().mockResolvedValue(false);
-    render(
+    const save = vi.fn().mockResolvedValue(1);
+    show(
       <CharacterForm
+        onReload={vi.fn()}
         initial={content}
         revision={1}
         characterId="character"
@@ -289,9 +398,10 @@ describe("CharacterForm", () => {
       "URL",
       Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() }),
     );
-    const save = vi.fn().mockResolvedValue(false);
-    render(
+    const save = vi.fn().mockResolvedValue(1);
+    show(
       <CharacterForm
+        onReload={vi.fn()}
         initial={content}
         revision={1}
         characterId="character"
@@ -320,34 +430,47 @@ describe("CharacterForm", () => {
 // 欄が増減したら、棚卸しの表も直す合図にする。
 describe("CharacterForm の入力欄の一覧", () => {
   it("名前などの入力欄（記憶の欄を除く）は棚卸しの表と同じ", () => {
-    render(<CharacterForm revision={0} draftKey="inventory" onSubmit={vi.fn()} />);
+    show(<CharacterForm onReload={vi.fn()} revision={0} draftKey="inventory" onSubmit={vi.fn()} />);
     expect(screen.getByRole("button", { name: "顔を変える" })).toBeInTheDocument();
     const labels = [...document.querySelectorAll("input, textarea, select")]
       .map((element) => element.getAttribute("aria-label"))
       .filter((label): label is string => label !== null);
     expect(labels).toEqual([
+      "顔にする画像のファイル",
       "名前",
+      "ひとこと",
       "紹介",
-      "人格",
-      "口調・話し方",
-      "初回のひとこと",
+      "足すタグ",
+      "性格",
+      "話し方",
+      "はじまりのひとこと",
+      "プロローグ",
       "外見",
+      "髪",
+      "目",
+      "体型",
+      "いつもの服",
       "背景",
       "世界設定",
-      "プロローグ",
-      "隠し設定（モデルには送信・共有画面には非表示）",
+      "内容",
       "あなたの呼び方（このキャラがあなたを呼ぶ名前）",
       "あなたとの関係性（幼なじみ・上司と部下など）",
-      "タグ",
       "公開設定",
     ]);
   });
 
-  // 顔の入力は #294 で文字列の欄から選ぶ形に変わった。畳まれているので開いた時だけ欄が出る。
-  it("顔は「顔を変える」を開くと画像ファイルの入力欄が出る", () => {
-    render(<CharacterForm revision={0} draftKey="inventory-avatar" onSubmit={vi.fn()} />);
-    expect(screen.queryByLabelText("顔にする画像のファイル")).toBeNull();
+  it("「顔を変える」を開くと板の 3 つの手が出る", () => {
+    render(
+      <CharacterForm
+        onReload={vi.fn()}
+        revision={0}
+        draftKey="inventory-avatar"
+        onSubmit={vi.fn()}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "顔を変える" }));
-    expect(screen.getByLabelText("顔にする画像のファイル")).toBeInTheDocument();
+    for (const name of ["自分の画像を使う", "描き直す", "アルバムから選ぶ"]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
   });
 });

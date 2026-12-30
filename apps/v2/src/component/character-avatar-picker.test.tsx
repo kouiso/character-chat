@@ -13,6 +13,10 @@ const Harness = ({ characterId = "c1" }: { characterId?: string | null }) => {
     <>
       <CharacterAvatarPicker
         characterId={characterId ?? undefined}
+        name="案内役"
+        tagline=""
+        look={{ hair: "", eyes: "", body: "", outfit: "" }}
+        onNeedLook={() => {}}
         savedAvatarRef={null}
         avatarRef={ref}
         onChange={setRef}
@@ -98,7 +102,7 @@ describe("CharacterAvatarPicker", () => {
     render(<Harness />);
     openMenu();
     fireEvent.click(screen.getByRole("button", { name: "アルバムから選ぶ" }));
-    fireEvent.click(await screen.findByRole("button", { name: "この画像を選ぶ" }));
+    fireEvent.click(await screen.findByRole("button", { name: "案内役の画像" }));
     fireEvent.click(screen.getByRole("button", { name: "これにする" }));
     await waitFor(() => expect(screen.getByLabelText("参照")).toHaveTextContent("local/b.png"));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ messageId: "m1" });

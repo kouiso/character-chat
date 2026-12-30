@@ -10,7 +10,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { characterContentSchema } from "@v2/db/character-version";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { characterDraftKey } from "../lib/character-draft";
+
 import { CharacterEditor } from "./character-editor";
+import { ToastHost } from "./toast";
 
 import type { AnyRootRoute } from "@tanstack/react-router";
 
@@ -21,40 +24,49 @@ const content = characterContentSchema.parse({
   greeting: "こんにちは。",
 });
 
-const renderWithRouter = async (node: React.ReactNode) => {
+const renderEditor = async (node: React.ReactNode) => {
   const root = createRootRoute({ component: () => <Outlet /> });
   const children = [
+    "/characters/$id/edit",
+    "/characters/$id",
+    "/characters/$id/versions",
+    "/characters/$id/voice",
+    "/chat/$id/documents",
+    "/characters/create",
+  ].map((path, index) =>
     createRoute({
       getParentRoute: (): AnyRootRoute => root,
-      path: "/characters/$id",
-      component: () => node,
+      path,
+      component: () =>
+        index === 0 ? (
+          <>
+            {node}
+            <ToastHost />
+          </>
+        ) : (
+          <p>移った先</p>
+        ),
     }),
-    createRoute({
-      getParentRoute: (): AnyRootRoute => root,
-      path: "/characters/$id/versions",
-      component: () => <p>versions</p>,
-    }),
-    createRoute({
-      getParentRoute: (): AnyRootRoute => root,
-      path: "/chat/$id/documents",
-      component: () => <p>documents</p>,
-    }),
-  ];
+  );
   const router = createRouter({
     routeTree: root.addChildren(children),
-    history: createMemoryHistory({ initialEntries: ["/characters/character"] }),
+    history: createMemoryHistory({ initialEntries: ["/characters/character/edit"] }),
   });
   render(<RouterProvider router={router} />);
+  await screen.findByRole("button", { name: /^きほん|^もう一度/ });
+  return router;
 };
 
-const renderEditor = async (node: React.ReactElement<{ characterId?: string }>) => {
-  // 「前の設定」リンクは編集（characterId あり）でだけ出る。作る側は router 不要。
-  if (node.props.characterId) {
-    await renderWithRouter(node);
-    return;
-  }
-  render(node);
+const open = (title: RegExp) => fireEvent.click(screen.getByRole("button", { name: title }));
+const fill = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const reply = (detail: unknown, put: () => Response) => async (url: string, init?: RequestInit) => {
+  if (init?.method === "PUT") return put();
+  if (url.endsWith("/versions")) return Response.json({ currentVersionId: "v1", versions: [] });
+  if (url.endsWith("/lore")) return Response.json({ lore: [] });
+  return Response.json(detail);
 };
+const detail = { id: "character", revision: 2, currentVersionId: "v1", content };
 
 afterEach(() => {
   cleanup();
@@ -69,56 +81,88 @@ describe("CharacterEditor", () => {
     vi.stubGlobal("fetch", fetchMock);
     const onSaved = vi.fn().mockResolvedValue(undefined);
     await renderEditor(<CharacterEditor ownerUserId="local" onSaved={onSaved} />);
-    fireEvent.change(await screen.findByLabelText("名前"), { target: { value: content.name } });
-    fireEvent.change(screen.getByLabelText("人格"), { target: { value: content.personality } });
-    fireEvent.change(screen.getByLabelText("口調・話し方"), {
-      target: { value: content.speechStyle },
-    });
-    fireEvent.change(screen.getByLabelText("初回のひとこと"), {
-      target: { value: content.greeting },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "保存して新しい会話を始める" }));
+    open(/^きほん/);
+    open(/^性格と話し方/);
+    open(/^始まり/);
+    fill("名前", content.name);
+    fill("性格", content.personality);
+    fill("話し方", content.speechStyle);
+    fill("はじまりのひとこと", content.greeting);
+    open(/^保存$/);
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith("created"));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/characters",
       expect.objectContaining({ method: "POST" }),
     );
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty("userId");
-    expect(screen.queryByRole("button", { name: /^資料（キーワード）/ })).toBeNull();
   });
 
-  it("古いrevisionの保存を拒否されても入力を保持する", async () => {
+  it("直して保存すると画面に残り、知らせから新しい会話へ進む", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (_url: string, init: RequestInit) => {
-        if (init.method === "PUT") return new Response(null, { status: 409 });
-        return Response.json({ id: "character", revision: 2, currentVersionId: "v1", content });
-      }),
+      vi.fn(reply(detail, () => Response.json({ id: "character", revision: 3 }))),
     );
+    const onSaved = vi.fn().mockResolvedValue(undefined);
+    await renderEditor(
+      <CharacterEditor characterId="character" ownerUserId="local" onSaved={onSaved} />,
+    );
+    open(/^きほん/);
+    fill("名前", "変更した名前");
+    open(/^保存$/);
+    expect(await screen.findByText("保存しました")).toBeInTheDocument();
+    expect(onSaved).not.toHaveBeenCalled();
+    open(/^新しい会話を始める$/);
+    expect(onSaved).toHaveBeenCalledWith("character");
+  });
+
+  it("古いrevisionの保存を拒否されても入力を保持し、読み直すと最新になる", async () => {
+    vi.stubGlobal("fetch", vi.fn(reply(detail, () => new Response(null, { status: 409 }))));
     const onSaved = vi.fn();
     await renderEditor(
       <CharacterEditor characterId="character" ownerUserId="local" onSaved={onSaved} />,
     );
-    fireEvent.change(await screen.findByLabelText("名前"), { target: { value: "変更中の名前" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存して新しい会話を始める" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("別の画面で変更");
+    open(/^きほん/);
+    fill("名前", "変更中の名前");
+    open(/^保存$/);
+    expect(await screen.findByText("ほかの画面で変えた内容があります。")).toBeInTheDocument();
     expect(screen.getByLabelText("名前")).toHaveValue("変更中の名前");
     expect(onSaved).not.toHaveBeenCalled();
+    open(/^読み直す$/);
+    open(/^捨てて読み直す$/);
+    await waitFor(() =>
+      expect(screen.queryByText("ほかの画面で変えた内容があります。")).toBeNull(),
+    );
+    open(/^きほん/);
+    expect(screen.getByLabelText("名前")).toHaveValue("案内役");
   });
 
-  it("版の一覧・戻しは「前の設定」の画面へつなぐ", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        Response.json({ id: "character", revision: 2, currentVersionId: "v2", content }),
-      ),
+  it("保存していない変更がある時は、戻る前に聞き、閉じると下書きを消す", async () => {
+    vi.stubGlobal("fetch", vi.fn(reply(detail, () => new Response(null, { status: 500 }))));
+    const router = await renderEditor(
+      <CharacterEditor characterId="character" ownerUserId="local" onSaved={vi.fn()} />,
     );
-    const onSaved = vi.fn();
+    open(/^きほん/);
+    fill("名前", "変更中の名前");
+    await waitFor(() =>
+      expect(localStorage.getItem(characterDraftKey("local", "character"))).not.toBeNull(),
+    );
+    fireEvent.click(screen.getByRole("link", { name: "戻る" }));
+    expect(await screen.findByText("保存せずに閉じますか？")).toBeInTheDocument();
+    open(/^保存せずに閉じる$/);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/characters/character"));
+    expect(localStorage.getItem(characterDraftKey("local", "character"))).toBeNull();
+  });
+
+  it("版の一覧・資料・声へは「ほか」の節からつなぐ", async () => {
+    vi.stubGlobal("fetch", vi.fn(reply(detail, () => new Response(null, { status: 500 }))));
     await renderEditor(
-      <CharacterEditor characterId="character" ownerUserId="local" onSaved={onSaved} />,
+      <CharacterEditor characterId="character" ownerUserId="local" onSaved={vi.fn()} />,
     );
-    const link = await screen.findByRole("link", { name: "前の設定" });
-    expect(link).toHaveAttribute("href", "/characters/character/versions");
+    open(/^ほか/);
+    expect(screen.getByRole("link", { name: "前の設定" })).toHaveAttribute(
+      "href",
+      "/characters/character/versions",
+    );
     expect(screen.getByRole("link", { name: "資料" })).toHaveAttribute(
       "href",
       "/chat/character/documents",
