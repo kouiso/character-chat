@@ -585,6 +585,7 @@ export const deleteAccountCascade = async (
     `DELETE FROM v2_push_subscription WHERE user_id IN (${marks})`,
     `DELETE FROM v2_follow WHERE user_id IN (${marks})`,
     `DELETE FROM v2_board_post WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_character_preference WHERE user_id IN (${marks})`,
   ];
   const statements = perUserSqls.map((sql) => {
     const count = (sql.match(/\?/g) ?? []).length;
