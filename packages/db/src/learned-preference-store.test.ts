@@ -181,27 +181,67 @@ describe("おぼえた好みの読み書き", () => {
     "コーヒーをいれてくれた",
     "あなたの趣味が好き",
     "猫が好き",
+    "俺の会社で秘書として働いてる",
+    "俺の部屋に引っ越してきた",
+    "職場では秘密の関係",
+    "ひなちゃんの職場は大阪",
+    "俺の家に住んでる",
+    "職場は内緒",
+    "恋人です",
+    "大阪に住んでるよね",
+    "会社員です、ひなちゃんも",
   ])("利用者自身の事とはっきりしない記憶は写らない: %s", async (content) => {
     await addConversation();
-    // 別の子の名前（区切り無し）も、姓や名だけで弾く
+    await addMemory("j1:0", content);
+    await learn("j1", content, 10);
+    await expect(persona()).resolves.toBeUndefined();
+  });
+
+  it("名前で弾くのは、この利用者が話した子だけ", async () => {
+    await addConversation();
+    const characterId = crypto.randomUUID();
     await local.db.insert(characterTable).values({
-      id: crypto.randomUUID(),
+      id: characterId,
       userId: "u1",
-      name: "朝倉ひなた",
+      name: "大阪ひなた",
       systemPrompt: "テスト用です。",
       greeting: "こんにちは。",
       tags: [],
       createdAt: 1,
     });
-    await addMemory("j1:0", content);
-    await addMemory("j1:1", content, "relation");
-    await learn("j1", content, 10);
-    const learned = await readLearnedPreference(local.d1, "u1");
-    expect(learned.persona).toBeNull();
-    expect(learned.scenes).toBeNull();
+    await addMemory("j1:0", "職場は大阪");
+    await learn("j1", "職場は大阪", 10);
+    await expect(persona()).resolves.toBe("職場は大阪");
+
+    // 別の利用者が話しても変わらず、本人が話すと姓だけでも弾く
+    await addConversation("c2", "u2");
+    await run("UPDATE v2_conversation SET character_id = ? WHERE id = 'c2'", characterId);
+    await expect(persona()).resolves.toBe("職場は大阪");
+    await addConversation("c3");
+    await run("UPDATE v2_conversation SET character_id = ? WHERE id = 'c3'", characterId);
+    await expect(persona()).resolves.toBeUndefined();
   });
 
-  it.each(["会社員です", "職場は大阪"])("利用者自身の事は写る: %s", async (content) => {
+  it.each(["夜の店", "帰り道", "ひなたと一緒に帰る"])(
+    "場面は相手の話でも写り、指示文には入らない: %s",
+    async (content) => {
+      await addConversation();
+      await addMemory("j1:0", content, "relation");
+      await learn("j1", content, 10);
+      expect((await readLearnedPreference(local.d1, "u1")).scenes?.value).toBe(content);
+      await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBeUndefined();
+    },
+  );
+
+  it.each([
+    "会社員です",
+    "職場は大阪",
+    "大阪に住んでる",
+    "俺は会社員です",
+    "俺の職場は大阪だよ。",
+    "趣味は読書と映画",
+    "コーヒーが好き",
+  ])("利用者自身の事は写る: %s", async (content) => {
     await addConversation();
     await addMemory("j1:0", content);
     await learn("j1", content, 10);
@@ -248,6 +288,8 @@ describe("おぼえた好みの読み書き", () => {
     "名前でユウって呼んで",
     "妹が俺のことはバカって呼んで、笑ってた",
     "俺のことはもうって呼んで",
+    "俺のことはバカって呼んで、笑ってたよね",
+    "俺のことはバカって呼んで…笑ってたよね",
     "呼び方はユウって呼んで",
   ])("呼び名にしない: %s", async (content) => {
     await learn("none", content, 10);

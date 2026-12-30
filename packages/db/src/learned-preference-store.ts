@@ -78,6 +78,17 @@ const versionName = (contentJson: string | null): string => {
   }
 };
 
+// 別の子の名前が出る行も、その子との話なので、この利用者が話した子みんなの名前で見る。
+// 話していない子や別の利用者の子の名前で、関係の無い行を落とさない。
+const readTalkedNames = async (d1: D1Database, userId: string): Promise<string[]> => {
+  const characters = await createDb(d1)
+    .selectDistinct({ name: characterTable.name })
+    .from(characterTable)
+    .innerJoin(v2ConversationTable, eq(v2ConversationTable.characterId, characterTable.id))
+    .where(eq(v2ConversationTable.userId, userId));
+  return characters.map((character) => character.name);
+};
+
 type Line = { id: string; content: string };
 
 // 子をまたいで出してよい行だけを返す。記憶は直すと中身も区分も変わるので、読むたびに確かめる。
@@ -110,15 +121,15 @@ const readUserWideLines = async (
       ),
     );
   if (rows.length === 0) return [];
-  // 別の子の名前が出る行も、その子との話なので全部の子の名前で見る
-  const characters = await createDb(d1).select({ name: characterTable.name }).from(characterTable);
-  const names = characters.map((character) => character.name);
+  // 指示文に入るのは人物像（long）だけ。場面は利用者の画面にだけ出るので、相手の話でもよい
+  const names = category === "long" ? await readTalkedNames(d1, userId) : [];
   const lines = rows.filter(
     (row) =>
       // 行は改行で区切って扱うので、改行を含む記憶は写さない
       !row.content.includes("\n") &&
       !findMinorViolation([row.content]) &&
-      isAboutUserOnly(row.content, [...names, versionName(row.versionJson)]),
+      (category !== "long" ||
+        isAboutUserOnly(row.content, [...names, versionName(row.versionJson)])),
   );
   return keys.flatMap((key) => {
     const line = lines.find((row) => row[by] === key);
@@ -297,8 +308,9 @@ export const resetLearnedPreference = async (
 
 // 文の頭で「俺のことは〜って呼んで」と名乗った形だけを拾う。名前は「」つきか全部カタカナの時だけで、
 // 「もう」「名前で」「これから」などを呼び名に取り違えん。「呼んで」の後ろは頼みの終わり方だけ。
+// 「、」「…」は「呼んで、笑ってた」のように話が続くので、終わりに数えない。
 const CALL_NAME_PATTERN =
-  /(?:^|[。！？!?\n])\s*(?:私|わたし|あたし|ワタシ|僕|ぼく|ボク|俺|おれ|オレ|自分)のことは[、\s]*(?:「([^「」\n]+?)」(?:って|と)|([ァ-ヶー]+)って)(?:呼んで|よんで)(?=(?:ください|下さい|ほしい|欲しい)?(?:です)?[ねよな]{0,2}(?:$|[、。！？!?\s…♪]))/;
+  /(?:^|[。！？!?\n])\s*(?:私|わたし|あたし|ワタシ|僕|ぼく|ボク|俺|おれ|オレ|自分)のことは[、\s]*(?:「([^「」\n]+?)」(?:って|と)|([ァ-ヶー]+)って)(?:呼んで|よんで)(?=(?:ください|下さい|ほしい|欲しい)?(?:です)?[ねよな]{0,2}(?:$|[。！？!?\s♪]))/;
 
 // 新しい行を後ろに足し、上限を超えた分は前から落とす
 const mergeLines = (current: Line[], fresh: Line[]): Line[] => {
