@@ -78,7 +78,11 @@ const askReset = async (extra: Routes = []) => {
 describeBoard("LearnedPrefs", {
   ふだん: { show: () => ready() },
   "行を押した時（呼ばれ方を書き換える）": {
-    show: () => openCallName([], { ...PREFS, callName: entry("ユウ") }),
+    // 板は一覧が保存済みの「あなた」のまま、シートの欄だけが「ユウ」
+    show: async () => {
+      await openCallName();
+      type("呼ばれ方", "ユウ");
+    },
   },
   "呼ばれ方を空にした時（保存すると消える）": {
     show: async () => {
