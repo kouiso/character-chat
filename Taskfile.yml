@@ -236,13 +236,13 @@ tasks:
   ci:
     desc: "CI と同じ全検査（ローカル D1 とブラウザ検査を含む）"
     cmds:
-      - node --test .github/ci/check.test.mjs
+      - node --test .github/ci/check.test.mjs .github/ci/deploy-migration.test.mjs
       - node .github/ci/run.mjs full
 
   ci:fast:
     desc: "v1のlint・型検査・coverage付きunit testとv2のlint・型検査・test"
     cmds:
-      - node --test .github/ci/check.test.mjs
+      - node --test .github/ci/check.test.mjs .github/ci/deploy-migration.test.mjs
       - node .github/ci/run.mjs fast
 
   ci:v2:
@@ -260,13 +260,6 @@ tasks:
       - pnpm exec wrangler pages deploy dist --project-name=adult-ai-chat --branch=main --commit-hash={{.CHASH}} --commit-message="{{.MSG}}"
 
   deploy:migrations:
-    desc: "Detect new drizzle/*.sql since last deploy and apply to remote D1"
+    desc: "Apply pending drizzle/*.sql to remote D1 (already applied files are skipped)"
     cmds:
-      - |
-        NEW_MIGRATIONS=$(git log origin/main..HEAD --name-only --diff-filter=A 2>/dev/null | grep -c "^drizzle/.*\\.sql$" || echo 0)
-        if [ "$NEW_MIGRATIONS" -gt 0 ]; then
-          echo "NEW migration(s) detected, applying to PRODUCTION D1..."
-          pnpm exec wrangler d1 migrations apply {{.D1_DB_NAME}} --remote
-        else
-          echo "no new migrations"
-        fi
+      - pnpm exec wrangler d1 migrations apply {{.D1_DB_NAME}} --remote
