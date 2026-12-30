@@ -171,6 +171,21 @@ describe("履歴", () => {
     expect(screen.getByRole("button", { name: "名前を変えるのをやめる" })).toBeInTheDocument();
   });
 
+  it("名付けていない会話: 自動の名前を出し、そのまま保存しても名前を固定しない", async () => {
+    list = { body: { items: [item({ title: "さくら 12月1日", storedTitle: "" })] } };
+    mount();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "さくら「さくら 12月1日」の操作（名前を変える・削除）",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "会話の名前を変える" }));
+    expect(screen.getByRole("textbox", { name: "会話の名前" })).toHaveValue("さくら 12月1日");
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
+  });
+
   it("名前を保存している間: 押せない「保存しています」になる", async () => {
     write = "pending";
     mount();
