@@ -15,10 +15,7 @@ import {
   v2ImageGenerationTable,
   v2MessageTable,
 } from "@v2/db";
-import {
-  composeVisualPrompt,
-  storedCharacterContentSchema,
-} from "@v2/db/character-version";
+import { composeVisualPrompt, storedCharacterContentSchema } from "@v2/db/character-version";
 import { stripToneTags } from "@v2/judge";
 import { PROMPT_VERSION } from "@v2/prompt";
 

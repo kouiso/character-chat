@@ -36,10 +36,7 @@ const send = async (path: string, init: RequestInit): Promise<string> => {
     throw new AvatarRequestError(FAILED);
   }
   const reason = errorSchema.safeParse(body);
-  throw new AvatarRequestError(
-    reason.success ? reason.data.message : FAILED,
-    response.status,
-  );
+  throw new AvatarRequestError(reason.success ? reason.data.message : FAILED, response.status);
 };
 
 // 画像でない・大きすぎるファイルは送る前に端末で断る（サーバも同じ検査を持つ）。
