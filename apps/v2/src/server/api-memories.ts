@@ -25,6 +25,7 @@ import {
 import { z } from "zod";
 
 import { LOCAL_USER_ID } from "./identity";
+import { assertAdultOnly, MinorContentError, minorSaveMessage } from "./minor-guard";
 import { dropMemoryVector, purgeExpiredMemories } from "./memory-purge";
 import {
   embedMemoryText,
@@ -199,6 +200,10 @@ const enqueueSummaryRedact = async (
 };
 
 const handleError = (error: unknown): Response => {
+  if (error instanceof MinorContentError) {
+    // code は画面が知っている値にそろえる
+    return fail(422, "invalid_input", minorSaveMessage(error));
+  }
   if (error instanceof MemoryAccessError) {
     return fail(404, "not_found", "会話または記憶が見つかりません。");
   }
@@ -253,6 +258,7 @@ const handlePost = async (context: MemoryContext, request: Request): Promise<Res
   const { database, env, scope } = context;
   const payload = await readBody(request, postSchema);
   if (payload instanceof Response) return payload;
+  assertAdultOnly([payload.content]);
   // 会話の指定が無ければ直近の会話に紐付ける（記憶の検索は会話単位なので）
   const conversationId =
     payload.conversationId ?? (await findLatestConversationId(database, scope));
@@ -273,6 +279,7 @@ const handlePatch = async (context: MemoryContext, request: Request): Promise<Re
   const { database, env, scope } = context;
   const payload = await readBody(request, patchSchema);
   if (payload instanceof Response) return payload;
+  assertAdultOnly([payload.content]);
   const result = await updateMemory(database, scope, payload.memoryId, {
     expectedRevision: payload.expectedRevision,
     content: payload.content,

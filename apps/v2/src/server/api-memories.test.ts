@@ -589,4 +589,20 @@ describe("memories API", () => {
       ).status,
     ).toBe(422);
   });
+
+  it("18 歳未満を思わせる記憶は手で足すことも直すこともできない", async () => {
+    const conversationId = await talk();
+    const rejected = await call("POST", { conversationId, content: "17歳", kind: "fact" });
+    expect(rejected.status).toBe(422);
+    const created = await call("POST", { conversationId, content: "紅茶が好き", kind: "fact" });
+    const { memory } = (await created.json()) as { memory: { id: string; revision: number } };
+    const edited = await call("PATCH", {
+      memoryId: memory.id,
+      expectedRevision: memory.revision,
+      content: "17歳",
+    });
+    expect(edited.status).toBe(422);
+    const result = await list(conversationId);
+    expect(result.memories.map((row) => row.content)).toEqual(["紅茶が好き"]);
+  });
 });

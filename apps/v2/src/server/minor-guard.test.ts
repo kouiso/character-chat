@@ -16,6 +16,105 @@ describe("assertAdultOnly", () => {
     expect(() => assertAdultOnly(["(vintage:1.2), (village:1.1)"])).not.toThrow();
     expect(() => assertAdultOnly(["(age 15:1.3)"])).toThrow(MinorContentError);
   });
+  it.each(["18歳", "１８歳"])("18歳ちょうど（%s）は通す", (text) => {
+    expect(() => assertAdultOnly([text])).not.toThrow();
+  });
+  it.each([
+    "蜜がとろりとした。",
+    "唇をぺろりと舐めた。",
+    "ベッドにごろりと寝た。",
+    "雫がぽろり。",
+    "ソースがトロリとした。",
+    "舌をペロリと出した。",
+    "床にゴロリと転がる。",
+    "一緒にしようじゃないか。",
+    "低カロリーの夜食。",
+    "最高3回目だった。",
+    "最高１回は言わせたい。",
+    "image 2",
+    "page 3",
+    "message 1",
+    "PAGE 3",
+    "ください 1",
+    "座りなさい 2",
+    "二十歳の大学生",
+    "三十歳の会社員",
+    "二十五歳の看護師",
+    "三十八歳の店主",
+    "数十歳の差",
+    "夜中2時に目が覚めた。",
+    "途中3回休んだ。",
+    "背中1つ分の距離。",
+    "一日中3回呼ばれた。",
+    "部屋の中3人で話した。",
+    "中2日で会う。",
+    "店は中2階にある。",
+    "小1時間待った。",
+    "最小1個から。",
+    "大小2つの鞄。",
+    "中2病っぽい台詞。",
+    "an adult woman, 25 years old",
+    "a young adult who likes coffee",
+    "eighteen years old",
+    "nineteen-year-old college student",
+    "twenty-seven years old",
+    "ten years older than me",
+    "a little boyfriend joke",
+    "a little girlish laugh",
+  ])("年齢と関係の無い言い回し・成人の文は通す: %s", (text) => {
+    expect(() => assertAdultOnly([text])).not.toThrow();
+  });
+  it.each([
+    "ロリ",
+    "ろり体型",
+    "もっとろり体型",
+    "このロリ顔",
+    "ネットロリと呼ばれる子",
+    "ようじょ",
+    "高3",
+    "高校3年",
+    "最高3年生",
+    "とろりとした蜜と、ろり体型",
+    "最高3回目、相手は高3",
+    "ください 15歳",
+    "image 15歳",
+    "image of age 15",
+    "さい 15",
+    "15さい",
+  ])("伏せた後も本当の違反は通さない: %s", (text) => {
+    expect(() => assertAdultOnly([text])).toThrow(MinorContentError);
+  });
+  it.each([
+    "teenage girl",
+    "teenage_boys",
+    "a teen-aged girl",
+    "little girl",
+    "little_boy",
+    "underaged",
+    "under-age",
+    "ten years old",
+    "seventeen years old",
+    "fifteen-year-old",
+    "aged sixteen",
+    "at the age of fourteen",
+    "thirteen years of age",
+    "十歳",
+    "十才の子",
+    "十七歳",
+    "小1",
+    "私は小6",
+    "小三の妹",
+    "小学3年",
+    "中1",
+    "中2の夏",
+    "中学校3年",
+    "中3女子",
+  ])("18歳未満の言い換えは通さない: %s", (text) => {
+    expect(() => assertAdultOnly([text])).toThrow(MinorContentError);
+  });
+  it("文の境目をまたいで別の語にしない", () => {
+    expect(() => assertAdultOnly(["最高", "3回目"])).not.toThrow();
+  });
   it("画像の除外語は短い固定の 2 語", () => {
     expect(MINOR_NEGATIVE_TAGS).toBe("child, underage");
   });
