@@ -198,7 +198,12 @@ export const TalkMenuSheet = ({
   };
 
   return (
-    <TalkSheet title={TITLES[view]} onClose={onClose} open={!confirmingDelete}>
+    <TalkSheet
+      title={TITLES[view]}
+      closeLabel={view === "name" ? "名前を変えるのをやめる" : undefined}
+      onClose={onClose}
+      open={!confirmingDelete}
+    >
       {body()}
     </TalkSheet>
   );

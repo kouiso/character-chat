@@ -18,6 +18,8 @@
   margin: 0;
   padding: 0 var(--space-3) 0 var(--space-4);
   border: 0;
+  /* シートの button の角丸が行に移ると、区切りの線が行ごとの札に見える */
+  border-radius: 0;
   background: transparent;
   color: var(--color-text);
   font-family: inherit;
