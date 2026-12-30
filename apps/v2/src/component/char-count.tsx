@@ -28,8 +28,15 @@ export const CharCount = ({
           </>
         )}
       </span>
-      <span className="v2-char-count-num">
-        {format(count)} / {format(max)}
+      {/* 「M / N」だけでは読み上げで何の数か分からないので、板の名前を付ける */}
+      <span
+        className="v2-char-count-num"
+        role="img"
+        aria-label={`${format(count)} 文字。上限は ${format(max)} 文字${over ? "。超えています" : ""}`}
+      >
+        <span aria-hidden="true">
+          {format(count)} / {format(max)}
+        </span>
       </span>
     </div>
   );
