@@ -292,7 +292,9 @@ describe("「ここで止めました」の行", () => {
     );
     if (toggle) fireEvent.click(toggle);
     const rewinds = await screen.findAllByRole("button", { name: "ここから戻る" });
-    fireEvent.click(rewinds.at(-1)!);
+    const rewind = rewinds.at(-1);
+    if (!rewind) throw new Error("「ここから戻る」が無い");
+    fireEvent.click(rewind);
     await waitFor(() => expect(screen.queryByText("ただいま")).not.toBeInTheDocument());
     await gone();
   });

@@ -1134,7 +1134,8 @@ const ChatViewInner = ({
     phaseRef.current = value;
     setPhaseState(value);
   }, []);
-  // 「ここで止めました」の行は、止めた画面を開いている間だけ出す（次の送信で消える）。
+  // 「ここで止めました」の行は、止めた返事が直近のままの間だけ出す（次の送信・再生成・
+  // 枝の切り替え・巻き戻し・画像で消える）。
   const [stoppedNotice, setStoppedNotice] = useState<StoppedNotice>(null);
   // 始まり方を選ぶシート（板 Start）。新しい会話の鍵で開いた時だけ立つ。
   const [startOpen, setStartOpen] = useState(false);
@@ -1959,7 +1960,7 @@ const ChatViewInner = ({
         }
         setError(failureMessage(cause));
       } finally {
-        // 通信の失敗では小出しを続けるので、予定が残っている間は倒さない。
+        // 止めるをサーバに断られた時は小出しが続くので、予定が残っている間は倒さない。
         if (revealCancel.current === null) setRevealActive(false);
         // 追いかけを打ち切ると受け取り側は busy を戻さないので、ここで戻す。
         if (halted) setBusy(false);

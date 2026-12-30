@@ -114,9 +114,9 @@ export const composerPlaceholder = (
     : "なに話す？";
 
 // 「止める」を押した直後の出し分け（板 TalkWaiting「止める」を押したあと）。
-// 印は止めた返事の下に置き、返事が 1 つも無ければ並びの末尾に置く。候補は次の送信まで出さない。
+// 印は止めた返事の下に置き、保存された返事が無ければ並びの末尾に置く。候補は印が在る間は出さない。
 // 止めた返事は id で覚える。末尾の吹き出しに付けると、別の返事や画像へ印が移る。
-// 保存された返事が無い時の replyId は null。
+// その時の replyId は null。
 export type StoppedNotice = { replyId: string | null } | null;
 
 export const stoppedView = (
