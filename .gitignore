@@ -127,6 +127,7 @@ script/e2e/**/*.d.ts
 # 先頭スラッシュ必須: `skills/` だと全階層にマッチし、.claude/skills/ の新規追加が無言で無視される
 /skills/
 .claude/skills/**/replay/
+error_discovery_data/
 test-results/
 # Added by code-review-graph
 .code-review-graph/
