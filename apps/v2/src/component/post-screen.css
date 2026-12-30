@@ -1,0 +1,391 @@
+/* つぶやきと日記（板 Feed・Diary）。値は design-token.css の変数を使う。 */
+.v2-post-page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--gradient-ground);
+  color: var(--color-text);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-post-header {
+  height: var(--height-header);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+}
+
+.v2-post-header h1,
+.v2-post-plate h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-post-icon-button {
+  flex: none;
+  width: var(--height-touch);
+  height: var(--height-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-post-page svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.v2-post-hero {
+  position: relative;
+  height: var(--height-image-talk);
+  overflow: hidden;
+}
+
+.v2-post-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.v2-post-hero-edge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: var(--image-edge-height);
+  background: var(--gradient-image-edge);
+}
+
+.v2-post-plate {
+  position: absolute;
+  top: calc(var(--space-3) + var(--safe-top));
+  left: var(--space-3);
+  max-width: calc(100% - var(--space-6));
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-right: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  box-shadow: var(--shadow-plate);
+}
+
+.v2-post-profile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-gutter) var(--space-6);
+}
+
+.v2-post-profile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+
+.v2-post-name {
+  font-family: var(--font-display);
+  font-size: var(--text-display-size);
+  line-height: var(--text-display-line);
+  font-weight: 900;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.v2-post-awake,
+.v2-post-new {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-post-new b {
+  color: var(--color-peach);
+}
+
+.v2-post-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-lamp);
+}
+
+.v2-post-time,
+.v2-post-note {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-post-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-gutter) var(--space-8);
+}
+
+.v2-post-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4) 0 var(--space-2);
+  box-shadow: var(--edge-top);
+}
+
+.v2-post-card:first-child {
+  box-shadow: none;
+}
+
+.v2-post-card--diary {
+  padding: var(--space-6) 0;
+}
+
+.v2-post-card h2 {
+  margin: 0;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-post-body {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.v2-post-inner {
+  max-width: 100%;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border: 1px solid var(--color-heart-voice-border);
+  border-radius: var(--radius-card);
+}
+
+.v2-post-inner-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-peach);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-post-actions {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.v2-post-seen,
+.v2-post-talk,
+.v2-post-chip,
+.v2-post-retry,
+.v2-post-more button {
+  min-height: var(--height-touch);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border: 0;
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+  text-decoration: none;
+}
+
+.v2-post-seen,
+.v2-post-talk {
+  padding: 0;
+  background: transparent;
+}
+
+.v2-post-seen[aria-pressed="true"] {
+  color: var(--color-peach);
+}
+
+.v2-post-talk-main {
+  flex: 1;
+}
+
+.v2-post-chip,
+.v2-post-retry,
+.v2-post-more button {
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+}
+
+.v2-post-photo {
+  width: 100%;
+  height: 280px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--color-ground-low);
+}
+
+.v2-post-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.v2-post-photo-failure {
+  align-self: stretch;
+  height: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-to);
+}
+
+.v2-post-viewer {
+  width: 100%;
+  max-width: 100%;
+  border: 0;
+  background: var(--color-ground-flat);
+  color: var(--color-text);
+}
+
+.v2-post-viewer img {
+  display: block;
+  width: 100%;
+}
+
+.v2-post-failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-post-failure-line,
+.v2-post-inline-failure {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2-post-failure-line svg,
+.v2-post-inline-failure > svg {
+  color: var(--color-danger);
+}
+
+.v2-post-inline-failure {
+  align-self: stretch;
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-post-inline-failure span {
+  flex: 1;
+}
+
+.v2-post-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) 0;
+  color: var(--color-text-sub);
+  text-align: center;
+}
+
+.v2-post-empty h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+}
+
+.v2-post-empty .v2-fill-btn {
+  align-self: stretch;
+}
+
+.v2-post-empty-icon {
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  color: var(--color-peach);
+}
+
+.v2-post-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2) 0 var(--space-6);
+  box-shadow: var(--edge-top);
+}
+
+.v2-post-end {
+  padding: var(--space-5) 0;
+  box-shadow: var(--edge-top);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  text-align: center;
+}
+
+.v2-post-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-gutter);
+}
+
+.v2-post-skeleton span {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-tail);
+  background: var(--color-skeleton-lo);
+}
+
+.v2-post-skeleton--short {
+  width: 22%;
+}
+
+.v2-post-skeleton--middle {
+  width: 62%;
+}
+
+.v2-post-skeleton--long {
+  width: 90%;
+}
