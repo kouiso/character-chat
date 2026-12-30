@@ -49,6 +49,9 @@ export const formatHomeTime = (time: number) => {
 // 文字は端末で画面が出てから入れる。
 export const LocalStamp = ({ text }: { text: () => string }) => (useHydrated() ? text() : null);
 
+// 「新しい会話」の行き先の id は描くたびに作るので、サーバと端末で違ってよい。
+// その 2 つのリンクは食い違いの知らせを止める。
+
 // セリフの吹き出しと行のプレビューは板どおり「」で包む。本文に既に括弧があればそのまま
 const quoteLine = (text: string) => (text.startsWith("「") ? text : `「${text}」`);
 
@@ -178,6 +181,7 @@ const ChatContinuationRow = ({
       to="/chat/$id"
       params={{ id: character.id }}
       search={{ newChat: crypto.randomUUID() }}
+      suppressHydrationWarning
       className="v2-home-continuation-new"
       aria-label={`${character.name}と新しい会話を始める`}
     >
@@ -296,6 +300,7 @@ const HomeHeroSheetTop = ({ hero }: { hero: HomeHeroData }) => {
           to="/chat/$id"
           params={{ id: character.id }}
           search={{ newChat: crypto.randomUUID() }}
+          suppressHydrationWarning
           className="v2-home-secondary"
           aria-label={`${character.name}と新しい会話を始める`}
         >
