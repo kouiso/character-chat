@@ -47,6 +47,7 @@ import {
   subjectTagsForPhase,
   type ImagePhase,
 } from "./image-phase";
+import { assertAdultOnly, MINOR_NEGATIVE_TAGS } from "./minor-guard";
 
 export const IMAGE_MODEL = NOVITA_TXT2IMG_MODEL;
 
@@ -323,6 +324,14 @@ export const buildImagePrompt = (
   // セーフモードは利用者が明示した縛りなので、進行中の場面や強い親密度へ
   // 寄らず、必ず着衣の会話絵へ倒す。
   const safeMode = options.safeMode === true;
+  // 身元の組み立てで落ちる語もあるので、キャラの絵の設定は元の文も見る
+  assertAdultOnly([
+    meta?.appearance,
+    meta?.outfit,
+    meta?.artStyle,
+    visual.visualPrompt,
+    visual.loraTriggerPrompt,
+  ]);
   const effectivePhase = effectiveImagePhase(phase, safeMode);
   const guardrail = PHASE_GUARDRAILS[effectivePhase];
   const { scene, explicit } = sceneSignalsForMode(history, safeMode, options.safeScene);
@@ -356,9 +365,15 @@ export const buildImagePrompt = (
   const stripped = stripPromptTagsForMode(assembled, effectivePhase, safeMode);
   const negativePrompt = buildNegativePrompt(visual, effectivePhase, lora, extraNegative, safeMode);
 
+  // 除外語は判定に掛かる語そのものなので、見るのは positive だけ
+  assertAdultOnly([stripped.cleaned]);
   return {
     prompt: stripped.cleaned,
-    negativePrompt: mergeNegativePromptTags(stripped.removed.join(", "), negativePrompt),
+    // Novita は長い negative の後ろを切るので、外側で合わせて先頭に置く
+    negativePrompt: mergeNegativePromptTags(
+      MINOR_NEGATIVE_TAGS,
+      mergeNegativePromptTags(stripped.removed.join(", "), negativePrompt),
+    ),
     loraActive: lora !== null,
   };
 };
@@ -470,14 +485,19 @@ const prepareI2i = async (
   const modeStripped = stripPromptTagsForMode(positive, phase, safeMode);
   const instructionPositive = modeStripped.cleaned.trim();
   const finalPrompt = instructionPositive ? `${instructionPositive}, ${prompt}` : prompt;
+  // 依頼文は一部が negative へ回るので、元の文も見る
+  assertAdultOnly([instruction, finalPrompt]);
   return {
     base64,
     sourceGenerationId: source.sourceGenerationId,
     prompt: finalPrompt,
     // negative は上流の文字数制限で切られるので、禁止タグを先頭へ置いて欠けないようにする。
     negativePrompt: mergeNegativePromptTags(
-      [removed, ...modeStripped.removed].filter(Boolean).join(", "),
-      negativePrompt,
+      MINOR_NEGATIVE_TAGS,
+      mergeNegativePromptTags(
+        [removed, ...modeStripped.removed].filter(Boolean).join(", "),
+        negativePrompt,
+      ),
     ),
     strength: params.strength ?? I2I_DEFAULT_STRENGTH,
   };
