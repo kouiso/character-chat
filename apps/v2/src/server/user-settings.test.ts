@@ -656,3 +656,14 @@ describe("返答スタイルの軸の一覧", () => {
     expect([...CHAT_STYLES]).toEqual(["balanced", "prose", "dialogue"]);
   });
 });
+
+describe("あなたの設定の 18 歳未満の確認", () => {
+  it("違反する人物像は 422 で、同じ本文の他の項目も書かない", async () => {
+    const before = await readSafeMode(local.d1, "local");
+    const beforePersona = await readUserPersona(local.d1, "local");
+    const res = await putSettings({ userPersona: "17歳の学生", safeMode: !before });
+    expect(res.status).toBe(422);
+    expect(await readSafeMode(local.d1, "local")).toBe(before);
+    expect(await readUserPersona(local.d1, "local")).toBe(beforePersona);
+  });
+});

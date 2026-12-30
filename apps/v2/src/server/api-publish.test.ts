@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
       greeting: string;
       tags?: string[];
       plays?: number;
+      system_prompt?: string;
     }
   >(),
   legacyOwners: new Set<string>(),
@@ -26,6 +27,18 @@ const visibleCharacter = (id: unknown, userId: unknown) => {
   if (!c) return null;
   const visible = c.user_id === userId || c.is_official === 1 || state.legacyOwners.has(c.user_id);
   return visible ? { ok: 1 } : null;
+};
+
+// 公開の前に中身を見る時の読み出し
+const characterFields = (id: unknown) => {
+  const c = state.characters.get(String(id));
+  if (!c) return null;
+  return {
+    name: c.name,
+    system_prompt: c.system_prompt ?? "",
+    greeting: c.greeting,
+    tags: JSON.stringify(c.tags ?? []),
+  };
 };
 
 vi.mock("@v2/db", async (importOriginal) => ({
@@ -58,6 +71,7 @@ vi.mock("./platform", () => ({
           }),
           bind: (...args: unknown[]) => ({
             first: async () => {
+              if (sql.startsWith("SELECT name, system_prompt")) return characterFields(args[0]);
               if (sql.includes("FROM character WHERE id"))
                 return visibleCharacter(args[0], args[1]);
               if (sql.includes("FROM v2_character_publish")) {
@@ -130,6 +144,8 @@ const {
   handlePublishStatus,
   handlePublishUnset,
 } = await import("./api-publish");
+
+const { MinorContentError } = await import("@v2/db");
 
 const putBody = (body: object) =>
   new Request("https://example.com/api/characters/c/publish", {
@@ -248,5 +264,27 @@ describe("api-publish", () => {
     expect((await handlePublishSet("mine", putBody({ summary: "x".repeat(501) }))).status).toBe(
       422,
     );
+  });
+
+  it("18 歳未満を思わせる紹介文では公開しない", async () => {
+    expect((await handlePublishSet("mine", putBody({ summary: "17歳" }))).status).toBe(422);
+    expect(state.publishes.has("mine")).toBe(false);
+  });
+
+  it.each([
+    ["名前", { name: "17歳のミア" }],
+    ["指示文", { system_prompt: "17歳" }],
+    ["挨拶", { greeting: "17歳だよ" }],
+    ["タグ", { tags: ["17歳"] }],
+  ])("保存済みの%sが 18 歳未満を思わせるキャラは公開しない", async (_label, patch) => {
+    state.characters.set("mine", { ...state.characters.get("mine")!, ...patch });
+    expect((await handlePublishSet("mine", putBody({}))).status).toBe(422);
+    expect(state.publishes.has("mine")).toBe(false);
+  });
+
+  it("18 歳未満の内容は複製できず 422", async () => {
+    await handlePublishSet("mine", putBody({}));
+    state.created.mockRejectedValueOnce(new MinorContentError("17歳"));
+    expect((await handleCatalogFork("mine")).status).toBe(422);
   });
 });
