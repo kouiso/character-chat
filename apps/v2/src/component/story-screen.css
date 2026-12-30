@@ -198,7 +198,7 @@
 }
 
 .v2-make-surface-button.small.v2-story-add-held {
-  padding: 0 20px;
+  padding: 0 var(--space-5);
   background: var(--color-surface-to);
   box-shadow: none;
   color: var(--color-text-sub);

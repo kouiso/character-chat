@@ -42,7 +42,7 @@ export const StoryEditScreen = ({
   const [sheet, setSheet] = useState<"menu" | "delete" | null>(null);
   const chapters = useStoryChapters(id, story, setStory);
   const form = useStoryForm(id, story, setStory);
-  const { blocker, skip } = useUnsavedGuard(form.dirty);
+  const { blocker, skip } = useUnsavedGuard(form.dirty, form.save === "busy");
 
   return (
     <Frame

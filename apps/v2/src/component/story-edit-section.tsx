@@ -223,7 +223,7 @@ export const SaveBar = ({
     )}
     <div className="v2-story-bar-row">
       {story.chapters.length > 0 ? (
-        // 保存の間に移ると、送っている最中の内容を「消えます」と確かめてしまう
+        // 板は保存の間だけ「読む」を止めた見た目にする
         <Link
           to="/stories/$id/read"
           params={{ id: story.id }}

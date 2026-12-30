@@ -207,7 +207,7 @@ export const ChapterEditScreen = ({
     chapter,
     onStale: () => void router.invalidate(),
   });
-  const { blocker, skip } = useUnsavedGuard(form.dirty);
+  const { blocker, skip } = useUnsavedGuard(form.dirty, form.save === "busy");
   const name = form.saved.title || "無題";
 
   return (

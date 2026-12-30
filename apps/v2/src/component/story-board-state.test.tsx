@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import {
+  createBrowserHistory,
   createMemoryHistory,
   createRootRoute,
   createRoute,
@@ -24,6 +25,7 @@ import { StoryEditLoading } from "./story-edit-screen";
 import { StoryListLoading } from "./story-list-screen";
 import { ToastHost } from "./toast";
 
+import type { RouterHistory } from "@tanstack/react-router";
 import type { StoryDetailRow, StoryListRow } from "../server/api-stories";
 import type { CharacterListItem } from "../server/characters";
 import type { Routes } from "../test/api-stub";
@@ -168,7 +170,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const show = async (path: string) => {
+const show = async (
+  path: string,
+  history: RouterHistory = createMemoryHistory({ initialEntries: [path] }),
+) => {
   const root = createRootRoute({
     component: () => (
       <>
@@ -195,12 +200,18 @@ const show = async (path: string) => {
     notFoundComponent: EditRoute.options.notFoundComponent,
     component: EditRoute.options.component,
   });
+  const chapterPage = createRoute({
+    getParentRoute: () => root,
+    path: "/stories/$id/chapters/$cid",
+    component: () => <p>章の編集の画面</p>,
+  });
   const router = createRouter({
-    routeTree: root.addChildren([list, editor]),
-    history: createMemoryHistory({ initialEntries: [path] }),
+    routeTree: root.addChildren([list, editor, chapterPage]),
+    history,
   });
   render(<RouterProvider router={router} />);
   await act(() => router.load());
+  return router;
 };
 
 // vitest は CSS を読まないので、止まっている時の見た目を見る case だけ自分で足す
@@ -238,8 +249,9 @@ const newSheet = async (routes: Routes = [], title?: string) => {
 const edit = async (patch: Partial<StoryDetailRow> = {}, routes: Routes = []) => {
   stubApi(routes);
   server.story = detail(patch);
-  await show("/stories/story-1");
+  const router = await show("/stories/story-1");
   await screen.findByRole("heading", { name: "ストーリーの編集" });
+  return router;
 };
 
 const openDelete = async (routes: Routes = []) => {
@@ -374,11 +386,15 @@ describeBoard("StoryEdit", {
     sample,
   },
   "つくったばかりの時（章もあらすじもまだ無い）": {
-    show: () => edit({ title: "日曜の夜の再放送", worldview: "", chapters: [] }),
+    show: async () => {
+      await edit({ title: "日曜の夜の再放送", worldview: "", chapters: [] });
+    },
     sample,
   },
   "章が多い時・長い題": {
-    show: () => edit({ title: LONG_TITLE, chapters: twelveChapters }),
+    show: async () => {
+      await edit({ title: LONG_TITLE, chapters: twelveChapters });
+    },
   },
   あらすじが長すぎる時: {
     show: async () => {
@@ -392,19 +408,18 @@ describeBoard("StoryEdit", {
     show: async () => {
       applyStyles();
       await edit({}, [["PUT /api/stories/story-1", pending]]);
-      // 変更があるまま保存する。読む側へ移れると「保存していない変更が消えます」と出てしまう
       type("タイトル", "締め切り明けの路地裏の続き");
       await click("保存");
       expect(await button("保存しています")).toBeDisabled();
       const read = screen.getByRole("link", { name: "読む" });
       expect(read).toHaveAttribute("aria-disabled", "true");
       await act(async () => void fireEvent.click(read));
-      expect(screen.queryByRole("alertdialog")).toBeNull();
       expect(getComputedStyle(read).color).toBe("var(--color-text-sub)");
       const add = getComputedStyle(screen.getByRole("button", { name: "章を足す" }));
       expect(add.color).toBe("var(--color-text-sub)");
       expect(add.background).toBe("var(--color-surface-to)");
       expect(add.boxShadow).toBe("none");
+      expect(add.padding).toBe("0 var(--space-5)");
       // 板の背景は直す前の画面なので、題を見本の値へ戻してから文をそろえる
       type("タイトル", "締め切り明けの路地裏");
       // 保存の間は章を足すことも並べ替えることもできない
@@ -498,12 +513,13 @@ describeBoard("StoryEdit", {
     sample,
   },
   登場する子が削除された時: {
-    show: () =>
-      edit({
+    show: async () => {
+      await edit({
         title: "帰り道の缶コーヒー",
         characterName: null,
         chapters: threeChapters.slice(0, 2),
-      }),
+      });
+    },
   },
   読み込んでいる間: {
     show: async () => {
@@ -553,5 +569,97 @@ describe("同じ描画の間の二度押し", () => {
     type("タイトル", "日曜の夜の再放送");
     await pressTwice("つくる");
     expect(sent(fetchMock)).toBe(1);
+  });
+});
+
+// 送っている内容を「消えます」と言わない。保存が済むまで待ち、残った変更がある時だけ確かめる
+describe("保存している間に移ろうとした時", () => {
+  const FIRST_CHAPTER = "第1章「画材屋の裏口で」を編集";
+  const start = async () => {
+    let answer: (res: Response) => void = () => {};
+    const router = await edit({}, [
+      ["PUT /api/stories/story-1", () => new Promise<Response>((resolve) => (answer = resolve))],
+    ]);
+    type("あらすじ", "書き足した文");
+    await click("保存");
+    await button("保存しています");
+    return { router, finish: (res: Response) => act(async () => answer(res)) };
+  };
+  const press = (name: string) =>
+    act(async () => void fireEvent.click(screen.getByRole("link", { name })));
+  const saved = () => Response.json({ ok: true });
+  const confirm = () => screen.queryByRole("alertdialog", { name: "保存せずに閉じますか？" });
+
+  it.each([
+    ["章の行", FIRST_CHAPTER, "/stories/story-1/chapters/ch0"],
+    ["戻る", "戻る", "/stories"],
+  ])("%s: 確かめを出さず、保存が済んでから移る", async (_, name, to) => {
+    const { router, finish } = await start();
+    await press(name);
+    expect(confirm()).toBeNull();
+    expect(router.state.location.pathname).toBe("/stories/story-1");
+    await finish(saved());
+    await waitFor(() => expect(router.state.location.pathname).toBe(to));
+    expect(confirm()).toBeNull();
+    expect(screen.getByText("保存しました")).toBeVisible();
+  });
+
+  it("端末の戻る: 確かめを出さず、保存が済んでから移る", async () => {
+    let answer: (res: Response) => void = () => {};
+    stubApi([
+      ["PUT /api/stories/story-1", () => new Promise<Response>((resolve) => (answer = resolve))],
+    ]);
+    // 端末の戻るを止められるのはブラウザの履歴だけ
+    window.history.replaceState({}, "", "/stories");
+    const history = createBrowserHistory();
+    onTestFinished(() => history.destroy());
+    const router = await show("/stories", history);
+    await act(() => router.navigate({ href: "/stories/story-1" }));
+    await screen.findByRole("heading", { name: "ストーリーの編集" });
+    type("あらすじ", "書き足した文");
+    await click("保存");
+    await button("保存しています");
+    await act(async () => {
+      const popped = new Promise((resolve) => {
+        window.addEventListener("popstate", resolve, { once: true });
+      });
+      router.history.back();
+      await popped;
+    });
+    expect(confirm()).toBeNull();
+    expect(screen.getByRole("heading", { name: "ストーリーの編集" })).toBeVisible();
+    await act(async () => answer(saved()));
+    await button("ストーリーをつくる");
+    expect(confirm()).toBeNull();
+  });
+
+  it("続けて押したら、最後に押した先へ 1 回だけ移る", async () => {
+    const { router, finish } = await start();
+    const before = router.history.length;
+    await press("戻る");
+    await press(FIRST_CHAPTER);
+    await press(FIRST_CHAPTER);
+    await finish(saved());
+    await text("章の編集の画面");
+    expect(router.history.length).toBe(before + 1);
+  });
+
+  it("保存できなかった時は、移らずに確かめる", async () => {
+    const { router, finish } = await start();
+    await press(FIRST_CHAPTER);
+    await finish(Response.json({ message: "失敗" }, { status: 500 }));
+    await waitFor(() => expect(confirm()).toBeVisible());
+    expect(router.state.location.pathname).toBe("/stories/story-1");
+    await click("編集に戻る");
+    expect(screen.getByLabelText("あらすじ")).toHaveValue("書き足した文");
+  });
+
+  it("送っている間に打ち足した時は、保存の後に確かめる", async () => {
+    const { finish } = await start();
+    type("あらすじ", "書き足した文と続き");
+    await press("戻る");
+    expect(confirm()).toBeNull();
+    await finish(saved());
+    await waitFor(() => expect(confirm()).toBeVisible());
   });
 });

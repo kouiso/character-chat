@@ -467,6 +467,24 @@ describe("章の編集（板 ChapterEdit）", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/stories/story-1"));
   });
 
+  it("保存している間に戻る: 確かめを出さず、保存が済んでから移る", async () => {
+    const put = hold();
+    const router = await show();
+    await text("挿絵・4コマ・クリップ");
+    type("章タイトル", "雨の帰り道");
+    reply = () => put.promise;
+    await press("章を保存");
+    await button("保存しています");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("link", { name: "戻る" }));
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(router.state.location.pathname).toBe("/stories/story-1/chapters/ch2");
+    await put.release(ok());
+    await waitFor(() => expect(router.state.location.pathname).toBe("/stories/story-1"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
   it("読み込んでいる間: 骨組みを出す", async () => {
     server.load = "wait";
     vi.useFakeTimers({ shouldAdvanceTime: true });
