@@ -17,6 +17,7 @@ import {
 } from "../lib/conversation-meta";
 import { crossOriginError, crossSiteError } from "./cross-origin";
 import { LOCAL_USER_ID } from "./identity";
+import { minorSaveMessage, rejectMinorInput } from "./minor-guard";
 import { getPlatform } from "./platform";
 
 const idSchema = z.string().min(1).max(120);
@@ -86,6 +87,8 @@ export const handleConversationMetaPatch = async (
   const key = readKey(characterId, request);
   const body = patchSchema.safeParse(await request.json().catch(() => null));
   if (!key || !body.success) return invalid();
+  const minor = rejectMinorInput([body.data.relation], minorSaveMessage);
+  if (minor) return privateJson(await minor.json(), minor.status);
   const { env } = await getPlatform();
   const updated = await updateConversationMeta(createDb(env.DB), key, body.data);
   return updated ? privateJson(body.data) : notFound();
