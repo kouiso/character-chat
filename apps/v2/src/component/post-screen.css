@@ -53,6 +53,23 @@
   flex: none;
 }
 
+.v2-post-page .v2-post-icon-button svg,
+.v2-post-page .v2-fill-btn svg,
+.v2-post-page .v2-post-failure-line svg {
+  width: 20px;
+  height: 20px;
+}
+
+.v2-post-page .v2-post-empty-icon svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.v2-post-page .v2-post-inner-label svg {
+  width: 16px;
+  height: 16px;
+}
+
 .v2-post-hero {
   position: relative;
   height: var(--height-image-talk);
@@ -231,9 +248,15 @@
   flex: 1;
 }
 
-.v2-post-chip,
-.v2-post-retry,
 .v2-post-more button {
+  padding: 0 var(--space-3);
+  background: transparent;
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+}
+
+.v2-post-chip,
+.v2-post-retry {
   padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
   background: var(--gradient-press);
@@ -369,6 +392,11 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-gutter);
+}
+
+/* 一覧の中では左右の余白を一覧が持つ */
+.v2-post-list .v2-post-skeleton {
+  padding-inline: 0;
 }
 
 .v2-post-skeleton span {

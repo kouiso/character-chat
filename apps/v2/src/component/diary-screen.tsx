@@ -4,7 +4,14 @@ import { Link } from "@tanstack/react-router";
 import { usePostPage } from "../hook/use-post-page";
 import { shortCharacterName } from "../lib/character-name";
 import { clockLabel, diaryDayLabel } from "../lib/post-label";
-import { NewMark, PostBackButton, PostFailure, PostMore, PostSkeleton } from "./post-part";
+import {
+  HeartIcon,
+  NewMark,
+  PostBackButton,
+  PostFailure,
+  PostMore,
+  PostSkeleton,
+} from "./post-part";
 import { ArrowRightIcon, LampIcon } from "./screen-state";
 
 import type { DiaryItem } from "../lib/post";
@@ -23,7 +30,7 @@ const DiaryEntry = ({ item, characterId }: { item: DiaryItem; characterId: strin
       {item.inner && (
         <div className="v2-post-inner">
           <div className="v2-post-inner-label">
-            <LampIcon />
+            <HeartIcon />
             <span>心の声</span>
           </div>
           <div>{item.inner}</div>

@@ -218,3 +218,25 @@ export const loadDayTalk = async (
     .limit(range.limit);
   return { conversationId: latest.conversationId, messages: rows.reverse() };
 };
+
+// その期間に利用者が話した子。つぶやきと日記を書く相手はここから決める。
+export const listTalkedCharacterIds = async (
+  db: V2Db,
+  userId: string,
+  range: { from: number; to: number },
+): Promise<string[]> => {
+  const rows = await db
+    .selectDistinct({ characterId: v2ConversationTable.characterId })
+    .from(v2MessageTable)
+    .innerJoin(v2ConversationTable, eq(v2ConversationTable.id, v2MessageTable.conversationId))
+    .where(
+      and(
+        eq(v2ConversationTable.userId, userId),
+        eq(v2MessageTable.role, "user"),
+        eq(v2MessageTable.active, 1),
+        gte(v2MessageTable.createdAt, range.from),
+        lt(v2MessageTable.createdAt, range.to),
+      ),
+    );
+  return rows.map((row) => row.characterId);
+};

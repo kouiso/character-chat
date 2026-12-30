@@ -23,6 +23,32 @@ export const PostBackButton = ({ characterId }: { characterId: string }) => {
   );
 };
 
+const Glyph = ({ children }: { children: React.ReactNode }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {children}
+  </svg>
+);
+
+export const ChevronRightIcon = () => (
+  <Glyph>
+    <path d="M9 5l7 7-7 7" />
+  </Glyph>
+);
+
+export const HeartIcon = () => (
+  <Glyph>
+    <path d="M12 20s-7-4.4-7-9.6A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.4C19 15.6 12 20 12 20z" />
+  </Glyph>
+);
+
 export const PostRetryButton = ({ onRetry }: { onRetry: () => void }) => (
   <button type="button" className="v2-post-retry" onClick={onRetry}>
     <RefreshIcon />
@@ -70,7 +96,10 @@ export const PostMore = ({ label, state, onMore }: MoreProps) => {
   return (
     <div className="v2-post-more">
       <button type="button" onClick={onMore}>
-        {label}
+        <span>{label}</span>
+        <Glyph>
+          <path d="M5 9l7 7 7-7" />
+        </Glyph>
       </button>
     </div>
   );

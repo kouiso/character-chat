@@ -6,6 +6,7 @@ import { usePostPage } from "../hook/use-post-page";
 import { shortCharacterName } from "../lib/character-name";
 import { postTimeLabel } from "../lib/post-label";
 import {
+  ChevronRightIcon,
   NewMark,
   PostBackButton,
   PostFailure,
@@ -143,7 +144,7 @@ const PostCard = ({
           aria-label={`${when} のつぶやきの話をする`}
         >
           <span>この話をする</span>
-          <ArrowRightIcon />
+          {item.fresh ? <ArrowRightIcon /> : <ChevronRightIcon />}
         </Link>
       </div>
       {failed && (

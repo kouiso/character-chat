@@ -88,6 +88,9 @@ describeBoard("Feed", {
     show: async () => {
       await open([feed(items)]);
       await screen.findByText("もっと前のつぶやき");
+      // 見本の話題の語は sample に入れたので、日時で呼ぶ名前はここで確かめる
+      screen.getByRole("button", { name: "きのう 21:30 のつぶやきに「見たよ」を残す" });
+      screen.getByRole("link", { name: "きのう 21:30 のつぶやきの話をする" });
     },
     sample,
   },

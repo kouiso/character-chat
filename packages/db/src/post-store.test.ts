@@ -9,6 +9,7 @@ import {
   insertPost,
   listDiaries,
   listPosts,
+  listTalkedCharacterIds,
   loadDayTalk,
   markPostSeen,
   type PostScope,
@@ -113,5 +114,9 @@ describe("post store (local D1)", () => {
       ],
     });
     expect(await loadDayTalk(local.db, scope, { from: 2000, to: 3000, limit: 10 })).toBeNull();
+    expect(await listTalkedCharacterIds(local.db, owner, { from: 900, to: 2000 })).toEqual([
+      characterId,
+    ]);
+    expect(await listTalkedCharacterIds(local.db, owner, { from: 2000, to: 3000 })).toEqual([]);
   });
 });
