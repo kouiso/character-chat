@@ -17,7 +17,7 @@ const GUARD = /assertAdultOnly|MINOR_PROMPT_LINE|MINOR_NEGATIVE_TAGS/;
 const files = readdirSync(__dirname).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
 const callers = files.filter((f) => CALL.test(readFileSync(`${__dirname}/${f}`, "utf8")));
 
-describe("18歳未満の制約が全ての生成の経路にある", () => {
+describe("全ての生成の経路に18歳未満の制約の目印があるか", () => {
   it.each(callers.filter((f) => !(f in EXEMPT)))("%s", (file) => {
     expect(readFileSync(`${__dirname}/${file}`, "utf8")).toMatch(GUARD);
   });

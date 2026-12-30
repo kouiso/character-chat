@@ -102,10 +102,35 @@ export const stopActionFor = (
   stopTurn: () => void,
 ): (() => void) => (regeneration.running ? () => void regeneration.stop() : stopTurn);
 
-// 板の入力欄の文。はじまりを書いている間は「なに話す？」、返事や別の返事を待つ間は追記を促す。
+// 板の入力欄の文。はじまりを書いている間と返事が届き始めたあとは「なに話す？」、
+// まだ何も届いていない返事や別の返事を待つ間は追記を促す。
 export const composerPlaceholder = (
   phase: TurnPhase,
   pending: PendingTurn | null,
   regenerating: boolean,
 ): string =>
-  showsStop(phase, regenerating) && !isOpeningPending(pending) ? "つづけて書けます" : "なに話す？";
+  showsStop(phase, regenerating) && phase !== "arriving" && !isOpeningPending(pending)
+    ? "つづけて書けます"
+    : "なに話す？";
+
+// 「止める」を押した直後の出し分け（板 TalkWaiting「止める」を押したあと）。
+// 印は止めた返事の下に置き、保存された返事が無ければ並びの末尾に置く。候補は印が在る間は出さない。
+// 止めた返事は id で覚える。末尾の吹き出しに付けると、別の返事や画像へ印が移る。
+// その時の replyId は null。
+export type StoppedNotice = { replyId: string | null } | null;
+
+export const stoppedView = (
+  notice: StoppedNotice,
+  bubbles: readonly { id?: string }[],
+  suggestOn: boolean,
+) => ({
+  markerIndex: notice?.replyId ? bubbles.findIndex((bubble) => bubble.id === notice.replyId) : -1,
+  markerAtEnd: notice !== null && notice.replyId === null,
+  suggestOn: suggestOn && notice === null,
+});
+
+export const replyActionState = (
+  latest: boolean,
+  pending: PendingTurn | null,
+  stopped: boolean,
+) => ({ inRow: latest && pending === null, muted: latest && stopped });

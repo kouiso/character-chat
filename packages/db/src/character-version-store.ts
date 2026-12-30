@@ -1,9 +1,9 @@
 // character_version は不変の本文を持ち、character は互換ミラーと現在版ポインターだけを持つ。
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 
-import { findMinorViolation } from "../../../functions/api/lib/minor-guard";
 import { characterTable } from "../../../src/schema/character";
 
+import { findV2MinorViolation } from "./minor-wording";
 import {
   canonicalContentJson,
   characterContentHash,
@@ -330,13 +330,8 @@ export class MinorContentError extends Error {
   }
 }
 
-// 全角の数字と半角カナは語検査を素通りするので NFKC で揃える。画像の語の重み「:1.2」は
-// 「cleavage:1.2」のような成人向けの語を年齢の「age:1」と読ませるので外してから見る。
-const normalizeForGuard = (text: string): string =>
-  text.normalize("NFKC").replace(/:\s*\d\.\d+(?=\))/g, "");
-
 export const assertAdultOnly = (texts: readonly (string | null | undefined)[]): void => {
-  const violation = findMinorViolation(texts.map((text) => text && normalizeForGuard(text)));
+  const violation = findV2MinorViolation(texts);
   if (violation) throw new MinorContentError(violation.matched);
 };
 

@@ -1540,6 +1540,12 @@ describe("buildImagePrompt の 18 歳未満の確認", () => {
     ).toThrow(MinorContentError);
   });
 
+  it("指示文に出ない絵の設定の欄でも違反なら組み立てない", () => {
+    expect(() =>
+      buildImagePrompt({ ...visual, loraTriggerPrompt: "17歳" }, [], "conversation", 1),
+    ).toThrow(MinorContentError);
+  });
+
   it("成人向けの全ての段階と場面の語で誤って止まらない", () => {
     for (const phase of ["conversation", "intimate", "erotic", "climax", "afterglow"] as const) {
       for (let turn = 0; turn < 12; turn += 1) {
