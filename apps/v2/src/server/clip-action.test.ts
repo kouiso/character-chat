@@ -148,7 +148,7 @@ describe("クリップの中止", () => {
     });
     expect(polled.status).toBe("canceled");
     // 読み直しても戻らないのは、行に中止の時刻が残るから
-    expect((await rowOf("c1"))?.canceled_at).not.toBeNull();
+    expect((await rowOf("c1"))?.canceled_at).toEqual(expect.any(Number));
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(stored.size).toBe(0);
     expect(await listClipRows(local.d1, "local")).toEqual([]);
