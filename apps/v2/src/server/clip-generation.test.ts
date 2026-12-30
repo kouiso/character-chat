@@ -220,6 +220,30 @@ describe("クリップ生成", () => {
     expect((await clipRows()).results).toHaveLength(0);
   });
 
+  it("元画像の指示文が違反なら、動きの指定が無害でも上流へ何も送らない", async () => {
+    await local.d1
+      .prepare("UPDATE v2_image_generation SET prompt = '17歳' WHERE id = 'clip-src-gen'")
+      .run();
+    const fetchImpl = runwareFetch("succeed");
+    const error = await startClipGeneration({
+      env: env(bucketOf()),
+      userId: "local",
+      characterId: charId,
+      imageGenerationId: "clip-src-gen",
+      instruction: "wind in hair",
+      fetchImpl,
+    }).catch((thrown: unknown) => thrown);
+    expect(clipErrorResponse(error).status).toBe(422);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect((await clipRows()).results).toHaveLength(0);
+    await local.d1
+      .prepare(
+        "UPDATE v2_image_generation SET prompt = 'silver hair, blue eyes, white dress' " +
+          "WHERE id = 'clip-src-gen'",
+      )
+      .run();
+  });
+
   it("動きの指定を足すとプロンプトが差し替わる", async () => {
     const started = await startClipGeneration({
       env: env(bucketOf()),
