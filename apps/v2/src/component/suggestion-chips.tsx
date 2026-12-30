@@ -23,6 +23,8 @@ export type SuggestionChipsProps = {
   ) => Promise<string[]>;
   failureText?: string;
   closeLabel?: string;
+  // 候補の並び全体の名前（板の group の名前）。
+  listLabel?: string;
   // 分かれ道が出ている間だけ通常の候補チップを隠すため、親へ占有状態を返す。
   onActiveChange?: (active: boolean) => void;
   // 返事ごとの取得を1回へ限る必要がある物だけ、端末へ結果と閉じた印を残す。
@@ -120,6 +122,7 @@ const OptionButtons = ({
   items,
   disabled,
   closeLabel,
+  listLabel = "返事の候補",
   version,
   onPick,
   onClose,
@@ -127,11 +130,12 @@ const OptionButtons = ({
   items: string[];
   disabled: boolean;
   closeLabel: string;
+  listLabel?: string;
   version: string;
   onPick: (text: string) => void;
   onClose: (version: string) => void;
 }) => (
-  <div className="v2-suggestions">
+  <div className="v2-suggestions" role="group" aria-label={listLabel}>
     {items.map((text, index) => (
       <button
         key={index}
@@ -167,6 +171,7 @@ export const SuggestionChips = ({
   fetchItems = fetchSuggestions,
   failureText = "候補を出せませんでした",
   closeLabel = "候補を閉じる",
+  listLabel,
   onActiveChange,
   persistenceKey,
 }: SuggestionChipsProps) => {
@@ -264,6 +269,7 @@ export const SuggestionChips = ({
       items={visible}
       disabled={disabled}
       closeLabel={closeLabel}
+      listLabel={listLabel}
       version={version}
       onPick={onPick}
       onClose={(closedVersion) => {
