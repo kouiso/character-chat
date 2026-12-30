@@ -311,6 +311,18 @@ describe("履歴", () => {
     expect(await screen.findByText("ひなた・さくら ・ 夜勤明けの朝ごはん")).toBeInTheDocument();
   });
 
+  it("失敗した言葉を打ち直した時: 古い失敗の札を残さず、探している間の形にする", async () => {
+    search = { status: 500 };
+    mount();
+    await type("カフェ");
+    expect(await screen.findByText("本文の中を探せませんでした。")).toBeInTheDocument();
+    search = "pending";
+    await type("");
+    await type("カフェ");
+    expect(screen.queryByText("本文の中を探せませんでした。")).toBeNull();
+    expect(screen.getByRole("status", { name: "本文の中を探しています" })).toBeInTheDocument();
+  });
+
   it("検索して見つからない時: 何を探したかを伝える", async () => {
     mount();
     await type("プラネタリウム");
