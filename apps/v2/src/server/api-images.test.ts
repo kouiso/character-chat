@@ -15,6 +15,7 @@ vi.mock("./image-generation", async (importOriginal) => ({
 }));
 
 const { handleImageRequest } = await import("./api-images");
+const { MinorContentError } = await import("./minor-guard");
 
 const post = (body: Record<string, unknown>) =>
   handleImageRequest(
@@ -24,6 +25,13 @@ const post = (body: Record<string, unknown>) =>
       body: JSON.stringify(body),
     }),
   );
+
+describe("handleImageRequest の 18 歳未満の確認", () => {
+  it("違反は 422 にする", async () => {
+    generate.mockRejectedValue(new MinorContentError("17歳"));
+    expect((await post({ conversationId: "conv-1" })).status).toBe(422);
+  });
+});
 
 describe("handleImageRequest", () => {
   beforeEach(() => {

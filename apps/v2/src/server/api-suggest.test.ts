@@ -93,7 +93,8 @@ describe("POST /api/chat/:id/suggest", () => {
       characterId: "char",
       conversationId: "conv",
     });
-    const [, human] = mocks.invoke.mock.calls[0][0];
+    const [system, human] = mocks.invoke.mock.calls[0][0];
+    expect(system.content).toContain("登場人物は 18 歳未満を出さん。");
     expect(human.content).toContain("ユーザー: こんばんは");
     expect(human.content).toContain("キャラ: …来てくれたんだ");
   });
