@@ -17,6 +17,7 @@ import {
   type ProactiveSettings,
 } from "../lib/talk-settings";
 import { AlertIcon, RefreshIcon } from "./screen-state";
+import { NoticeCard, RowSkeleton } from "./setting-state";
 import { TalkIcon } from "./talk-icon";
 import { TalkSheet } from "./talk-sheet";
 
@@ -24,11 +25,36 @@ import "./talk-screen.css";
 import "./talk-settings-screen.css";
 
 const QUIET_DEFAULT = { startMinute: 23 * 60, endMinute: 7 * 60 };
+// 読み込みの骨組みの棒の幅（板 TalkSettings）。
+const SKELETON_ROWS = [
+  [40, 72],
+  [168, 44],
+  [152, 36],
+  [136, 52],
+  [72, 88],
+] as const;
+
 const FREQUENCIES: ReadonlyArray<{ value: ImagePreference["imageFrequency"]; label: string }> = [
   { value: "low", label: "ひかえめ" },
   { value: "normal", label: "ふつう" },
   { value: "high", label: "たくさん" },
 ];
+
+const LampIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M9 17h6" />
+    <path d="M10 20h4" />
+    <path d="M8.5 14a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2v1h-5v-1c0-.8-.4-1.5-1-2z" />
+  </svg>
+);
 
 type Names = { full: string; short: string };
 
@@ -188,25 +214,6 @@ const RetryButton = ({ onClick }: { onClick: () => void }) => (
     <RefreshIcon />
     <span>もう一度</span>
   </button>
-);
-
-const FailureCard = ({
-  title,
-  note,
-  onRetry,
-}: {
-  title: string;
-  note: string;
-  onRetry: () => void;
-}) => (
-  <div className="v2-ts-failure" role="alert">
-    <AlertIcon />
-    <span className="v2-ts-failure-text">
-      <span>{title}</span>
-      <span>{note}</span>
-    </span>
-    <RetryButton onClick={onRetry} />
-  </div>
 );
 
 const SaveFailed = ({ editor, section }: { editor: TalkSettingsEditor; section: string }) =>
@@ -410,11 +417,13 @@ const NotificationCard = ({ editor }: { editor: TalkSettingsEditor }) => {
   }
   if (editor.permission === "denied") {
     return (
-      <FailureCard
-        title="通知が止められています。"
-        note="スマホの設定で許可すると、届きます。"
-        onRetry={editor.retryPermission}
-      />
+      <div className="v2-ts-failure">
+        <NoticeCard
+          title="通知が止められています。"
+          note="スマホの設定で許可すると、届きます。"
+          onRetry={editor.retryPermission}
+        />
+      </div>
     );
   }
   if (editor.permission !== "granted") {
@@ -439,8 +448,13 @@ const NotificationCard = ({ editor }: { editor: TalkSettingsEditor }) => {
           editor.hideText && (
             <div className="v2-ts-text">
               <span className="v2-ts-sub">届く通知の見本</span>
-              <strong>燈</strong>
-              <span>新しいメッセージがあります</span>
+              <div className="v2-ts-sample">
+                <LampIcon />
+                <span className="v2-ts-sample-text">
+                  <strong>燈</strong>
+                  <span>新しいメッセージがあります</span>
+                </span>
+              </div>
             </div>
           )
         )}
@@ -487,6 +501,11 @@ const Images = ({
               min={1}
               max={FREQUENCIES.length}
               value={index + 1}
+              style={
+                {
+                  "--v2-ts-fill": `${(index / (FREQUENCIES.length - 1)) * 100}%`,
+                } as React.CSSProperties
+              }
               onChange={(event) => {
                 const next = FREQUENCIES[Number(event.currentTarget.value) - 1];
                 if (next) editor.savePreference({ imageFrequency: next.value });
@@ -516,24 +535,25 @@ const Body = ({
 }) => {
   if (editor.loadFailed) {
     return (
-      <div className="v2-ts-load-error" role="alert">
-        <p>設定を読み込めませんでした。</p>
-        <RetryButton onClick={editor.reload} />
+      <div className="v2-ts-failure">
+        <NoticeCard title="設定を読み込めませんでした。" onRetry={editor.reload} />
       </div>
     );
   }
   if (!editor.data) {
-    return <div className="v2-ts-skeleton" role="status" aria-label="読み込んでいます" />;
+    return <RowSkeleton rows={SKELETON_ROWS} />;
   }
   const { settings, nextAt, preference } = editor.data;
   return (
     <>
       {editor.failure?.offline && (
-        <FailureCard
-          title="オフラインです。"
-          note="前の設定のままです。"
-          onRetry={editor.failure.retry}
-        />
+        <div className="v2-ts-failure">
+          <NoticeCard
+            title="オフラインです。"
+            note="前の設定のままです。"
+            onRetry={editor.failure.retry}
+          />
+        </div>
       )}
       <div className="v2-ts-card">
         <Link to="/characters/$id/voice" params={{ id: characterId }} className="v2-ts-row">

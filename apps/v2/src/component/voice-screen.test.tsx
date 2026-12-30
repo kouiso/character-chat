@@ -355,7 +355,7 @@ describe("声の画面", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "明るい" }));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(screen.getByRole("button", { name: "保存しています" })).toHaveProperty("disabled", true);
-    expect(screen.getByRole("button", { name: "試し聞き" })).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("button", { name: "試し聞き" })).toBeNull();
   });
 
   it("試し聞きで通信が無い時: オフラインの文を出すが、保存は失敗にしない", async () => {
