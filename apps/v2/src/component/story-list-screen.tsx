@@ -1,5 +1,5 @@
 // 板 Stories の 13 状態。一覧・新規作成・削除と、読み込みの待ちと失敗。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 
@@ -42,11 +42,14 @@ const NewStorySheet = ({
   const [characterId, setCharacterId] = useState(characters[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  // 同じ描画の間の二度押しは state では防げない
+  const sending = useRef(false);
   const length = title.trim().length;
   const ready = Boolean(characterId && length > 0);
 
   const create = async () => {
-    if (!ready || busy) return;
+    if (!ready || sending.current) return;
+    sending.current = true;
     setBusy(true);
     setFailed(false);
     try {
@@ -55,6 +58,7 @@ const NewStorySheet = ({
     } catch {
       setFailed(true);
       setBusy(false);
+      sending.current = false;
     }
   };
 

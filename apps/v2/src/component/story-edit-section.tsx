@@ -25,6 +25,12 @@ export const StoryFace = ({
     <Face id={story.characterId} name={story.characterName} avatar={character?.avatar} />
   );
 
+// 止まっている理由で板の見た目が違う。足している間は字だけ、保存の間は地も平らにする
+const stoppedLook = (adding: boolean, saving: boolean) => {
+  if (adding) return " v2-story-add-running";
+  return saving ? " v2-story-add-held" : "";
+};
+
 export const ChapterSection = ({
   story,
   chapters,
@@ -58,7 +64,7 @@ export const ChapterSection = ({
       <div className="v2-make-gap-12" aria-hidden="true" />
       <button
         type="button"
-        className="v2-make-surface-button small"
+        className={`v2-make-surface-button small${stoppedLook(adding, saving)}`}
         disabled={busy}
         onClick={() => void chapters.add()}
       >
@@ -105,10 +111,11 @@ export const StoryFields = ({
         className="v2-make-input"
         value={form.title}
         aria-invalid={form.titleMissing || form.titleTooLong}
+        aria-describedby={form.titleMissing ? "story-edit-title-error" : undefined}
         onChange={(event) => form.changeTitle(event.target.value)}
       />
       {form.titleMissing && (
-        <div role="alert" className="v2-story-field-error">
+        <div id="story-edit-title-error" role="alert" className="v2-story-field-error">
           <AlertIcon />
           <span>タイトルを入れてください。</span>
         </div>
@@ -216,7 +223,13 @@ export const SaveBar = ({
     )}
     <div className="v2-story-bar-row">
       {story.chapters.length > 0 ? (
-        <Link to="/stories/$id/read" params={{ id: story.id }} className="v2-story-read">
+        // 保存の間に移ると、送っている最中の内容を「消えます」と確かめてしまう
+        <Link
+          to="/stories/$id/read"
+          params={{ id: story.id }}
+          className="v2-story-read"
+          disabled={save === "busy"}
+        >
           <span>読む</span>
           <ChevronIcon />
         </Link>

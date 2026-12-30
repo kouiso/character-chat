@@ -1,4 +1,7 @@
 // #325: 板 Stories の 13 状態と StoryEdit の 20 状態を 1 つずつ出し、板の文が画面にそろうことを確かめる。
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import {
   createMemoryHistory,
   createRootRoute,
@@ -8,7 +11,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { dismissToast } from "../lib/toast";
 import { Route as EditRoute } from "../routes/stories/$id";
@@ -200,6 +203,18 @@ const show = async (path: string) => {
   await act(() => router.load());
 };
 
+// vitest は CSS を読まないので、止まっている時の見た目を見る case だけ自分で足す
+const applyStyles = () => {
+  const style = document.createElement("style");
+  style.textContent = ["make-screen.css", "story-screen.css"]
+    .map((file) => readFileSync(path.join(import.meta.dirname, file), "utf8"))
+    .join("\n");
+  document.head.appendChild(style);
+  onTestFinished(() => {
+    style.remove();
+  });
+};
+
 const button = (name: string) => screen.findByRole("button", { name });
 const click = async (name: string) => fireEvent.click(await button(name));
 const text = (value: string) => screen.findByText(value);
@@ -375,9 +390,23 @@ describeBoard("StoryEdit", {
   },
   "保存している間（章を足す・並べ替えは止まる）": {
     show: async () => {
+      applyStyles();
       await edit({}, [["PUT /api/stories/story-1", pending]]);
+      // 変更があるまま保存する。読む側へ移れると「保存していない変更が消えます」と出てしまう
+      type("タイトル", "締め切り明けの路地裏の続き");
       await click("保存");
       expect(await button("保存しています")).toBeDisabled();
+      const read = screen.getByRole("link", { name: "読む" });
+      expect(read).toHaveAttribute("aria-disabled", "true");
+      await act(async () => void fireEvent.click(read));
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(getComputedStyle(read).color).toBe("var(--color-text-sub)");
+      const add = getComputedStyle(screen.getByRole("button", { name: "章を足す" }));
+      expect(add.color).toBe("var(--color-text-sub)");
+      expect(add.background).toBe("var(--color-surface-to)");
+      expect(add.boxShadow).toBe("none");
+      // 板の背景は直す前の画面なので、題を見本の値へ戻してから文をそろえる
+      type("タイトル", "締め切り明けの路地裏");
       // 保存の間は章を足すことも並べ替えることもできない
       expect(screen.getByRole("button", { name: "章を足す" })).toBeDisabled();
       expect(
@@ -388,8 +417,13 @@ describeBoard("StoryEdit", {
   章を足している間: {
     show: async () => {
       await edit({}, [["POST /api/stories/story-1/chapters", pending]]);
+      applyStyles();
       await click("章を足す");
-      expect(await button("章を足しています")).toBeDisabled();
+      const add = await button("章を足しています");
+      expect(add).toBeDisabled();
+      // 地はグラデーションのまま、字だけ控えめの色
+      expect(getComputedStyle(add).color).toBe("var(--color-text-sub)");
+      expect(getComputedStyle(add).background).toBe("var(--gradient-press)");
     },
     sample,
   },
@@ -421,6 +455,9 @@ describeBoard("StoryEdit", {
       type("タイトル", "");
       await click("保存");
       await text("タイトルを入れてください。");
+      expect(screen.getByLabelText("タイトル")).toHaveAccessibleDescription(
+        "タイトルを入れてください。",
+      );
     },
   },
   保存できなかった時: {
@@ -485,4 +522,36 @@ describeBoard("StoryEdit", {
       expect(screen.getByRole("link", { name: "一覧へ" })).toHaveAttribute("href", "/stories");
     },
   },
+});
+
+// disabled が画面に出る前の二度押しは、送る側の守りだけが止める
+describe("同じ描画の間の二度押し", () => {
+  const pressTwice = async (name: string) => {
+    const target = await button(name);
+    await act(async () => {
+      fireEvent.click(target);
+      fireEvent.click(target);
+    });
+  };
+  const sent = (fetchMock: ReturnType<typeof stubApi>) =>
+    fetchMock.mock.calls.filter(([, init]) => init?.method && init.method !== "GET").length;
+
+  it.each([
+    ["保存", "PUT /api/stories/story-1"],
+    ["章を足す", "POST /api/stories/story-1/chapters"],
+  ])("「%s」の送信は 1 回", async (name, route) => {
+    const fetchMock = stubApi([[route, pending]]);
+    await show("/stories/story-1");
+    await pressTwice(name);
+    expect(sent(fetchMock)).toBe(1);
+  });
+
+  it("「つくる」の送信は 1 回", async () => {
+    const fetchMock = stubApi([["POST /api/stories", pending]]);
+    await list();
+    await click("ストーリーをつくる");
+    type("タイトル", "日曜の夜の再放送");
+    await pressTwice("つくる");
+    expect(sent(fetchMock)).toBe(1);
+  });
 });
