@@ -139,9 +139,9 @@
 }
 
 .v2-pref-settings {
+  align-self: flex-start;
   display: flex;
   align-items: center;
-  justify-content: center;
   height: var(--height-touch);
   color: var(--color-text);
   font-size: var(--text-row-size);
