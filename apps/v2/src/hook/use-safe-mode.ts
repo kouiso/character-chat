@@ -66,10 +66,15 @@ export const useSafeModeFailure = () => {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
+    // useSafeMode と同じで、切替の後に届いた古い失敗は当てない。
+    let notified = false;
     void readSafeMode().then((value) => {
-      if (alive) setFailed(value === undefined);
+      if (alive && !notified) setFailed(value === undefined);
     });
-    const listener = () => setFailed(false);
+    const listener = () => {
+      notified = true;
+      setFailed(false);
+    };
     listeners.add(listener);
     return () => {
       alive = false;
@@ -77,8 +82,10 @@ export const useSafeModeFailure = () => {
     };
   }, []);
   const retry = () => {
-    void readSafeMode().then((value) => {
-      if (value !== undefined) writeSafeModeCache(value);
+    const reading = readSafeMode();
+    void reading.then((value) => {
+      // 読んでいる間に切り替えると分け合いが差し替わる。古い応答で上書きしない。
+      if (value !== undefined && shared?.promise === reading) writeSafeModeCache(value);
     });
   };
   return { failed, retry };

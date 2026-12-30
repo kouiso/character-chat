@@ -63,6 +63,14 @@ export const resolveContextBudget = (overrides: Partial<ContextBudget> = {}): Co
   return { ...DEFAULT_CONTEXT_BUDGET, ...defined };
 };
 
+// 絵文字などの 2 単位の字を半分に割ると壊れた字がモデルへ渡るので、その字ごと落とす。
+export const clipContent = (content: string, max: number): string => {
+  if (content.length <= max) return content;
+  const clipped = content.slice(0, max);
+  const last = clipped.charCodeAt(clipped.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? clipped.slice(0, -1) : clipped;
+};
+
 export const buildConversationContext = (
   history: readonly HistoryMessage[],
   userText: string,
@@ -100,15 +108,19 @@ const selectHistoryWindow = (
 ): { characters: number; selected: HistoryMessage[] } => {
   let characters = 0;
   const selected: HistoryMessage[] = [];
+  // 長い 1 通が窓を使い切ると、その発言より前の履歴まで落ちる。1 通は予算の半分までにする。
+  const perMessage = Math.floor(budget.historyCharacters / 2);
   for (let index = history.length - 1; index >= 0; index--) {
     const message = history[index];
+    const content = clipContent(message.content, perMessage);
     if (
       selected.length >= budget.historyMessages ||
-      characters + message.content.length > budget.historyCharacters
+      characters + content.length > budget.historyCharacters ||
+      (content === "" && message.content !== "")
     )
       break;
-    characters += message.content.length;
-    selected.push(message);
+    characters += content.length;
+    selected.push({ ...message, content });
   }
   selected.reverse();
   return { characters, selected };

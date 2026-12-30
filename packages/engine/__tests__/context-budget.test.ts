@@ -32,13 +32,44 @@ describe("conversation context budget", () => {
     expect(result.omittedMessages).toBe(396);
     expect(history).toHaveLength(400);
   });
-  test("巨大な1通で予算を超えず、今回の発言を切らない", () => {
+  test("巨大な1通は予算の半分に切って載せる。今回の発言は切らない", () => {
     const result = buildConversationContext(
       [{ role: "assistant", content: "長".repeat(100_000) }],
       "今の質問",
     );
-    expect(result.messages).toEqual([{ role: "user", content: "今の質問" }]);
-    expect(result.historyCharacters).toBe(0);
+    expect(result.messages).toEqual([
+      { role: "assistant", content: "長".repeat(6_000) },
+      { role: "user", content: "今の質問" },
+    ]);
+    expect(result.historyCharacters).toBe(6_000);
+  });
+  test.each([12_000, 12_001, 20_000])(
+    "%i字の発言の次のターンでも、その発言(切った形)と前の発言が残る",
+    (length) => {
+      const history: HistoryMessage[] = [
+        { role: "user", content: "前の質問", turn: 1 },
+        { role: "assistant", content: "前の返事", turn: 1 },
+        { role: "user", content: "長".repeat(length), turn: 2 },
+        { role: "assistant", content: "返".repeat(400), turn: 2 },
+      ];
+      const result = buildConversationContext(history, "今");
+      expect(result.messages.map((message) => message.content)).toEqual([
+        "前の質問",
+        "前の返事",
+        "長".repeat(6_000),
+        "返".repeat(400),
+        "今",
+      ]);
+      expect(result.omittedMessages).toBe(0);
+      expect(result.historyCharacters).toBe(6_408);
+      expect(result.oldestIncludedTurn).toBe(1);
+    },
+  );
+  test("切る位置が絵文字の途中なら、その1字ごと落とす", () => {
+    const result = buildConversationContext([{ role: "user", content: "あい😀う" }], "今", {
+      historyCharacters: 6,
+    });
+    expect(result.messages[0].content).toBe("あい");
   });
   test("履歴の件数制限と0予算を尊重する", () => {
     const history: HistoryMessage[] = [
@@ -156,16 +187,28 @@ describe("conversation context budget", () => {
   });
   test("字数予算ちょうどまでは入れ、1字でも超える1通は入れない", () => {
     const history: HistoryMessage[] = [
-      { role: "user", content: "あいう" },
-      { role: "assistant", content: "えお" },
+      { role: "user", content: "あい" },
+      { role: "assistant", content: "うえ" },
+      { role: "user", content: "おか" },
     ];
-    const exact = buildConversationContext(history, "今", { historyCharacters: 5 });
-    expect(exact.messages.map((message) => message.content)).toEqual(["あいう", "えお", "今"]);
-    expect(exact.historyCharacters).toBe(5);
+    const exact = buildConversationContext(history, "今", { historyCharacters: 6 });
+    expect(exact.messages.map((message) => message.content)).toEqual([
+      "あい",
+      "うえ",
+      "おか",
+      "今",
+    ]);
+    expect(exact.historyCharacters).toBe(6);
     expect(exact.omittedMessages).toBe(0);
-    const short = buildConversationContext(history, "今", { historyCharacters: 4 });
-    expect(short.messages.map((message) => message.content)).toEqual(["えお", "今"]);
+    const short = buildConversationContext(history, "今", { historyCharacters: 5 });
+    expect(short.messages.map((message) => message.content)).toEqual(["うえ", "おか", "今"]);
     expect(short.omittedMessages).toBe(1);
+  });
+  test("半分が0字になる予算では、空の発言を載せない", () => {
+    const result = buildConversationContext([{ role: "user", content: "前" }], "今", {
+      historyCharacters: 1,
+    });
+    expect(result.messages).toEqual([{ role: "user", content: "今" }]);
   });
   test("件数予算0は過去を送らず、今回の発言は残す", () => {
     const result = buildConversationContext([{ role: "assistant", content: "前" }], "今", {
@@ -174,7 +217,7 @@ describe("conversation context budget", () => {
     expect(result.messages).toEqual([{ role: "user", content: "今" }]);
     expect(result.omittedMessages).toBe(1);
   });
-  test("直前の1通が字数予算を超えると、より古い短い履歴も送らない（連続性を優先）", () => {
+  test("直前の1通が字数予算を超えても、切って載せてより古い履歴を残す", () => {
     const result = buildConversationContext(
       [
         { role: "user", content: "短い" },
@@ -183,8 +226,12 @@ describe("conversation context budget", () => {
       "今",
       { historyCharacters: 10 },
     );
-    expect(result.messages).toEqual([{ role: "user", content: "今" }]);
-    expect(result.omittedMessages).toBe(2);
+    expect(result.messages.map((message) => message.content)).toEqual([
+      "短い",
+      "長".repeat(5),
+      "今",
+    ]);
+    expect(result.omittedMessages).toBe(0);
   });
 });
 

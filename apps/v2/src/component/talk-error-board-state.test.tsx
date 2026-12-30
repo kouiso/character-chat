@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { writeChatSession } from "../lib/chat-session";
 import { voicePlayer } from "../lib/voice-player";
-import { failed, pending, stubApi, type Routes } from "../test/api-stub";
+import { failed, offline, pending, stubApi, type Routes } from "../test/api-stub";
 import { describeBoard } from "../test/board";
 
 import { ChatView } from "./chat-view";
@@ -331,6 +331,36 @@ describe("板 TalkError の出口", () => {
     await press("自分の発言の操作（書き直す・ここから戻る）");
     await press("書き直す");
     await waitFor(async () => expect(await input()).toHaveValue(OWN));
+  });
+
+  it("「書き直す」の取り下げが通信切れなら知らせ、やり直せたら消して入力欄へ戻す", async () => {
+    let calls = 0;
+    await sendFromStart(stream(attempt, failure(2)), [
+      ...AROUND,
+      [
+        "/withdraw",
+        () =>
+          calls++ === 0
+            ? offline()
+            : Response.json({
+                history: [],
+                turn: 1,
+                storedTurn: null,
+                hasMore: false,
+                nextBeforeTurn: null,
+              }),
+      ],
+    ]);
+    await press("自分の発言の操作（書き直す・ここから戻る）");
+    await press("書き直す");
+    await screen.findByText("入力を戻せませんでした。再試行してください。");
+    expect(screen.getByText(OWN)).toBeInTheDocument();
+    await press("自分の発言の操作（書き直す・ここから戻る）");
+    await press("書き直す");
+    await waitFor(async () => expect(await input()).toHaveValue(OWN));
+    expect(
+      screen.queryByText("入力を戻せませんでした。再試行してください。"),
+    ).not.toBeInTheDocument();
   });
 
   it("心の声の設定を読めるまで中身は出さず、「もう一度」で読めると出る", async () => {

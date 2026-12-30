@@ -1298,7 +1298,7 @@ const ChatViewInner = ({
   // 送信文を入力欄へ戻し、保留・吹き出し・枠を消す（板 TalkError 6）。
   // 打ちかけの文が在る時は「送信文・半角空白・打ちかけの文」の順につなぐ（FR-3）。
   const restoreSentText = useCallback(
-    (turn: PendingTurn, bubbles: ChatBubble[]) => {
+    (turn: PendingTurn, bubbles: ChatBubble[], keepText = false) => {
       // 入力へ戻したら書き直せる形にする。下の帯を出すため読み込みの札は畳む。
       setLoadPhase("idle");
       clearPendingTurn(turn.characterId, turn);
@@ -1306,7 +1306,13 @@ const ChatViewInner = ({
       setBubbles(bubbles);
       // 受け付けられた用意のはじまりは利用者が打った物ではないので、入力欄へは入れない。
       // 「自分で決める」は選んだ立場を畳んだだけで利用者の入力なので、届いたあとでも戻す。
-      if (turn.opening === undefined || turn.opening.custom === true || turn.accepted !== true) {
+      // ただし途中で止まった返事の「書き直す」は、用意のはじまりでも文を戻す。
+      if (
+        keepText ||
+        turn.opening === undefined ||
+        turn.opening.custom === true ||
+        turn.accepted !== true
+      ) {
         setInput((previous) => (previous.trim() ? `${turn.text} ${previous}` : turn.text));
       }
       setPhase("idle");
@@ -1797,7 +1803,9 @@ const ChatViewInner = ({
     // resending の間も部品 C から呼べるように、follow の busy とは別の印で守る。
     if (!pending || withdrawing) return;
     const turn = pending;
+    const cutOff = phase === "cut_off";
     setWithdrawing(true);
+    setError(null);
     controller.current?.abort();
     const abort = new AbortController();
     controller.current = abort;
@@ -1825,7 +1833,7 @@ const ChatViewInner = ({
         setPhase("idle");
         return;
       }
-      restoreSentText(turn, result.bubbles);
+      restoreSentText(turn, result.bubbles, cutOff);
       nextTurn.current = result.nextTurn;
     };
 
@@ -1854,12 +1862,11 @@ const ChatViewInner = ({
         }
         if (cause instanceof ChatRequestRejectedError) {
           // 会話もキャラも読めんので、保存されたかは確かめようがない。手元の情報だけで戻す。
-          restoreSentText(turn, withoutPending(bubblesRef.current, turn));
+          restoreSentText(turn, withoutPending(bubblesRef.current, turn), cutOff);
           return;
         }
-        // 通信切れは取り下げが届いとらん。失敗の枠のままにして出口を残す。
-        if (!(cause instanceof ChatConnectionError))
-          setError("入力を戻せませんでした。再試行してください。");
+        // 失敗の枠と保留は残して出口を保つ。黙ると押しても何も起きないように見える。
+        setError("入力を戻せませんでした。再試行してください。");
       } finally {
         setWithdrawing(false);
         if (!abort.signal.aborted) setBusy(false);
