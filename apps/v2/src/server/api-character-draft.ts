@@ -140,20 +140,21 @@ const contentToText = (content: unknown): string => {
     .join("");
 };
 
-const buildDraftPrompt = ({ keywords, interview, story, base, feedback }: DraftInput): string => {
-  const lines: string[] = [];
-  // いまの下書きがある時に「ぜんぶおまかせ」を足すと、言われた所だけ直す指示とぶつかる
+// 何から作るかの段。いまの下書きがあってキーワードが無い時は足さない
+// （「ぜんぶおまかせ」が、言われた所だけ直す指示とぶつかるため）。
+const sourceLines = ({ keywords, story, base }: DraftInput): string[] => {
   if (story) {
-    lines.push(
+    return [
       `【物語】\n${story}\nこの物語から、登場するキャラ（いなければ世界に合うキャラ）の下書きを読み取って作る。`,
-    );
-  } else if (keywords !== "" || !base) {
-    lines.push(
-      keywords === ""
-        ? "【キーワード】\n（指定なし。ぜんぶおまかせで、魅力ある子を自由に決める）"
-        : `【キーワード】\n${keywords}`,
-    );
+    ];
   }
+  if (keywords !== "") return [`【キーワード】\n${keywords}`];
+  return base ? [] : ["【キーワード】\n（指定なし。ぜんぶおまかせで、魅力ある子を自由に決める）"];
+};
+
+const buildDraftPrompt = (input: DraftInput): string => {
+  const { interview, base, feedback } = input;
+  const lines = sourceLines(input);
   if (interview && interview.length > 0) {
     lines.push("【話しながら決めた答え】");
     for (const item of interview) lines.push(`問: ${item.question}\n答: ${item.answer}`);
