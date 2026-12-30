@@ -74,8 +74,7 @@ const LONG_ROLE = "週末だけ開く、路地裏の小さなバーのバーテ�
 const eleonora = (over: Partial<MeetCharacter> = {}) =>
   meet({
     name: LONG_NAME,
-    greeting:
-      "いらっしゃい。…はじめてだよね。今夜はもう看板を下ろしたから、好きな席に座っていいよ",
+    greeting: "いらっしゃい。…はじめてだよね。今夜はもう看板を下ろしたから、好きな席に座っていいよ",
     tags: [LONG_ROLE, "初対面", "そっけない", "強気"],
     official: false,
     own: true,
