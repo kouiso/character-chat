@@ -131,7 +131,7 @@ const OptionButtons = ({
   onPick: (text: string) => void;
   onClose: (version: string) => void;
 }) => (
-  <div className="v2-suggestions">
+  <div className="v2-suggestions" role="group" aria-label="返事の候補">
     {items.map((text, index) => (
       <button
         key={index}

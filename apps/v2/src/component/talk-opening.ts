@@ -102,10 +102,29 @@ export const stopActionFor = (
   stopTurn: () => void,
 ): (() => void) => (regeneration.running ? () => void regeneration.stop() : stopTurn);
 
-// 板の入力欄の文。はじまりを書いている間は「なに話す？」、返事や別の返事を待つ間は追記を促す。
+// 板の入力欄の文。はじまりを書いている間と返事が届き始めたあとは「なに話す？」、
+// まだ何も届いていない返事や別の返事を待つ間は追記を促す。
 export const composerPlaceholder = (
   phase: TurnPhase,
   pending: PendingTurn | null,
   regenerating: boolean,
 ): string =>
-  showsStop(phase, regenerating) && !isOpeningPending(pending) ? "つづけて書けます" : "なに話す？";
+  showsStop(phase, regenerating) && phase !== "arriving" && !isOpeningPending(pending)
+    ? "つづけて書けます"
+    : "なに話す？";
+
+// 「止める」を押した直後の出し分け（板 TalkWaiting「止める」を押したあと）。
+// 印は止めた返事の下に置き、返事が 1 つも無ければ並びの末尾に置く。候補は次の送信まで出さない。
+export const stoppedView = (stopped: boolean, replyIndex: number, suggestOn: boolean) => ({
+  markerIndex: stopped ? replyIndex : -1,
+  markerAtEnd: stopped && replyIndex < 0,
+  suggestOn: suggestOn && !stopped,
+});
+
+// 返事の操作の置き方。返事を待っている間は「再生成」の行を畳み、前の返事の「…」は吹き出しの横へ戻る。
+// 自分で止めた返事は途中の文なので、声のボタンを出さない。
+export const replyActionState = (
+  latest: boolean,
+  pending: PendingTurn | null,
+  stopped: boolean,
+) => ({ inRow: latest && pending === null, muted: latest && stopped });

@@ -92,6 +92,8 @@ import {
   showsFooter,
   showsStop,
   stopActionFor,
+  replyActionState,
+  stoppedView,
 } from "./talk-opening";
 import { TalkChipSkeleton, TalkLoadState, type TalkLoadPhase } from "./talk-load-state";
 import { TalkMood } from "./talk-mood";
@@ -643,7 +645,11 @@ const rememberStoppedOpening = (turn: PendingTurn, outcome: string) => {
 
 // 小出しの途中で、次の塊を待つ泡（板 TalkWaiting 2）。
 const RevealDots = ({ bubble, visible }: { bubble: ChatBubble; visible: boolean }) =>
-  visible && bubble.pending && bubble.role === "assistant" && !bubble.text ? <TypingDots /> : null;
+  visible && bubble.pending && bubble.role === "assistant" && !bubble.text ? (
+    <div role="status" aria-label="返事が届いています">
+      <TypingDots />
+    </div>
+  ) : null;
 
 const ChatFooter = ({
   trayContent,
@@ -900,16 +906,31 @@ const startScheduledReveal = (
   );
 };
 
+// 吹き出しごとの声のボタン（板の読み上げ「この返事を声で聞く」）。鳴らせない返事には出さない。
+const ListenButton = ({ onListen }: { onListen?: () => void }) =>
+  onListen ? (
+    <button
+      type="button"
+      className="v2-talk-listen"
+      aria-label="この返事を声で聞く"
+      onClick={onListen}
+    >
+      <TalkIcon name="speaker" />
+    </button>
+  ) : null;
+
 // 「初回のひとこと」の冒頭バブル。履歴に無い表示専用なので id/turn・枝操作は付けん。
 const GREETING_ROLE = "assistant";
 const GreetingRow = ({
   name,
   avatar,
   text,
+  onListen,
 }: {
   name: string;
   avatar?: string | null;
   text: string | null;
+  onListen: (text: string) => void;
 }) =>
   !text ? null : (
     <div className="v2-turn-row assistant">
@@ -919,6 +940,10 @@ const GreetingRow = ({
       </span>
       <div className="v2-bubble v2-message-turn assistant">
         <ChatMessage role={GREETING_ROLE} text={text} characterName={name} />
+      </div>
+      <div className="v2-talk-bubble-controls">
+        <ListenButton onListen={hasSpokenLine(text) ? () => onListen(text) : undefined} />
+        <MessageActions role="assistant" text={text} marks={[]} onToggle={() => {}} />
       </div>
     </div>
   );
@@ -1035,7 +1060,9 @@ const TurnWaitingSlot = ({
     : phase === "slow"
       ? "少し時間がかかっています"
       : "はじまりを書いています";
-  return <ChatWaiting phase={phase} label={label} />;
+  const name =
+    opening && phase === "slow" ? "はじまりを書いています。少し時間がかかっています" : undefined;
+  return <ChatWaiting phase={phase} label={label} name={name} />;
 };
 
 // ヘッダーの通話ボタン。使えない端末でも出し、押した先で「ここでは通話を使えません」と伝える（板 Call）。
@@ -1200,6 +1227,16 @@ const ChatViewInner = ({
 
   const online = useChatOnline();
 
+  // 小出しの断片には行の番号が無いので、出し切ったら保存済みの行へ差し替える。
+  // 差し替えないと、読み直すまで「再生成」も「…」も声のボタンも出ない。
+  // 保存済みの返事を読めていない時は、出した断片をそのまま残す。
+  const showSavedRows = useCallback((turn: number) => {
+    const saved = bubblesRef.current.some(
+      (bubble) => bubble.role === "assistant" && bubble.turn === turn && bubble.id,
+    );
+    if (saved) setBubbles(bubblesRef.current);
+  }, []);
+
   // 失敗の状態へ移す時の共通処理。画面に残す情報だけここで揃える。
   const enterPhase = useCallback(
     (next: TurnPhase, failure: LastFailure) => {
@@ -1314,6 +1351,7 @@ const ChatViewInner = ({
             revealTexts.current = null;
             activeTurn.current = null;
             setRevealActive(false);
+            showSavedRows(turn.baseTurn);
             setPhase("idle");
           }
         });
@@ -1502,7 +1540,7 @@ const ChatViewInner = ({
       }
     },
     // 補助はこの関数の中で作るので、依存は安定な物（enterPhase・setPhase・autoplayChunk）だけ。
-    [autoplayChunk, enterPhase, setPhase],
+    [autoplayChunk, enterPhase, setPhase, showSavedRows],
   );
 
   // 開き直した保留の続け方を、部屋の受付の調べで決める。
@@ -1632,6 +1670,8 @@ const ChatViewInner = ({
       !targetConversationId
     )
       return null;
+    const { inRow, muted } = replyActionState(latestAssistant, pending, stoppedNotice);
+    const listen = muted ? undefined : listenFor(bubble, targetConversationId);
     const branch = (
       <BranchControls
         embedded
@@ -1651,8 +1691,10 @@ const ChatViewInner = ({
     );
     return (
       <>
-        {latestAssistant && branch}
+        <ListenButton onListen={listen} />
+        {inRow && branch}
         <MessageActions
+          inRow={inRow}
           messageId={bubble.id}
           role={bubble.role}
           text={bubble.text}
@@ -1816,6 +1858,7 @@ const ChatViewInner = ({
     if (!flushRevealRest()) return;
     setPhase("idle");
     if (turn === null || texts === null) return;
+    showSavedRows(turn.baseTurn);
     texts.slice(shown).forEach((text, offset) => autoplayChunk(turn, shown + offset, text));
   };
 
@@ -2328,6 +2371,7 @@ const ChatViewInner = ({
   );
   const latestAssistantTurn =
     lastAssistantIndex >= 0 ? visibleBubbles[lastAssistantIndex]?.turn : undefined;
+  const stopped = stoppedView(stoppedNotice, lastAssistantIndex, suggestOn);
   const learnedLinkFor = (bubble: ChatBubble, index: number) => {
     if (index !== lastAssistantIndex) return null;
     if (pending !== null || bubble.turn === undefined || conversationId.current === null) {
@@ -2441,12 +2485,17 @@ const ChatViewInner = ({
           onRetry={() => setLoadAttempt((count) => count + 1)}
         />
         <ShowWhen when={showsFirstLead(newConversationKey, loadPhase, bubbles.length)}>
-          <TalkFirstLead characterId={characterId} tags={characterTags} />
+          <TalkFirstLead
+            characterId={characterId}
+            characterName={characterName}
+            tags={characterTags}
+          />
         </ShowWhen>
         <GreetingRow
           name={characterName}
           avatar={characterAvatar}
           text={greetingWhenLoaded(loadPhase, greeting)}
+          onListen={(text) => voice.listen(`greeting:${characterId}`, text)}
         />
         {visibleBubbles.map((bubble, index) => (
           // LINE 型の見た目に寄せるため、相手の発言はアイコン付きの行にする（本人専用の顔出し）。
@@ -2480,6 +2529,10 @@ const ChatViewInner = ({
               />
               <RevealDots bubble={bubble} visible={currentReplyVisible} />
               {learnedLinkFor(bubble, index)}
+              {/* 板は「ここで止めました」を「再生成」の行より上、止めた返事の下に置く。 */}
+              <ShowWhen when={index === stopped.markerIndex}>
+                <StoppedMarker />
+              </ShowWhen>
             </div>
             <div className="v2-talk-bubble-controls">
               {bubbleControls(bubble, index === lastAssistantIndex)}
@@ -2506,7 +2559,7 @@ const ChatViewInner = ({
             onRetry={() => void retryOpening()}
           />
         </ShowWhen>
-        <ShowWhen when={stoppedNotice}>
+        <ShowWhen when={stopped.markerAtEnd}>
           <StoppedMarker />
         </ShowWhen>
         {talkRestart.card}
@@ -2630,7 +2683,7 @@ const ChatViewInner = ({
           // 小出しで追加される泡が turn を持たず latestAssistantTurn が進まん時があるため。
           historyVersion={`${latestAssistantTurn ?? "none"}.${nextTurn.current}.${historyNonce}`}
           choicesReady={lastAssistantIndex >= 0}
-          suggestOn={suggestOn}
+          suggestOn={stopped.suggestOn}
           replyStyle={replyStyle}
           handedness={handedness}
           onCall={() => onCallOpen?.()}

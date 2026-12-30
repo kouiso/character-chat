@@ -179,9 +179,16 @@ type LedgerPanelProps = {
   characterId: string;
   getConversationId: () => string | null;
   trigger?: ReactNode;
+  // 場面帯のように中身だけでは何の操作か分からん時の読み上げ（板の文）。
+  triggerLabel?: string;
 };
 
-export const LedgerPanel = ({ characterId, getConversationId, trigger }: LedgerPanelProps) => {
+export const LedgerPanel = ({
+  characterId,
+  getConversationId,
+  trigger,
+  triggerLabel,
+}: LedgerPanelProps) => {
   const [open, setOpen] = useState(false);
   const [ledger, setLedger] = useState<LedgerData | null | undefined>(undefined);
   const [draft, setDraft] = useState<LedgerData | null>(null);
@@ -272,7 +279,12 @@ export const LedgerPanel = ({ characterId, getConversationId, trigger }: LedgerP
 
   return (
     <div className="v2-ledger">
-      <button type="button" className="v2-ledger-toggle" onClick={() => void openPanel()}>
+      <button
+        type="button"
+        className="v2-ledger-toggle"
+        aria-label={triggerLabel}
+        onClick={() => void openPanel()}
+      >
         {trigger ?? "いまの場面"}
       </button>
       {open && (

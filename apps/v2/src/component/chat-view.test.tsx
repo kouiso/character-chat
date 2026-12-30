@@ -2637,6 +2637,7 @@ describe("ChatView", () => {
   });
 });
 
+// 出し切った後は保存済みの 1 行へ差し替わるので、塊の文は部分一致で探す。
 describe("ChatView 小出しの最中の送信（#196）", () => {
   afterEach(() => {
     clearOpeningsCache();
@@ -2745,7 +2746,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
 
     sendMessage("次の発言");
     // 返事が返る前の時点で、残りの塊は新しい発言より前に出し切られている。
-    await screen.findByText("前三");
+    await screen.findByText(/前三/);
     expectOrder(["前一", "前二", "前三", "次の発言"]);
     gate.release();
     await screen.findByText("次の返事");
@@ -2763,8 +2764,8 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "全部表示" }));
 
-    expect(screen.getByText("前二")).toBeInTheDocument();
-    expect(screen.getByText("前三")).toBeInTheDocument();
+    expect(screen.getByText(/前二/)).toBeInTheDocument();
+    expect(screen.getByText(/前三/)).toBeInTheDocument();
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "返事を止める" })).not.toBeInTheDocument();
   });
@@ -2780,7 +2781,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "全部表示" }));
 
-    expect(screen.getByText("前三")).toBeInTheDocument();
+    expect(screen.getByText(/前三/)).toBeInTheDocument();
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
   });
 
@@ -2820,7 +2821,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
     await screen.findByText("前一");
     sendMessage("発言2");
     // 2 回目の返事が返る前に、1 つ目の返信の残り（2 つ）が発言2 の前に出し切られている。
-    await screen.findByText("前三");
+    await screen.findByText(/前三/);
     expectOrder(["前一", "前二", "前三", "発言2"]);
     gate2.release();
     await screen.findByText("中一");
@@ -3145,8 +3146,8 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
       render(
         <ChatView characterId="a" characterName="案内役" initialConversationId="conversation-a" />,
       );
-      await waitFor(() => expect(screen.getByText("前三")).toBeInTheDocument(), { timeout: 1000 });
-      expect(screen.getByText("前二")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText(/前三/)).toBeInTheDocument(), { timeout: 1000 });
+      expect(screen.getByText(/前二/)).toBeInTheDocument();
     });
 
     it("保存の直後に配られた done なら、予定どおり後の塊は待たされる", async () => {
