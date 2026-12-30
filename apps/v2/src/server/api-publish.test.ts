@@ -144,6 +144,8 @@ const {
   handlePublishUnset,
 } = await import("./api-publish");
 
+const { MinorContentError } = await import("@v2/db");
+
 const putBody = (body: object) =>
   new Request("https://example.com/api/characters/c/publish", {
     method: "PUT",
@@ -277,5 +279,16 @@ describe("api-publish", () => {
     expect((await handlePublishSet("mine", putBody({ summary: "x".repeat(501) }))).status).toBe(
       422,
     );
+  });
+
+  it("18 歳未満を思わせる紹介文では公開しない", async () => {
+    expect((await handlePublishSet("mine", putBody({ summary: "17歳" }))).status).toBe(422);
+    expect(state.publishes.has("mine")).toBe(false);
+  });
+
+  it("18 歳未満の内容は複製できず 422", async () => {
+    await handlePublishSet("mine", putBody({}));
+    state.created.mockRejectedValueOnce(new MinorContentError("17歳"));
+    expect((await handleCatalogFork("mine")).status).toBe(422);
   });
 });

@@ -219,4 +219,19 @@ describe("POST /api/characters/:id/openings", () => {
     expect(response.status).toBe(200);
     expect(JSON.stringify(mocks.invoke.mock.calls[0]?.[0])).toContain("港町の喫茶店");
   });
+
+  it("18 歳未満の内容のキャラは 422 で、モデルを呼ばない", async () => {
+    mocks.readCharacterDetail.mockResolvedValue({
+      ...characterDetail,
+      content: { ...characterDetail.content, background: "17歳" },
+    });
+    expect((await handleOpeningsRequest("c1", post())).status).toBe(422);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("モデルへ渡す指示文に 18 歳未満を出さない行がある", async () => {
+    await handleOpeningsRequest("c1", post());
+    const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
+    expect(messages[0]?.content).toContain("登場人物は 18 歳未満を出さん。");
+  });
 });

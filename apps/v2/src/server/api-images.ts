@@ -18,6 +18,7 @@ import {
   ImageGenerationError,
 } from "./image-generation";
 import { ReferenceImageSchema, verifyReferenceImage } from "./image-reference";
+import { MinorContentError, minorGenerationMessage } from "./minor-guard";
 import { getPlatform } from "./platform";
 
 // RIT-183: 生成パラメータの露出。未指定は確定レシピの既定値へ倒す。
@@ -47,6 +48,9 @@ const isNotFound = (error: unknown): boolean =>
 const imageErrorResponse = (error: unknown, env: unknown, route: string): Response => {
   if (error instanceof ConversationAccessError || isNotFound(error)) {
     return json(404, { message: "会話またはキャラクターが見つかりません。" });
+  }
+  if (error instanceof MinorContentError) {
+    return json(422, { message: minorGenerationMessage(error) });
   }
   if (error instanceof ImageGenerationError) {
     return json(error.status, { message: error.message });
