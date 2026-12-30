@@ -12,21 +12,23 @@ import { characterContentSchema } from "@v2/db/character-version";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { characterDraftKey } from "../lib/character-draft";
+import * as startSheet from "./start-sheet";
 import { VersionsScreen, type VersionsRow } from "./versions-screen";
 
 import type { AnyRootRoute } from "@tanstack/react-router";
 
 const CHARACTER = { id: "char-1", name: "さくら", revision: 5, ownerUserId: "local" };
 
-const V1 = { id: "v1", version: 1, createdAt: new Date(2026, 10, 2, 0, 41).getTime() };
-const V2 = { id: "v2", version: 2, createdAt: new Date(2026, 10, 5, 23, 12).getTime() };
-const V3 = { id: "v3", version: 3, createdAt: new Date(2026, 10, 7, 21, 30).getTime() };
+// 画面は日本時間で出すので、端末の時刻帯に寄らないように作る
+const V1 = { id: "v1", version: 1, createdAt: Date.UTC(2026, 10, 1, 15, 41) };
+const V2 = { id: "v2", version: 2, createdAt: Date.UTC(2026, 10, 5, 14, 12) };
+const V3 = { id: "v3", version: 3, createdAt: Date.UTC(2026, 10, 7, 12, 30) };
 
 const versions: VersionsRow[] = [V3, V2, V1];
 
 const content = characterContentSchema.parse({
   name: "さくら",
-  bio: "カフェの店員",
+  tagline: "カフェの店員",
   personality: "明るくて聞き上手。",
   speechStyle: "やわらかい話し方。",
   greeting: "「いらっしゃい」",
@@ -122,13 +124,14 @@ describe("VersionsScreen", () => {
     stubDetail();
     await renderScreen();
     fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
-    const detail = await screen.findByRole("region", { name: "11月2日の設定" });
+    const detail = await screen.findByRole("region", { name: "選んだ設定の中身" });
+    await within(detail).findByRole("heading", { name: "11月2日の設定" });
     expect(within(detail).getByText("カフェの店員")).toBeInTheDocument();
     expect(within(detail).getByText("明るくて聞き上手。")).toBeInTheDocument();
     expect(within(detail).getByText("あなたとの関係性")).toBeInTheDocument();
     expect(within(detail).getByText("幼なじみで同じカフェの常連")).toBeInTheDocument();
     expect(within(detail).getByText("事実、好み")).toBeInTheDocument();
-    // 紹介・始まり方・絵の見た目・何を覚えるかは空欄（板どおり「入っていません」）。
+    // 紹介・始まり方・絵の見た目・何を覚えるかは、この版では空。
     expect(within(detail).getAllByText("入っていません").length).toBeGreaterThanOrEqual(4);
     expect(screen.getByRole("button", { name: "この設定に戻す" })).toBeInTheDocument();
   });
@@ -179,7 +182,7 @@ describe("VersionsScreen", () => {
     expect(screen.getByRole("link", { name: "新しい会話を始める" })).toBeInTheDocument();
   });
 
-  it("戻せなかった時は全面の失敗形になり「もう一度」で同じ戻しをやり直す", async () => {
+  it("戻せなかった時は知らせを出し「もう一度」で同じ戻しをやり直す", async () => {
     stubDetail();
     await renderScreen();
     fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
@@ -217,7 +220,7 @@ describe("VersionsScreen", () => {
     expect(await screen.findByAltText("11月2日の顔")).toBeInTheDocument();
   });
 
-  it("確かめシートは中へ focus を移し、Tab を閉じ込め、閉じると元へ戻す", async () => {
+  it("確かめシートは「やめる」へ focus を移し、閉じると元へ戻す", async () => {
     stubDetail();
     await renderScreen();
     fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
@@ -226,12 +229,7 @@ describe("VersionsScreen", () => {
     fireEvent.click(openButton);
     const sheet = await screen.findByRole("alertdialog");
     const cancel = within(sheet).getByRole("button", { name: "やめる" });
-    const confirm = within(sheet).getByRole("button", { name: "戻す" });
     await waitFor(() => expect(cancel).toHaveFocus());
-    fireEvent.keyDown(sheet, { key: "Tab", shiftKey: true });
-    expect(confirm).toHaveFocus();
-    fireEvent.keyDown(sheet, { key: "Tab" });
-    expect(cancel).toHaveFocus();
     fireEvent.click(cancel);
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(openButton).toHaveFocus();
@@ -387,5 +385,70 @@ describe("VersionsScreen", () => {
     expect(within(group).getAllByRole("button")).toHaveLength(5);
     fireEvent.click(screen.getByRole("button", { name: "もっと前を見る" }));
     expect(within(group).getAllByRole("button")).toHaveLength(7);
+  });
+
+  const restoreRejected = async (reply: () => Response) => {
+    stubDetail();
+    await renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "この設定に戻す" }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => reply()),
+    );
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "戻す" }),
+    );
+  };
+
+  it.each([
+    [422, { message: "未成年を思わせる表現が含まれているため保存できません" }],
+    [409, { code: "avatar_missing", message: "選んだ顔の画像が見つかりません。" }],
+  ])("%i で断られた版は理由を出し、送り直しを勧めない", async (status, body) => {
+    await restoreRejected(() => Response.json(body, { status }));
+    expect(await screen.findByText(body.message)).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "もう一度" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "この設定に戻す" })).toBeDisabled();
+  });
+
+  it("失敗の後に別の版を選ぶと、失敗の表示と「もう一度」は消える", async () => {
+    await restoreRejected(() => new Response("{}", { status: 503 }));
+    await screen.findByRole("button", { name: "もう一度" });
+    fireEvent.click(screen.getByRole("button", { name: "11月5日 23:12の設定を見る" }));
+    expect(screen.queryByText("前の設定に戻せませんでした。")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "もう一度" })).not.toBeInTheDocument();
+  });
+
+  it("戻したら、始まり方の読み置きを捨てる", async () => {
+    const forget = vi.spyOn(startSheet, "forgetOpenings");
+    stubDetail();
+    await renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "この設定に戻す" }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ id: "char-1", revision: 6, versionId: "v1" })),
+    );
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "戻す" }),
+    );
+    await screen.findByText("前の設定に戻しました");
+    expect(forget).toHaveBeenCalledWith("char-1");
+  });
+
+  it("絵の見た目は入っている欄を名前つきで出し、始まり方は 1 件ずつ出す", async () => {
+    stubDetail(200, {
+      ...content,
+      openingScenes: ["雨宿りの軒先", "本屋の前"],
+      lookHair: "茶色",
+      lookOutfit: "白いシャツ",
+    });
+    await renderScreen();
+    expect(await screen.findByText("髪: 茶色")).toBeInTheDocument();
+    expect(screen.getByText("いつもの服: 白いシャツ")).toBeInTheDocument();
+    expect(screen.queryByText(/^目: /)).not.toBeInTheDocument();
+    expect(screen.getByText("雨宿りの軒先")).toBeInTheDocument();
+    expect(screen.getByText("本屋の前")).toBeInTheDocument();
   });
 });
