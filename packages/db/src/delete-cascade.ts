@@ -172,6 +172,7 @@ const characterDeleteStatements = (
     ...(keepWorks ? [] : characterWorkStatements),
     `DELETE FROM v2_lore_entry WHERE character_id = ?`,
     `DELETE FROM v2_character_voice WHERE character_id = ?`,
+    `DELETE FROM v2_character_preference WHERE character_id = ?`,
     `DELETE FROM v2_character_keep WHERE character_id = ?`,
     `DELETE FROM v2_character_publish WHERE character_id = ?`,
     `DELETE FROM v2_catalog_like WHERE character_id = ?`,
