@@ -1,0 +1,508 @@
+// できあがりの画面までの通信。文の下書き（少しずつ受け取る）と顔は別の要求にして、
+// 顔の失敗で文を消さない。できた物は端末の下書きに残し、保存の失敗でも失わない。
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { useNavigate } from "@tanstack/react-router";
+import { characterContentSchema, type CharacterContent } from "@v2/db/character-version";
+
+import {
+  checkAvatarFile,
+  drawAvatar,
+  uploadAvatarFile,
+  type AvatarLook,
+} from "../lib/avatar-client";
+import { unsavedAvatarUrl } from "../lib/avatar-url";
+import { characterDraftKey, type CharacterDraft } from "../lib/character-draft";
+import {
+  requestRevisedDraft,
+  streamCharacterDraft,
+  type CharacterDraftFields,
+  type CharacterDraftInput,
+  type CharacterDraftStreamResult,
+  type PartialDraft,
+} from "../lib/character-draft-request";
+import {
+  CharacterRequestError,
+  requestCharacter,
+  savedCharacterSchema,
+} from "../lib/character-editor";
+
+import {
+  CreateResult,
+  ProgressCard,
+  ResultCard,
+  RetryButton,
+  type FaceState,
+  type SaveStart,
+} from "./create-result";
+import { ChevronIcon } from "./make-screen";
+import { BackIcon, useSlowFlag } from "./screen-state";
+
+const SLOW_MS = 8000;
+
+type Phase =
+  | { kind: "generating" }
+  | { kind: "failed"; message?: string }
+  | { kind: "offline" }
+  | { kind: "interrupted" }
+  | { kind: "result"; content: CharacterContent };
+
+const NOTHING: PartialDraft = { fields: {}, done: new Set() };
+
+class ShownError extends Error {
+  override readonly name = "ShownError";
+}
+
+const lookOf = (fields: Partial<CharacterDraftFields>): AvatarLook => {
+  const look = {
+    hair: fields.lookHair ?? "",
+    eyes: fields.lookEyes ?? "",
+    body: fields.lookBody ?? "",
+    outfit: fields.lookOutfit ?? "",
+  };
+  // 4 欄が 1 つも無いと描けないので、見た目の文で代える
+  return Object.values(look).some(Boolean)
+    ? look
+    : { ...look, hair: (fields.appearance ?? "").slice(0, 100) };
+};
+
+const completed = ({ fields, done }: PartialDraft): Partial<CharacterDraftFields> =>
+  Object.fromEntries(Object.entries(fields).filter(([key]) => done.has(key)));
+
+// 直しに渡すのは下書きの欄だけ。顔の参照などは送らない
+const draftFieldsOf = (content: CharacterContent): Partial<CharacterDraftFields> => ({
+  name: content.name,
+  tagline: content.tagline,
+  tags: content.tags,
+  lookHair: content.lookHair,
+  lookEyes: content.lookEyes,
+  lookBody: content.lookBody,
+  lookOutfit: content.lookOutfit,
+  bio: content.bio,
+  personality: content.personality,
+  appearance: content.appearance,
+  speechStyle: content.speechStyle,
+  prologue: content.prologue,
+  greeting: content.greeting,
+  privateNotes: content.privateNotes,
+});
+
+const toContent = (fields: Partial<CharacterDraftFields>, avatarRef: string | null) =>
+  characterContentSchema.parse({ ...fields, avatarRef });
+
+const writeDraft = (key: string, content: CharacterContent): boolean => {
+  const draft: CharacterDraft = { schemaVersion: 1, expectedRevision: 0, content, tagsText: "" };
+  try {
+    localStorage.setItem(key, JSON.stringify(draft));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const useFace = (uploaded: string | null) => {
+  const [face, setFace] = useState<{ state: FaceState; ref: string | null }>({
+    state: "idle",
+    ref: uploaded,
+  });
+  const controller = useRef<AbortController | null>(null);
+  const stop = () => {
+    controller.current?.abort();
+    controller.current = null;
+    setFace((current) => ({ ...current, state: "idle" }));
+  };
+  const draw = async (look: AvatarLook) => {
+    controller.current?.abort();
+    const current = new AbortController();
+    controller.current = current;
+    setFace((previous) => ({ ...previous, state: "drawing" }));
+    try {
+      const ref = await drawAvatar(undefined, look, current.signal);
+      if (!current.signal.aborted) setFace({ state: "idle", ref });
+    } catch {
+      if (!current.signal.aborted) setFace((previous) => ({ ...previous, state: "failed" }));
+    }
+  };
+  const pick = async (file: File) => {
+    const rejected = checkAvatarFile(file);
+    if (rejected) throw new ShownError(rejected);
+    stop();
+    try {
+      setFace({ state: "idle", ref: await uploadAvatarFile(undefined, file) });
+    } catch (cause) {
+      throw new ShownError(cause instanceof Error ? cause.message : "顔を送れませんでした。");
+    }
+  };
+  const reset = () => {
+    controller.current?.abort();
+    controller.current = null;
+    setFace({ state: "idle", ref: uploaded });
+  };
+  useEffect(() => () => controller.current?.abort(), []);
+  return { ...face, draw, pick, stop, reset };
+};
+
+// 1 回の生成で顔は 1 回だけ描く。
+const faceOnce = (face: ReturnType<typeof useFace>, uploaded: string | null) => {
+  let drawing = false;
+  const draw = (fields: Partial<CharacterDraftFields>) => {
+    if (drawing || uploaded) return;
+    drawing = true;
+    void face.draw(lookOf(fields));
+  };
+  const follow = ({ fields, done }: PartialDraft) => {
+    // 候補が替わって名前から書き直しになったら、顔も描き直す
+    if (drawing && !fields.name) {
+      face.reset();
+      drawing = false;
+    }
+    // 見た目の 4 欄は本文より先に届くので、そろった所で描き始める
+    if (done.has("personality")) draw(fields);
+  };
+  return { draw, follow };
+};
+
+const useGeneration = (
+  input: CharacterDraftInput,
+  uploaded: string | null,
+  face: ReturnType<typeof useFace>,
+) => {
+  const [phase, setPhase] = useState<Phase>({ kind: "generating" });
+  const [partial, setPartial] = useState<PartialDraft>(NOTHING);
+  const [run, setRun] = useState(0);
+  const controller = useRef<AbortController | null>(null);
+  const kept = useRef<Partial<CharacterDraftFields>>({});
+
+  // 走らせ直すのは run を進めた時だけなので、中身は描くたびに ref へ置き直す
+  const start = useRef<() => () => void>(() => () => undefined);
+  start.current = () => {
+    const current = new AbortController();
+    controller.current = current;
+    const drawer = faceOnce(face, uploaded);
+    setPhase({ kind: "generating" });
+    setPartial(NOTHING);
+    const show = (next: PartialDraft): PartialDraft => {
+      const shown = { fields: { ...kept.current, ...next.fields }, done: next.done };
+      setPartial(shown);
+      return shown;
+    };
+    const onPartial = (next: PartialDraft) => {
+      if (!current.signal.aborted) drawer.follow(show(next));
+    };
+    const settle = (result: CharacterDraftStreamResult) => {
+      if (current.signal.aborted) return;
+      if (result.kind === "done") {
+        const fields = { ...input.base, ...result.draft, ...kept.current };
+        drawer.draw(fields);
+        setPhase({ kind: "result", content: toContent(fields, uploaded) });
+        return;
+      }
+      face.reset();
+      if (result.kind !== "interrupted") {
+        setPhase(result);
+        return;
+      }
+      show(result.partial);
+      kept.current = { ...kept.current, ...completed(result.partial) };
+      setPhase({ kind: "interrupted" });
+    };
+    const base = { ...input.base, ...kept.current };
+    const request = Object.keys(base).length > 0 ? { ...input, base } : input;
+    void streamCharacterDraft(request, current.signal, onPartial).then(settle);
+    return () => current.abort();
+  };
+  useEffect(() => start.current(), [run]);
+
+  return {
+    phase,
+    partial,
+    retry: () => setRun((value) => value + 1),
+    stop: () => {
+      controller.current?.abort();
+      face.reset();
+    },
+    replace: (fields: Partial<CharacterDraftFields>) =>
+      setPhase({ kind: "result", content: toContent(fields, uploaded) }),
+  };
+};
+
+const FailedHead = ({ onBack }: { onBack(): void }) => (
+  <div className="v2-make-head">
+    <button type="button" className="v2-make-icon-button" aria-label="戻る" onClick={onBack}>
+      <BackIcon />
+    </button>
+    <h1>新しい子をつくる</h1>
+  </div>
+);
+
+const PartialSections = ({
+  partial: { fields, done },
+  missing,
+}: {
+  partial: PartialDraft;
+  missing?: string;
+}) => {
+  const rows = [
+    { title: "名前", texts: [fields.name], done: done.has("name") },
+    {
+      title: "性格と見た目",
+      texts: [fields.personality, fields.appearance],
+      done: done.has("appearance"),
+    },
+    { title: "始まり方", texts: [fields.prologue], done: done.has("prologue") },
+    { title: "はじまりのひとこと", texts: [fields.greeting], done: done.has("greeting") },
+  ];
+  return (
+    <>
+      {rows.map((row) => {
+        const texts = row.texts.filter((text): text is string => Boolean(text));
+        return (
+          <section key={row.title} className="v2-result-section">
+            <h2>{row.title}</h2>
+            {!missing && !row.done && texts.length > 0 && (
+              <span role="status" aria-label="書いています" className="v2-result-writing">
+                …
+              </span>
+            )}
+            {texts.map((text) => (
+              <p key={text}>{text}</p>
+            ))}
+            {texts.length === 0 &&
+              (missing ? (
+                <p className="v2-result-note">{missing}</p>
+              ) : (
+                <span className="v2-result-skeleton" aria-hidden="true" />
+              ))}
+          </section>
+        );
+      })}
+    </>
+  );
+};
+
+const Generating = ({
+  partial,
+  drawing,
+  onStop,
+}: {
+  partial: PartialDraft;
+  drawing: boolean;
+  onStop(): void;
+}) => {
+  const slow = useSlowFlag(SLOW_MS);
+  return (
+    <main className="v2-make v2-result">
+      <div className="v2-make-head root">
+        <h1>つくっています</h1>
+        <button type="button" className="v2-result-quiet" onClick={onStop}>
+          止める
+        </button>
+      </div>
+      <div className="v2-result-body">
+        <ProgressCard
+          title={slow ? "まだ描いています" : drawing ? "顔を描いています" : "つくっています"}
+        >
+          {slow && <p className="v2-result-note">このまま待てます。</p>}
+        </ProgressCard>
+        <PartialSections partial={partial} />
+        <p className="v2-result-note">
+          できた所から読めます。
+          <br />
+          止めても、入れた内容は残ります。
+        </p>
+      </div>
+    </main>
+  );
+};
+
+const Failure = ({
+  phase,
+  partial,
+  onBack,
+  onRetry,
+}: {
+  phase: Exclude<Phase, { kind: "generating" } | { kind: "result" }>;
+  partial: PartialDraft;
+  onBack(): void;
+  onRetry(): void;
+}) => (
+  <main className="v2-make v2-result">
+    <FailedHead onBack={onBack} />
+    <div className="v2-result-body">
+      {phase.kind === "failed" && (
+        <ResultCard
+          title="キャラをつくれませんでした。"
+          note={phase.message ?? "入れた内容は残っています。"}
+        >
+          <RetryButton onClick={onRetry} />
+          <button type="button" className="v2-result-quiet" onClick={onBack}>
+            <span>条件を少し変える</span>
+            <ChevronIcon />
+          </button>
+        </ResultCard>
+      )}
+      {phase.kind === "offline" && (
+        <ResultCard
+          title="オフラインです。"
+          note={
+            <>
+              入れた内容は残っています。
+              <br />
+              つながったら、もう一度つくれます。
+            </>
+          }
+        >
+          <RetryButton onClick={onRetry} />
+        </ResultCard>
+      )}
+      {phase.kind === "interrupted" && (
+        <>
+          <ResultCard title="途中で止まりました。" note="できた所は残っています。">
+            <RetryButton label="つづきをつくる" onClick={onRetry} />
+          </ResultCard>
+          <PartialSections partial={partial} missing="まだできていません" />
+        </>
+      )}
+    </div>
+  </main>
+);
+
+export const CreateResultFlow = ({
+  ownerUserId,
+  input,
+  avatarRef = null,
+  onBack,
+  onFinished,
+}: {
+  ownerUserId: string;
+  input: CharacterDraftInput;
+  // 先に取り込んだ自分の画像。ある時は描かない
+  avatarRef?: string | null;
+  // 入力の画面へ戻る
+  onBack(): void;
+  // 保存できた・つくりかけを削除した
+  onFinished?(): void;
+}) => {
+  const navigate = useNavigate();
+  const face = useFace(avatarRef);
+  const generation = useGeneration(input, avatarRef, face);
+  const [storageFailed, setStorageFailed] = useState(false);
+  const savedId = useRef<string | null>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  const draftKey = characterDraftKey(ownerUserId);
+  const { phase } = generation;
+  const content = useMemo(
+    () => (phase.kind === "result" ? { ...phase.content, avatarRef: face.ref } : null),
+    [phase, face.ref],
+  );
+  useEffect(() => {
+    if (content && !savedId.current) setStorageFailed(!writeDraft(draftKey, content));
+  }, [draftKey, content]);
+
+  if (phase.kind === "generating") {
+    return (
+      <Generating
+        partial={generation.partial}
+        drawing={!avatarRef}
+        onStop={() => {
+          generation.stop();
+          onBack();
+        }}
+      />
+    );
+  }
+  if (phase.kind !== "result") {
+    return (
+      <Failure
+        phase={phase}
+        partial={generation.partial}
+        onBack={onBack}
+        onRetry={generation.retry}
+      />
+    );
+  }
+  if (!content) return null;
+
+  const revised = async (next: CharacterDraftInput) => {
+    const current = new AbortController();
+    request.current = current;
+    const draft = await requestRevisedDraft(next, current.signal);
+    current.signal.throwIfAborted();
+    return draft;
+  };
+
+  const save = async (start: SaveStart) => {
+    // 保存できた後に移れなかった時の「もう一度」で、2 人目をつくらない
+    if (!savedId.current) {
+      try {
+        const saved = await requestCharacter("/api/characters", savedCharacterSchema, {
+          method: "POST",
+          body: JSON.stringify(content),
+        });
+        savedId.current = saved.id;
+      } catch (cause) {
+        if (cause instanceof CharacterRequestError && cause.status === 422) {
+          throw new ShownError(cause.message);
+        }
+        throw cause;
+      }
+      face.stop();
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {
+        // 消せなくても次につくる時に上書きされる
+      }
+      onFinished?.();
+    }
+    await navigate({
+      to: "/chat/$id",
+      params: { id: savedId.current },
+      // newChat がある時だけ、始まり方を選ぶシートから始まる
+      search: start === "choose" ? { newChat: crypto.randomUUID() } : {},
+    });
+  };
+
+  return (
+    <CreateResult
+      draft={content}
+      face={unsavedAvatarUrl(undefined, content.avatarRef)}
+      faceState={face.state}
+      storageFailed={storageFailed}
+      onSave={save}
+      onRevise={async (feedback) => {
+        const base = draftFieldsOf(content);
+        const draft = await revised({ ...input, base, feedback });
+        generation.replace({ ...base, ...draft });
+      }}
+      onRedo={async () => {
+        const draft = await revised(input);
+        const fields = { ...input.base, ...draft };
+        generation.replace(fields);
+        face.reset();
+        if (!avatarRef) void face.draw(lookOf(fields));
+      }}
+      onBack={onBack}
+      onStopFace={face.stop}
+      onDrawFace={() => void face.draw(lookOf(draftFieldsOf(content)))}
+      onPickFace={face.pick}
+      onEdit={() => {
+        // 書けない時に移ると中身が失われるので、この画面に残る
+        if (writeDraft(draftKey, content)) void navigate({ to: "/characters/new" });
+        else setStorageFailed(true);
+      }}
+      onDelete={() => {
+        try {
+          localStorage.removeItem(draftKey);
+        } catch {
+          return false;
+        }
+        face.stop();
+        onFinished?.();
+        onBack();
+        return true;
+      }}
+    />
+  );
+};

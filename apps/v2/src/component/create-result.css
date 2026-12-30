@@ -1,0 +1,383 @@
+/* 板 CreateResult。値は design-token.css の変数だけ。 */
+/* 共通のシートの部品の色を打ち消さんよう、下地は一番弱い強さで当てる */
+:where(.v2-result button) {
+  font-family: inherit;
+  letter-spacing: inherit;
+  border: 0;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+:where(.v2-result button:disabled) {
+  cursor: default;
+}
+
+.v2-result svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.v2-result p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.v2-result-face {
+  position: relative;
+  min-height: 330px;
+  background: var(--color-ground-low);
+}
+
+.v2-result-face img {
+  display: block;
+  width: 100%;
+  height: 330px;
+  object-fit: cover;
+}
+
+.v2-result-face::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--image-edge-height);
+  background: var(--gradient-image-edge);
+  pointer-events: none;
+}
+
+.v2-result-plate {
+  position: absolute;
+  z-index: 1;
+  top: var(--space-3);
+  height: var(--height-touch);
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  box-shadow: var(--shadow-plate);
+}
+
+.v2-result-plate.left {
+  left: var(--space-3);
+  padding-right: var(--space-4);
+}
+
+.v2-result-plate.right {
+  right: var(--space-3);
+}
+
+.v2-result-plate h1 {
+  margin: 0;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+}
+
+.v2-result-plate button {
+  min-width: var(--height-touch);
+  height: var(--height-touch);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-row-size);
+  font-weight: 700;
+}
+
+.v2-result-face-state {
+  position: absolute;
+  z-index: 1;
+  left: var(--space-gutter);
+  right: var(--space-gutter);
+  top: 96px;
+}
+
+.v2-result-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-2) var(--space-gutter) var(--space-6);
+}
+
+.v2-result-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.v2-result-name h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-display-size);
+  line-height: var(--text-display-line);
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+
+.v2-result-note {
+  display: block;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-result-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  margin-top: calc(var(--space-4) * -1);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-result-hash {
+  color: var(--color-peach);
+}
+
+.v2-result-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.v2-result-section h2,
+.v2-result-section h3 {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  font-weight: 500;
+}
+
+.v2-result .v2-result-bubble {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-bubble-other);
+  background: var(--gradient-surface);
+}
+
+.v2-result .v2-result-secret {
+  height: var(--height-setting-row);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  font-size: var(--text-row-size);
+  font-weight: 700;
+}
+
+.v2-result-revise {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-row-size);
+  font-weight: 700;
+}
+
+.v2-result-revise-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2-result-revise-row input {
+  flex: 1;
+  min-width: 0;
+  height: var(--height-input);
+  box-sizing: border-box;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-well-border);
+  background: var(--color-well);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-body-size);
+  font-weight: 500;
+}
+
+.v2-result-revise-row input.over {
+  border-color: var(--color-error-border);
+}
+
+.v2-result .v2-result-revise-row button {
+  flex: none;
+  width: var(--height-icon-button);
+  height: var(--height-icon-button);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  color: var(--color-peach);
+}
+
+.v2-result .v2-result-revise-row button:disabled {
+  color: var(--color-text-sub);
+}
+
+.v2-result-card,
+.v2-result-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  font-weight: 500;
+}
+
+.v2-result-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.v2-result-card-icon {
+  display: flex;
+  padding-top: var(--space-1);
+  color: var(--color-danger);
+}
+
+.v2-result-card-title {
+  display: block;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+}
+
+.v2-result-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.v2-result .v2-result-press,
+.v2-result .v2-result-quiet {
+  height: var(--height-touch);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-row-size);
+  font-weight: 700;
+}
+
+.v2-result .v2-result-press {
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+}
+
+.v2-result-progress-head {
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-result-progress-bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-well);
+}
+
+.v2-result-progress-bar span {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-peach);
+  animation: v2-result-progress 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes v2-result-progress {
+  to {
+    transform: translateX(150%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-result-progress-bar span {
+    animation: none;
+  }
+}
+
+.v2-result-skeleton {
+  width: 240px;
+  height: 12px;
+  border-radius: var(--radius-tail);
+  background: var(--color-skeleton-hi);
+}
+
+.v2-result-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-edge) calc(var(--space-4) + var(--safe-bottom));
+  background: var(--color-bar);
+}
+
+.v2-result .v2-result-talk {
+  height: var(--height-fill-button);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--gradient-peach);
+  box-shadow: var(--shadow-peach);
+  color: var(--color-on-peach);
+  font-size: var(--text-body-size);
+  font-weight: 700;
+}
+
+.v2-result .v2-result-talk:disabled {
+  background: var(--gradient-press);
+  box-shadow: none;
+  color: var(--color-text-sub);
+}
+
+.v2-result .v2-result-choose {
+  height: var(--height-touch);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  font-size: var(--text-row-size);
+}
+
+.v2-result-menu {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+}
+
+/* シートは main の中に出るので、上の button の初期化より強く当てる */
+.v2-result .v2-result-menu button {
+  height: var(--height-setting-row);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-3) 0 var(--space-4);
+  font-size: var(--text-body-size);
+  text-align: left;
+}
+
+/* できあがりは /characters/create と wizard の中で出る。板には下の帯が無い */
+body:has(.v2-result) .v2-tabbar {
+  display: none;
+}
+
+body:has(.v2-result):has(.v2-tabbar) #root {
+  padding-bottom: 0;
+}
+
+/* 確かめのシートは body へ出る。板の「やめる」は本文の色 */
+body:has(.v2-result) .v2-confirm-discard {
+  color: var(--color-text);
+}

@@ -1,0 +1,693 @@
+// 板 CreateResult「できあがり」。できた子を読み、ことばで直し、話しはじめる。
+// 通信は呼ぶ側（create-result-flow.tsx）が持ち、ここは押した後の待ちと失敗だけを持つ。
+import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
+
+import { ActionSheet, ActionSheetDelete, ActionSheetRowArrow } from "./action-sheet";
+import { CharCount } from "./char-count";
+import { ConfirmSheet } from "./confirm-sheet";
+import { ArrowIcon, ChevronIcon } from "./make-screen";
+import { AlertIcon, BackIcon, RefreshIcon } from "./screen-state";
+
+import type { CharacterContent } from "@v2/db/character-version";
+
+import "./create-result.css";
+import "./make-screen.css";
+
+const FEEDBACK_MAX = 500;
+
+export type SaveStart = "talk" | "choose";
+export type FaceState = "idle" | "drawing" | "failed";
+
+export const ResultCard = ({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note?: ReactNode;
+  children?: ReactNode;
+}) => (
+  <div role="alert" className="v2-result-card">
+    <div className="v2-result-card-head">
+      <span className="v2-result-card-icon">
+        <AlertIcon />
+      </span>
+      <span>
+        <span className="v2-result-card-title">{title}</span>
+        {note && <span className="v2-result-note">{note}</span>}
+      </span>
+    </div>
+    {children && <div className="v2-result-card-actions">{children}</div>}
+  </div>
+);
+
+export const RetryButton = ({
+  label = "もう一度",
+  onClick,
+}: {
+  label?: string;
+  onClick(): void;
+}) => (
+  <button type="button" className="v2-result-press" onClick={onClick}>
+    <RefreshIcon />
+    <span>{label}</span>
+  </button>
+);
+
+export const ProgressCard = ({ title, children }: { title: ReactNode; children?: ReactNode }) => (
+  <div role="status" className="v2-result-progress">
+    <div className="v2-result-progress-head">{title}</div>
+    <div className="v2-result-progress-bar" aria-hidden="true">
+      <span />
+    </div>
+    {children}
+  </div>
+);
+
+// 押した後の待ちと失敗。二度押しは state の反映を待たずに止める。
+const useAction = () => {
+  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+  const [reason, setReason] = useState<string | null>(null);
+  const running = useRef(false);
+  const run = async (action: () => unknown): Promise<boolean> => {
+    if (running.current) return false;
+    running.current = true;
+    setState("busy");
+    setReason(null);
+    try {
+      await action();
+      setState("idle");
+      return true;
+    } catch (cause) {
+      // 断られた理由を画面に出してよい失敗だけ、reason に文を持たせて投げる
+      if (cause instanceof Error && cause.name === "ShownError") setReason(cause.message);
+      setState("failed");
+      return false;
+    } finally {
+      running.current = false;
+    }
+  };
+  return { state, reason, run };
+};
+
+const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="v2-result-section">
+    <h3>{title}</h3>
+    {children}
+  </section>
+);
+
+const Profile = ({ draft }: { draft: CharacterContent }) => {
+  const line = draft.tagline || draft.bio;
+  return (
+    <>
+      <div className="v2-result-name">
+        <h2>{draft.name}</h2>
+        {line && <span className="v2-result-note">{line}</span>}
+      </div>
+      <div className="v2-result-tags">
+        {draft.tags.map((tag) => (
+          <span key={tag}>
+            <span className="v2-result-hash">#</span>
+            {tag}
+          </span>
+        ))}
+      </div>
+    </>
+  );
+};
+
+const Details = ({ draft }: { draft: CharacterContent }) => {
+  const [secretOpen, setSecretOpen] = useState(false);
+  return (
+    <>
+      <Section title="はじまりのひとこと">
+        <p className="v2-result-bubble">{draft.greeting}</p>
+      </Section>
+      <Section title="性格と見た目">
+        <p>{draft.personality}</p>
+        {draft.appearance && <p>{draft.appearance}</p>}
+      </Section>
+      {draft.prologue && (
+        <Section title="始まり方">
+          <p>{draft.prologue}</p>
+        </Section>
+      )}
+      {draft.privateNotes && (
+        <>
+          <button
+            type="button"
+            className="v2-result-secret"
+            aria-expanded={secretOpen}
+            onClick={() => setSecretOpen((open) => !open)}
+          >
+            <span>秘めた面</span>
+            <ChevronIcon />
+          </button>
+          {secretOpen && <p className="v2-result-secret-body">{draft.privateNotes}</p>}
+        </>
+      )}
+    </>
+  );
+};
+
+const ReviseForm = ({
+  text,
+  onChange,
+  state,
+  reason,
+  disabled,
+  onSend,
+  onRetry,
+}: {
+  text: string;
+  onChange(next: string): void;
+  state: "idle" | "busy" | "failed";
+  reason: string | null;
+  disabled: boolean;
+  onSend(): void;
+  onRetry(): void;
+}) => {
+  const inputId = useId();
+  const over = text.length > FEEDBACK_MAX;
+  const busy = state === "busy";
+  return (
+    <form
+      className="v2-result-revise"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSend();
+      }}
+    >
+      <label htmlFor={inputId}>気になる所を、ことばで直す</label>
+      {busy && <ProgressCard title="直しています" />}
+      {state === "failed" && (
+        <ResultCard
+          title="キャラを直せませんでした。"
+          note={reason ?? "入れた内容は残っています。"}
+        >
+          <RetryButton onClick={onRetry} />
+        </ResultCard>
+      )}
+      <div className="v2-result-revise-row">
+        <input
+          id={inputId}
+          aria-label="気になる所を、ことばで直す"
+          className={over ? "over" : undefined}
+          value={text}
+          placeholder={busy ? "つづけて書けます" : undefined}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <button
+          type="submit"
+          aria-label="送信"
+          disabled={disabled || busy || over || text.trim() === ""}
+        >
+          <ArrowIcon />
+        </button>
+      </div>
+      {over && <CharCount label="ことばで直す文" count={text.length} max={FEEDBACK_MAX} />}
+    </form>
+  );
+};
+
+type Action = ReturnType<typeof useAction>;
+
+const FaceStatus = ({
+  state,
+  onStop,
+  onRetry,
+}: {
+  state: FaceState;
+  onStop?(): void;
+  onRetry?(): void;
+}) => {
+  if (state === "idle") return null;
+  return (
+    <div className="v2-result-face-state">
+      {state === "drawing" ? (
+        <ProgressCard title="顔を描いています">
+          <button
+            type="button"
+            className="v2-result-quiet"
+            aria-label="顔を描くのを止める"
+            onClick={onStop}
+          >
+            止める
+          </button>
+        </ProgressCard>
+      ) : (
+        <ResultCard title="顔を描けませんでした。">
+          <RetryButton onClick={() => onRetry?.()} />
+        </ResultCard>
+      )}
+    </div>
+  );
+};
+
+const FaceArea = ({
+  name,
+  face,
+  state,
+  saving,
+  uploading,
+  changing,
+  onBack,
+  onStop,
+  onDraw,
+  onMore,
+}: {
+  name: string;
+  face: string | null;
+  state: FaceState;
+  saving: boolean;
+  uploading: boolean;
+  changing: boolean;
+  onBack?(): void;
+  onStop?(): void;
+  onDraw?(): void;
+  onMore(): void;
+}) => (
+  <div className="v2-result-face">
+    {face && <img src={face} alt={name} />}
+    <div className="v2-result-plate left">
+      <button type="button" aria-label="戻る" onClick={onBack} disabled={saving}>
+        <BackIcon />
+      </button>
+      <h1>できあがり</h1>
+    </div>
+    <div className="v2-result-plate right">
+      {state === "idle" && (
+        <button type="button" onClick={onDraw} disabled={saving || uploading}>
+          <RefreshIcon />
+          <span>描き直す</span>
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label="もっと（自分の画像を使う・細かく編集・ぜんぶやり直す）"
+        onClick={onMore}
+        disabled={saving || changing}
+      >
+        …
+      </button>
+    </div>
+    <FaceStatus state={state} onStop={onStop} onRetry={onDraw} />
+  </div>
+);
+
+const Notices = ({
+  upload,
+  redo,
+  faceState,
+  storageFailed,
+  onRedo,
+}: {
+  upload: Action;
+  redo: Action;
+  faceState: FaceState;
+  storageFailed: boolean;
+  onRedo(): void;
+}) => (
+  <>
+    {faceState === "failed" && (
+      <p className="v2-result-note">このまま話せます。顔はあとから描き直せます。</p>
+    )}
+    {upload.state === "busy" && <p role="status">顔を送っています</p>}
+    {upload.state === "failed" && <ResultCard title={upload.reason ?? "顔を送れませんでした。"} />}
+    {storageFailed && (
+      <ResultCard title="つくりかけを残せません。" note="このまま最後まで進めてください。" />
+    )}
+    {redo.state === "busy" && <ProgressCard title="つくっています" />}
+    {redo.state === "failed" && (
+      <ResultCard
+        title="キャラをつくり直せませんでした。"
+        note={redo.reason ?? "いまのできあがりは残っています。"}
+      >
+        <RetryButton onClick={onRedo} />
+      </ResultCard>
+    )}
+  </>
+);
+
+const TalkButton = ({
+  name,
+  state,
+  disabled,
+  onTalk,
+  onRetry,
+}: {
+  name: string;
+  state: Action["state"];
+  disabled: boolean;
+  onTalk(): void;
+  onRetry(): void;
+}) => {
+  if (state === "busy") {
+    return (
+      <button type="button" className="v2-result-talk" disabled>
+        保存しています
+      </button>
+    );
+  }
+  if (state === "failed") {
+    return (
+      <button type="button" className="v2-result-talk" disabled={disabled} onClick={onRetry}>
+        もう一度
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="v2-result-talk"
+      aria-label={`${name}と、すぐ話しはじめる`}
+      disabled={disabled}
+      onClick={onTalk}
+    >
+      <span>話す</span>
+      <ArrowIcon />
+    </button>
+  );
+};
+
+const SaveBar = ({
+  name,
+  save,
+  disabled,
+  onSave,
+}: {
+  name: string;
+  save: Action;
+  disabled: boolean;
+  onSave(start: SaveStart): unknown;
+}) => {
+  const [start, setStart] = useState<SaveStart>("talk");
+  const talk = (next: SaveStart) => {
+    setStart(next);
+    void save.run(() => onSave(next));
+  };
+  return (
+    <div className="v2-result-actions">
+      {save.state === "failed" && (
+        <ResultCard
+          title="キャラを保存できませんでした。"
+          note={save.reason ?? "入れた内容は残っています。"}
+        />
+      )}
+      <TalkButton
+        name={name}
+        state={save.state}
+        disabled={disabled}
+        onTalk={() => talk("talk")}
+        onRetry={() => talk(start)}
+      />
+      <button
+        type="button"
+        className="v2-result-choose"
+        disabled={disabled}
+        onClick={() => talk("choose")}
+      >
+        <span>始まり方を選んで話す</span>
+        <ChevronIcon />
+      </button>
+    </div>
+  );
+};
+
+type Sheet = "closed" | "menu" | "redo" | "delete";
+
+const MoreMenu = ({
+  name,
+  onPick,
+  onEdit,
+  onOpen,
+}: {
+  name: string;
+  onPick(): void;
+  onEdit?(): void;
+  onOpen(sheet: Sheet): void;
+}) => (
+  <ActionSheet title={name} closeLabel={`${name}を閉じる`} onClose={() => onOpen("closed")}>
+    <div className="v2-result-menu">
+      <button
+        type="button"
+        onClick={() => {
+          onOpen("closed");
+          onPick();
+        }}
+      >
+        自分の画像を使う
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onOpen("closed");
+          onEdit?.();
+        }}
+      >
+        <span>細かく編集</span>
+        <ActionSheetRowArrow />
+      </button>
+      <button type="button" onClick={() => onOpen("redo")}>
+        ぜんぶやり直す
+      </button>
+    </div>
+    <ActionSheetDelete label="つくりかけを削除" onClick={() => onOpen("delete")} />
+  </ActionSheet>
+);
+
+const RedoSheet = ({ onCancel, onConfirm }: { onCancel(): void; onConfirm(): void }) => (
+  <ConfirmSheet
+    title="ぜんぶやり直しますか？"
+    onDismiss={onCancel}
+    actions={
+      <>
+        <button type="button" className="v2-confirm-discard" onClick={onCancel}>
+          やめる
+        </button>
+        <button type="button" className="v2-confirm-keep" onClick={onConfirm}>
+          やり直す
+        </button>
+      </>
+    }
+  >
+    <p className="v2-confirm-body">
+      いまのできあがりは消えます。
+      <br />
+      最初に入れた内容は残ります。
+    </p>
+  </ConfirmSheet>
+);
+
+const DeleteSheet = ({ onCancel, onDelete }: { onCancel(): void; onDelete?(): boolean }) => {
+  const [failed, setFailed] = useState(false);
+  return (
+    <ConfirmSheet
+      title="つくりかけを削除しますか？"
+      onDismiss={onCancel}
+      actions={
+        <>
+          <button type="button" className="v2-confirm-discard" onClick={onCancel}>
+            やめる
+          </button>
+          <button
+            type="button"
+            className="v2-confirm-keep"
+            onClick={() => {
+              if (onDelete?.() === false) setFailed(true);
+              else onCancel();
+            }}
+          >
+            {failed ? "もう一度" : "削除する"}
+          </button>
+        </>
+      }
+    >
+      <p className="v2-confirm-body">
+        ここまでに入れた内容が消えます。
+        <br />
+        元に戻せません。
+      </p>
+      {failed && (
+        <ResultCard title="つくりかけを削除できませんでした。" note="つくりかけは残っています。" />
+      )}
+    </ConfirmSheet>
+  );
+};
+
+// 直しの欄の文と送り。失敗した文は欄へ戻す（待つ間に書き足した分があれば、そちらを残す）。
+const useRevise = (onRevise: (feedback: string) => unknown, blocked: boolean) => {
+  const [text, setText] = useState("");
+  const [sent, setSent] = useState("");
+  const action = useAction();
+  const send = async (value: string) => {
+    const over = value.length > FEEDBACK_MAX;
+    if (value.trim() === "" || over || blocked || action.state === "busy") return;
+    setSent(value);
+    setText("");
+    if (!(await action.run(() => onRevise(value.trim())))) {
+      setText((current) => current || value);
+    }
+  };
+  return {
+    text,
+    setText,
+    state: action.state,
+    reason: action.reason,
+    send: () => void send(text),
+    retry: () => void send(text || sent),
+  };
+};
+
+const Sheets = ({
+  sheet,
+  name,
+  onOpen,
+  onPick,
+  onEdit,
+  onRedo,
+  onDelete,
+}: {
+  sheet: Sheet;
+  name: string;
+  onOpen(next: Sheet): void;
+  onPick(): void;
+  onEdit?(): void;
+  onRedo(): void;
+  onDelete?(): boolean;
+}) => {
+  const close = () => onOpen("closed");
+  if (sheet === "menu") {
+    return <MoreMenu name={name} onPick={onPick} onEdit={onEdit} onOpen={onOpen} />;
+  }
+  if (sheet === "redo") {
+    return (
+      <RedoSheet
+        onCancel={close}
+        onConfirm={() => {
+          close();
+          onRedo();
+        }}
+      />
+    );
+  }
+  return sheet === "delete" ? <DeleteSheet onCancel={close} onDelete={onDelete} /> : null;
+};
+
+const FaceFileInput = ({
+  ref,
+  onPick,
+}: {
+  ref: RefObject<HTMLInputElement | null>;
+  onPick(file: File): void;
+}) => (
+  <input
+    ref={ref}
+    type="file"
+    aria-label="顔にする画像のファイル"
+    accept="image/png,image/jpeg,image/webp,image/gif"
+    hidden
+    onChange={(event) => {
+      const file = event.target.files?.[0];
+      if (file) onPick(file);
+      event.target.value = "";
+    }}
+  />
+);
+
+export const CreateResult = ({
+  draft,
+  face,
+  onSave,
+  onRevise,
+  onRedo,
+  faceState = "idle",
+  storageFailed = false,
+  onBack,
+  onStopFace,
+  onDrawFace,
+  onPickFace,
+  onEdit,
+  onDelete,
+}: {
+  draft: CharacterContent;
+  face: string | null;
+  onSave(start: SaveStart): unknown;
+  onRevise(feedback: string): unknown;
+  onRedo(): unknown;
+  faceState?: FaceState;
+  // つくりかけを端末へ書けなかった
+  storageFailed?: boolean;
+  onBack?(): void;
+  onStopFace?(): void;
+  onDrawFace?(): void;
+  onPickFace?(file: File): unknown;
+  onEdit?(): void;
+  // 消せなかった時は false
+  onDelete?(): boolean;
+}) => {
+  const [sheet, setSheet] = useState<Sheet>("closed");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const save = useAction();
+  const redo = useAction();
+  const upload = useAction();
+  const saving = save.state === "busy";
+  const revise = useRevise(onRevise, saving || redo.state === "busy");
+  // 直し・やり直しの途中で保存すると、どちらの中身が残ったか分からなくなる
+  const changing = revise.state === "busy" || redo.state === "busy";
+  const redraw = () => void redo.run(onRedo);
+
+  return (
+    <main className="v2-make v2-result">
+      <FaceArea
+        name={draft.name}
+        face={face}
+        state={faceState}
+        saving={saving}
+        uploading={upload.state === "busy"}
+        changing={changing}
+        onBack={onBack}
+        onStop={onStopFace}
+        onDraw={onDrawFace}
+        onMore={() => setSheet("menu")}
+      />
+      <FaceFileInput ref={fileRef} onPick={(file) => void upload.run(() => onPickFace?.(file))} />
+      <div className="v2-result-body">
+        <Profile draft={draft} />
+        <Notices
+          upload={upload}
+          redo={redo}
+          faceState={faceState}
+          storageFailed={storageFailed}
+          onRedo={redraw}
+        />
+        <Details draft={draft} />
+        <ReviseForm
+          text={revise.text}
+          onChange={revise.setText}
+          state={revise.state}
+          reason={revise.reason}
+          disabled={saving || redo.state === "busy"}
+          onSend={revise.send}
+          onRetry={revise.retry}
+        />
+      </div>
+      <SaveBar
+        name={draft.name}
+        save={save}
+        disabled={saving || changing || revise.text.length > FEEDBACK_MAX}
+        onSave={onSave}
+      />
+      <Sheets
+        sheet={sheet}
+        name={draft.name}
+        onOpen={setSheet}
+        onPick={() => fileRef.current?.click()}
+        onEdit={onEdit}
+        onRedo={redraw}
+        onDelete={onDelete}
+      />
+    </main>
+  );
+};

@@ -94,4 +94,27 @@ describe("CreateCharacterEntry（板 CreateCharacter の入口）", () => {
     });
     expect(localStorage.getItem(characterDraftKey("u"))).toBe(JSON.stringify({ schemaVersion: 1 }));
   });
+
+  it("つくる所を任された時は、下書きを呼ばずに入力を渡す", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const onGenerate = vi.fn();
+    render(<CreateCharacterEntry ownerUserId="u" onGenerate={onGenerate} />);
+    fireEvent.change(screen.getByLabelText("どんな子に会いたい？"), {
+      target: { value: " カフェの子 " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /つくる/ }));
+    expect(onGenerate).toHaveBeenCalledWith("カフェの子", undefined);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("別の所でつくりかけができていたら、1 回目は渡さずに知らせる", () => {
+    const onGenerate = vi.fn();
+    render(<CreateCharacterEntry ownerUserId="u" onGenerate={onGenerate} />);
+    localStorage.setItem(characterDraftKey("u"), "別のタブの下書き");
+    fireEvent.click(screen.getByRole("button", { name: /つくる/ }));
+    expect(onGenerate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /つくる/ }));
+    expect(onGenerate).toHaveBeenCalledTimes(1);
+  });
 });

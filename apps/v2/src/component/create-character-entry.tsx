@@ -38,11 +38,23 @@ const OTHER_WAYS = [
   },
 ] as const;
 
-export const CreateCharacterEntry = ({ ownerUserId }: { ownerUserId: string }) => {
+export const CreateCharacterEntry = ({
+  ownerUserId,
+  initial,
+  onGenerate,
+}: {
+  ownerUserId: string;
+  // できあがりの画面から戻った時に、入れた内容を残す
+  initial?: { keywords: string; template?: ConversationTemplateId };
+  // ある時は、つくる所をできあがりの画面に任せる
+  onGenerate?: (keywords: string, template?: ConversationTemplateId) => void;
+}) => {
   const navigate = useNavigate();
   const inputId = useId();
-  const [keywords, setKeywords] = useState("");
-  const [template, setTemplate] = useState<ConversationTemplateId | null>(null);
+  const [keywords, setKeywords] = useState(initial?.keywords ?? "");
+  const [template, setTemplate] = useState<ConversationTemplateId | null>(
+    initial?.template ?? null,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
@@ -58,6 +70,20 @@ export const CreateCharacterEntry = ({ ownerUserId }: { ownerUserId: string }) =
     },
     [],
   );
+
+  const replacesOtherDraft = (): boolean => {
+    const stored = readStoredDraft(draftKey);
+    if (stored === null || stored === warnedDraft.current) return false;
+    warnedDraft.current = stored;
+    setError(
+      "別のところでつくりかけができています。もう一度押すと、その下書きをこの子で置き換えます。",
+    );
+    return true;
+  };
+
+  const handOff = (to: NonNullable<typeof onGenerate>) => {
+    if (!replacesOtherDraft()) to(keywords.trim(), template ?? undefined);
+  };
 
   const generate = async () => {
     if (busy) return;
@@ -76,12 +102,7 @@ export const CreateCharacterEntry = ({ ownerUserId }: { ownerUserId: string }) =
       setBusy(false);
       return;
     }
-    const stored = readStoredDraft(draftKey);
-    if (stored !== null && stored !== warnedDraft.current) {
-      warnedDraft.current = stored;
-      setError(
-        "別のところでつくりかけができています。もう一度押すと、その下書きをこの子で置き換えます。",
-      );
+    if (replacesOtherDraft()) {
       setBusy(false);
       return;
     }
@@ -108,7 +129,8 @@ export const CreateCharacterEntry = ({ ownerUserId }: { ownerUserId: string }) =
         className="v2-make-field"
         onSubmit={(event) => {
           event.preventDefault();
-          void generate();
+          if (onGenerate) handOff(onGenerate);
+          else void generate();
         }}
       >
         <label className="v2-make-label" htmlFor={inputId}>
