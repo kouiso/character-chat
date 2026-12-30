@@ -9,6 +9,7 @@ export const BranchOptions = (props: SuggestionChipsProps) => (
     fetchItems={fetchBranchOptions}
     failureText="分かれ道を出せませんでした"
     closeLabel="分かれ道を閉じる"
+    listLabel="分かれ道"
     persistenceKey="branch-options"
   />
 );

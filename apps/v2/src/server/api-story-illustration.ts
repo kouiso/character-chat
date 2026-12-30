@@ -12,6 +12,7 @@ import {
   type ImageEnv,
 } from "./image-generation";
 import { createNovitaClient } from "./image-novita";
+import { assertAdultOnly, minorBlocked } from "./minor-guard";
 import { getPlatform } from "./platform";
 
 export type ChapterOwnerRow = {
@@ -107,13 +108,17 @@ const runIllustration = async (deps: {
   }
 };
 
-export const generateChapterIllustration = async (input: {
+type ChapterIllustrationInput = {
   env: ImageEnv;
   storyId: string;
   chapterId: string;
   job?: string;
   fetchImpl?: typeof fetch;
-}): Promise<ChapterIllustrationResult> => {
+};
+
+const illustrateChapter = async (
+  input: ChapterIllustrationInput,
+): Promise<ChapterIllustrationResult> => {
   const { env } = input;
   const chapter = await loadOwnedChapter(env, input.storyId, input.chapterId);
   if (!chapter) {
@@ -125,6 +130,8 @@ export const generateChapterIllustration = async (input: {
   // 章の場面はナレーション＋本文の先頭を assistant 発言として擬制し、会話画像の
   // プロンプト組み立て（anchor・guardrail・quality tail）をそのまま通す。
   const scene = [chapter.narration, chapter.body].filter(Boolean).join("\n").slice(0, 600);
+  // 絵にするのは章の一部でも、確認は章の本文の全部で行う
+  assertAdultOnly([chapter.narration, chapter.body]);
   const { params, prompt, negativePrompt } = prepareImageJob(
     visual,
     [{ role: "assistant", content: scene }],
@@ -149,6 +156,10 @@ export const generateChapterIllustration = async (input: {
     fetchImpl: input.fetchImpl,
   });
 };
+
+export const generateChapterIllustration = (
+  input: ChapterIllustrationInput,
+): Promise<ChapterIllustrationResult> => illustrateChapter(input).catch(minorBlocked);
 
 export const handleChapterIllustrationPost = async (
   storyId: string,
