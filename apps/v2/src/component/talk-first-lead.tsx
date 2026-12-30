@@ -52,9 +52,11 @@ const Tags = ({ tags }: { tags: string[] }) => {
 
 export const TalkFirstLead = ({
   characterId,
+  characterName,
   tags = [],
 }: {
   characterId: string;
+  characterName: string;
   tags?: string[];
 }) => {
   // undefined は調べている最中。どちらを出すか決まる前に出すと、札が入れ替わって見える。
@@ -74,6 +76,7 @@ export const TalkFirstLead = ({
   return (
     <a
       className="v2-talk-continue"
+      aria-label={`${characterName}と、ゆうべのつづきを話す`}
       href={`/chat/${encodeURIComponent(characterId)}?conversationId=${encodeURIComponent(previous.id)}`}
     >
       <span className="v2-talk-continue-icon">

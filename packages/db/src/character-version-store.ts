@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 
 import { characterTable } from "../../../src/schema/character";
 
+import { findV2MinorViolation } from "./minor-wording";
 import {
   canonicalContentJson,
   characterContentHash,
@@ -318,11 +319,34 @@ export const ensureCurrentVersion = async (
     : null;
 };
 
+export class MinorContentError extends Error {
+  // erasableSyntaxOnly なので引数でのプロパティ宣言は使えない
+  readonly matched: string;
+
+  constructor(matched: string) {
+    super("minor content");
+    this.matched = matched;
+    this.name = "MinorContentError";
+  }
+}
+
+export const assertAdultOnly = (texts: readonly (string | null | undefined)[]): void => {
+  const violation = findV2MinorViolation(texts);
+  if (violation) throw new MinorContentError(violation.matched);
+};
+
+// 欄を足しても漏れないように、内容の文字列を全部見る
+const contentTexts = (content: CharacterContent): string[] =>
+  Object.values(content).flatMap((value) =>
+    typeof value === "string" ? [value] : Array.isArray(value) ? value.map(String) : [],
+  );
+
 export const createCharacterWithVersion = async (
   db: V2Db,
   userId: string,
   content: CharacterContent,
 ): Promise<{ id: string; versionId: string; revision: number }> => {
+  assertAdultOnly(contentTexts(content));
   const id = crypto.randomUUID();
   const versionId = crypto.randomUUID();
   const now = Date.now();
@@ -534,6 +558,7 @@ export const updateCharacterWithVersion = async (
   db: V2Db,
   input: CharacterUpdateInput,
 ): Promise<{ revision: number; versionId: string; changed: boolean } | null> => {
+  assertAdultOnly(contentTexts(input.content));
   if (!(await ownedCharacter(db, input.id, input.userId))) return null;
   if (!(await ensureCurrentVersion(db, input.id, input.userId))) return null;
   const row = await ownedCharacter(db, input.id, input.userId);
@@ -590,6 +615,7 @@ export const restoreCharacterVersion = async (
     return { revision: current.revision, versionId: input.versionId };
   }
   const content = storedCharacterContentSchema.parse(JSON.parse(current.contentJson));
+  assertAdultOnly(contentTexts(content));
   const now = Date.now();
   const update = db
     .update(characterTable)

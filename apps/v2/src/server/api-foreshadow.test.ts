@@ -175,4 +175,22 @@ describe("伏線 API", () => {
       .first<{ hint: string }>();
     expect(row?.hint).toBe("h");
   });
+
+  it.each(["hint", "condition", "reveal"])(
+    "%s が 18 歳未満を思わせる伏線は追加も編集もできない",
+    async (field) => {
+      const bad = { ...value, [field]: "17歳" };
+      expect((await handleForeshadowCreate(storyId, request(bad))).status).toBe(422);
+      const created = await handleForeshadowCreate(storyId, request(value));
+      const { foreshadow } = foreshadowBodySchema.parse(await created.json());
+      const updated = await handleForeshadowUpdate(
+        storyId,
+        foreshadow.id,
+        request({ ...bad, expectedUpdatedAt: foreshadow.updatedAt }),
+      );
+      expect(updated.status).toBe(422);
+      const listed = listBodySchema.parse(await (await handleForeshadowList(storyId)).json());
+      expect(listed.foreshadows).toHaveLength(1);
+    },
+  );
 });

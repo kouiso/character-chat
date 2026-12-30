@@ -15,10 +15,13 @@ export const TypingDots = () => (
 export const ChatWaiting = ({
   phase,
   label,
+  name,
 }: {
   phase: CreationNoticePhase;
   // 板に 1 文が決まっている待ち（はじまり・再生成）は、その文だけを出す。
   label?: string;
+  // 板は長引いた時だけ、見える文より長い読み上げを持つ。
+  name?: string;
 }) => {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
@@ -34,7 +37,11 @@ export const ChatWaiting = ({
     <div
       className="v2-turn-row assistant v2-turn-waiting"
       role="status"
-      aria-label={label ?? "返事を書いています"}
+      aria-label={
+        name ??
+        label ??
+        (phase === "slow" ? "返事を書いています。少し時間がかかっています" : "返事を書いています")
+      }
       // 画面の文言は段階で分けず「作成中」に揃える。裏側の段階は画面検証が
       // 出来事の境を確かめられるよう、見た目へ影響しない印として残す。
       data-phase={phase}

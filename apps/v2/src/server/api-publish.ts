@@ -11,6 +11,7 @@ import { z } from "zod";
 import { canAccessCharacter } from "./character-access";
 import { parseCatalogQuery, parseTags, queryCatalogItems } from "./catalog-query";
 import { LOCAL_USER_ID } from "./identity";
+import { MinorContentError, minorSaveMessage, rejectMinorInput } from "./minor-guard";
 import { getPlatform } from "./platform";
 
 const json = (status: number, body: Record<string, unknown>): Response =>
@@ -90,6 +91,23 @@ export const handlePublishSet = async (
   const { env } = await getPlatform();
   if (!(await ownsCharacter(env.DB, characterId)))
     return json(404, { message: "キャラクターが見つかりません。" });
+  // 確認を入れる前に保存したキャラが一覧へ出ないように、公開する時にも中身を見る
+  const character = await env.DB.prepare(
+    "SELECT name, system_prompt, greeting, tags FROM character WHERE id = ?",
+  )
+    .bind(characterId)
+    .first<{ name: string; system_prompt: string; greeting: string; tags: string | null }>();
+  const minor = rejectMinorInput(
+    [
+      body.data.summary,
+      character?.name,
+      character?.system_prompt,
+      character?.greeting,
+      ...parseTags(character?.tags ?? null),
+    ],
+    minorSaveMessage,
+  );
+  if (minor) return minor;
   const now = Date.now();
   await env.DB.prepare(
     "INSERT INTO v2_character_publish (character_id, user_id, summary, published_at, created_at) " +
@@ -193,6 +211,10 @@ export const handleCatalogFork = async (characterId: string): Promise<Response> 
   if (!content.success) return json(503, { message: "公開内容を読み込めませんでした。" });
   const db = createDb(env.DB);
   await ensureLocalUser(db);
-  const created = await createCharacterWithVersion(db, LOCAL_USER_ID, content.data);
-  return json(201, created);
+  try {
+    return json(201, await createCharacterWithVersion(db, LOCAL_USER_ID, content.data));
+  } catch (error) {
+    if (!(error instanceof MinorContentError)) throw error;
+    return json(422, { message: minorSaveMessage(error) });
+  }
 };

@@ -33,7 +33,13 @@ describe("TalkFirstLead", () => {
 
   it("はじめての会話: 肩書きと札を出し、前の会話の札は出さない", async () => {
     stub([]);
-    render(<TalkFirstLead characterId="a" tags={["夜勤明けの看護師", "初対面"]} />);
+    render(
+      <TalkFirstLead
+        characterId="a"
+        characterName="霜月 鈴"
+        tags={["夜勤明けの看護師", "初対面"]}
+      />,
+    );
     expect(await screen.findByText("夜勤明けの看護師")).toBeInTheDocument();
     expect(screen.getByText("初対面")).toBeInTheDocument();
     expect(screen.queryByText("ゆうべのつづき")).not.toBeInTheDocument();
@@ -44,7 +50,7 @@ describe("TalkFirstLead", () => {
       { id: "newer", name: "会話", updatedAt: 2 },
       { id: "older", name: "会話", updatedAt: 1 },
     ]);
-    render(<TalkFirstLead characterId="a" tags={["夜勤明けの看護師"]} />);
+    render(<TalkFirstLead characterId="a" characterName="霜月 鈴" tags={["夜勤明けの看護師"]} />);
     expect(await screen.findByText("「…起きてる？」")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /ゆうべのつづき/ })).toHaveAttribute(
       "href",
@@ -58,7 +64,7 @@ describe("TalkFirstLead", () => {
       "fetch",
       vi.fn(async () => Response.json({}, { status: 500 })),
     );
-    render(<TalkFirstLead characterId="a" tags={["夜勤明けの看護師"]} />);
+    render(<TalkFirstLead characterId="a" characterName="霜月 鈴" tags={["夜勤明けの看護師"]} />);
     expect(await screen.findByText("夜勤明けの看護師")).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
