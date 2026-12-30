@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createNovitaClient } from "./image-novita";
+import { createRunwareClient } from "./image-runware";
 import { runwareCall } from "./video-generation";
 
 const fakeFetch = () => vi.fn<typeof fetch>(async () => Response.json({ data: [] }));
@@ -15,6 +16,12 @@ const CASES = [
     novita: "http://mock.invalid",
     runware: "http://mock.invalid",
   },
+  {
+    name: "未指定",
+    value: undefined,
+    novita: "https://api.novita.ai",
+    runware: "https://api.runware.ai",
+  },
 ];
 
 describe("上流の向き先", () => {
@@ -24,6 +31,24 @@ describe("上流の向き先", () => {
     // 応答の中身はここでは見ない。届き先だけを確かめる
     await client.taskResult("t1").catch(() => {});
     expect(String(fetchImpl.mock.calls[0]?.[0])).toContain(`${novita}/v3/async/`);
+  });
+
+  it.each(CASES)("Runware の画像: $name", async ({ value, runware }) => {
+    const fetchImpl = fakeFetch();
+    const client = createRunwareClient({ apiKey: "test-key", apiBase: value, fetchImpl });
+    await client.taskResult("runware-t1").catch(() => {});
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe(`${runware}/v1`);
+  });
+
+  it("Runware の画像: 指定の末尾の / は重ねない", async () => {
+    const fetchImpl = fakeFetch();
+    const client = createRunwareClient({
+      apiKey: "test-key",
+      apiBase: "http://mock.invalid/",
+      fetchImpl,
+    });
+    await client.taskResult("runware-t1").catch(() => {});
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe("http://mock.invalid/v1");
   });
 
   it.each(CASES)("Runware の動画: $name", async ({ value, runware }) => {
