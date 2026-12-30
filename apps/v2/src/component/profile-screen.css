@@ -145,6 +145,11 @@
   line-height: var(--text-note-line);
 }
 
+/* nowrap にすると長い肩書きがはみ出すので、まとまりで折り返せる形にする */
+.v2-profile-meta span {
+  display: inline-block;
+}
+
 .v2-profile-tags {
   display: flex;
   flex-wrap: wrap;

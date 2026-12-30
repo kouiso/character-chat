@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import { deleteCharacterDocumentById, DocumentError, uploadCharacterDocument } from "./document";
 import { LOCAL_USER_ID } from "./identity";
+import { MinorContentError, minorSaveMessage } from "./minor-guard";
 import { getPlatform } from "./platform";
 
 const privateJson = (body: unknown, status = 200): Response =>
@@ -51,6 +52,7 @@ const requestError = (request: Request, mediaTypes: string[]): Response | null =
 
 const handleError = (error: unknown): Response => {
   if (error instanceof DocumentError) return message(error.status, error.message);
+  if (error instanceof MinorContentError) return message(422, minorSaveMessage(error));
   return message(503, "保存先を利用できません。再試行してください。");
 };
 

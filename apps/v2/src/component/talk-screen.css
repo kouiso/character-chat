@@ -846,3 +846,23 @@
   padding: 0;
   border: 0;
 }
+
+/* 吹き出しごとの声のボタン（KIT の吹き出し横の 44px の丸）。 */
+.v2-talk-listen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-sub);
+}
+
+.v2-talk-listen svg {
+  width: 20px;
+  height: 20px;
+}

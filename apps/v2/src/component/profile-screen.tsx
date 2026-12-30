@@ -117,7 +117,11 @@ const ProfileHero = ({
       {image ? (
         <img src={image} alt={character.name} />
       ) : (
-        <FaceTile character={character} className="v2-profile-hero-initial" />
+        // 板の頭文字は名のほう（氷室 玲 は「玲」）
+        <FaceTile
+          character={{ ...character, name: character.name.split(/\s+/).at(-1) ?? character.name }}
+          className="v2-profile-hero-initial"
+        />
       )}
       <div className="v2-profile-hero-edge" aria-hidden="true" />
       <div className="v2-profile-plate">
@@ -192,14 +196,22 @@ const Life = ({ character, talked }: { character: ProfileCharacter; talked: bool
   </>
 );
 
+// 板は肩書きの最後の語と「公式」などを行で割らない
+const ProfileMeta = ({ headline, official }: { headline: string; official: boolean }) => {
+  const cut = headline.lastIndexOf("の") + 1;
+  const tail = [headline.slice(cut), official ? "公式" : "つくった子"].filter(Boolean).join(" ・ ");
+  return (
+    <div className="v2-profile-meta">
+      {headline.slice(0, cut)}
+      <span>{tail}</span>
+    </div>
+  );
+};
+
 const ProfileBody = ({ character, talked }: { character: ProfileCharacter; talked: boolean }) => (
   <div className="v2-profile-sheet">
     <h1 className="v2-profile-name">{character.name}</h1>
-    <div className="v2-profile-meta">
-      {[character.headline, character.official ? "公式" : "つくった子"]
-        .filter(Boolean)
-        .join(" ・ ")}
-    </div>
+    <ProfileMeta headline={character.headline} official={character.official} />
     {character.tags.length > 0 && (
       <div className="v2-profile-tags" aria-label="札">
         {character.tags.map((tag) => (
