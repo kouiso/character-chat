@@ -46,11 +46,12 @@ export const patchPreference = async (
   key: LearnedKey,
   value: string,
   source: "talk" | "meet" | "manual" = "manual",
+  updatedAt?: number,
 ): Promise<void> => {
   const response = await fetch("/api/preferences", {
     method: "PATCH",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ key, value, source }),
+    body: JSON.stringify({ key, value, source, updatedAt }),
   });
   if (response.status === 422) {
     const body = z.object({ message: z.string() }).parse(await response.json());

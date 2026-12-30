@@ -207,6 +207,8 @@ const userRowStatement = async (
   value: string,
   source: LearnedSource,
   now: number,
+  // 行に残す日時。「元に戻す」は前の日時のまま戻す
+  at: number,
 ) => {
   if (!value) {
     return key === "likedTags" ? likedTagsMarker(d1, userId, now) : deleteRow(d1, userId, key);
@@ -214,16 +216,17 @@ const userRowStatement = async (
   // 手書きの人物像は user_persona が持つ
   if (key === "persona" && source === "manual") return deleteRow(d1, userId, key);
   if (source !== "talk" || !isTalkLineKey(key)) {
-    return writeRow(d1, userId, key, value, source, now, "overwrite");
+    return writeRow(d1, userId, key, value, source, at, "overwrite");
   }
   // 「元に戻す」で届くのは文なので、元の記憶の id に引き直す
   const lines = await readUserWideLines(d1, userId, "content", value.split("\n"));
   return lines.length === 0
     ? deleteRow(d1, userId, key)
-    : writeRow(d1, userId, key, lines.map((line) => line.id).join("\n"), source, now, "overwrite");
+    : writeRow(d1, userId, key, lines.map((line) => line.id).join("\n"), source, at, "overwrite");
 };
 
-// 利用者の書き換え。空は行を消す。source は「元に戻す」で前の出どころへ戻すために受ける。
+// 利用者の書き換え。空は行を消す。source と updatedAt は「元に戻す」で前の行へ戻すために受ける。
+// よく選ぶ札の日時は数え始めの目印なので、戻した時に進めると前の履歴が数えられなくなる。
 export const saveLearnedPreference = async (
   d1: D1Database,
   userId: string,
@@ -231,9 +234,11 @@ export const saveLearnedPreference = async (
   value: string,
   source: LearnedSource,
   now: number,
+  updatedAt?: number,
 ): Promise<void> => {
   assertAdultOnly([value]);
-  const statements = [await userRowStatement(d1, userId, key, value, source, now)];
+  const at = source === "manual" ? now : Math.min(updatedAt ?? now, now);
+  const statements = [await userRowStatement(d1, userId, key, value, source, now, at)];
   if (key === "persona") {
     const written = source === "manual" && value ? value : null;
     statements.push(

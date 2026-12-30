@@ -20,6 +20,8 @@ const patchSchema = z
     key: z.enum(LEARNED_KEYS),
     value: z.string().trim(),
     source: z.enum(["talk", "meet", "manual"]).default("manual"),
+    // 「元に戻す」で返す前の日時。0 も正しい値
+    updatedAt: z.number().int().min(0).optional(),
   })
   .refine(
     ({ key, value }) =>
@@ -37,10 +39,10 @@ export const handlePreferenceWriteRequest = async (request: Request): Promise<Re
   if (!parsed.success) {
     return json(400, { message: parsed.error.issues.map((issue) => issue.message).join(" ") });
   }
-  const { key, value, source } = parsed.data;
+  const { key, value, source, updatedAt } = parsed.data;
   const { env } = await getPlatform();
   try {
-    await saveLearnedPreference(env.DB, LOCAL_USER_ID, key, value, source, Date.now());
+    await saveLearnedPreference(env.DB, LOCAL_USER_ID, key, value, source, Date.now(), updatedAt);
   } catch (error) {
     if (!(error instanceof MinorContentError)) throw error;
     return json(422, {

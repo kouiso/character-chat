@@ -222,4 +222,22 @@ describe("おぼえた好みの読み書き", () => {
     await refreshLikedTags(local.d1, "u1");
     expect((await readLearnedPreference(local.d1, "u1")).likedTags?.value).toBe("再会・甘々");
   });
+
+  it("よく選ぶ札を「元に戻す」で戻しても、次の数え直しで消えない", async () => {
+    await addConversation();
+    await refreshLikedTags(local.d1, "u1");
+    const before = (await readLearnedPreference(local.d1, "u1")).likedTags;
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "職場", "manual", 100);
+    await saveLearnedPreference(
+      local.d1,
+      "u1",
+      "likedTags",
+      before?.value ?? "",
+      "meet",
+      110,
+      before?.updatedAt ?? undefined,
+    );
+    await refreshLikedTags(local.d1, "u1");
+    expect((await readLearnedPreference(local.d1, "u1")).likedTags?.value).toBe("再会・甘々");
+  });
 });

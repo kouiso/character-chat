@@ -309,7 +309,7 @@ const usePreference = () => {
   const undo = async (key: LearnedKey, before: LearnedEntry | null) => {
     try {
       const source = before && before.source !== "default" ? before.source : "manual";
-      await patchPreference(key, before?.value ?? "", source);
+      await patchPreference(key, before?.value ?? "", source, before?.updatedAt ?? undefined);
       replace(key, before);
     } catch {
       showToast({ text: `${PREFERENCE_NAMES[key]}を保存できませんでした。` });

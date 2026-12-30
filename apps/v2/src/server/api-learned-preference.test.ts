@@ -67,6 +67,13 @@ describe("/api/preferences", () => {
     await expect(read()).resolves.toEqual(EMPTY);
   });
 
+  it("「元に戻す」は前の日時のまま戻す", async () => {
+    await patch({ key: "callName", value: "ユウ", source: "talk", updatedAt: 5 });
+    await expect(read()).resolves.toMatchObject({
+      callName: { value: "ユウ", source: "talk", updatedAt: 5 },
+    });
+  });
+
   it("DELETE の後の GET は空", async () => {
     await patch({ key: "callName", value: "ユウ" });
     await patch({ key: "persona", value: "会社員" });
