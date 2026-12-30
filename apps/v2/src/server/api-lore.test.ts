@@ -251,4 +251,30 @@ describe("資料 API", () => {
       ).toBe(404);
     }
   });
+
+  it("18 歳未満を思わせる資料は追加できない", async () => {
+    const response = await handleLoreCreate(
+      characterId,
+      request({ keyword: "年", content: "17歳" }),
+    );
+    expect(response.status).toBe(422);
+    const list = listBodySchema.parse(await (await handleLoreList(characterId)).json());
+    expect(list.entries).toHaveLength(0);
+  });
+
+  it("18 歳未満を思わせる内容へは書き換えられない", async () => {
+    const created = await handleLoreCreate(
+      characterId,
+      request({ keyword: "王都", content: "首都" }),
+    );
+    const createdBody = entryBodySchema.parse(await created.json());
+    const response = await handleLoreUpdate(
+      characterId,
+      createdBody.entry.id,
+      request({ keyword: "王都", content: "17歳" }),
+    );
+    expect(response.status).toBe(422);
+    const list = listBodySchema.parse(await (await handleLoreList(characterId)).json());
+    expect(list.entries.map((entry) => entry.content)).toEqual(["首都"]);
+  });
 });

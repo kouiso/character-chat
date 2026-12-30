@@ -16,7 +16,7 @@ vi.mock("./platform", () => ({
   },
 }));
 
-import { listClipRows, listClippableImages } from "./api-clips";
+import { clipErrorResponse, listClipRows, listClippableImages } from "./api-clips";
 import { pollClipGeneration, startClipGeneration } from "./clip-generation";
 
 const NOW = 1794291000000;
@@ -205,6 +205,45 @@ describe("クリップ生成", () => {
     expect(bucket.stored.has(rows[0].video_key as string)).toBe(true);
   });
 
+  it("違反する指示は上流へ何も送らず 422 になる", async () => {
+    const fetchImpl = runwareFetch("succeed");
+    const error = await startClipGeneration({
+      env: env(bucketOf()),
+      userId: "local",
+      characterId: charId,
+      imageGenerationId: "clip-src-gen",
+      instruction: "17歳",
+      fetchImpl,
+    }).catch((thrown: unknown) => thrown);
+    expect(clipErrorResponse(error).status).toBe(422);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect((await clipRows()).results).toHaveLength(0);
+  });
+
+  it("元画像の指示文が違反なら、動きの指定が無害でも上流へ何も送らない", async () => {
+    await local.d1
+      .prepare("UPDATE v2_image_generation SET prompt = '17歳' WHERE id = 'clip-src-gen'")
+      .run();
+    const fetchImpl = runwareFetch("succeed");
+    const error = await startClipGeneration({
+      env: env(bucketOf()),
+      userId: "local",
+      characterId: charId,
+      imageGenerationId: "clip-src-gen",
+      instruction: "wind in hair",
+      fetchImpl,
+    }).catch((thrown: unknown) => thrown);
+    expect(clipErrorResponse(error).status).toBe(422);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect((await clipRows()).results).toHaveLength(0);
+    await local.d1
+      .prepare(
+        "UPDATE v2_image_generation SET prompt = 'silver hair, blue eyes, white dress' " +
+          "WHERE id = 'clip-src-gen'",
+      )
+      .run();
+  });
+
   it("動きの指定を足すとプロンプトが差し替わる", async () => {
     const started = await startClipGeneration({
       env: env(bucketOf()),
@@ -268,11 +307,29 @@ describe("クリップ生成", () => {
         imageGenerationId: "clip-src-gen",
         fetchImpl: runwareFetch("init-error"),
       }),
-    ).rejects.toMatchObject({ status: 502 });
+    ).rejects.toMatchObject({ status: 502, clipId: expect.any(String) });
     const rows = (await clipRows()).results;
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe("failed");
     expect(rows[0].failure_reason).toBe("model rejected");
+  });
+
+  it("起動失敗の API 応答は、残した失敗の行の clipId を返す", async () => {
+    const failure = await startClipGeneration({
+      env: env(bucketOf()),
+      userId: "local",
+      characterId: charId,
+      imageGenerationId: "clip-src-gen",
+      fetchImpl: runwareFetch("init-error"),
+    }).catch((error: unknown) => error);
+    const response = clipErrorResponse(failure);
+    expect(response.status).toBe(502);
+    const rows = (await clipRows()).results;
+    expect(rows).toHaveLength(1);
+    expect(await response.json()).toMatchObject({
+      clipId: expect.any(String),
+      message: "動画を生成できませんでした。",
+    });
   });
 
   it("存在しない生成画像・他キャラの画像・存在しないキャラはエラー", async () => {

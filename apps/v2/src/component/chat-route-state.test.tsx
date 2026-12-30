@@ -6,7 +6,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Route as ChatRoute } from "../routes/chat/$id";
@@ -80,7 +80,7 @@ describe("chat route state exits", () => {
       });
     });
     const router = renderChat();
-    await screen.findByRole("heading", { name: "会話を読み込んでいます" });
+    await screen.findByRole("status", { name: "読み込んでいます" });
     expectBack();
     await act(() => router.navigate({ to: "/" }));
     expect(await screen.findByText("合成一覧")).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe("chat route state exits", () => {
       .mockRejectedValueOnce(new Error("synthetic-internal-detail"))
       .mockResolvedValue(fixture);
     renderChat();
-    await screen.findByRole("heading", { name: "会話を読み込めませんでした" });
+    await screen.findByText("会話を読み込めませんでした。");
     expect(screen.queryByText("synthetic-internal-detail")).not.toBeInTheDocument();
     expectBack();
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
@@ -112,18 +112,32 @@ describe("chat route state exits", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     getCharacter.mockRejectedValue(new Error("synthetic failure"));
     renderChat();
-    await screen.findByRole("heading", { name: "会話を読み込めませんでした" });
+    await screen.findByText("会話を読み込めませんでした。");
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
-    await screen.findByRole("heading", { name: "会話を読み込めませんでした" });
+    await screen.findByText("会話を読み込めませんでした。");
     expectBack();
     expect(screen.getByRole("button", { name: "もう一度" })).toBeEnabled();
   });
 
-  it("利用不能にも一覧への出口がある", async () => {
+  it("TalkFirst 読み込みが長引いた時（子を読んでいる間）: 知らせと「もう一度」を足す", async () => {
+    getCharacter.mockImplementation(() => new Promise(() => {}));
+    renderChat();
+    expect(
+      await screen.findByText("時間がかかっています。", undefined, { timeout: 7000 }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    await waitFor(() => expect(getCharacter.mock.calls.length).toBeGreaterThan(1));
+    expectBack();
+  }, 15_000);
+
+  it("TalkFirst この子がもう居ない時: 利用不能にも一覧への出口がある", async () => {
     getCharacter.mockResolvedValue(null);
     renderChat();
-    await screen.findByRole("heading", { name: "このキャラクターは利用できません" });
+    await screen.findByRole("heading", { name: "この子は、もういません" });
     expectBack();
+    expect(screen.getByRole("heading", { name: "トーク" })).toBeInTheDocument();
+    expect(screen.getByText("ホームから、ほかの子と話せます。")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "ホームへ" })).toHaveAttribute("href", "/");
     expect(screen.queryByText(fixture.name)).not.toBeInTheDocument();
   });
 
@@ -131,12 +145,10 @@ describe("chat route state exits", () => {
     getCharacter.mockImplementation(() => new Promise(() => {}));
     setOnline(false);
     renderChat();
-    await screen.findByRole("heading", { name: "オフラインです" });
+    await screen.findByText("オフラインです。");
     expectBack();
     setOnline(true);
-    expect(
-      await screen.findByRole("heading", { name: "会話を読み込んでいます" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("status", { name: "読み込んでいます" })).toBeInTheDocument();
     expectBack();
     expect(getCharacter).toHaveBeenCalledTimes(1);
   });
@@ -148,7 +160,7 @@ describe("chat route state exits", () => {
     setOnline(false);
     renderChat();
     await screen.findByRole("button", { name: "もう一度" });
-    expect(screen.getByRole("heading", { name: "オフラインです" })).toBeInTheDocument();
+    expect(screen.getByText("オフラインです。")).toBeInTheDocument();
     expectBack();
     setOnline(true);
     expect(getCharacter).toHaveBeenCalledTimes(1);
@@ -166,7 +178,7 @@ describe("chat route state exits", () => {
     expect(page).toContainElement(expectBack());
     setOnline(false);
     // 会話が出とる間は 1 画面の知らせに切り替えん。圏外の知らせは送った失敗の枠にだけ出す。
-    expect(screen.queryByRole("heading", { name: "オフラインです" })).not.toBeInTheDocument();
+    expect(screen.queryByText("オフラインです。")).not.toBeInTheDocument();
     expectBack();
     expect(input).toHaveValue("合成の未送信文");
     setOnline(true);

@@ -6,7 +6,7 @@ import { handleClipPlayRequest } from "../../../../server/api-clips";
 export const Route = createFileRoute("/api/clips/$id_/play")({
   server: {
     handlers: {
-      POST: ({ params }) => handleClipPlayRequest(params.id),
+      POST: ({ params, request }) => handleClipPlayRequest(params.id, request),
     },
   },
 });

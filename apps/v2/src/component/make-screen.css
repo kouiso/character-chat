@@ -482,6 +482,12 @@ body:has(.v2-tabbar) .v2-make-body {
   gap: 8px;
 }
 
+.v2-make-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .v2-make-error-note {
   padding: 0 0 0 28px;
   color: var(--color-text-sub);
@@ -766,6 +772,10 @@ body:has(.v2-tabbar) .v2-make-body {
 }
 
 /* こだわってつくる（板 CreateWizard） */
+/* 送っている間にまとめて押せなくする枠。並びは親のまま変えない */
+.v2-wizard-fields {
+  display: contents;
+}
 .v2-wizard-steps {
   font-size: 13px;
   color: var(--color-text-sub);

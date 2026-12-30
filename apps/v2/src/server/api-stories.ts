@@ -2,8 +2,18 @@
 // 全操作は所有ストーリーのみ。並び替えは ids 配列の順に ord を振り直す。
 import { z } from "zod";
 
+import { parseComicKeys } from "../lib/stories";
+import {
+  CHAPTER_BODY_MAX,
+  CHAPTER_NARRATION_MAX,
+  CHAPTER_TITLE_MAX,
+  STORY_TITLE_MAX,
+  STORY_WORLDVIEW_MAX,
+} from "../lib/story-limits";
 import { LOCAL_USER_ID } from "./identity";
 import { canAccessCharacter } from "./character-access";
+import { deleteExternalCopies } from "./external-delete";
+import { minorSaveMessage, rejectMinorInput } from "./minor-guard";
 import { getPlatform } from "./platform";
 
 const json = (status: number, body: Record<string, unknown> | unknown[]): Response =>
@@ -99,13 +109,15 @@ export const handleStoriesGet = async (): Promise<Response> => {
 
 const createBodySchema = z.object({
   characterId: z.string().min(1),
-  title: z.string().min(1).max(120),
-  worldview: z.string().max(8000).optional(),
+  title: z.string().min(1).max(STORY_TITLE_MAX),
+  worldview: z.string().max(STORY_WORLDVIEW_MAX).optional(),
 });
 
 export const handleStoriesPost = async (request: Request): Promise<Response> => {
   const parsed = createBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json(400, { error: "invalid_body" });
+  const minor = rejectMinorInput([parsed.data.title, parsed.data.worldview], minorSaveMessage);
+  if (minor) return minor;
   const { env } = await getPlatform();
   if (!(await ownsCharacter(env.DB, parsed.data.characterId)))
     return json(404, { error: "character_not_found" });
@@ -135,13 +147,15 @@ export const handleStoryGet = async (storyId: string): Promise<Response> => {
 };
 
 const patchSchema = z.object({
-  title: z.string().min(1).max(120).optional(),
-  worldview: z.string().max(8000).optional(),
+  title: z.string().min(1).max(STORY_TITLE_MAX).optional(),
+  worldview: z.string().max(STORY_WORLDVIEW_MAX).optional(),
 });
 
 export const handleStoryPut = async (storyId: string, request: Request): Promise<Response> => {
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json(400, { error: "invalid_body" });
+  const minor = rejectMinorInput([parsed.data.title, parsed.data.worldview], minorSaveMessage);
+  if (minor) return minor;
   const { env } = await getPlatform();
   if (!(await ownsStory(env.DB, storyId))) return json(404, { error: "story_not_found" });
   const cur = await env.DB.prepare("SELECT title, worldview FROM v2_story WHERE id = ?")
@@ -158,23 +172,62 @@ export const handleStoryPut = async (storyId: string, request: Request): Promise
   return json(200, { ok: true });
 };
 
+type ChapterMediaKeyRow = Pick<ChapterRow, "imageKey" | "comicKeys" | "videoKey">;
+
+const mediaKeysFromRows = (rows: ChapterMediaKeyRow[]): string[] =>
+  rows
+    .flatMap((row) => [row.imageKey, row.videoKey, ...parseComicKeys(row.comicKeys)])
+    .filter((key): key is string => Boolean(key));
+
+// 章の挿絵・4コマ・クリップの R2 キー。行を消すと辿れなくなるので先に集める
+const mediaKeys = async (
+  db: D1Database,
+  column: "story_id" | "id",
+  value: string,
+): Promise<string[]> => {
+  const { results } = await db
+    .prepare(
+      `SELECT image_key AS imageKey, comic_keys AS comicKeys, video_key AS videoKey FROM v2_chapter WHERE ${column} = ?`,
+    )
+    .bind(value)
+    .all<ChapterMediaKeyRow>();
+  return mediaKeysFromRows(results);
+};
+
+const removeMedia = (env: Cloudflare.Env, r2Keys: string[]): Promise<boolean> =>
+  deleteExternalCopies(env, { memories: [], r2Keys }).then(
+    () => true,
+    () => false,
+  );
+
 export const handleStoryDelete = async (storyId: string): Promise<Response> => {
   const { env } = await getPlatform();
   if (!(await ownsStory(env.DB, storyId))) return json(404, { error: "story_not_found" });
-  await env.DB.prepare("DELETE FROM v2_chapter WHERE story_id = ?").bind(storyId).run();
-  await env.DB.prepare("DELETE FROM v2_story WHERE id = ?").bind(storyId).run();
+  // 実体を消せんうちは行を残し、やり直せるようにする
+  if (!(await removeMedia(env, await mediaKeys(env.DB, "story_id", storyId))))
+    return json(500, { error: "story_media_delete_failed" });
+  // 伏線と解放の記録は外部キーの cascade で消える
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM v2_chapter WHERE story_id = ?").bind(storyId),
+    env.DB.prepare("DELETE FROM v2_story WHERE id = ?").bind(storyId),
+  ]);
   return json(200, { ok: true });
 };
 
 const chapterBodySchema = z.object({
-  title: z.string().max(120).optional(),
-  body: z.string().max(40000).optional(),
-  narration: z.string().max(8000).optional(),
+  title: z.string().max(CHAPTER_TITLE_MAX).optional(),
+  body: z.string().max(CHAPTER_BODY_MAX).optional(),
+  narration: z.string().max(CHAPTER_NARRATION_MAX).optional(),
 });
 
 export const handleChapterPost = async (storyId: string, request: Request): Promise<Response> => {
   const parsed = chapterBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json(400, { error: "invalid_body" });
+  const minor = rejectMinorInput(
+    [parsed.data.title, parsed.data.body, parsed.data.narration],
+    minorSaveMessage,
+  );
+  if (minor) return minor;
   const { env } = await getPlatform();
   if (!(await ownsStory(env.DB, storyId))) return json(404, { error: "story_not_found" });
   const top = await env.DB.prepare("SELECT MAX(ord) AS m FROM v2_chapter WHERE story_id = ?")
@@ -244,6 +297,11 @@ export const handleChapterPut = async (
 ): Promise<Response> => {
   const parsed = chapterBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json(400, { error: "invalid_body" });
+  const minor = rejectMinorInput(
+    [parsed.data.title, parsed.data.body, parsed.data.narration],
+    minorSaveMessage,
+  );
+  if (minor) return minor;
   const { env } = await getPlatform();
   if (!(await ownsChapter(env.DB, storyId, chapterId)))
     return json(404, { error: "chapter_not_found" });
@@ -266,6 +324,10 @@ export const handleChapterDelete = async (
   const { env } = await getPlatform();
   if (!(await ownsChapter(env.DB, storyId, chapterId)))
     return json(404, { error: "chapter_not_found" });
+  // 章単位の削除でも実体を残さない。消せんうちは行を残してやり直せるようにする
+  if (!(await removeMedia(env, await mediaKeys(env.DB, "id", chapterId))))
+    return json(500, { error: "chapter_media_delete_failed" });
+
   await env.DB.prepare("DELETE FROM v2_chapter WHERE id = ?").bind(chapterId).run();
   await repackChapterOrd(env.DB, storyId);
   return json(200, { ok: true });
@@ -286,12 +348,17 @@ export const handleChapterReorder = async (
     .all<{ id: string }>();
   const valid = new Set(results.map((r) => r.id));
   // 送られてきた ids は当該ストーリーの章集合と完全一致のみ受理（部分集合だと欠番化する）。
-  if (parsed.data.ids.length !== valid.size || parsed.data.ids.some((id) => !valid.has(id)))
+  if (
+    parsed.data.ids.length !== valid.size ||
+    new Set(parsed.data.ids).size !== valid.size ||
+    parsed.data.ids.some((id) => !valid.has(id))
+  )
     return json(400, { error: "invalid_ids" });
-  let i = 0;
-  for (const id of parsed.data.ids) {
-    await env.DB.prepare("UPDATE v2_chapter SET ord = ? WHERE id = ?").bind(i, id).run();
-    i += 1;
-  }
+  // 途中で落ちて順番が半端に残らんよう、まとめて書く
+  await env.DB.batch(
+    parsed.data.ids.map((id, i) =>
+      env.DB.prepare("UPDATE v2_chapter SET ord = ? WHERE id = ?").bind(i, id),
+    ),
+  );
   return json(200, { ok: true });
 };

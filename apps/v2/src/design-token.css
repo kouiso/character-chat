@@ -50,6 +50,8 @@
   --color-initial-2: #1e3437;
   --color-initial-3: #3b2630;
   --color-initial-4: #38291c;
+  /* 居ない子の顔の代わりの札（板 Clips「削除された子」） */
+  --color-face-none: #242c45;
   /* シートの後ろの暗幕（半透明の唯一の例外・KIT 0） */
   --color-scrim: rgba(6, 8, 16, 0.6);
   --color-grabber: rgba(255, 255, 255, 0.24);
@@ -200,6 +202,38 @@
   --height-image-talk: 264px;
   --height-image-home: 420px;
   --height-image-meet: 516px;
+
+  /* ストーリーの画面（#325） */
+  --height-story-cast: 56px;
+  --height-story-textarea: 136px;
+  --height-story-bar: 84px;
+  --space-story-center: 96px;
+  --space-story-read: 6px;
+  --space-story-skel: 10px;
+  --size-story-error-icon: 14px;
+  --height-story-skel-line: 12px;
+  --height-story-skel-title: 16px;
+  --width-story-skel-name: 168px;
+  --width-story-skel-note: 88px;
+  --width-story-skel-label: 32px;
+  --width-story-skel-row: 128px;
+  --width-story-skel-row-long: 152px;
+  --width-story-skel-row-short: 72px;
+  --width-story-skel-section: 120px;
+
+  /* 章の画面（#326） */
+  --height-chapter-body: 474px;
+  --height-chapter-body-blank: 304px;
+  --height-chapter-narration: 108px;
+  --height-chapter-row: 104px;
+  --width-chapter-thumb: 60px;
+  --height-chapter-thumb: 80px;
+  --space-chapter-panel: 2px;
+  --space-chapter-status: 2px;
+  --size-chapter-play: 24px;
+  --size-chapter-missing-icon: 14px;
+  --size-chapter-action-icon: 18px;
+  --height-chapter-skel-body: 304px;
 
   /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
   --icon-size: 24px;

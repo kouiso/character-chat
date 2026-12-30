@@ -28,6 +28,8 @@ export const v2ConversationTable = sqliteTable(
     title: text("title").notNull().default(""),
     // 利用者が決めた「ふたりの関係」（#305）。"" は決めていない。
     relation: text("relation").notNull().default(""),
+    // どこから巻き戻したか（#311）。巻き戻していない会話は NULL。
+    rewoundFrom: integer("rewound_from"),
     threadId: text("thread_id").notNull(),
     promptVersion: text("prompt_version").notNull(),
     // 会話開始時のキャラ版を固定する。旧会話は NULL のまま character 行を使う。
@@ -402,6 +404,14 @@ export const v2GroupTable = sqliteTable("v2_group", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
   title: text("title").notNull(),
+  // 場面と進め方（#329・#330）。古い行は空の場面・おまかせになる。
+  scene: text("scene").notNull().default(""),
+  userRole: text("user_role").notNull().default(""),
+  lead: text("lead", { enum: ["auto", "user", "member"] })
+    .notNull()
+    .default("auto"),
+  replyCount: integer("reply_count").notNull().default(2),
+  showInner: integer("show_inner").notNull().default(1),
   promptVersion: text("prompt_version").notNull(),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
@@ -648,6 +658,11 @@ export const v2ClipTable = sqliteTable(
     playCount: integer("play_count").notNull().default(0),
     createdAt: integer("created_at").notNull(),
     finishedAt: integer("finished_at"),
+    // 中止と「閉じる」は status に値を足さず印で持つ（CHECK を変えると表の作り直しになる）
+    canceledAt: integer("canceled_at"),
+    dismissedAt: integer("dismissed_at"),
+    // 利用者が入れた動きの指定。prompt は英語の語を足した後なので画面に出せない
+    instruction: text("instruction"),
   },
   (table) => [
     index("v2_clip_character_idx").on(table.characterId, table.createdAt),
@@ -725,6 +740,8 @@ export const v2CharacterDocumentChunkTable = sqliteTable(
 // モデルチェーンへ切り替えるセーフモード（zeta のセーフ/アンリミテッド相当）。
 export const v2UserSettingsTable = sqliteTable("v2_user_settings", {
   userId: text("user_id").primaryKey(),
+  // いつもの子（#308）。NULL は決めていない。
+  pinnedCharacterId: text("pinned_character_id"),
   safeMode: integer("safe_mode").notNull().default(0),
   // RIT-205: チャットモード。quality/standard/light。モデルチェーンと長さ上限の切替軸。
   chatMode: text("chat_mode").notNull().default("standard"),
@@ -937,4 +954,99 @@ export const v2CharacterKeepTable = sqliteTable(
     primaryKey({ columns: [table.characterId, table.userId] }),
     index("v2_character_keep_user_idx").on(table.userId),
   ],
+);
+
+// キャラごとの画像の好み（#319）
+export const v2CharacterPreferenceTable = sqliteTable(
+  "v2_character_preference",
+  {
+    userId: text("user_id").notNull(),
+    characterId: text("character_id").notNull(),
+    imageMix: integer("image_mix").notNull().default(1),
+    imageFrequency: text("image_frequency", { enum: ["low", "normal", "high"] })
+      .notNull()
+      .default("normal"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.characterId] })],
+);
+
+// 会話などから覚えた利用者の好み（#332）
+export const v2LearnedPreferenceTable = sqliteTable(
+  "v2_learned_preference",
+  {
+    userId: text("user_id").notNull(),
+    key: text("key", {
+      enum: ["callName", "persona", "likedTags", "avoidedTags", "scenes", "voice"],
+    }).notNull(),
+    value: text("value").notNull(),
+    source: text("source", { enum: ["talk", "meet", "manual"] }).notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.key] })],
+);
+
+// キャラのつぶやき・日記と、読んだ印（#335）
+export const v2PostTable = sqliteTable(
+  "v2_post",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    characterId: text("character_id").notNull(),
+    body: text("body").notNull(),
+    imageKey: text("image_key"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [index("v2_post_character_idx").on(t.characterId, t.createdAt)],
+);
+export const v2DiaryTable = sqliteTable(
+  "v2_diary",
+  {
+    userId: text("user_id").notNull(),
+    characterId: text("character_id").notNull(),
+    day: text("day").notNull(),
+    body: text("body").notNull(),
+    inner: text("inner").notNull().default(""),
+    conversationId: text("conversation_id"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.characterId, t.day] })],
+);
+export const v2PostSeenTable = sqliteTable(
+  "v2_post_seen",
+  {
+    userId: text("user_id").notNull(),
+    postId: text("post_id").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.postId] })],
+);
+
+// おぼえている日（#337）
+export const v2AnniversaryTable = sqliteTable(
+  "v2_anniversary",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    characterId: text("character_id").notNull(),
+    name: text("name").notNull(),
+    date: text("date").notNull(),
+    kind: text("kind", { enum: ["first", "talk", "manual", "edited"] }).notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [index("v2_anniversary_character_idx").on(t.userId, t.characterId)],
+);
+
+// 電話の約束（#336）。minute は 1 日の中の分、days は曜日のビット
+export const v2CallScheduleTable = sqliteTable(
+  "v2_call_schedule",
+  {
+    userId: text("user_id").notNull(),
+    characterId: text("character_id").notNull(),
+    kind: text("kind", { enum: ["wake", "sleep"] }).notNull(),
+    minute: integer("minute").notNull(),
+    days: integer("days").notNull().default(127),
+    once: integer("once").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.characterId, t.kind] })],
 );

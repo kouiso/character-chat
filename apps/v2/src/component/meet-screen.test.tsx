@@ -279,6 +279,7 @@ describe("出会う（一覧）", () => {
     });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
 
     expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
     await waitFor(() => expect(calls.some((url) => url.includes("sort=new"))).toBe(true));
@@ -311,6 +312,7 @@ describe("出会う（一覧）", () => {
     });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
 
     expect(await screen.findByText("公開キャラを読み込めませんでした")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
@@ -326,6 +328,7 @@ describe("出会う（一覧）", () => {
     });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
     expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
@@ -346,6 +349,7 @@ describe("出会う（一覧）", () => {
     });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
     expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
     const before = calls.length;
 
@@ -378,6 +382,7 @@ describe("出会う（一覧）", () => {
     });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
     expect(await screen.findByRole("link", { name: "ミアのプロフィール" })).toBeInTheDocument();
 
     expect(screen.queryByRole("button", { name: "甘々" })).not.toBeInTheDocument();
@@ -397,6 +402,7 @@ describe("出会う（一覧）", () => {
     });
     await renderScreen([meet({ name: "鈴" })]);
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開キャラ" }));
     fireEvent.click(screen.getByRole("button", { name: "言葉でさがす" }));
     fireEvent.change(screen.getByRole("textbox", { name: "言葉でさがす" }), {
       target: { value: "   " },

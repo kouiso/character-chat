@@ -2,6 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import {
+  handleChapterVideoDelete,
   handleChapterVideoGet,
   handleChapterVideoPost,
 } from "../../../../../../server/api-story-media";
@@ -11,6 +12,7 @@ export const Route = createFileRoute("/api/stories/$id_/chapters/$cid_/video")({
     handlers: {
       POST: ({ params }) => handleChapterVideoPost(params.id, params.cid),
       GET: ({ params }) => handleChapterVideoGet(params.id, params.cid),
+      DELETE: ({ params }) => handleChapterVideoDelete(params.id, params.cid),
     },
   },
 });

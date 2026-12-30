@@ -20,3 +20,15 @@ export const deadTurnExclusionSql = (input: { conversationId: string; beforeTurn
       and count(case when dead_scope.role = 'assistant' then 1 end) > 0
       and count(case when dead_scope.role = 'assistant' and trim(dead_scope.content, ${sql.raw(JS_TRIM_CODEPOINTS)}) = '' then 1 end) = count(case when dead_scope.role = 'assistant' then 1 end)
   )`;
+
+// 会話をまたいで探す素の SQL 用。上と同じ判定を、行の別名に相関させる。
+export const deadTurnExclusionText = (alias: string): string =>
+  "NOT EXISTS (SELECT 1 FROM v2_message dead_scope " +
+  `WHERE dead_scope.conversation_id = ${alias}.conversation_id ` +
+  `AND dead_scope.turn = ${alias}.turn AND dead_scope.active = 1 ` +
+  "GROUP BY dead_scope.turn " +
+  "HAVING max(case when dead_scope.role = 'user' then 1 else 0 end) = 1 " +
+  "AND count(case when dead_scope.role = 'assistant' then 1 end) > 0 " +
+  "AND count(case when dead_scope.role = 'assistant' " +
+  `AND trim(dead_scope.content, ${JS_TRIM_CODEPOINTS}) = '' then 1 end) ` +
+  "= count(case when dead_scope.role = 'assistant' then 1 end))";
