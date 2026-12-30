@@ -82,7 +82,7 @@ describe("TalkMenuSheet", () => {
       expect(screen.getByText(text)).toBeInTheDocument();
     }
     const href = (name: RegExp) => screen.getByRole("link", { name }).getAttribute("href");
-    expect(href(/紬との設定/)).toBe("/characters/a/voice");
+    expect(href(/紬との設定/)).toBe("/characters/a/settings");
     expect(href(/記憶/)).toBe("/chat/a/memory");
     expect(href(/資料/)).toBe("/chat/a/documents");
     expect(href(/プロフィール/)).toBe("/characters/a");
