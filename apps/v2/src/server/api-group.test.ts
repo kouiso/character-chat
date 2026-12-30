@@ -1,13 +1,26 @@
 // @vitest-environment node
 // RIT-216: 場一覧と表示データ（発言者名つき履歴）の検証。
-import { addGroupMember, createGroup, listGroups, saveGroupMessage } from "@v2/db";
+import {
+  addGroupMember,
+  createGroup,
+  listGroups,
+  readGroupSetting,
+  saveGroupMessage,
+} from "@v2/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+const mocks = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 
 vi.mock("cloudflare:workers", () => ({ waitUntil: () => undefined }));
+vi.mock("./platform", () => ({ getPlatform: async () => ({ env: mocks.env }) }));
+vi.mock("./character-data.server", () => ({
+  readCharacter: async (id: string) => ({ ok: { name: id, systemPrompt: "" } }),
+}));
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
-import { loadGroupView } from "./api-group";
+import { handleCreateGroup, loadGroupView } from "./api-group";
 
 const NAMES: Record<string, string> = { "char-a": "爺や", "char-b": "小娘" };
 
@@ -94,5 +107,43 @@ describe("loadGroupView", () => {
 
   it("存在しない場は null", async () => {
     expect(await loadGroupView(local.db, "nope", async () => null)).toBeNull();
+  });
+});
+
+describe("handleCreateGroup", () => {
+  let local: LocalD1;
+
+  beforeEach(async () => {
+    local = await openLocalD1();
+    mocks.env = { DB: local.d1 };
+  });
+
+  afterEach(async () => {
+    await local.dispose();
+  });
+
+  const post = (extra: Record<string, unknown>) =>
+    handleCreateGroup(
+      new Request("https://example.com/api/groups", {
+        method: "POST",
+        body: JSON.stringify({ title: "二人の場", characterIds: ["char-a", "char-b"], ...extra }),
+      }),
+    );
+
+  it("場面・立場・主導を保存する", async () => {
+    const setting = { scene: "金曜の夜、部屋", userRole: "先輩", lead: "user" };
+    const response = await post(setting);
+    expect(response.status).toBe(201);
+    const { id } = z.object({ id: z.string() }).parse(await response.json());
+    expect(await readGroupSetting(local.db, id)).toEqual(setting);
+  });
+
+  it("題・場面の上限を超えたら 400", async () => {
+    expect((await post({ title: "あ".repeat(101) })).status).toBe(400);
+    expect((await post({ scene: "あ".repeat(2001) })).status).toBe(400);
+  });
+
+  it.each(["title", "scene", "userRole"])("%s が 18 歳未満を思わせる時は 422", async (field) => {
+    expect((await post({ [field]: "17歳" })).status).toBe(422);
   });
 });
