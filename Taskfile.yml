@@ -260,6 +260,6 @@ tasks:
       - pnpm exec wrangler pages deploy dist --project-name=adult-ai-chat --branch=main --commit-hash={{.CHASH}} --commit-message="{{.MSG}}"
 
   deploy:migrations:
-    desc: "Apply pending drizzle/*.sql to remote D1 (already applied files are skipped)"
+    desc: "Record a Time Travel bookmark, apply pending drizzle/*.sql to remote D1, and stop if any remain"
     cmds:
-      - pnpm exec wrangler d1 migrations apply {{.D1_DB_NAME}} --remote
+      - bash script/apply-d1-migration.sh {{.D1_DB_NAME}}
