@@ -95,6 +95,18 @@ describe("/groups の経路", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("移る先の読み込み中にブラウザで戻ると、作成画面を閉じる", async () => {
+    mocks.listSavedGroups.mockResolvedValue([]);
+    stubApi([["POST /api/groups", { id: "new" }]]);
+    const detailLoader = vi.fn(() => new Promise<void>(() => {}));
+    const router = await renderGroups(detailLoader);
+    fillAndSubmit();
+    await waitFor(() => expect(detailLoader).toHaveBeenCalled());
+    router.history.back();
+    expect(await screen.findByText("まだ、グループはありません")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "つくっています" })).toBeNull();
+  });
+
   it("一覧の行から削除すると、読み直す", async () => {
     const group = {
       id: "g1",
