@@ -105,7 +105,7 @@ const isMySubScreen = (path: string) =>
   /^\/characters\/[^/]+\/versions/.test(path);
 
 // Talk（会話・グループ会話）とリーダーは絵と入力欄が画面いっぱいなので、ボードどおり帯を出さない
-const isImmersive = (path: string) =>
+export const hidesTabBar = (path: string) =>
   startsWithSegment(path, "/design-kit") ||
   startsWithSegment(path, "/chat") ||
   /^\/groups\/[^/]+/.test(path) ||
@@ -115,7 +115,7 @@ const isImmersive = (path: string) =>
 
 export const AppTabBar = () => {
   const path = useRouterState({ select: (state) => state.location.pathname });
-  if (isImmersive(path)) return null;
+  if (hidesTabBar(path)) return null;
 
   return (
     <nav className="v2-tabbar" aria-label="メイン">
