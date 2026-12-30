@@ -108,8 +108,9 @@ const selectHistoryWindow = (
 ): { characters: number; selected: HistoryMessage[] } => {
   let characters = 0;
   const selected: HistoryMessage[] = [];
-  // 長い 1 通が窓を使い切ると、その発言より前の履歴まで落ちる。1 通は予算の半分までにする。
-  const perMessage = Math.floor(budget.historyCharacters / 2);
+  // 長い 1 通が窓を使い切ると、その発言より前の履歴まで落ちる。長い発言が続いても残るよう
+  // 4,000 字（以前の入力上限）で切り、予算が小さい時は半分までにする。
+  const perMessage = Math.min(4_000, Math.floor(budget.historyCharacters / 2));
   for (let index = history.length - 1; index >= 0; index--) {
     const message = history[index];
     const content = clipContent(message.content, perMessage);

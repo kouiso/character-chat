@@ -32,16 +32,16 @@ describe("conversation context budget", () => {
     expect(result.omittedMessages).toBe(396);
     expect(history).toHaveLength(400);
   });
-  test("巨大な1通は予算の半分に切って載せる。今回の発言は切らない", () => {
+  test("巨大な1通は 4,000 字に切って載せる。今回の発言は切らない", () => {
     const result = buildConversationContext(
       [{ role: "assistant", content: "長".repeat(100_000) }],
       "今の質問",
     );
     expect(result.messages).toEqual([
-      { role: "assistant", content: "長".repeat(6_000) },
+      { role: "assistant", content: "長".repeat(4_000) },
       { role: "user", content: "今の質問" },
     ]);
-    expect(result.historyCharacters).toBe(6_000);
+    expect(result.historyCharacters).toBe(4_000);
   });
   test.each([12_000, 12_001, 20_000])(
     "%i字の発言の次のターンでも、その発言(切った形)と前の発言が残る",
@@ -56,15 +56,32 @@ describe("conversation context budget", () => {
       expect(result.messages.map((message) => message.content)).toEqual([
         "前の質問",
         "前の返事",
-        "長".repeat(6_000),
+        "長".repeat(4_000),
         "返".repeat(400),
         "今",
       ]);
       expect(result.omittedMessages).toBe(0);
-      expect(result.historyCharacters).toBe(6_408);
+      expect(result.historyCharacters).toBe(4_408);
       expect(result.oldestIncludedTurn).toBe(1);
     },
   );
+  test("長い発言が 2 回続いても、どちらも切って残る", () => {
+    const history: HistoryMessage[] = [
+      { role: "user", content: "長".repeat(20_000), turn: 1 },
+      { role: "assistant", content: "返".repeat(400), turn: 1 },
+      { role: "user", content: "文".repeat(20_000), turn: 2 },
+      { role: "assistant", content: "答".repeat(400), turn: 2 },
+    ];
+    const result = buildConversationContext(history, "今");
+    expect(result.messages.map((message) => message.content)).toEqual([
+      "長".repeat(4_000),
+      "返".repeat(400),
+      "文".repeat(4_000),
+      "答".repeat(400),
+      "今",
+    ]);
+    expect(result.omittedMessages).toBe(0);
+  });
   test("切る位置が絵文字の途中なら、その1字ごと落とす", () => {
     const result = buildConversationContext([{ role: "user", content: "あい😀う" }], "今", {
       historyCharacters: 6,
