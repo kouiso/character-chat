@@ -94,6 +94,11 @@
   padding-bottom: var(--safe-bottom);
 }
 
+/* タブのある内側画面でも再試行のボタンはタブの上に置く */
+body:has(.v2-tabbar) .v2-screen-block--inner {
+  padding-bottom: calc(var(--tab-bar-total) + 16px);
+}
+
 .v2-screen-badge {
   flex: none;
   width: 56px;
