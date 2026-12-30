@@ -10,7 +10,7 @@ import { setCharacterKept, unsetCharacterKept } from "../lib/meet";
 import { setCharacterPinned } from "../lib/pin";
 import { showToast } from "../lib/toast";
 
-import { ActionSheet, ActionSheetRowArrow } from "./action-sheet";
+import { ActionSheet } from "./action-sheet";
 import { AppLoadingState } from "./app-route-state";
 import { CharacterDeleteSheet } from "./character-delete-button";
 import { ConversationBulkDeleteSheet } from "./conversation-bulk-delete-sheet";
@@ -18,7 +18,6 @@ import { FaceTile } from "./home-screen";
 import {
   ArrowRightIcon,
   BackIcon,
-  LampIcon,
   ScreenBand,
   ScreenBlock,
   Skel,
@@ -67,6 +66,26 @@ const TackIcon = () => (
   </Icon>
 );
 
+const CheckIcon = () => (
+  <Icon>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Icon>
+);
+
+const PersonIcon = () => (
+  <Icon size={24}>
+    <circle cx="12" cy="8.5" r="3.5" />
+    <path d="M5 20a7 7 0 0 1 14 0" />
+  </Icon>
+);
+
+// 板の「…」の行は矢印でなく山形
+const RowChevron = () => (
+  <span className="v2-action-sheet-arrow">
+    <ChevronIcon />
+  </span>
+);
+
 const TrashIcon = () => (
   <Icon>
     <path d="M5 7h14" />
@@ -113,7 +132,7 @@ const ProfileHero = ({
 }) => {
   const image = avatarUrl(character.id, character.avatar);
   return (
-    <div className="v2-profile-hero">
+    <div className={image ? "v2-profile-hero" : "v2-profile-hero v2-profile-hero--plain"}>
       {image ? (
         <img src={image} alt={character.name} />
       ) : (
@@ -254,7 +273,7 @@ const PinButton = ({
     aria-label={pinned ? `${name}をいつもの子から外す` : `${name}をいつもの子にする`}
     onClick={onClick}
   >
-    <TackIcon />
+    {pinned ? <CheckIcon /> : <TackIcon />}
     <span>{pinned ? "いつもの子" : "いつもの子にする"}</span>
   </button>
 );
@@ -380,13 +399,13 @@ const ProfileMenu = ({
             </button>
             <button type="button" onClick={onCopy}>
               <span>自分用にコピー</span>
-              <ActionSheetRowArrow />
+              <RowChevron />
             </button>
           </>
         ) : (
           <Link to="/characters/$id/edit" params={{ id: character.id }}>
             <span>編集</span>
-            <ActionSheetRowArrow />
+            <RowChevron />
           </Link>
         )}
       </div>
@@ -597,14 +616,29 @@ const ProfileSkeleton = ({ band }: { band: React.ReactNode }) => (
       </div>
     </div>
     <div role="status" aria-label="読み込んでいます" className="v2-profile-sheet">
+      {/* 行の高さは板の読み込み中の絵のまま。中身が出た時に位置が飛ばない */}
       <div className="v2-profile-skel v2-skel-anim">
-        <Skel width={136} height={28} hi />
-        <Skel width={168} height={12} />
-        <Skel width={40} height={12} hi />
-        <Skel width={320} height={12} />
-        <Skel width={320} height={12} />
-        <Skel width={232} height={12} />
-        <Skel width={136} height={12} hi />
+        <div className="v2-profile-skel-head">
+          <Skel width={136} height={28} hi />
+        </div>
+        <div className="v2-profile-skel-meta">
+          <Skel width={168} height={12} />
+        </div>
+        <div className="v2-profile-skel-meta v2-profile-skel-tags">
+          <Skel width={56} height={12} />
+          <Skel width={72} height={12} />
+        </div>
+        <div className="v2-profile-skel-head v2-profile-skel-intro">
+          <Skel width={40} height={12} hi />
+        </div>
+        {[350, 350, 232].map((width, index) => (
+          <div key={index} className="v2-profile-skel-line">
+            <Skel width={width} height={12} />
+          </div>
+        ))}
+        <div className="v2-profile-skel-head v2-profile-skel-greeting">
+          <Skel width={136} height={12} hi />
+        </div>
         <Skel width={176} height={80} />
       </div>
     </div>
@@ -624,8 +658,9 @@ export const ProfileGone = () => (
     <PlainHead />
     <ScreenBlock
       role="status"
+      inner
       iconTone="sub"
-      icon={<LampIcon />}
+      icon={<PersonIcon />}
       title="この子は、もういません"
       note="出会うで、ほかの子に会えます。"
     >

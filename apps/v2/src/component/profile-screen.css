@@ -18,6 +18,11 @@
   background: var(--color-ground-low);
 }
 
+/* 絵が無い子は板どおり低くする */
+.v2-profile-hero--plain {
+  height: 264px;
+}
+
 .v2-profile-hero img,
 .v2-profile-hero-initial {
   position: absolute;
@@ -135,8 +140,10 @@
   font-size: var(--text-display-size);
   line-height: var(--text-display-line);
   font-weight: 900;
-  letter-spacing: 0.03em;
+  /* 長い名前は板どおり区切りで折る */
+  word-break: keep-all;
   overflow-wrap: anywhere;
+  letter-spacing: 0.03em;
 }
 
 .v2-profile-meta {
@@ -273,6 +280,15 @@
 
 .v2-profile-actions.v2-profile-actions-main {
   padding-top: var(--space-3);
+}
+
+/* 読み込み中の右の丸い帯は板どおり残りの幅いっぱい。吹き出しの角も板の形 */
+.v2-profile-actions-main > .v2-skel:last-child {
+  flex: 1;
+}
+
+.v2-profile-skel > .v2-skel:last-child {
+  border-radius: 20px 20px 20px 8px;
 }
 
 .v2-profile-latest {
@@ -433,8 +449,38 @@ body:has(.v2-profile-dock) .v2-toast {
 .v2-profile-skel {
   display: flex;
   flex-direction: column;
+}
+
+.v2-profile-skel-head,
+.v2-profile-skel-meta,
+.v2-profile-skel-line {
+  display: flex;
+  align-items: center;
   gap: var(--space-4);
-  padding-top: var(--space-2);
+}
+
+.v2-profile-skel-head {
+  height: var(--height-touch);
+}
+
+.v2-profile-skel-meta {
+  height: 20px;
+}
+
+.v2-profile-skel-line {
+  height: 28px;
+}
+
+.v2-profile-skel-tags {
+  margin-top: var(--space-2);
+}
+
+.v2-profile-skel-intro {
+  margin-top: var(--space-4);
+}
+
+.v2-profile-skel-greeting {
+  margin-top: 12px;
 }
 
 /* #354: 解除・アカウント削除の確認。やめるを主、消すを抑えた危険色に */
