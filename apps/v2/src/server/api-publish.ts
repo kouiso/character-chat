@@ -5,6 +5,9 @@ import {
   createCharacterWithVersion,
   createDb,
   ensureLocalUser,
+  legacyCharacterContent,
+  storedCharacterContentSchema,
+  type CharacterContent,
 } from "@v2/db";
 import { z } from "zod";
 
@@ -171,28 +174,79 @@ export const handleCatalogDetail = async (characterId: string): Promise<Response
   return json(200, toCatalogItem(row));
 };
 
-// POST /api/catalog/:id/fork — 公開キャラを自分のライブラリへ複製。
+const latestContentJson = async (db: D1Database, characterId: string): Promise<string | null> => {
+  const version = await db
+    .prepare(
+      "SELECT content_json FROM character_version WHERE character_id = ? ORDER BY version DESC LIMIT 1",
+    )
+    .bind(characterId)
+    .first<{ content_json: string }>();
+  return version?.content_json ?? null;
+};
+
+const parseContent = (
+  json: string,
+  schema: typeof characterContentSchema | typeof storedCharacterContentSchema,
+): CharacterContent | null => {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  const content = schema.safeParse(raw);
+  return content.success ? content.data : null;
+};
+
+// 公式の子は公開の行も版も無いことがあるので、その時は character の行から組み立てる
+const officialContent = async (
+  db: D1Database,
+  characterId: string,
+): Promise<CharacterContent | null | "missing"> => {
+  const row = await db
+    .prepare(
+      "SELECT name, system_prompt, greeting, tags, avatar FROM character WHERE id = ? AND is_official = 1",
+    )
+    .bind(characterId)
+    .first<{
+      name: string;
+      system_prompt: string;
+      greeting: string;
+      tags: string | null;
+      avatar: string | null;
+    }>();
+  if (!row) return "missing";
+  const version = await latestContentJson(db, characterId);
+  // 移してきた長い設定をそのまま持てるよう、入力の上限は当てない
+  if (version) return parseContent(version, storedCharacterContentSchema);
+  return legacyCharacterContent({
+    name: row.name,
+    systemPrompt: row.system_prompt,
+    greeting: row.greeting,
+    tags: parseTags(row.tags),
+    avatar: row.avatar,
+  });
+};
+
+const publishedContent = async (
+  db: D1Database,
+  characterId: string,
+): Promise<CharacterContent | null | "missing"> => {
+  if (!(await publishedRow(db, characterId))) return "missing";
+  const version = await latestContentJson(db, characterId);
+  return version ? parseContent(version, characterContentSchema) : "missing";
+};
+
+// POST /api/catalog/:id/fork — 公開キャラ・公式の子を自分のライブラリへ複製。
 // 台帳・記憶・会話は持ち越さない（createCharacterWithVersion で新規作成するだけ）。
 export const handleCatalogFork = async (characterId: string): Promise<Response> => {
   const { env } = await getPlatform();
-  if (!(await publishedRow(env.DB, characterId)))
-    return json(404, { message: "公開キャラクターが見つかりません。" });
-  const version = await env.DB.prepare(
-    "SELECT content_json FROM character_version WHERE character_id = ? ORDER BY version DESC LIMIT 1",
-  )
-    .bind(characterId)
-    .first<{ content_json: string }>();
-  if (!version) return json(404, { message: "公開キャラクターが見つかりません。" });
-  let raw: unknown;
-  try {
-    raw = JSON.parse(version.content_json);
-  } catch {
-    return json(503, { message: "公開内容を読み込めませんでした。" });
-  }
-  const content = characterContentSchema.safeParse(raw);
-  if (!content.success) return json(503, { message: "公開内容を読み込めませんでした。" });
+  const official = await officialContent(env.DB, characterId);
+  const content = official === "missing" ? await publishedContent(env.DB, characterId) : official;
+  if (content === "missing") return json(404, { message: "公開キャラクターが見つかりません。" });
+  if (!content) return json(503, { message: "公開内容を読み込めませんでした。" });
   const db = createDb(env.DB);
   await ensureLocalUser(db);
-  const created = await createCharacterWithVersion(db, LOCAL_USER_ID, content.data);
+  const created = await createCharacterWithVersion(db, LOCAL_USER_ID, content);
   return json(201, created);
 };

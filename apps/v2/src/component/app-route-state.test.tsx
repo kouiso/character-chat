@@ -28,6 +28,7 @@ vi.mock("../server/characters", () => ({
   getCharacter,
   listCharacters,
   listSavedConversations,
+  getPinnedCharacterId: async () => null,
 }));
 vi.mock("../server/groups", () => ({ listSavedGroups }));
 // 持つ手の読み出しは server/platform 経由の D1 なので、画面テストでは置き換える。
