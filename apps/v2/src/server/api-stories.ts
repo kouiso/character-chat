@@ -57,6 +57,7 @@ export type StoryDetailRow = {
   id: string;
   title: string;
   characterId: string;
+  // 子を消したあとは null
   characterName: string | null;
   worldview: string;
   createdAt: number;
@@ -74,7 +75,9 @@ export const storyDetailRows = async (
 ): Promise<StoryDetailRow | null> => {
   const story = await db
     .prepare(
-      "SELECT s.id, s.title, s.character_id AS characterId, c.name AS characterName, s.worldview, s.created_at AS createdAt, s.updated_at AS updatedAt FROM v2_story s LEFT JOIN character c ON c.id = s.character_id WHERE s.id = ? AND s.user_id = ?",
+      "SELECT s.id, s.title, s.character_id AS characterId, c.name AS characterName, s.worldview, " +
+        "s.created_at AS createdAt, s.updated_at AS updatedAt FROM v2_story s " +
+        "LEFT JOIN character c ON c.id = s.character_id WHERE s.id = ? AND s.user_id = ?",
     )
     .bind(storyId, LOCAL_USER_ID)
     .first<Omit<StoryDetailRow, "chapters">>();

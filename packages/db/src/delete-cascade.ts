@@ -134,9 +134,21 @@ const mergeMemoryCleanupRows = async (
   return merged;
 };
 
+// 自分の作品（ストーリー・章・伏線・クリップ）。キャラを消しても残し、アカウント削除だけで消す
+const characterWorkStatements = [
+  `DELETE FROM v2_chapter WHERE story_id IN (${STORY_SUB})`,
+  `DELETE FROM v2_foreshadow WHERE story_id IN (${STORY_SUB})`,
+  `DELETE FROM v2_story WHERE character_id = ?`,
+  `DELETE FROM v2_clip WHERE character_id = ?`,
+];
+
 // 削除する全文の並び。上が先に実行される。参照されている側を後にする順:
 // 会話木の葉（chunk・generation・記憶の連結）→ 会話 → キャラ直結 → 版管理 → キャラ本体
-const characterDeleteStatements = (d1: D1Database, characterId: string): D1PreparedStatement[] => {
+const characterDeleteStatements = (
+  d1: D1Database,
+  characterId: string,
+  keepWorks: boolean,
+): D1PreparedStatement[] => {
   const sqls = [
     `DELETE FROM v2_chunk WHERE message_id IN (${MSG_SUB})`,
     `DELETE FROM v2_generation_memory WHERE generation_id IN (${GEN_SUB}) OR memory_id IN (${MEM_SUB})`,
@@ -157,11 +169,8 @@ const characterDeleteStatements = (d1: D1Database, characterId: string): D1Prepa
     `DELETE FROM v2_memory WHERE conversation_id IN (${CONV_SUB})`,
     `DELETE FROM v2_character_document_chunk WHERE document_id IN (${DOC_SUB})`,
     `DELETE FROM v2_character_document WHERE character_id = ?`,
-    `DELETE FROM v2_chapter WHERE story_id IN (${STORY_SUB})`,
-    `DELETE FROM v2_foreshadow WHERE story_id IN (${STORY_SUB})`,
-    `DELETE FROM v2_story WHERE character_id = ?`,
+    ...(keepWorks ? [] : characterWorkStatements),
     `DELETE FROM v2_lore_entry WHERE character_id = ?`,
-    `DELETE FROM v2_clip WHERE character_id = ?`,
     `DELETE FROM v2_character_voice WHERE character_id = ?`,
     `DELETE FROM v2_character_keep WHERE character_id = ?`,
     `DELETE FROM v2_character_publish WHERE character_id = ?`,
@@ -364,7 +373,36 @@ const selectAll = async <T>(statement: D1PreparedStatement): Promise<T[]> => {
   return result.results ?? [];
 };
 
-// R2 の実体キーを行の削除より先に全部集める。どの SELECT もキャラ id だけを束縛する
+// クリップと章の実体キー。`where` は束縛する値の並びをそのまま使う条件
+const collectWorkR2Keys = async (
+  d1: D1Database,
+  where: { clip: string; story: string },
+  values: string[],
+): Promise<string[]> => {
+  const keys: string[] = [];
+  const clipRows = await selectAll<{ video_key: string | null }>(
+    bindValues(d1, `SELECT video_key FROM v2_clip WHERE ${where.clip}`, values),
+  );
+  for (const row of clipRows) pushIf(keys, row.video_key);
+  const chapterRows = await selectAll<{
+    image_key: string | null;
+    comic_keys: string | null;
+    video_key: string | null;
+  }>(
+    bindValues(
+      d1,
+      `SELECT image_key, comic_keys, video_key FROM v2_chapter WHERE story_id IN (SELECT id FROM v2_story WHERE ${where.story})`,
+      values,
+    ),
+  );
+  for (const row of chapterRows) {
+    pushIf(keys, row.image_key, row.video_key, ...parseComicKeys(row.comic_keys));
+  }
+  return keys;
+};
+
+// R2 の実体キーを行の削除より先に全部集める。どの SELECT もキャラ id だけを束縛する。
+// 残す作品（クリップ・章）の実体はここでは集めない
 const collectR2Keys = async (d1: D1Database, characterId: string): Promise<string[]> => {
   const keys: string[] = [];
   const messageRows = await selectAll<{ image_key: string | null }>(
@@ -399,10 +437,6 @@ const collectR2Keys = async (d1: D1Database, characterId: string): Promise<strin
     ),
   );
   for (const row of reservationRows) pushIf(keys, row.object_key);
-  const clipRows = await selectAll<{ video_key: string | null }>(
-    bindForEachMark(d1, "SELECT video_key FROM v2_clip WHERE character_id = ?", characterId),
-  );
-  for (const row of clipRows) pushIf(keys, row.video_key);
   const docRows = await selectAll<{ r2_key: string | null }>(
     bindForEachMark(
       d1,
@@ -411,20 +445,6 @@ const collectR2Keys = async (d1: D1Database, characterId: string): Promise<strin
     ),
   );
   for (const row of docRows) pushIf(keys, row.r2_key);
-  const chapterRows = await selectAll<{
-    image_key: string | null;
-    comic_keys: string | null;
-    video_key: string | null;
-  }>(
-    bindForEachMark(
-      d1,
-      `SELECT image_key, comic_keys, video_key FROM v2_chapter WHERE story_id IN (${STORY_SUB})`,
-      characterId,
-    ),
-  );
-  for (const row of chapterRows) {
-    pushIf(keys, row.image_key, row.video_key, ...parseComicKeys(row.comic_keys));
-  }
   const legacyRows = await selectAll<{ image_key: string | null }>(
     bindForEachMark(
       d1,
@@ -451,6 +471,7 @@ const collectCharacterMemoryRows = async (
 // キャラに紐づく行を全部消す。会話・記憶・画像はもちろん、版管理・カタログ・
 // グループの所属など片付けられるものは全部片付ける。残すもの:
 // - グループの会話そのもの（他のキャラとの共有の履歴なので、キャラの解除で消えない）
+// - ストーリー・章・伏線・クリップ（keepWorks=false のアカウント削除では消す）
 // - v2_legacy_import の台帳（スキーマに「消す側も台帳は残す約束」と明記されている）
 // - アカウントの設定などキャラに紐づかないもの
 //
@@ -462,6 +483,7 @@ export const deleteCharacterCascade = async (
   characterId: string,
   userId: string,
   beforeDelete?: (payload: CascadeDeletePayload) => Promise<void>,
+  { keepWorks = true }: { keepWorks?: boolean } = {},
 ): Promise<CharacterCascadeDeleteResult> => {
   const character = await d1
     .prepare("SELECT id, user_id FROM character WHERE id = ?")
@@ -480,6 +502,10 @@ export const deleteCharacterCascade = async (
     .run();
 
   const r2Keys = await collectR2Keys(d1, characterId);
+  if (!keepWorks) {
+    const where = { clip: "character_id = ?", story: "character_id = ?" };
+    r2Keys.push(...(await collectWorkR2Keys(d1, where, [characterId])));
+  }
   const memoryRows = await collectCharacterMemoryRows(d1, characterId);
   await storeMemoryVectorCleanup(d1, memoryRows);
   const payload = {
@@ -498,7 +524,7 @@ export const deleteCharacterCascade = async (
       .run();
     throw error;
   }
-  await d1.batch(characterDeleteStatements(d1, characterId));
+  await d1.batch(characterDeleteStatements(d1, characterId, keepWorks));
   return { ok: true, ...payload };
 };
 
@@ -526,17 +552,30 @@ export const deleteAccountCascade = async (
       .bind(row.id)
       .first<{ user_id: string }>();
     if (!owner) continue;
-    const result = await deleteCharacterCascade(d1, row.id, owner.user_id, beforeDelete);
+    const result = await deleteCharacterCascade(d1, row.id, owner.user_id, beforeDelete, {
+      keepWorks: false,
+    });
     if (result.ok) {
       r2Keys.push(...result.r2Keys);
       memories.push(...result.memories);
     }
   }
 
+  // 先に消したキャラの作品はキャラの行から辿れないので、名義で集めて消す
+  const where = { clip: `user_id IN (${marks})`, story: `user_id IN (${marks})` };
+  const workKeys = await collectWorkR2Keys(d1, where, userIds);
+  if (beforeDelete && workKeys.length > 0) await beforeDelete({ r2Keys: workKeys, memories: [] });
+  r2Keys.push(...workKeys);
+
   // ユーザーに直接紐づく行を消す。グループの中身（所属・発言・記憶）は
   // FK の連鎖に頼らず、グループ本体より先に明示的に消す
   const groupSub = `SELECT id FROM v2_group WHERE user_id IN (${marks})`;
+  const storySub = `SELECT id FROM v2_story WHERE user_id IN (${marks})`;
   const perUserSqls = [
+    `DELETE FROM v2_chapter WHERE story_id IN (${storySub})`,
+    `DELETE FROM v2_foreshadow WHERE story_id IN (${storySub})`,
+    `DELETE FROM v2_story WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_clip WHERE user_id IN (${marks})`,
     `DELETE FROM v2_group_message WHERE group_id IN (${groupSub})`,
     `DELETE FROM v2_group_memory WHERE group_id IN (${groupSub})`,
     `DELETE FROM v2_group_member WHERE group_id IN (${groupSub})`,

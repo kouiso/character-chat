@@ -13,6 +13,7 @@ import {
   PlusIcon,
   SubHeader,
 } from "../../component/make-screen";
+import { GroupDeleteSheet } from "../../component/group-delete-sheet";
 import { dayLabel } from "../../lib/day-label";
 import { createGroup } from "../../lib/groups";
 import { listCharacters } from "../../server/characters";
@@ -216,6 +217,8 @@ const NewGroup = ({
 const GroupsPage = () => {
   const { characters, groups } = routeApi.useLoaderData();
   const [making, setMaking] = useState(false);
+  const [deletingGroup, setDeletingGroup] = useState<{ id: string; title: string } | null>(null);
+  const router = useRouter();
   const byId = new Map(characters.map((character) => [character.id, character]));
 
   if (making) return <NewGroup characters={characters} onBack={() => setMaking(false)} />;
@@ -283,11 +286,30 @@ const GroupsPage = () => {
                   </span>
                   <span className="v2-make-row-date">{dayLabel(group.createdAt)}</span>
                 </Link>
+                <button
+                  type="button"
+                  aria-label={`「${group.title}」を削除`}
+                  className="v2-make-row-action v2-make-row-button"
+                  onClick={() => setDeletingGroup(group)}
+                >
+                  削除
+                </button>
               </li>
             );
           })}
         </ul>
       </div>
+      {deletingGroup && (
+        <GroupDeleteSheet
+          groupId={deletingGroup.id}
+          title={deletingGroup.title}
+          onDone={() => {
+            setDeletingGroup(null);
+            void router.invalidate();
+          }}
+          onClose={() => setDeletingGroup(null)}
+        />
+      )}
       <BottomBar>
         <button type="button" className="v2-make-primary" onClick={() => setMaking(true)}>
           <PlusIcon />

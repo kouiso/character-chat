@@ -310,6 +310,12 @@ body:has(.v2-tabbar) .v2-make-body {
   white-space: nowrap;
 }
 
+.v2-make-row-button {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+}
+
 /* 押せる面の行（つくりかけ） */
 .v2-make-press-row {
   flex: none;

@@ -476,8 +476,8 @@ describe("ChatView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
     fireEvent.click(screen.getByRole("button", { name: "画像履歴" }));
-    fireEvent.click(await screen.findByRole("button", { name: "消す" }));
-    fireEvent.click(screen.getByRole("button", { name: "本当に消す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
 
     await screen.findByText("この会話で生成した画像はまだありません。");
     expect(screen.getByRole("button", { name: "前の発言を読む" })).toBeInTheDocument();

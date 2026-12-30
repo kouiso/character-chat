@@ -8,7 +8,6 @@
 import { useState } from "react";
 
 import {
-  deleteChatImage,
   fetchChatVideoStatus,
   listChatImages,
   requestChatComic,
@@ -16,10 +15,15 @@ import {
   type ChatImageEntry,
 } from "../lib/chat-session";
 
+import { fetchConversations } from "../lib/delete-request";
+import { showToast } from "../lib/toast";
+
 import { ChatImage } from "./chat-image";
+import { ImageDeleteSheet } from "./image-delete-sheet";
 
 type GalleryPanelProps = {
   characterId: string;
+  characterName: string;
   getConversationId: () => string | null;
   // タイムライン側の同じ画像へスクロールする。照合は imageUrl（/api/media/<messageId>）で行う。
   onJumpToMessage: (imageUrl: string, turn: number) => void;
@@ -75,13 +79,10 @@ const toBlocks = (images: ChatImageEntry[]): GalleryBlock[] => {
 };
 
 type ItemHandlers = {
-  confirming: string | null;
-  deleting: boolean;
   comicBusy: boolean;
   videoBusyId: string | null;
   onJumpToMessage: (imageUrl: string, turn: number) => void;
-  onConfirm: (messageId: string) => void;
-  onRemove: (entry: ChatImageEntry) => void;
+  onDelete: (entry: ChatImageEntry) => void;
   onRetryPanel: (retry: { groupId: string; panelIndex: number }) => void;
   onMakeVideo: (entry: ChatImageEntry) => void;
   onOpen: (entry: ChatImageEntry) => void;
@@ -109,15 +110,9 @@ const ItemActions = ({ entry, handlers }: { entry: ChatImageEntry; handlers: Ite
         {handlers.videoBusyId === entry.messageId ? "動画生成中…" : "動画にする"}
       </button>
     )}
-    {handlers.confirming === entry.messageId ? (
-      <button type="button" onClick={() => handlers.onRemove(entry)} disabled={handlers.deleting}>
-        {handlers.deleting ? "削除中…" : "本当に消す"}
-      </button>
-    ) : (
-      <button type="button" onClick={() => handlers.onConfirm(entry.messageId)}>
-        消す
-      </button>
-    )}
+    <button type="button" onClick={() => handlers.onDelete(entry)}>
+      削除
+    </button>
   </div>
 );
 
@@ -203,6 +198,7 @@ const GalleryList = ({
 
 export const GalleryPanel = ({
   characterId,
+  characterName,
   getConversationId,
   onJumpToMessage,
   onChanged,
@@ -210,8 +206,8 @@ export const GalleryPanel = ({
   const [open, setOpen] = useState(false);
   const [images, setImages] = useState<ChatImageEntry[] | null>(null);
   const [viewer, setViewer] = useState<ChatImageEntry | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [deletingEntry, setDeletingEntry] = useState<ChatImageEntry | null>(null);
+  const [conversationName, setConversationName] = useState("");
   const [comicBusy, setComicBusy] = useState(false);
   const [videoBusyId, setVideoBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -228,7 +224,6 @@ export const GalleryPanel = ({
     }
     setOpen(true);
     setError(null);
-    setConfirming(null);
     const conversationId = getConversationId();
     if (!conversationId) {
       setImages([]);
@@ -241,23 +236,23 @@ export const GalleryPanel = ({
     }
   };
 
-  const remove = async (entry: ChatImageEntry) => {
-    const conversationId = getConversationId();
-    if (!conversationId) return;
-    setDeleting(true);
-    setError(null);
-    try {
-      await deleteChatImage(characterId, conversationId, entry.messageId);
-      // サーバ側の一覧・タイムラインの両方から消えるので、両方読み直す。
-      await reload(conversationId);
-      setConfirming(null);
-      if (viewer?.messageId === entry.messageId) setViewer(null);
-      onChanged();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "画像を消せませんでした。");
-    } finally {
-      setDeleting(false);
-    }
+  const askDelete = (entry: ChatImageEntry) => {
+    setDeletingEntry(entry);
+    // 名前が取れなくても削除はできるようにする
+    void fetchConversations(characterId)
+      .then((list) =>
+        setConversationName(list.find((item) => item.id === getConversationId())?.name ?? ""),
+      )
+      .catch(() => setConversationName(""));
+  };
+
+  const removed = (entry: ChatImageEntry) => {
+    setDeletingEntry(null);
+    showToast({ text: "画像を削除しました" });
+    // 消えた事は確定しているので、一覧からはすぐ外し、読み直しの失敗は別に扱う
+    setImages((list) => list?.filter((item) => item.messageId !== entry.messageId) ?? null);
+    if (viewer?.messageId === entry.messageId) setViewer(null);
+    onChanged();
   };
 
   const createComic = async (retry?: { groupId: string; panelIndex: number }) => {
@@ -310,14 +305,12 @@ export const GalleryPanel = ({
     }
   };
 
+  const conversationId = getConversationId();
   const handlers: ItemHandlers = {
-    confirming,
-    deleting,
     comicBusy,
     videoBusyId,
     onJumpToMessage,
-    onConfirm: setConfirming,
-    onRemove: (entry) => void remove(entry),
+    onDelete: askDelete,
     onRetryPanel: (retry) => void createComic(retry),
     onMakeVideo: (entry) => void makeVideo(entry),
     onOpen: setViewer,
@@ -340,6 +333,17 @@ export const GalleryPanel = ({
           </button>
           <GalleryList images={images} error={error} handlers={handlers} />
         </div>
+      )}
+      {deletingEntry && conversationId && (
+        <ImageDeleteSheet
+          characterId={characterId}
+          characterName={characterName}
+          conversationId={conversationId}
+          conversationName={conversationName}
+          entry={deletingEntry}
+          onDone={() => removed(deletingEntry)}
+          onClose={() => setDeletingEntry(null)}
+        />
       )}
       {viewer && (
         <div className="v2-gallery-viewer" role="dialog" aria-label="画像プレビュー">

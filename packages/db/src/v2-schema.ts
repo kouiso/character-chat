@@ -632,9 +632,8 @@ export const v2ClipTable = sqliteTable(
   {
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
-    characterId: text("character_id")
-      .notNull()
-      .references(() => characterTable.id),
+    // キャラを消してもクリップは残すので FK は付けない（#309）。居ない子は「削除された子」と出す
+    characterId: text("character_id").notNull(),
     // first-frame にした v2_image_generation 行。元画像・プロンプトはそっちが正本。
     sourceGenerationId: text("source_generation_id"),
     taskId: text("task_id"),

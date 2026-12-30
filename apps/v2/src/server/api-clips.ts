@@ -34,10 +34,11 @@ export type ClipListItem = {
 export const listClipRows = async (db: D1Database, userId: string): Promise<ClipListItem[]> => {
   const { results } = await db
     .prepare(
-      "SELECT cl.id, cl.character_id AS characterId, c.name AS characterName, cl.status, cl.prompt, " +
+      "SELECT cl.id, cl.character_id AS characterId, COALESCE(c.name, '削除された子') AS characterName, " +
+        "cl.status, cl.prompt, " +
         "cl.play_count AS playCount, cl.video_key AS videoKey, cl.failure_reason AS failureReason, " +
         "cl.created_at AS createdAt " +
-        "FROM v2_clip cl JOIN character c ON c.id = cl.character_id " +
+        "FROM v2_clip cl LEFT JOIN character c ON c.id = cl.character_id " +
         "WHERE cl.user_id = ? ORDER BY cl.created_at DESC LIMIT 100",
     )
     .bind(userId)
