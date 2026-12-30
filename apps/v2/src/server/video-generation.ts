@@ -38,10 +38,10 @@ const withTimeout = (timeoutMs: number): AbortController => {
   return controller;
 };
 
-const apiBase = (env: VideoEnv): string =>
-  `${(env.RUNWARE_API_BASE ?? "https://api.runware.ai").replace(/\/$/u, "")}/v1`;
+const apiBase = (env: Pick<VideoEnv, "RUNWARE_API_KEY" | "RUNWARE_API_BASE">): string =>
+  `${(env.RUNWARE_API_BASE || "https://api.runware.ai").replace(/\/$/u, "")}/v1`;
 
-const requireApiKey = (env: VideoEnv): string => {
+const requireApiKey = (env: Pick<VideoEnv, "RUNWARE_API_KEY" | "RUNWARE_API_BASE">): string => {
   if (env.RUNWARE_API_KEY) return env.RUNWARE_API_KEY;
   throw new ImageGenerationError("動画生成が設定されていません。", 503);
 };
@@ -60,7 +60,7 @@ const firstErrorMessage = (errors: unknown): string | undefined => {
 
 // Runware REST は認証タスクを並べた配列を POST する形（v1 runware-provider と同じ）。
 export const runwareCall = async (
-  env: VideoEnv,
+  env: Pick<VideoEnv, "RUNWARE_API_KEY" | "RUNWARE_API_BASE">,
   fetchImpl: typeof fetch,
   task: Record<string, unknown>,
 ): Promise<{ data: Record<string, unknown>[]; error?: string; taskError?: string }> => {

@@ -106,7 +106,7 @@ export const createNovitaClient = (options: {
   apiBase?: string;
   fetchImpl?: typeof fetch;
 }): NovitaClient => {
-  const base = `${options.apiBase ?? "https://api.novita.ai"}/v3/async`;
+  const base = `${options.apiBase || "https://api.novita.ai"}/v3/async`;
   const fetchImpl = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
 
   const requireKey = (): string => {
