@@ -652,6 +652,13 @@
       "when": 1798035006297,
       "tag": "20261223141006_v2_clip_cancel",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "6",
+      "when": 1798653120123,
+      "tag": "20261230175200_v2_screen_base",
+      "breakpoints": true
     }
   ]
 }
