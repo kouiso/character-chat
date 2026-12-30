@@ -4,6 +4,7 @@ export { messageTable } from "../../../src/schema/message";
 export { userTable } from "../../../src/schema/user";
 export * from "./character";
 export * from "./client";
+export * from "./conversation-meta";
 export * from "./turn-store";
 export * from "./v2-schema";
 export * from "./character-version";

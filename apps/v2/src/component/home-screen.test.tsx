@@ -38,6 +38,7 @@ const conversation = (characterId: string, over: Record<string, unknown> = {}) =
   id: crypto.randomUUID(),
   characterId,
   title: "",
+  createdAt: Date.UTC(2026, 11, 1, 3),
   updatedAt: Date.now() - day,
   lastMessage: "…起きてる？ 鍵、開けといた",
   ...over,
@@ -196,6 +197,26 @@ describe("ホーム（いつもの子が迎える）", () => {
     expect(
       groupRow.compareDocumentPosition(chatRow) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it.each([
+    ["名付けた会話は、その名前", "朝の散歩", "朝の散歩"],
+    ["名付けていない会話は、キャラの名前と始めた日", "", "さくら 12月1日"],
+  ])("発言がまだ無い行は、%s", async (_label, title, shown) => {
+    const other = character({ name: "さくら" });
+    await renderHome(
+      <HomeScreen
+        hero={{ character: other, pinned: false, latest: conversation(other.id) }}
+        continuations={[
+          {
+            kind: "chat",
+            conversation: { ...conversation(other.id), title, lastMessage: null },
+            character: other,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText(shown)).toBeInTheDocument();
   });
 
   it("1 対 1 が無く場だけある時は主役無しで「つづきから」を出す", async () => {

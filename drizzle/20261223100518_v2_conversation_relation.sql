@@ -1,0 +1,1 @@
+ALTER TABLE `v2_conversation` ADD `relation` text DEFAULT '' NOT NULL;

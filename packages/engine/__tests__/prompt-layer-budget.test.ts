@@ -45,8 +45,8 @@ describe("packSummaries", () => {
 
 describe("measureContextUsage", () => {
   test("合計上限は固定の網として層の既定合計へ一致する", () => {
-    // 計算で追従させると新しい層を足した時に網まで緩む。伏線層を足した今の合計を固定する。
-    expect(PROMPT_TOTAL_CHARACTERS).toBe(35_224);
+    // 計算で追従させると新しい層を足した時に網まで緩む。「ふたりの関係」の層を足した今の合計を固定する。
+    expect(PROMPT_TOTAL_CHARACTERS).toBe(35_533);
     expect(Object.values(PROMPT_LAYER_BUDGET).reduce((total, chars) => total + chars, 0)).toBe(
       PROMPT_TOTAL_CHARACTERS,
     );

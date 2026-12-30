@@ -149,16 +149,56 @@ describe("ChatView の会話メニュー", () => {
     vi.restoreAllMocks();
   });
 
-  it("編集権限に関わらず「新しい会話」へ進める", async () => {
-    const state = newState();
-    stubBackend(state);
-    render(<ChatView characterId="a" characterName="案内役" initialConversationId="conv" />);
+  const openRestartConfirm = async (restart: () => Promise<void>) => {
+    stubBackend(newState());
+    render(
+      <ChatView
+        characterId="a"
+        characterName="案内役"
+        initialConversationId="conv"
+        onRestart={restart}
+      />,
+    );
     await screen.findAllByText("二番目の発言");
     fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "メニュー" })).getByRole("button", {
+        name: "はじめから話す",
+      }),
+    );
+    return screen.getByRole("alertdialog", { name: "はじめから話します。よろしいですか？" });
+  };
 
-    const menu = screen.getByRole("dialog", { name: "メニュー" });
-    const link = within(menu).getByRole("link", { name: "新しい会話" });
-    expect(link).toHaveAttribute("href", expect.stringContaining("/chat/a?newChat="));
+  it("「はじめから話す」を押した時: 確かめてから移る。やめるでは移らない", async () => {
+    const restart = vi.fn(async () => {});
+    const confirm = await openRestartConfirm(restart);
+    expect(within(confirm).getByText("今までの会話は履歴に残ります。")).toBeInTheDocument();
+    fireEvent.click(within(confirm).getByRole("button", { name: "やめる" }));
+    expect(restart).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+    fireEvent.click(screen.getByRole("button", { name: "はじめから話す" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "はじめから話す" }),
+    );
+    await waitFor(() => expect(restart).toHaveBeenCalledTimes(1));
+  });
+
+  it("はじめから話せなかった時: 今の会話を残して、もう一度できる", async () => {
+    let fail = true;
+    const restart = vi.fn(async () => {
+      if (fail) throw new Error("offline");
+    });
+    const confirm = await openRestartConfirm(restart);
+    fireEvent.click(within(confirm).getByRole("button", { name: "はじめから話す" }));
+    expect(await screen.findByText("はじめから話せませんでした。")).toBeInTheDocument();
+    expect(screen.getByText("いまの会話は残っています。")).toBeInTheDocument();
+    expect(screen.getAllByText("二番目の発言").length).toBeGreaterThan(0);
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    await waitFor(() => expect(screen.queryByText("はじめから話せませんでした。")).toBeNull());
+    expect(restart).toHaveBeenCalledTimes(2);
   });
 });
 

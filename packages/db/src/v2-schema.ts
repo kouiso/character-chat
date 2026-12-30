@@ -26,6 +26,8 @@ export const v2ConversationTable = sqliteTable(
       .notNull()
       .references(() => characterTable.id),
     title: text("title").notNull().default(""),
+    // 利用者が決めた「ふたりの関係」（#305）。"" は決めていない。
+    relation: text("relation").notNull().default(""),
     threadId: text("thread_id").notNull(),
     promptVersion: text("prompt_version").notNull(),
     // 会話開始時のキャラ版を固定する。旧会話は NULL のまま character 行を使う。

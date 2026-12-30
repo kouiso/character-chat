@@ -151,21 +151,19 @@ beforeEach(async () => {
 });
 
 describe("会話の一覧とまとめて削除", () => {
-  it("名前は題、無ければ場面、無ければ子の名前。他人の会話は出さない", async () => {
+  it("名前は題、無ければ子の名前と始めた日。他人の会話は出さない", async () => {
     await conversation("named", "bulk-a", "local", "朝の散歩");
-    await conversation("scene", "bulk-a");
     await conversation("plain", "bulk-a");
     await conversation("foreign", "bulk-a", "other-user");
     await run(
-      "INSERT INTO v2_ledger (conversation_id, turn, ledger_json, created_at) VALUES ('scene', 1, ?, 1)",
-      JSON.stringify({ time: "火曜の朝", location: "公園" }),
+      "UPDATE v2_conversation SET created_at = ? WHERE id = 'plain'",
+      Date.UTC(2026, 11, 1, 3),
     );
     const body = await list("bulk-a");
     expect(body).toMatchObject({
       conversations: expect.arrayContaining([
         expect.objectContaining({ id: "named", name: "朝の散歩" }),
-        expect.objectContaining({ id: "scene", name: "火曜の朝・公園" }),
-        expect.objectContaining({ id: "plain", name: "さくらとの会話" }),
+        expect.objectContaining({ id: "plain", name: "さくら 12月1日" }),
       ]),
     });
     expect(JSON.stringify(body)).not.toContain("foreign");
