@@ -31,6 +31,8 @@ const GroupError = () => {
 export const Route = createFileRoute("/groups/$id")({
   loader: async ({ params, abortController }) =>
     getGroupView({ data: params.id, signal: abortController.signal }),
+  // 一覧へ戻って入り直した時に、古い会話で開かない
+  gcTime: 0,
   pendingComponent: GroupPending,
   errorComponent: GroupError,
   component: GroupTalkPage,

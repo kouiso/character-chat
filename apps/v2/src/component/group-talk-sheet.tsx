@@ -3,9 +3,7 @@ import { TalkIcon } from "./talk-icon";
 import { Sheet } from "./make-screen";
 
 import { GROUP_REPLY_COUNT_MAX } from "../lib/group-event";
-
-export const GROUP_MOODS = ["ふだん", "親しい", "深まる", "最高潮", "余韻"] as const;
-export type GroupMood = (typeof GROUP_MOODS)[number];
+import { GROUP_MOODS, type GroupMood } from "../lib/groups";
 
 const onOff = (on: boolean) => (on ? "オン" : "オフ");
 

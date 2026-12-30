@@ -9,6 +9,10 @@ export const GROUP_MEMBERS_MIN = 2;
 export const GROUP_MEMBERS_MAX = 8;
 export const GROUP_LEADS = ["auto", "user", "member"] as const;
 export type GroupLead = (typeof GROUP_LEADS)[number];
+// 「ふだん」は選んでいない状態なので、指示文には何も足さない
+export const GROUP_PICKED_MOODS = ["親しい", "深まる", "最高潮", "余韻"] as const;
+export const GROUP_MOODS = ["ふだん", ...GROUP_PICKED_MOODS] as const;
+export type GroupMood = (typeof GROUP_MOODS)[number];
 
 // 入れた内容のせいで断られた時は、同じ内容で送り直しても通らないので理由を見せる
 export class GroupRejectedError extends Error {}

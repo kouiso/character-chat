@@ -10,6 +10,7 @@ import {
   readErrorMessage,
   type GroupTurnRequest,
 } from "../lib/groups";
+import { showToast } from "../lib/toast";
 
 import type { GroupView } from "../server/api-group";
 
@@ -26,7 +27,8 @@ export type TalkPhase =
   | { kind: "waiting"; speakerId: string | null }
   | { kind: "send_failed" | "offline" | "rejected"; note?: string }
   | { kind: "reply_failed"; failed: string[]; arrived: string[] }
-  | { kind: "stopped"; speakerId: string | null };
+  // checking は保存されたかを確かめている間
+  | { kind: "stopped"; speakerId: string | null; checking?: boolean };
 
 export type Variants = { turn: number; list: string[]; index: number };
 
@@ -183,6 +185,26 @@ const rejection = async (res: Response, request: GroupTurnRequest): Promise<Talk
   return { kind: "reply_failed", failed: request.speakers ?? [], arrived: [] };
 };
 
+// 保存されたか分からない発言が、サーバに残っているか
+const wasSaved = (
+  saved: SavedMessage[],
+  local: TalkMessage[],
+  content: string,
+  rewindTo = Infinity,
+) => {
+  // 書き直しで消える発言は、前からある分に数えない
+  const lastTurn = Math.max(0, ...local.map((m) => m.turn ?? 0).filter((turn) => turn < rewindTo));
+  // 書き直しの後ろが手元のままなら、まだ何も差し替わっていない
+  const tail = (rows: { turn: number | null; content: string }[]) =>
+    JSON.stringify(
+      rows.filter((m) => m.turn !== null && m.turn >= rewindTo).map((m) => [m.turn, m.content]),
+    );
+  if (rewindTo !== Infinity && tail(saved) === tail(local)) return false;
+  return saved.some(
+    (m) => m.turn > lastTurn && m.speakerCharacterId === null && m.content === content,
+  );
+};
+
 export const useGroupTalk = (groupId: string, view: GroupView) => {
   const [messages, setMessages] = useState(() => fromView(view.messages));
   const [phase, setPhase] = useState<TalkPhase>({ kind: "idle" });
@@ -196,15 +218,29 @@ export const useGroupTalk = (groupId: string, view: GroupView) => {
   useEffect(() => () => running.current?.abort(), []);
 
   // 途中で切れた・止めた時は、サーバに残った物へ合わせる
-  const reload = async () => {
+  const fetchSaved = async (): Promise<SavedMessage[] | null> => {
     const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}/messages`).catch(
       () => null,
     );
     if (!res?.ok) return null;
     const saved = savedSchema.safeParse(await res.json().catch(() => null));
-    if (!saved.success) return null;
-    setMessages(fromView(saved.data.messages));
-    return saved.data.messages;
+    return saved.success ? saved.data.messages : null;
+  };
+
+  const showSaved = (saved: SavedMessage[]) => {
+    setMessages(fromView(saved));
+    // 選んでいた別の返事がサーバと違っていたら、見比べは捨てる
+    setVariants((current) =>
+      current && saved.find((m) => m.turn === current.turn)?.content === current.list[current.index]
+        ? current
+        : null,
+    );
+  };
+
+  const reload = async () => {
+    const saved = await fetchSaved();
+    if (saved) showSaved(saved);
+    return saved;
   };
 
   // 応答を受け取れなかった・途中で切れた時
@@ -252,8 +288,13 @@ export const useGroupTalk = (groupId: string, view: GroupView) => {
 
   const run = async (request: GroupTurnRequest) => {
     if (running.current) return;
-    lastRequest.current = request;
     const { content } = request;
+    // 本文の無い返事は圏外では頼めない。今の表示（やり直し）は残す
+    if (!navigator.onLine && content === undefined) {
+      showToast({ text: "オフラインです。" });
+      return;
+    }
+    lastRequest.current = request;
     if (content !== undefined) {
       setMessages((prev) => [
         ...prev.filter((m) => m.turn !== null),
@@ -261,7 +302,7 @@ export const useGroupTalk = (groupId: string, view: GroupView) => {
       ]);
     }
     if (!navigator.onLine) {
-      setPhase({ kind: content === undefined ? "idle" : "offline" });
+      setPhase({ kind: "offline" });
       return;
     }
     const abort = new AbortController();
@@ -278,37 +319,62 @@ export const useGroupTalk = (groupId: string, view: GroupView) => {
     const speakerId = phase.kind === "waiting" ? phase.speakerId : null;
     abort.abort();
     running.current = null;
-    setPhase({ kind: "stopped", speakerId });
+    setPhase({ kind: "stopped", speakerId, checking: true });
     const pending = messages.find((m) => m.turn === null);
-    if (!pending) return null;
-    // 応答の前に止めた時は、保存されたか分からないので読み直して確かめる
     const { rewindTo } = lastRequest.current;
-    // 書き直しで消える発言は数えない
-    const lastTurn = Math.max(
-      0,
-      ...messages.map((m) => m.turn ?? 0).filter((turn) => turn < (rewindTo ?? Infinity)),
-    );
+    // 止める直前に保存された返事も出し、発言が保存されたかも確かめる
     const saved = await reload();
-    const kept = saved?.some((m) => m.turn > lastTurn && m.content === pending.content);
-    if (kept) return null;
+    setPhase({ kind: "stopped", speakerId });
+    if (!pending || (saved && wasSaved(saved, messages, pending.content, rewindTo))) return null;
     setMessages((prev) => prev.filter((m) => m.turn !== null));
     return { content: pending.content, rewindTo };
   };
 
-  const retry = () => {
+  // 送れなかったはずの発言が実は保存されていた（応答だけ失われた）時は、保存された物を出す。
+  // "unknown" は確かめられなかった時
+  const settlePending = async (): Promise<"saved" | "unsaved" | "unknown" | "busy"> => {
+    const pending = messages.find((m) => m.turn === null);
+    if (running.current) return "busy";
+    if (!pending) return "unsaved";
+    const check = new AbortController();
+    running.current = check;
+    const saved = await fetchSaved();
+    running.current = null;
+    if (!saved) return "unknown";
+    if (!wasSaved(saved, messages, pending.content, lastRequest.current.rewindTo)) return "unsaved";
+    showSaved(saved);
+    // 返事がまだ無ければ、発言を足さずに返事だけを頼めるようにする
+    setPhase(
+      saved.at(-1)?.speakerCharacterId === null
+        ? { kind: "reply_failed", failed: [], arrived: [] }
+        : { kind: "idle" },
+    );
+    return "saved";
+  };
+
+  const retry = async () => {
+    if (!navigator.onLine) {
+      showToast({ text: "オフラインです。" });
+      return;
+    }
     if (phase.kind === "reply_failed") {
       const { regenerate, mood } = lastRequest.current;
       const speakers = phase.failed.length > 0 ? phase.failed : undefined;
-      void run(regenerate ? { regenerate, mood } : { speakers, mood });
-    } else void run(lastRequest.current);
+      await run(regenerate ? { regenerate, mood } : { speakers, mood });
+      return;
+    }
+    // 確かめられない時は送り直さない（二重に積まないため）
+    if ((await settlePending()) === "unsaved") await run(lastRequest.current);
   };
 
   // 送れなかった発言を引っ込めて、打った文を返す
-  const withdraw = () => {
+  const withdraw = async () => {
     const pending = messages.find((m) => m.turn === null);
+    const state = await settlePending();
+    if (!pending || state === "saved" || state === "busy") return null;
     setMessages((prev) => prev.filter((m) => m.turn !== null));
     setPhase({ kind: "idle" });
-    return { content: pending?.content ?? "", rewindTo: lastRequest.current.rewindTo };
+    return { content: pending.content, rewindTo: lastRequest.current.rewindTo };
   };
 
   const chooseVariant = async (index: number) => {
@@ -321,7 +387,9 @@ export const useGroupTalk = (groupId: string, view: GroupView) => {
   };
 
   // 送れていない発言がある間は、次を送ると消えてしまうので受け付けない
-  const blocked = ["waiting", "send_failed", "offline", "rejected"].includes(phase.kind);
+  const blocked =
+    ["waiting", "send_failed", "offline", "rejected"].includes(phase.kind) ||
+    (phase.kind === "stopped" && phase.checking === true);
 
   return { messages, phase, slow, variants, blocked, run, stop, retry, withdraw, chooseVariant };
 };

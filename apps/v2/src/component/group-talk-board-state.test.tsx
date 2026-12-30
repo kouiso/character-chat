@@ -1,5 +1,12 @@
 // 板 GroupTalk の 19 状態を、板の状態名で 1 つずつ出して確かめる。
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { encodeGroupEvent, type GroupEvent } from "../lib/group-event";
@@ -7,6 +14,8 @@ import { Route } from "../routes/groups/$id";
 import { failed, pending, stubApi, type Routes } from "../test/api-stub";
 import { describeBoard } from "../test/board";
 import { renderAt } from "../test/render-at";
+
+import { getGroupView } from "../server/groups";
 
 import { GroupTalk } from "./group-talk";
 
@@ -181,7 +190,6 @@ describeBoard("GroupTalk", {
       await openWithVariants();
       press("ひらく（画像・しおり・場面）");
       press("あなたの立場を決める いまは王様");
-      press("閉じる");
     },
   },
   "「返事の数」を開いた時": {
@@ -189,7 +197,6 @@ describeBoard("GroupTalk", {
       await openWithVariants();
       press("ひらく（画像・しおり・場面）");
       press("返事の数を変える いまは 2");
-      press("閉じる");
     },
   },
   メニューを開いた時: {
@@ -296,7 +303,8 @@ describe("グループの会話の操作", () => {
     expect(screen.getByRole("button", { name: "送信" })).toBeDisabled();
     expect(posts(fetchMock)).toHaveLength(1);
     press("入力に戻す");
-    expect(input()).toHaveValue("この部屋、落ち着くね。");
+    // 打ちかけの文は後ろに残る
+    await waitFor(() => expect(input()).toHaveValue("この部屋、落ち着くね。 別の文"));
   });
 
   it("返事を待つ間は二重に送らない", async () => {
@@ -404,5 +412,137 @@ describe("グループの会話の操作", () => {
     press("もう一度");
     await waitFor(() => expect(posts(fetchMock)).toHaveLength(2));
     expect(sent(fetchMock, 1)).toEqual({ speakers: ["hinata"], mood: "親しい" });
+  });
+
+  const rewritable = () =>
+    makeView({ messages: [message(1, null, "一"), message(2, "rin", RIN_LINE)] });
+
+  it("書き直し中の候補の送信と、取り消した後の送信は、過去を消さない", async () => {
+    const fetchMock = await open(rewritable(), [["POST /api/groups/g1/messages", pending]]);
+    fireEvent.change(input(), { target: { value: "打ちかけ" } });
+    press("自分の発言の操作（書き直す・ここから戻る）");
+    press("書き直す");
+    press("取り消す");
+    expect(input()).toHaveValue("打ちかけ");
+    press("自分の発言の操作（書き直す・ここから戻る）");
+    press("書き直す");
+    press("話を聞く");
+    expect(sent(fetchMock, 0)).toEqual({ content: "話を聞く", mood: "親しい" });
+  });
+
+  it("書き直しの文を全部消したら、次の送信は過去を消さない", async () => {
+    const fetchMock = await open(rewritable(), [["POST /api/groups/g1/messages", pending]]);
+    press("自分の発言の操作（書き直す・ここから戻る）");
+    press("書き直す");
+    fireEvent.change(input(), { target: { value: "" } });
+    send("別の話");
+    expect(sent(fetchMock, 0)).toEqual({ content: "別の話", mood: "親しい" });
+  });
+
+  it("待つ間に打った文があっても、止めると両方残る", async () => {
+    await open(makeView({ messages: [] }), [
+      ["POST /api/groups/g1/messages", pending],
+      ["GET /api/groups/g1/messages", makeView({ messages: [] })],
+    ]);
+    send("一つ目");
+    fireEvent.change(input(), { target: { value: "二つ目" } });
+    press("返事を止める");
+    await waitFor(() => expect(input()).toHaveValue("一つ目 二つ目"));
+  });
+
+  it.each(["もう一度", "入力に戻す"])(
+    "保存後に応答だけ失われた時、「%s」で二重に積まない",
+    async (name) => {
+      const fetchMock = await open(makeView({ messages: [] }), [
+        ["POST /api/groups/g1/messages", () => Promise.reject(new TypeError("x"))],
+        ["GET /api/groups/g1/messages", makeView({ messages: [message(1, null, "やあ")] })],
+      ]);
+      send("やあ");
+      await screen.findByRole("alert");
+      press(name);
+      expect(await screen.findByText("返事が届きませんでした。")).toBeInTheDocument();
+      expect(posts(fetchMock)).toHaveLength(1);
+      expect(input()).toHaveValue("");
+    },
+  );
+
+  it("圏外で「もう一度」を押しても、やり直しは残る", async () => {
+    await startSending([
+      { type: "speaker", characterId: "rin" },
+      { type: "failed", characterId: "rin" },
+      { type: "done" },
+    ]);
+    await screen.findByRole("alert");
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    press("もう一度");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("同じ子が 2 回届いても、名前は 1 回だけ出す", async () => {
+    await startSending([
+      { type: "speaker", characterId: "rin" },
+      { type: "reply", characterId: "rin", turn: 2, text: "「あ」" },
+      { type: "speaker", characterId: "hinata" },
+      { type: "failed", characterId: "hinata" },
+      { type: "speaker", characterId: "rin" },
+      { type: "reply", characterId: "rin", turn: 3, text: "「い」" },
+      { type: "done" },
+    ]);
+    expect(await screen.findByRole("alert")).not.toHaveTextContent("鈴と鈴");
+  });
+
+  it("止めた直前に保存された返事も出す", async () => {
+    await open(makeView({ messages: [] }), [
+      [
+        "POST /api/groups/g1/messages",
+        stream(
+          [
+            { type: "user", turn: 1 },
+            { type: "speaker", characterId: "rin" },
+          ],
+          {
+            open: true,
+          },
+        ),
+      ],
+      [
+        "GET /api/groups/g1/messages",
+        makeView({ messages: [message(1, null, "やあ"), message(2, "rin", "「保存済み」")] }),
+      ],
+    ]);
+    send("やあ");
+    await screen.findByRole("status", { name: "鈴が書いています" });
+    press("返事を止める");
+    expect(await screen.findByText("「保存済み」")).toBeInTheDocument();
+  });
+
+  it("一覧へ戻って入り直すと、最新の会話を読む", async () => {
+    stubApi([]);
+    const saved = [message(1, null, "古い")];
+    vi.mocked(getGroupView).mockImplementation(async () => makeView({ messages: [...saved] }));
+    const root = createRootRoute();
+    const talk = createRoute({
+      getParentRoute: () => root,
+      path: "/groups/$id",
+      gcTime: Route.options.gcTime,
+      loader: () => getGroupView({ data: "g1" }),
+      component: () => <GroupTalk groupId="g1" view={talk.useLoaderData()} />,
+    });
+    const list = createRoute({
+      getParentRoute: () => root,
+      path: "/groups",
+      component: () => <p>一覧</p>,
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([talk, list]),
+      history: createMemoryHistory({ initialEntries: ["/groups/g1"] }),
+    });
+    render(<RouterProvider router={router} />);
+    await screen.findByText("古い");
+    await act(() => router.history.push("/groups"));
+    await screen.findByText("一覧");
+    saved.push(message(2, null, "新しい"));
+    await act(() => router.history.push("/groups/g1"));
+    expect(await screen.findByText("新しい")).toBeInTheDocument();
   });
 });

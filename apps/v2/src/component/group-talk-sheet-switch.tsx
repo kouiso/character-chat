@@ -10,9 +10,9 @@ import {
   GroupOwnActionSheet,
   GroupReplyActionSheet,
   GroupSceneSheet,
-  type GroupMood,
 } from "./group-talk-sheet";
 
+import type { GroupMood } from "../lib/groups";
 import type { TalkMessage } from "../hook/use-group-talk";
 import type { useGroupSetting } from "../hook/use-group-setting";
 import type { GroupView } from "../server/api-group";

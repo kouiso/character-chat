@@ -2,10 +2,11 @@ import {
   addGroupMember,
   createDb,
   createGroup,
-  deleteGroupMessagesFrom,
+  describeError,
   listGroupHistory,
   listGroupMembers,
   listGroups,
+  logEvent,
   readGroup,
   readSafeMode,
   replaceGroupMessage,
@@ -25,6 +26,7 @@ import {
   GROUP_LEADS,
   GROUP_MEMBERS_MAX,
   GROUP_MEMBERS_MIN,
+  GROUP_PICKED_MOODS,
   GROUP_ROLE_MAX,
   GROUP_SCENE_MAX,
   GROUP_TITLE_MAX,
@@ -32,7 +34,13 @@ import {
 } from "../lib/groups";
 import { readCharacter } from "./character-data.server";
 import { crossOriginError, crossSiteError } from "./cross-origin";
-import { pickNextSpeaker, postUserToGroup, regenerateGroupReply, runGroupTurn } from "./group-turn";
+import {
+  pickNextSpeaker,
+  postUserToGroup,
+  regenerateGroupReply,
+  runGroupTurn,
+  measureVoiceMismatch,
+} from "./group-turn";
 import { LOCAL_USER_ID } from "./identity";
 import { minorSaveMessage, rejectMinorInput } from "./minor-guard";
 import { createProviderLookup, retryProviderLookup } from "./openrouter-lookup";
@@ -72,7 +80,7 @@ const PostMessageBody = z.object({
   regenerate: z.boolean().optional(),
   // この発言から後ろを消してから積む（書き直し）
   rewindTo: z.number().int().min(1).optional(),
-  mood: z.enum(["親しい", "深まる", "最高潮", "余韻"]).optional(),
+  mood: z.enum(GROUP_PICKED_MOODS).optional(),
 });
 type PostMessage = z.infer<typeof PostMessageBody>;
 
@@ -259,8 +267,21 @@ const speakerAt = async (
   );
 };
 
+// 会話の本文は記録に残さず、例外の種類だけ残す
+const logReplyFailure = (error: unknown) =>
+  logEvent({
+    event: "group_reply_failed",
+    level: "error",
+    route: "/api/groups/:id/messages",
+    reason: describeError(error),
+  });
+
 const tryTurn = async (deps: TurnDeps, input: Parameters<typeof runGroupTurn>[1]) =>
-  runGroupTurn(deps, input).catch(() => null);
+  runGroupTurn(deps, input).catch((error: unknown) => {
+    // 「止める」による打ち切りは失敗ではない
+    if (!input.signal?.aborted) logReplyFailure(error);
+    return null;
+  });
 
 // 1 人分ずつ流す。1 人の失敗は、先に届いた返事と残りの子の番を消さない
 const replyEvents = async function* (
@@ -303,9 +324,12 @@ const regenerateEvents = async function* (
   try {
     const result = await regenerateGroupReply(deps, { groupId, mood, signal });
     if (!result) throw new Error("empty reply");
+    deferProviderResolution(deps.db, deps.providerLookup ?? (async () => null), [result]);
     yield { type: "reply", characterId, turn: result.turn, text: result.text };
-  } catch {
-    if (!signal.aborted) yield { type: "failed", characterId };
+  } catch (error) {
+    if (signal.aborted) return;
+    logReplyFailure(error);
+    yield { type: "failed", characterId };
   }
 };
 
@@ -345,15 +369,17 @@ const chooseReply = async (request: Request, db: V2Db, groupId: string): Promise
   if (!last?.speakerCharacterId || last.turn !== parsed.data.turn) {
     return Response.json({ message: "直前の返事ではありません。" }, { status: 409 });
   }
-  const name = (await readCharacter(last.speakerCharacterId)).ok?.name ?? "";
+  const speaker = await loadGroupCharacter(last.speakerCharacterId);
+  if (!speaker) return Response.json({ message: "この子は削除されました。" }, { status: 409 });
+  // 選び直した返事がどの生成の物かは残っていないので、前の返事の記録は消す
   await replaceGroupMessage(db, {
     groupId,
     turn: last.turn,
     content: parsed.data.content,
-    memory: {
-      before: `${name}: ${withoutInnerVoice(last.content)}`,
-      after: `${name}: ${withoutInnerVoice(parsed.data.content)}`,
-    },
+    memory: `${speaker.name}: ${withoutInnerVoice(parsed.data.content)}`,
+    voiceMismatch: measureVoiceMismatch(speaker, parsed.data.content),
+    generationId: null,
+    provider: null,
   });
   return Response.json({ saved: true });
 };
@@ -387,8 +413,7 @@ const postMessage = async (
   }
   let userTurn: number | null = null;
   if (content !== undefined) {
-    if (rewindTo !== undefined) await deleteGroupMessagesFrom(db, { groupId, turn: rewindTo });
-    userTurn = await postUserToGroup(db, { groupId, content, now: Date.now() });
+    userTurn = await postUserToGroup(db, { groupId, content, rewindTo });
   }
   return eventResponse(request, async function* (signal) {
     if (userTurn !== null) yield { type: "user", turn: userTurn };

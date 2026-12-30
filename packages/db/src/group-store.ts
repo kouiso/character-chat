@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, like, lt, not, sql } from "drizzle-orm";
 
 import {
   v2GroupMemberTable,
@@ -284,61 +284,121 @@ export const listGroupHistory = async (
   return limit === undefined ? rows : rows.slice(-limit);
 };
 
-// 書き直し・言い直しで内容を差し替える。記憶にも古い文を残さない
+const messageAt = (groupId: string, turn: number) =>
+  and(eq(v2GroupMessageTable.groupId, groupId), eq(v2GroupMessageTable.turn, turn));
+
+export const readGroupMessageStamp = async (
+  db: V2Db,
+  groupId: string,
+  turn: number,
+): Promise<{ id: string; createdAt: number } | null> => {
+  const [row] = await db
+    .select({ id: v2GroupMessageTable.id, createdAt: v2GroupMessageTable.createdAt })
+    .from(v2GroupMessageTable)
+    .where(messageAt(groupId, turn));
+  return row ?? null;
+};
+
+// 記憶に発言の列は無いので、返事の記憶は「発言と同じ時刻で、利用者の発言でない行」で指す。
+// 本文の一致で探すと、同じ文の別の返事や、名前を変えた子の記憶を取り違える
+const replyMemoryAt = (groupId: string, createdAt: number) =>
+  and(
+    eq(v2GroupMemoryTable.groupId, groupId),
+    eq(v2GroupMemoryTable.createdAt, createdAt),
+    not(like(v2GroupMemoryTable.content, "ユーザー: %")),
+  );
+
+// 作り直し・返事の選び直しで直前の返事を差し替える。記憶と記録も一緒に入れ替える
 export const replaceGroupMessage = async (
   db: V2Db,
   input: {
     groupId: string;
     turn: number;
     content: string;
-    memory: { before: string; after: string };
+    memory: string;
+    voiceMismatch: number | null;
+    generationId: string | null;
+    provider: string | null;
   },
-): Promise<void> => {
-  await db
-    .update(v2GroupMessageTable)
-    .set({ content: input.content })
-    .where(
-      and(eq(v2GroupMessageTable.groupId, input.groupId), eq(v2GroupMessageTable.turn, input.turn)),
-    );
-  await db
-    .update(v2GroupMemoryTable)
-    .set({ content: input.memory.after })
-    .where(
-      and(
-        eq(v2GroupMemoryTable.groupId, input.groupId),
-        eq(v2GroupMemoryTable.content, input.memory.before),
-      ),
-    );
+): Promise<string | null> => {
+  const stamp = await readGroupMessageStamp(db, input.groupId, input.turn);
+  if (!stamp) return null;
+  await db.batch([
+    db
+      .update(v2GroupMessageTable)
+      .set({
+        content: input.content,
+        voiceMismatch: input.voiceMismatch,
+        generationId: input.generationId,
+        provider: input.provider,
+      })
+      .where(messageAt(input.groupId, input.turn)),
+    db
+      .update(v2GroupMemoryTable)
+      .set({ content: input.memory })
+      .where(replyMemoryAt(input.groupId, stamp.createdAt)),
+  ]);
+  return stamp.id;
 };
 
-// 発言の書き直し: その発言から後ろと、そこから後に覚えた事を消す
-export const deleteGroupMessagesFrom = async (
+// 発言の書き直し: その発言から後ろと覚えた事を消し、新しい発言を積む。
+// 1 回の batch なので、積むのに失敗したら元の会話が残る
+export const rewriteGroupFrom = async (
   db: V2Db,
-  input: { groupId: string; turn: number },
-): Promise<void> => {
-  const [first] = await db
-    .select({ createdAt: v2GroupMessageTable.createdAt })
+  input: {
+    groupId: string;
+    turn: number;
+    content: string;
+    memory: string;
+    characterIds: string[];
+    now: number;
+  },
+): Promise<number | null> => {
+  const stamp = await readGroupMessageStamp(db, input.groupId, input.turn);
+  if (!stamp) return null;
+  const before = await db
+    .select({ turn: v2GroupMessageTable.turn })
     .from(v2GroupMessageTable)
     .where(
-      and(eq(v2GroupMessageTable.groupId, input.groupId), eq(v2GroupMessageTable.turn, input.turn)),
+      and(eq(v2GroupMessageTable.groupId, input.groupId), lt(v2GroupMessageTable.turn, input.turn)),
     );
-  if (!first) return;
-  await db
-    .delete(v2GroupMessageTable)
-    .where(
-      and(
-        eq(v2GroupMessageTable.groupId, input.groupId),
-        gte(v2GroupMessageTable.turn, input.turn),
+  const turn = Math.max(0, ...before.map((row) => row.turn)) + 1;
+  await db.batch([
+    db
+      .delete(v2GroupMessageTable)
+      .where(
+        and(
+          eq(v2GroupMessageTable.groupId, input.groupId),
+          gte(v2GroupMessageTable.turn, input.turn),
+        ),
       ),
-    );
-  await db
-    .delete(v2GroupMemoryTable)
-    .where(
-      and(
-        eq(v2GroupMemoryTable.groupId, input.groupId),
-        gte(v2GroupMemoryTable.createdAt, first.createdAt),
+    db
+      .delete(v2GroupMemoryTable)
+      .where(
+        and(
+          eq(v2GroupMemoryTable.groupId, input.groupId),
+          gte(v2GroupMemoryTable.createdAt, stamp.createdAt),
+        ),
       ),
-    );
+    db.insert(v2GroupMessageTable).values({
+      id: crypto.randomUUID(),
+      groupId: input.groupId,
+      turn,
+      speakerCharacterId: null,
+      content: input.content,
+      createdAt: input.now,
+    }),
+    db.insert(v2GroupMemoryTable).values(
+      input.characterIds.map((characterId) => ({
+        id: crypto.randomUUID(),
+        groupId: input.groupId,
+        characterId,
+        content: input.memory,
+        createdAt: input.now,
+      })),
+    ),
+  ]);
+  return turn;
 };
 
 // 場の出来事は場にいた全員の記憶へ同じ文面で入れる（決まりは単純な方が検査しやすい）。
@@ -360,11 +420,17 @@ export const rememberGroupEvent = async (
 
 export const listGroupMemories = async (
   db: V2Db,
-  input: { groupId: string; characterId: string; limit?: number },
+  input: {
+    groupId: string;
+    characterId: string;
+    limit?: number;
+    // 作り直す返事の時刻。捨てる返事を指示文へ載せない
+    excludeReplyAt?: number;
+  },
 ): Promise<string[]> =>
   (
     await db
-      .select({ content: v2GroupMemoryTable.content })
+      .select({ content: v2GroupMemoryTable.content, createdAt: v2GroupMemoryTable.createdAt })
       .from(v2GroupMemoryTable)
       .where(
         and(
@@ -374,5 +440,6 @@ export const listGroupMemories = async (
       )
       .orderBy(asc(v2GroupMemoryTable.createdAt))
   )
+    .filter((row) => row.createdAt !== input.excludeReplyAt || row.content.startsWith("ユーザー: "))
     .map((row) => row.content)
     .slice(-(input.limit ?? 20));

@@ -295,3 +295,90 @@ describe("返事の失敗と止める", () => {
     ]);
   });
 });
+
+describe("作り直しと書き直し", () => {
+  let local: LocalD1;
+  let groupId: string;
+  let clock = 10;
+
+  beforeEach(async () => {
+    local = await openLocalD1();
+    groupId = await setup(local);
+  }, FRESH_LOCAL_D1_TIMEOUT_MS);
+
+  afterEach(async () => {
+    await local.dispose();
+  });
+
+  const deps = (responder: () => string, prompts: string[] = []) => ({
+    db: local.db,
+    model: makeModel(responder, prompts),
+    loadCharacter: async (id: string) => CHARACTERS[id] ?? null,
+    now: () => (clock += 1),
+  });
+
+  const memories = () => listGroupMemories(local.db, { groupId, characterId: "char-a" });
+
+  it("作り直しの指示文に捨てる返事を載せず、同じ文の別の返事の記憶は残す", async () => {
+    await runGroupTurn(
+      deps(() => "同じ"),
+      { groupId, speakerCharacterId: "char-a" },
+    );
+    await runGroupTurn(
+      deps(() => "同じ"),
+      { groupId, speakerCharacterId: "char-a" },
+    );
+    await runGroupTurn(
+      deps(() => "捨てる返事"),
+      { groupId, speakerCharacterId: "char-a" },
+    );
+    const prompts: string[] = [];
+    await regenerateGroupReply(
+      deps(() => "新しい", prompts),
+      { groupId },
+    );
+    expect(prompts[0]).not.toContain("捨てる返事");
+    expect(await memories()).toEqual(["爺や: 同じ", "爺や: 同じ", "爺や: 新しい"]);
+  });
+
+  it("作り直した行の実行先は、新しい返事の物になる", async () => {
+    const withId = (id: string) => ({
+      ...deps(() => "はい"),
+      model: new (class extends FakeListChatModel {
+        override async invoke() {
+          return new AIMessageChunk({ content: "はい", id });
+        }
+      })({ responses: ["unused"] }),
+      providerLookup: async (upstreamId: string) => `prov-${upstreamId}`,
+    });
+    await runGroupTurn(withId("gen-old"), { groupId });
+    await regenerateGroupReply(withId("gen-new"), { groupId });
+    expect((await listGroupHistory(local.db, groupId))[0]?.provider).toBe("prov-gen-new");
+  });
+
+  it("書き直しの保存に失敗しても、元の会話が残る", async () => {
+    await postUserToGroup(local.db, { groupId, content: "一", now: 2 });
+    await runGroupTurn(
+      deps(() => "返事"),
+      { groupId },
+    );
+    // 手元の D1 は他の試験と共有なので、この場の行だけで失敗させ、必ず外す
+    await local.d1
+      .prepare(
+        `CREATE TRIGGER fail_rewrite BEFORE INSERT ON v2_group_message WHEN NEW.group_id = '${groupId}' BEGIN SELECT RAISE(ABORT, 'x'); END`,
+      )
+      .run();
+    try {
+      await expect(
+        postUserToGroup(local.db, { groupId, content: "二", rewindTo: 1 }),
+      ).rejects.toThrow();
+    } finally {
+      await local.d1.prepare("DROP TRIGGER fail_rewrite").run();
+    }
+    expect((await listGroupHistory(local.db, groupId)).map((r) => r.content)).toEqual([
+      "一",
+      "返事",
+    ]);
+    expect(await memories()).toHaveLength(2);
+  });
+});

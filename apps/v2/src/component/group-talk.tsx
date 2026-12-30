@@ -11,6 +11,7 @@ import { showToast } from "../lib/toast";
 import { voicePlayer } from "../lib/voice-player";
 import { splitVoiceSegments } from "../lib/voice-segments";
 
+import { GROUP_MOODS, type GroupMood } from "../lib/groups";
 import { MemberMessage, OwnMessage } from "./group-talk-message";
 import {
   Closed,
@@ -21,10 +22,11 @@ import {
   Lineup,
   PhaseNotice,
   ReplyControls,
+  RewriteBar,
   SceneChips,
   Suggestions,
 } from "./group-talk-part";
-import { GROUP_MOODS, GroupTray, type GroupMood } from "./group-talk-sheet";
+import { GroupTray } from "./group-talk-sheet";
 import { GroupSheets, type SheetName } from "./group-talk-sheet-switch";
 import { SubHeader } from "./make-screen";
 import { VoiceErrorCard } from "./voice-error-card";
@@ -120,38 +122,56 @@ const useMood = (groupId: string) => {
   return { mood, setMood, requestMood: mood === "ふだん" ? undefined : mood };
 };
 
-// 打っている文と、書き直しの印。送れない時は打った文を残す
+type Rewriting = {
+  turn: number;
+  // 書き直す前に打ちかけていた文。送り損ねから戻した時は無い
+  stash?: string;
+};
+
+// 打っている文と、書き直しの印。打ちかけた文も、戻す文も失わない
 const useDraft = (talk: ReturnType<typeof useGroupTalk>, mood: string | undefined) => {
   const [input, setInput] = useState("");
-  const [rewindTo, setRewindTo] = useState<number | undefined>(undefined);
-  const send = (content: string) => {
+  const [rewriting, setRewriting] = useState<Rewriting | null>(null);
+  // 書き直しの印は入力欄から送る時だけ付ける（候補の送信で過去を消さない）
+  const send = (content: string, rewindTo?: number) => {
     if (!content || talk.blocked) return false;
     void talk.run({ content, mood, rewindTo });
-    setRewindTo(undefined);
     return true;
+  };
+  const cancel = () => {
+    setInput((current) => rewriting?.stash ?? current);
+    setRewriting(null);
+  };
+  // 待つ間に打ち始めた文があれば、後ろに残す
+  const restore = (back: { content: string; rewindTo?: number } | null) => {
+    if (!back) return;
+    setInput((current) => (current ? `${back.content} ${current}` : back.content));
+    if (back.rewindTo !== undefined) setRewriting({ turn: back.rewindTo });
   };
   return {
     input,
-    setInput,
-    send,
+    rewriting: rewriting !== null,
+    cancel,
+    pick: (content: string) => void send(content),
+    change: (value: string) => {
+      setInput(value);
+      // 全部消したら書き直しもやめる
+      if (value === "" && rewriting) {
+        setInput(rewriting.stash ?? "");
+        setRewriting(null);
+      }
+    },
     submit: () => {
-      if (send(input.trim())) setInput("");
+      if (!send(input.trim(), rewriting?.turn)) return;
+      setInput(rewriting?.stash ?? "");
+      setRewriting(null);
     },
-    withdraw: () => {
-      const back = talk.withdraw();
-      setInput(back.content);
-      setRewindTo(back.rewindTo);
-    },
-    stop: async () => {
-      const back = await talk.stop();
-      // 止めた後に打ち始めた文は上書きしない
-      if (!back || input) return;
-      setInput(back.content);
-      setRewindTo(back.rewindTo);
-    },
+    withdraw: async () => restore(await talk.withdraw()),
+    stop: async () => restore(await talk.stop()),
     rewrite: (message: TalkMessage) => {
+      if (message.turn === null) return;
+      setRewriting({ turn: message.turn, stash: rewriting ? rewriting.stash : input });
       setInput(message.content);
-      setRewindTo(message.turn ?? undefined);
     },
   };
 };
@@ -190,6 +210,11 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
   };
   const open = (name: SheetName, message: TalkMessage) => {
     setTarget(message);
+    setSheet(name);
+  };
+  // トレイを残すと、シートの後ろに板に無い状態が重なる
+  const openFromTray = (name: SheetName) => {
+    setTrayOpen(false);
     setSheet(name);
   };
   const controls = (message: TalkMessage) =>
@@ -248,8 +273,8 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
           phase={talk.phase}
           slow={talk.slow}
           nameOf={nameOf}
-          onRetry={talk.retry}
-          onWithdraw={draft.withdraw}
+          onRetry={() => void talk.retry()}
+          onWithdraw={() => void draft.withdraw()}
         />
       </div>
       {members.length === 0 ? (
@@ -264,12 +289,12 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
               replyCount={setting.replyCount}
               scene={setting.scene}
               userRole={setting.userRole}
-              onMood={() => setSheet("mood")}
+              onMood={() => openFromTray("mood")}
               onInner={() => void save({ showInner: !setting.showInner })}
               onSuggest={() => setSuggest(suggest === "on" ? "off" : "on")}
-              onCount={() => setSheet("count")}
-              onScene={() => setSheet("scene")}
-              onRole={() => setSheet("role")}
+              onCount={() => openFromTray("count")}
+              onScene={() => openFromTray("scene")}
+              onRole={() => openFromTray("role")}
             />
           )}
           {!trayOpen && suggest === "on" && (
@@ -277,12 +302,13 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
               empty={empty}
               blocked={talk.blocked}
               onAuto={() => ask({})}
-              onPick={draft.send}
+              onPick={draft.pick}
             />
           )}
+          {draft.rewriting && <RewriteBar onCancel={draft.cancel} />}
           <Composer
             input={draft.input}
-            onInput={draft.setInput}
+            onInput={draft.change}
             trayOpen={trayOpen}
             onTray={() => setTrayOpen((value) => !value)}
             waiting={waiting}

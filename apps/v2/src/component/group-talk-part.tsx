@@ -4,8 +4,9 @@ import { Link } from "@tanstack/react-router";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
 import { shortCharacterName } from "../lib/character-name";
 
+import type { GroupMood } from "../lib/groups";
 import { TurnFailureBox, TurnMarker, type FailureAction } from "./chat-turn-failure";
-import { RetryLine, type GroupMood } from "./group-talk-sheet";
+import { RetryLine } from "./group-talk-sheet";
 import { Face } from "./make-screen";
 import { TalkIcon } from "./talk-icon";
 
@@ -140,8 +141,8 @@ export const PhaseNotice = ({
     case "reply_failed":
       return (
         <ReplyFailure
-          failed={phase.failed.map(nameOf)}
-          arrived={phase.arrived.map(nameOf)}
+          failed={[...new Set(phase.failed)].map(nameOf)}
+          arrived={[...new Set(phase.arrived)].map(nameOf)}
           onRetry={onRetry}
         />
       );
@@ -401,5 +402,14 @@ export const DeletedNotice = () => (
     この子は削除されました。ここから先は話しません。
     <br />
     これまでの発言は、このまま残ります。
+  </div>
+);
+
+export const RewriteBar = ({ onCancel }: { onCancel: () => void }) => (
+  <div className="v2-group-talk-rewrite">
+    <span>書き直し中です。送ると、この発言から後ろを差し替えます。</span>
+    <button type="button" className="v2-group-talk-chip" onClick={onCancel}>
+      取り消す
+    </button>
   </div>
 );
