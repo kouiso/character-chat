@@ -125,6 +125,25 @@ describe("おぼえた好みの読み書き", () => {
     expect((await readLearnedPreference(local.d1, "u1")).callName).toBeNull();
   });
 
+  it.each(["俺のことは「１７歳」って呼んで", "俺のことは「中3」って呼んで"])(
+    "18 歳未満を思わせる呼び名はおぼえない: %s",
+    async (content) => {
+      await learn("none", content, 10);
+      expect((await readLearnedPreference(local.d1, "u1")).callName).toBeNull();
+    },
+  );
+
+  // long の記憶は自己紹介の形でも落ちるので、年齢の確認だけが効く場面の欄で見る
+  it.each(["１７歳の頃の話", "中3の教室"])(
+    "18 歳未満を思わせる記憶は写さない: %s",
+    async (content) => {
+      await addConversation();
+      await addMemory("j1:0", content, "relation");
+      await learn("j1", content, 10);
+      expect((await readLearnedPreference(local.d1, "u1")).scenes).toBeNull();
+    },
+  );
+
   it("会話の記憶から覚え、記憶を消すと人物像から外れる", async () => {
     await addConversation();
     await run(
@@ -188,6 +207,7 @@ describe("おぼえた好みの読み書き", () => {
     "俺の家に住んでる",
     "職場は内緒",
     "恋人です",
+    "夫は会社員",
     "大阪に住んでるよね",
     "会社員です、ひなちゃんも",
   ])("利用者自身の事とはっきりしない記憶は写らない: %s", async (content) => {
@@ -241,6 +261,9 @@ describe("おぼえた好みの読み書き", () => {
     "俺の職場は大阪だよ。",
     "趣味は読書と映画",
     "コーヒーが好き",
+    "主夫です",
+    "俺は主夫です",
+    "仕事は主夫",
   ])("利用者自身の事は写る: %s", async (content) => {
     await addConversation();
     await addMemory("j1:0", content);

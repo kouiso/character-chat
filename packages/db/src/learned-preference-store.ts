@@ -1,7 +1,6 @@
 // AI がおぼえた好み（v2_learned_preference）の読み書き。人物像の手書きだけは
 // 既にある v2_user_settings.user_persona を正本にして、同じ物を 2 か所へ持たん。
 import { and, eq, inArray, like } from "drizzle-orm";
-import { findMinorViolation } from "../../../functions/api/lib/minor-guard";
 import { characterTable } from "../../../src/schema/character";
 
 import { storedCharacterContentSchema } from "./character-version";
@@ -9,6 +8,7 @@ import { assertAdultOnly } from "./character-version-store";
 import { createDb } from "./client";
 import { loadMemoryExtractionPolicy } from "./memory-extraction-store";
 import { isAboutUserOnly, userWideMemoryConditions } from "./memory-scope";
+import { findV2MinorViolation } from "./minor-wording";
 import { characterVersionTable, v2ConversationTable, v2MemoryTable } from "./v2-schema";
 
 export const LEARNED_KEYS = [
@@ -127,7 +127,7 @@ const readUserWideLines = async (
     (row) =>
       // 行は改行で区切って扱うので、改行を含む記憶は写さない
       !row.content.includes("\n") &&
-      !findMinorViolation([row.content]) &&
+      !findV2MinorViolation([row.content]) &&
       (category !== "long" ||
         isAboutUserOnly(row.content, [...names, versionName(row.versionJson)])),
   );
@@ -289,7 +289,7 @@ export const upsertLearnedPreference = async (
   source: "talk" | "meet",
   now: number,
 ): Promise<void> => {
-  if (!value || findMinorViolation([value])) return;
+  if (!value || findV2MinorViolation([value])) return;
   await writeRow(d1, userId, key, value, source, now, "newer").run();
 };
 
