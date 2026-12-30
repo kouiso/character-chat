@@ -31,6 +31,13 @@ import {
   v2MemoryUseTable,
   v2MessageTable,
   v2R2ObjectReservationTable,
+  v2CharacterPreferenceTable,
+  v2LearnedPreferenceTable,
+  v2PostTable,
+  v2DiaryTable,
+  v2PostSeenTable,
+  v2AnniversaryTable,
+  v2CallScheduleTable,
 } from "./v2-schema";
 
 describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
@@ -68,6 +75,13 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
     v2LoreEntryTable,
     v2ForeshadowTable,
     v2ForeshadowUnlockTable,
+    v2CharacterPreferenceTable,
+    v2LearnedPreferenceTable,
+    v2PostTable,
+    v2DiaryTable,
+    v2PostSeenTable,
+    v2AnniversaryTable,
+    v2CallScheduleTable,
   ];
 
   it("SQL 側にすべての v2_ テーブルが存在する", async () => {
@@ -76,19 +90,23 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
       .all<{ name: string }>();
     expect(results.map((table) => table.name).sort()).toEqual(
       [
+        "v2_anniversary",
         "v2_board_post",
+        "v2_call_schedule",
         "v2_catalog_comment",
         "v2_catalog_like",
         "v2_chapter",
         "v2_character_document",
         "v2_character_document_chunk",
         "v2_character_keep",
+        "v2_character_preference",
         "v2_character_publish",
         "v2_character_voice",
         "v2_chunk",
         "v2_clip",
         "v2_conversation",
         "v2_conversation_tombstone",
+        "v2_diary",
         "v2_follow",
         "v2_foreshadow",
         "v2_foreshadow_unlock",
@@ -99,6 +117,7 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         "v2_group_memory",
         "v2_group_message",
         "v2_image_generation",
+        "v2_learned_preference",
         "v2_ledger",
         "v2_legacy_import",
         "v2_lore_entry",
@@ -110,6 +129,8 @@ describe("v2_ tables: SQL DDL と drizzle 宣言の一致", () => {
         "v2_memory_vector_cleanup",
         "v2_message",
         "v2_message_mark",
+        "v2_post",
+        "v2_post_seen",
         "v2_push_subscription",
         "v2_r2_object_reservation",
         "v2_story",
