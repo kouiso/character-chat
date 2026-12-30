@@ -12,7 +12,7 @@ export type ContextBudget = {
 export const DEFAULT_CONTEXT_BUDGET: Readonly<ContextBudget> = {
   historyCharacters: 12_000,
   historyMessages: 40,
-  currentMessageCharacters: 4_000,
+  currentMessageCharacters: 20_000,
   summaryCharacters: 2_500,
 };
 
