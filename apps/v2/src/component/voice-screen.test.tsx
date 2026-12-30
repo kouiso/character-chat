@@ -131,6 +131,15 @@ describe("声の画面", () => {
     );
   });
 
+  it("まだ声を決めていない時: はじめの声を選んで戻ろうとすると、確かめる", async () => {
+    route = async () => json(undecided);
+    const { onBack } = renderScreen();
+    fireEvent.click(await screen.findByRole("radio", { name: "落ち着いた" }));
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    expect(screen.getByRole("alertdialog", { name: "保存せずに閉じますか？" })).toBeTruthy();
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
   it("読み込めなかった時: 文ともう一度で読み直す", async () => {
     let fail = true;
     route = async () => (fail ? json({ error: "not_found" }, 404) : json(decided));

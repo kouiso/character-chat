@@ -95,6 +95,7 @@ export const useVoiceEditor = (characterId: string, greeting: string | null | un
         if (!alive) return;
         setSaved(stored);
         setChoice(choiceOf(stored));
+        setTypePicked(false);
         setLoad("ready");
       },
       () => {
@@ -214,7 +215,11 @@ export const useVoiceEditor = (characterId: string, greeting: string | null | un
     preview,
     save,
     undo,
-    dirty: choice !== null && saved !== null && !sameChoice(choice, choiceOf(saved)),
+    // 決めていない間は、はじめの声と同じ声を押しただけでも、保存していない選択になる。
+    dirty:
+      choice !== null &&
+      saved !== null &&
+      (!sameChoice(choice, choiceOf(saved)) || (typePicked && !saved.isDecided)),
     reload: () => {
       setLoad("loading");
       setLoadKey((key) => key + 1);
