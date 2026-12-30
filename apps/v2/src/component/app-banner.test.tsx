@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { beginReply } from "../lib/reply-activity";
 import { renderAt } from "../test/render-at";
 
+import { HomeScreen } from "./home-screen";
 import { AppBanner, InstallNotice, needsInstall, UPDATE_TIMEOUT_MS } from "./app-banner";
 
 afterEach(() => {
@@ -123,5 +124,13 @@ describe("追加の案内", () => {
     cleanup();
     render(<InstallNotice />);
     expect(screen.queryByRole("note")).toBeNull();
+  });
+});
+
+describe("ホームの追加の案内", () => {
+  it("ホームの中に出る", async () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone)" });
+    await renderAt(<HomeScreen hero={undefined} continuations={[]} />, "/", ["/history"]);
+    expect(await screen.findByRole("note")).toHaveTextContent("通知を受け取るには");
   });
 });

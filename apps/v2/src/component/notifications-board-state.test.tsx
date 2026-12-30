@@ -7,7 +7,7 @@ import { beginReply } from "../lib/reply-activity";
 import { describeBoard } from "../test/board";
 import { renderAt } from "../test/render-at";
 
-import { AppBanner, InstallNotice } from "./app-banner";
+import { AppBanner } from "./app-banner";
 import { AppTabBar } from "./app-tab-bar";
 import { HomeScreen } from "./home-screen";
 import { MyScreen, type MyCharacter } from "./my-screen";
@@ -200,7 +200,6 @@ describeBoard("Notifications", {
               },
             ]}
           />
-          <InstallNotice />
           <AppTabBar />
         </>,
         "/",

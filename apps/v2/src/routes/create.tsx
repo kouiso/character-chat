@@ -119,7 +119,7 @@ const OwnCharacters = ({ characters }: { characters: CharacterListItem[] }) => (
             </span>
           </Link>
           <Link
-            to="/characters/$id"
+            to="/characters/$id/edit"
             params={{ id: character.id }}
             aria-label={`${character.name}を編集`}
             className="v2-make-row-action"
