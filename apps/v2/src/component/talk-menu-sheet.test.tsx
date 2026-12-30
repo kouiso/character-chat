@@ -48,7 +48,7 @@ const openRow = async (name: RegExp) => {
   fireEvent.click(row);
 };
 const save = () => fireEvent.click(screen.getByRole("button", { name: "保存" }));
-const relationInput = () => screen.getByRole("textbox", { name: "関係を書く" });
+const relationInput = () => screen.getByRole("textbox", { name: "ふたりの関係を書く" });
 const type = (element: HTMLElement, value: string) =>
   fireEvent.change(element, { target: { value } });
 

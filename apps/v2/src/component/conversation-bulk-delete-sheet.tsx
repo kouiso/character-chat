@@ -28,6 +28,46 @@ const scopeText = (scope: BulkDeleteScope) =>
         ],
       };
 
+const STORAGE_KEY = "v2:bulk-delete-failed";
+
+const readStore = (): Record<string, string> => {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  } catch {
+    return {};
+  }
+};
+
+const readFailedIds = (url: string, acrossScopes: boolean): string[] => {
+  const store = readStore();
+  return Object.entries(store)
+    .filter(([, scopeUrl]) => acrossScopes || scopeUrl === url)
+    .map(([id]) => id);
+};
+
+const writeFailedIds = (url: string, attemptedIds: string[], failedIds: string[]): void => {
+  try {
+    const store = readStore();
+    const originalUrlById = new Map(Object.entries(store));
+    for (const id of attemptedIds) delete store[id];
+    for (const id of failedIds) {
+      store[id] = originalUrlById.get(id) ?? url;
+    }
+    if (Object.keys(store).length === 0) sessionStorage.removeItem(STORAGE_KEY);
+    else sessionStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // 保存できなくても、開いているシートの中では今回の id でやり直せる。
+  }
+};
+
 export const ConversationBulkDeleteSheet = ({
   scope,
   onDone,
@@ -38,8 +78,13 @@ export const ConversationBulkDeleteSheet = ({
   onClose: () => void;
 }) => {
   const { url, title, body } = scopeText(scope);
-  // 行が先に消えた会話はサーバの一覧に出ないので、残った id を持ち回る
+  // 行が先に消えた会話はサーバの一覧に出ないので、シートを閉じても id を残す
   const remaining = useRef<string[]>([]);
+  const loaded = useRef(false);
+  if (!loaded.current) {
+    remaining.current = readFailedIds(url, scope.kind === "all");
+    loaded.current = true;
+  }
 
   return (
     <DeleteConfirmSheet
@@ -48,7 +93,9 @@ export const ConversationBulkDeleteSheet = ({
       confirmLabel="すべて削除する"
       failure={{ message: "会話を削除できませんでした。", note: "会話は残っています。" }}
       onConfirm={async () => {
-        remaining.current = await deleteConversations(url, remaining.current);
+        const attemptedIds = remaining.current;
+        remaining.current = await deleteConversations(url, attemptedIds);
+        writeFailedIds(url, attemptedIds, remaining.current);
         const count = remaining.current.length;
         if (count === 0) return;
         return {
