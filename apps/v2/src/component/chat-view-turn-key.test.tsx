@@ -135,7 +135,7 @@ const removeFirstImage = async () => {
   });
   fireEvent.click(
     within(screen.getByRole("dialog", { name: "メニュー" })).getByRole("button", {
-      name: "閉じる",
+      name: "メニューを閉じる",
     }),
   );
   await openUserActions();
