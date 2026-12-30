@@ -31,7 +31,7 @@ const visibleCharacter = (id: unknown, userId: unknown) => {
 
 // 公開の前に中身を見る時の読み出し
 const characterFields = (id: unknown) => {
-  const c = state.characters.get(id as string);
+  const c = state.characters.get(String(id));
   if (!c) return null;
   return {
     name: c.name,

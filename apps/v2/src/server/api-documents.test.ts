@@ -16,7 +16,7 @@ import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/loca
 
 import { LOCAL_USER_ID } from "./identity";
 
-const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
+const platform = vi.hoisted((): { env: Record<string, unknown> } => ({ env: {} }));
 
 vi.mock("./platform", () => ({ getPlatform: async () => platform }));
 

@@ -14,6 +14,7 @@ import {
 } from "@v2/db";
 import { emptyLedger } from "@v2/prompt";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
@@ -239,7 +240,9 @@ describe("memories API", () => {
       content: "直す前",
       kind: "preference",
     });
-    const { memory } = (await created.json()) as { memory: { id: string; revision: number } };
+    const { memory } = z
+      .object({ memory: z.object({ id: z.string(), revision: z.number() }) })
+      .parse(await created.json());
 
     // expectedRevision が要る（無し・違う値は 422 / 409）
     expect((await call("PATCH", { memoryId: memory.id, content: "x" })).status).toBe(422);
