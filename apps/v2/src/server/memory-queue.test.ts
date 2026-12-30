@@ -300,6 +300,66 @@ describe("memory queue publisher", () => {
     }
   });
 
+  it("好みの保存が失敗しても記憶の配送は ack される", async () => {
+    const id = crypto.randomUUID();
+    await local.db.batch([
+      local.db.insert(v2MessageTable).values({
+        id,
+        conversationId,
+        turn: 90,
+        role: "user",
+        content: "俺のことはユウって呼んで。",
+        createdAt: now,
+      }),
+      local.db.insert(v2MemoryJobTable).values({
+        id,
+        sourceMessageId: id,
+        sourceTurn: 90,
+        conversationId,
+        userId,
+        characterId,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ]);
+    const ack = vi.fn();
+    const retry = vi.fn();
+    // 好みの表だけを一時的に無くして、覚える側の書き込みを失敗させる
+    await local.d1.exec("ALTER TABLE v2_learned_preference RENAME TO v2_learned_preference_off");
+    try {
+      await consumeMemoryJobs(
+        {
+          queue: "local-memory",
+          ackAll: vi.fn(),
+          retryAll: vi.fn(),
+          metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+          messages: [
+            {
+              id: "preference-failure",
+              timestamp: new Date(),
+              body: { jobId: id },
+              attempts: 1,
+              ack,
+              retry,
+            },
+          ],
+        },
+        {
+          DB: local.d1,
+          APP_ENV: "test",
+          V2_FAKE_MODEL: "1",
+          V2_MODEL: "unused",
+          OPENROUTER_API_KEY: "",
+          V2_RAG_ENABLED: "0",
+        },
+      );
+    } finally {
+      await local.d1.exec("ALTER TABLE v2_learned_preference_off RENAME TO v2_learned_preference");
+    }
+    expect(ack).toHaveBeenCalledOnce();
+    expect(retry).not.toHaveBeenCalled();
+  });
+
   it("覚える種類が空の版ではモデルを 1 回も呼ばず、記憶 0 件で仕事を完了にする", async () => {
     const content = characterContentSchema.parse({
       name: "無記憶役",

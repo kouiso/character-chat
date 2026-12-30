@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { dismissToast } from "../lib/toast";
 import { failed, pending, stubApi, type Routes } from "../test/api-stub";
@@ -163,4 +163,27 @@ describeBoard("LearnedPrefs", {
       await screen.findByRole("button", { name: "もう一度" });
     },
   },
+});
+
+describe("書き換えのシート", () => {
+  it("前の値が上限より長い時は「元に戻す」を出さない", async () => {
+    await ready([["PATCH /api/preferences", {}]], {
+      ...PREFS,
+      persona: entry("あ".repeat(501), "manual"),
+    });
+    click("あなたの人物像を書き換える");
+    type("あなたの人物像", "会社員");
+    click("保存");
+    await screen.findByText("あなたの人物像を書き換えました");
+    expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+  });
+
+  it("保存している間にシートが閉じられても開き直す", async () => {
+    await saveName(pending);
+    const dialog = screen.getByRole("dialog", { name: "呼ばれ方を書き換える" });
+    // Esc の 2 回目は cancel を飛ばして close だけが来る
+    dialog.removeAttribute("open");
+    fireEvent(dialog, new Event("close"));
+    await waitFor(() => expect(dialog).toHaveAttribute("open"));
+  });
 });

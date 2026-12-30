@@ -1,13 +1,15 @@
 // AI がおぼえた好み（v2_learned_preference）の読み書き。人物像の手書きだけは
 // 既にある v2_user_settings.user_persona を正本にして、同じ物を 2 か所へ持たん。
-import { and, eq, inArray, isNull, like } from "drizzle-orm";
+import { and, eq, inArray, like } from "drizzle-orm";
 import { findMinorViolation } from "../../../functions/api/lib/minor-guard";
+import { characterTable } from "../../../src/schema/character";
 
+import { storedCharacterContentSchema } from "./character-version";
 import { assertAdultOnly } from "./character-version-store";
 import { createDb } from "./client";
 import { loadMemoryExtractionPolicy } from "./memory-extraction-store";
-import { sourceOnActiveBranch } from "./memory-scope";
-import { v2ConversationTable, v2MemoryTable } from "./v2-schema";
+import { isAboutUserOnly, userWideMemoryConditions } from "./memory-scope";
+import { characterVersionTable, v2ConversationTable, v2MemoryTable } from "./v2-schema";
 
 export const LEARNED_KEYS = [
   "callName",
@@ -64,25 +66,61 @@ const readUserPersonaText = async (d1: D1Database, userId: string): Promise<stri
   return row?.user_persona ?? "";
 };
 
-// 写した行のうち、元の記憶が今も生きている物だけを返す。消した・直した記憶が好みに残らんため。
-const liveLines = async (d1: D1Database, userId: string, value: string): Promise<string[]> => {
-  const lines = value.split("\n").slice(-TALK_LINE_LIMIT);
-  const found = await createDb(d1)
-    .select({ content: v2MemoryTable.content })
+// 会話が固定した版の名前。版が無い・壊れている会話はキャラ行の名前だけで見る。
+const versionName = (contentJson: string | null): string => {
+  if (!contentJson) return "";
+  try {
+    const parsed = storedCharacterContentSchema.safeParse(JSON.parse(contentJson));
+    return parsed.success ? parsed.data.name : "";
+  } catch {
+    return "";
+  }
+};
+
+type Line = { id: string; content: string };
+
+// 子をまたいで出してよい行だけを返す。記憶を直すと中身が変わるので、読むたびに確かめる。
+const readUserWideLines = async (
+  d1: D1Database,
+  userId: string,
+  by: "id" | "content",
+  keys: string[],
+): Promise<Line[]> => {
+  if (keys.length === 0) return [];
+  const column = by === "id" ? v2MemoryTable.id : v2MemoryTable.content;
+  const rows = await createDb(d1)
+    .select({
+      id: v2MemoryTable.id,
+      content: v2MemoryTable.content,
+      name: characterTable.name,
+      versionJson: characterVersionTable.contentJson,
+    })
     .from(v2MemoryTable)
     .innerJoin(v2ConversationTable, eq(v2ConversationTable.id, v2MemoryTable.conversationId))
-    .where(
-      and(
-        eq(v2ConversationTable.userId, userId),
-        inArray(v2MemoryTable.content, lines),
-        isNull(v2MemoryTable.deletedAt),
-        isNull(v2MemoryTable.supersededBy),
-        sourceOnActiveBranch,
-      ),
-    );
-  const live = new Set(found.map((row) => row.content));
-  return lines.filter((line) => live.has(line));
+    .innerJoin(characterTable, eq(characterTable.id, v2ConversationTable.characterId))
+    .leftJoin(
+      characterVersionTable,
+      eq(characterVersionTable.id, v2ConversationTable.characterVersionId),
+    )
+    .where(and(userWideMemoryConditions(userId), inArray(column, keys)));
+  const lines = rows.filter(
+    (row) =>
+      // 行は改行で区切って扱うので、改行を含む記憶は写さない
+      !row.content.includes("\n") &&
+      !findMinorViolation([row.content]) &&
+      isAboutUserOnly(row.content, [row.name, versionName(row.versionJson)]),
+  );
+  return keys.flatMap((key) => {
+    const line = lines.find((row) => row[by] === key);
+    return line ? [{ id: line.id, content: line.content }] : [];
+  });
 };
+
+const isTalkLineKey = (key: string): boolean => TALK_LINE_KEYS.some(([name]) => name === key);
+
+// 会話から写した欄の value は、記憶の id を改行で並べた物
+const readStoredLines = (d1: D1Database, userId: string, value: string): Promise<Line[]> =>
+  readUserWideLines(d1, userId, "id", value.split("\n").slice(-TALK_LINE_LIMIT));
 
 export const readLearnedPreference = async (
   d1: D1Database,
@@ -102,8 +140,10 @@ export const readLearnedPreference = async (
     .all<Row>();
   for (const row of results) {
     if (!isLearnedKey(row.key)) continue;
-    const fromTalk = row.source === "talk" && TALK_LINE_KEYS.some(([key]) => key === row.key);
-    const value = fromTalk ? (await liveLines(d1, userId, row.value)).join("\n") : row.value;
+    const value =
+      row.source === "talk" && isTalkLineKey(row.key)
+        ? (await readStoredLines(d1, userId, row.value)).map((line) => line.content).join("\n")
+        : row.value;
     if (value) result[row.key] = { value, source: row.source, updatedAt: row.updated_at };
   }
   const written = await readUserPersonaText(d1, userId);
@@ -114,6 +154,20 @@ export const readLearnedPreference = async (
 const deleteRow = (d1: D1Database, userId: string, key: LearnedKey) =>
   d1.prepare('DELETE FROM v2_learned_preference WHERE user_id = ? AND "key" = ?').bind(userId, key);
 
+// overwrite=利用者の書き換え。newer=手で書いた行と、より新しい行を上書きせん。
+// merge=足し合わせた値。遅れて届いた古い記憶も落とさず、日時は大きい方を残す。
+type WriteMode = "overwrite" | "newer" | "merge";
+
+const ON_CONFLICT: Record<WriteMode, string> = {
+  overwrite: "updated_at = excluded.updated_at",
+  newer:
+    "updated_at = excluded.updated_at WHERE v2_learned_preference.source <> 'manual' " +
+    "AND v2_learned_preference.updated_at <= excluded.updated_at",
+  merge:
+    "updated_at = MAX(v2_learned_preference.updated_at, excluded.updated_at) " +
+    "WHERE v2_learned_preference.source <> 'manual'",
+};
+
 const writeRow = (
   d1: D1Database,
   userId: string,
@@ -121,20 +175,20 @@ const writeRow = (
   value: string,
   source: LearnedSource,
   now: number,
-  // 自動で覚える時は、手で書いた行と、より新しい会話の行を上書きせん
-  keepNewer: boolean,
+  mode: WriteMode,
 ) =>
   d1
     .prepare(
       'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
         'VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, "key") DO UPDATE SET ' +
-        "value = excluded.value, source = excluded.source, updated_at = excluded.updated_at" +
-        (keepNewer
-          ? " WHERE v2_learned_preference.source <> 'manual' " +
-            "AND v2_learned_preference.updated_at <= excluded.updated_at"
-          : ""),
+        "value = excluded.value, source = excluded.source, " +
+        ON_CONFLICT[mode],
     )
     .bind(userId, key, value, source, now);
+
+// よく選ぶ札の空の行は「ここより後だけ数える」目印。過去の履歴から札が戻らんため。
+const likedTagsMarker = (d1: D1Database, userId: string, now: number) =>
+  writeRow(d1, userId, "likedTags", "", "meet", now, "overwrite");
 
 const setUserPersonaText = (d1: D1Database, userId: string, value: string | null, now: number) =>
   d1
@@ -146,6 +200,29 @@ const insertSettingsRow = (d1: D1Database, userId: string, now: number) =>
     .prepare("INSERT OR IGNORE INTO v2_user_settings (user_id, updated_at) VALUES (?, ?)")
     .bind(userId, now);
 
+const userRowStatement = async (
+  d1: D1Database,
+  userId: string,
+  key: LearnedKey,
+  value: string,
+  source: LearnedSource,
+  now: number,
+) => {
+  if (!value) {
+    return key === "likedTags" ? likedTagsMarker(d1, userId, now) : deleteRow(d1, userId, key);
+  }
+  // 手書きの人物像は user_persona が持つ
+  if (key === "persona" && source === "manual") return deleteRow(d1, userId, key);
+  if (source !== "talk" || !isTalkLineKey(key)) {
+    return writeRow(d1, userId, key, value, source, now, "overwrite");
+  }
+  // 「元に戻す」で届くのは文なので、元の記憶の id に引き直す
+  const lines = await readUserWideLines(d1, userId, "content", value.split("\n"));
+  return lines.length === 0
+    ? deleteRow(d1, userId, key)
+    : writeRow(d1, userId, key, lines.map((line) => line.id).join("\n"), source, now, "overwrite");
+};
+
 // 利用者の書き換え。空は行を消す。source は「元に戻す」で前の出どころへ戻すために受ける。
 export const saveLearnedPreference = async (
   d1: D1Database,
@@ -156,16 +233,12 @@ export const saveLearnedPreference = async (
   now: number,
 ): Promise<void> => {
   assertAdultOnly([value]);
-  const written = key === "persona" && source === "manual";
-  const statements = [
-    !value || written
-      ? deleteRow(d1, userId, key)
-      : writeRow(d1, userId, key, value, source, now, false),
-  ];
+  const statements = [await userRowStatement(d1, userId, key, value, source, now)];
   if (key === "persona") {
+    const written = source === "manual" && value ? value : null;
     statements.push(
       insertSettingsRow(d1, userId, now),
-      setUserPersonaText(d1, userId, written && value ? value : null, now),
+      setUserPersonaText(d1, userId, written, now),
     );
   }
   await d1.batch(statements);
@@ -181,7 +254,7 @@ export const upsertLearnedPreference = async (
   now: number,
 ): Promise<void> => {
   if (!value || findMinorViolation([value])) return;
-  await writeRow(d1, userId, key, value, source, now, true).run();
+  await writeRow(d1, userId, key, value, source, now, "newer").run();
 };
 
 // 会話と記憶は消さん
@@ -192,18 +265,25 @@ export const resetLearnedPreference = async (
 ): Promise<void> => {
   await d1.batch([
     d1.prepare("DELETE FROM v2_learned_preference WHERE user_id = ?").bind(userId),
+    likedTagsMarker(d1, userId, now),
     setUserPersonaText(d1, userId, null, now),
   ]);
 };
 
-// 名乗りがはっきりした形だけを拾う。曖昧な言い方から呼び名を作らん。
+// 名乗って頼む形だけを拾う。「と呼んで」は「ちゃんと」「もっと」と紛れるので「」つきだけ。
+// 「呼んで」の後ろも頼みの終わり方だけにして、打ち消しや思い出話を拾わん。
 const CALL_NAME_PATTERN =
-  /(?:(?:私|僕|俺|わたし|ぼく|おれ|自分)のことは|呼び方は)[、\s]*「?([^\s「」、。！？!?]+?)」?(?:って|と)(?:呼んで|よんで)/;
+  /(?:(?:私|僕|俺|わたし|ぼく|おれ|自分)のことは|呼び方は)[、\s]*(?:「([^「」\n]+?)」(?:って|と)|([^\s「」、。！？!?]+?)って)(?:呼んで|よんで)(?=(?:ください|下さい|ほしい|欲しい)?(?:です)?[ねよな]{0,2}(?:$|[、。！？!?\s」…♪]))/;
 
-const mergeLines = (current: string[], fresh: string[]): string => {
-  const lines = [...new Set([...current, ...fresh])].slice(-TALK_LINE_LIMIT);
-  while (lines.join("\n").length > LEARNED_TEXT_MAX_CHARS) lines.shift();
-  return lines.join("\n");
+// 新しい行を後ろに足し、上限を超えた分は前から落とす
+const mergeLines = (current: Line[], fresh: Line[]): Line[] => {
+  const byContent = new Map<string, Line>();
+  for (const line of [...current, ...fresh]) byContent.set(line.content, line);
+  const lines = [...byContent.values()].slice(-TALK_LINE_LIMIT);
+  while (lines.map((line) => line.content).join("\n").length > LEARNED_TEXT_MAX_CHARS) {
+    lines.shift();
+  }
+  return lines;
 };
 
 type TalkJob = {
@@ -215,7 +295,8 @@ type TalkJob = {
 };
 
 const learnCallName = async (d1: D1Database, job: TalkJob): Promise<void> => {
-  const callName = CALL_NAME_PATTERN.exec(job.content)?.[1];
+  const match = CALL_NAME_PATTERN.exec(job.content);
+  const callName = match?.[1] ?? match?.[2];
   if (!callName || [...callName].length > CALL_NAME_MAX_CHARS) return;
   await upsertLearnedPreference(d1, job.userId, "callName", callName, "talk", job.createdAt);
 };
@@ -223,20 +304,27 @@ const learnCallName = async (d1: D1Database, job: TalkJob): Promise<void> => {
 // 抽出が残した記憶を、区分ごとに人物像とおすすめの場面へ写す
 const copyMemoryLines = async (d1: D1Database, job: TalkJob): Promise<void> => {
   const memories = await createDb(d1)
-    .select({ content: v2MemoryTable.content, category: v2MemoryTable.category })
+    .select({ id: v2MemoryTable.id, category: v2MemoryTable.category })
     .from(v2MemoryTable)
-    .where(and(like(v2MemoryTable.id, `${job.id}:%`), isNull(v2MemoryTable.deletedAt)));
-  const current = await readLearnedPreference(d1, job.userId);
+    .where(like(v2MemoryTable.id, `${job.id}:%`));
+  const { results } = await d1
+    .prepare('SELECT "key", value, source FROM v2_learned_preference WHERE user_id = ?')
+    .bind(job.userId)
+    .all<Row>();
+  const written = await readUserPersonaText(d1, job.userId);
   for (const [key, category] of TALK_LINE_KEYS) {
-    // 行は改行で区切って持つので、改行を含む記憶は写さない
-    const fresh = memories
-      .filter((memory) => memory.category === category && !memory.content.includes("\n"))
-      .map((memory) => memory.content)
-      .filter((content) => !findMinorViolation([content]));
-    const entry = current[key];
-    if (fresh.length === 0 || entry?.source === "manual") continue;
-    const merged = mergeLines(entry?.value.split("\n") ?? [], fresh);
-    await upsertLearnedPreference(d1, job.userId, key, merged, "talk", job.createdAt);
+    const row = results.find((entry) => entry.key === key);
+    if (row?.source === "manual" || (key === "persona" && written)) continue;
+    const ids = memories
+      .filter((memory) => memory.category === category)
+      .map((memory) => memory.id);
+    const fresh = await readUserWideLines(d1, job.userId, "id", ids);
+    if (fresh.length === 0) continue;
+    const current = row ? await readStoredLines(d1, job.userId, row.value) : [];
+    const value = mergeLines(current, fresh)
+      .map((line) => line.id)
+      .join("\n");
+    await writeRow(d1, job.userId, key, value, "talk", job.createdAt, "merge").run();
   }
 };
 
@@ -250,18 +338,25 @@ export const learnPreferenceFromTalk = async (d1: D1Database, job: TalkJob): Pro
 };
 
 // 話した子・とっておいた子に多い札を「よく選ぶ札」にする。
-export const refreshLikedTags = async (
-  d1: D1Database,
-  userId: string,
-  now: number,
-): Promise<void> => {
+// meet の行の updated_at は「この時より後だけ数える」日時で、数え直しでは進めん。
+export const refreshLikedTags = async (d1: D1Database, userId: string): Promise<void> => {
+  const marker = await d1
+    .prepare(
+      "SELECT source, updated_at FROM v2_learned_preference " +
+        "WHERE user_id = ? AND \"key\" = 'likedTags'",
+    )
+    .bind(userId)
+    .first<{ source: LearnedSource; updated_at: number }>();
+  if (marker?.source === "manual") return;
+  const since = marker?.updated_at ?? 0;
   const { results } = await d1
     .prepare(
       "SELECT tags FROM character WHERE id IN " +
-        "(SELECT character_id FROM v2_character_keep WHERE user_id = ?) " +
-        "OR id IN (SELECT character_id FROM v2_conversation WHERE user_id = ?)",
+        "(SELECT character_id FROM v2_character_keep WHERE user_id = ? AND kept_at > ?) " +
+        "OR id IN " +
+        "(SELECT character_id FROM v2_conversation WHERE user_id = ? AND updated_at > ?)",
     )
-    .bind(userId, userId)
+    .bind(userId, since, userId, since)
     .all<{ tags: string | null }>();
   // tags は JSON の文字列。語の有無だけを数えるので解かずに探す
   const top = MEET_TAG_CHOICES.map((tag) => ({
@@ -275,13 +370,14 @@ export const refreshLikedTags = async (
   if (top.length === 0) {
     await d1
       .prepare(
-        "DELETE FROM v2_learned_preference WHERE user_id = ? AND \"key\" = 'likedTags' AND source = 'meet'",
+        "UPDATE v2_learned_preference SET value = '' " +
+          "WHERE user_id = ? AND \"key\" = 'likedTags' AND source = 'meet'",
       )
       .bind(userId)
       .run();
     return;
   }
-  await upsertLearnedPreference(d1, userId, "likedTags", top.join("・"), "meet", now);
+  await writeRow(d1, userId, "likedTags", top.join("・"), "meet", since, "newer").run();
 };
 
 // 指示文へ足すのは呼ばれ方と人物像だけ

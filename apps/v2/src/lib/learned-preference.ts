@@ -5,7 +5,7 @@ import type { LearnedKey, LearnedPreference } from "@v2/db";
 
 export type { LearnedEntry, LearnedKey, LearnedPreference } from "@v2/db";
 
-export const LEARNED_MAX_CHARS = { callName: 10, text: 500 } as const;
+export const learnedMaxChars = (key: LearnedKey): number => (key === "callName" ? 10 : 500);
 
 const entrySchema = z
   .object({

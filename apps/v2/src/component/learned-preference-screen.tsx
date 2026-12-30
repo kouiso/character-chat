@@ -6,6 +6,7 @@ import { dayLabel } from "../lib/day-label";
 import {
   EMPTY_PREFERENCE,
   fetchPreference,
+  learnedMaxChars,
   patchPreference,
   resetPreference,
   type LearnedEntry,
@@ -317,9 +318,11 @@ const usePreference = () => {
 
   const saved = (key: LearnedKey, before: LearnedEntry | null, value: string) => {
     replace(key, value ? { value, source: "manual", updatedAt: Date.now() } : null);
+    // 上限より長い前の値は保存の口が受けんので、「元に戻す」を出さん
+    const restorable = !before || [...before.value].length <= learnedMaxChars(key);
     showToast({
       text: `${PREFERENCE_NAMES[key]}を書き換えました`,
-      action: { label: "元に戻す", run: () => void undo(key, before) },
+      action: restorable ? { label: "元に戻す", run: () => void undo(key, before) } : undefined,
     });
   };
 

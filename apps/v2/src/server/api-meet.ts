@@ -51,8 +51,9 @@ const parseTags = (raw: string | null): string[] => {
   }
 };
 
-// 会える子 = local・移行元名義・公式。並びは板どおり「公式の子 → つくった子」
+// 会える子 = local・移行元名義・公式。元の並びは板どおり「公式の子 → つくった子」
 // （MeetList は公式カードが先、つくった子の札つきカードが後に並ぶ）。
+// おぼえた好みの札があれば、その上で orderByLearnedTags が並べ替える。
 export const listMeetCharacters = async (
   db: D1Database,
   userId: string = LOCAL_USER_ID,
@@ -114,7 +115,7 @@ const orderByLearnedTags = async (
 
 const tryRefreshLikedTags = async (db: D1Database): Promise<void> => {
   try {
-    await refreshLikedTags(db, LOCAL_USER_ID, Date.now());
+    await refreshLikedTags(db, LOCAL_USER_ID);
   } catch (error) {
     // とっておくの印は付いているので、集計の失敗では応答を落とさん
     reportFailure(

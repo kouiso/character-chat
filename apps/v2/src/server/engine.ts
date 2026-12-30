@@ -4,6 +4,7 @@ import {
   createD1SummaryStore,
   createD1TurnStore,
   createDb,
+  describeError,
   listLoreEntries,
   readConversationMeta,
   matchLoreEntries,
@@ -38,6 +39,7 @@ import { PROMPT_VERSION } from "@v2/prompt";
 import { readCharacter } from "./character-data.server";
 import { fakeModelCandidates } from "./fake-model";
 import { retrieveDocumentChunks } from "./document-rag";
+import { reportFailure } from "./log";
 import { listOwnerIds, LOCAL_USER_ID } from "./identity";
 import { retrieveMemories } from "./memory-rag";
 import { memoryVectorReady } from "./memory-vector";
@@ -288,8 +290,12 @@ const readPersonaBlock = async (database: D1Database | undefined): Promise<strin
   if (database) {
     try {
       return await readLearnedForPrompt(database, LOCAL_USER_ID);
-    } catch {
+    } catch (error) {
       // 下の手書きの人物像へ倒す
+      reportFailure(
+        {},
+        { event: "preference_read_failed", level: "warn", reason: describeError(error) },
+      );
     }
   }
   return readUserPersonaForPrompt(database, LOCAL_USER_ID);

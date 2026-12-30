@@ -253,7 +253,7 @@ const tryLearnPreference = async (
 ): Promise<void> => {
   try {
     await learnPreferenceFromTalk(env.DB, source);
-    await refreshLikedTags(env.DB, source.userId, Date.now());
+    await refreshLikedTags(env.DB, source.userId);
   } catch (error) {
     reportFailure(env, {
       event: "preference_learn_failed",

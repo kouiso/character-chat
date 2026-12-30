@@ -1,0 +1,76 @@
+// /api/preferences の入力の上限・18歳未満の確認・最初に戻すを実 D1 で見る。
+// @vitest-environment node
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  FRESH_LOCAL_D1_TIMEOUT_MS,
+  openLocalD1,
+  type LocalD1,
+} from "../../../../packages/db/src/test/local-d1";
+
+const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
+vi.mock("./platform", () => ({ getPlatform: async () => platform }));
+
+const { handlePreferenceReadRequest, handlePreferenceResetRequest, handlePreferenceWriteRequest } =
+  await import("./api-learned-preference");
+
+let local: LocalD1;
+
+beforeAll(async () => {
+  local = await openLocalD1();
+  platform.env = { DB: local.d1 };
+}, FRESH_LOCAL_D1_TIMEOUT_MS);
+
+beforeEach(async () => {
+  await handlePreferenceResetRequest();
+});
+
+afterAll(async () => {
+  await handlePreferenceResetRequest();
+  await local?.dispose();
+});
+
+const patch = (body: unknown) =>
+  handlePreferenceWriteRequest(
+    new Request("https://x/api/preferences", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+const read = async () => (await handlePreferenceReadRequest()).json();
+const EMPTY = {
+  callName: null,
+  persona: null,
+  likedTags: null,
+  avoidedTags: null,
+  scenes: null,
+  voice: null,
+};
+
+describe("/api/preferences", () => {
+  it.each([
+    { key: "callName", length: 10, status: 200 },
+    { key: "callName", length: 11, status: 400 },
+    { key: "persona", length: 500, status: 200 },
+    { key: "persona", length: 501, status: 400 },
+  ])("$key は $length 文字で $status", async ({ key, length, status }) => {
+    expect((await patch({ key, value: "あ".repeat(length) })).status).toBe(status);
+  });
+
+  it("知らない key は 400", async () => {
+    expect((await patch({ key: "unknown", value: "a" })).status).toBe(400);
+  });
+
+  it("18 歳未満を思わせる文は 422 で残らん", async () => {
+    expect((await patch({ key: "persona", value: "17歳" })).status).toBe(422);
+    await expect(read()).resolves.toEqual(EMPTY);
+  });
+
+  it("DELETE の後の GET は空", async () => {
+    await patch({ key: "callName", value: "ユウ" });
+    await patch({ key: "persona", value: "会社員" });
+    expect((await handlePreferenceResetRequest()).status).toBe(200);
+    await expect(read()).resolves.toEqual(EMPTY);
+  });
+});

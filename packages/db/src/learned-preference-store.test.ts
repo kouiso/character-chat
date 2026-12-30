@@ -70,6 +70,24 @@ describe("おぼえた好みの読み書き", () => {
     });
   };
 
+  const addMemory = (id: string, content: string, category = "long") =>
+    run(
+      "INSERT INTO v2_memory (id, conversation_id, kind, content, category, created_at) " +
+        "VALUES (?, 'c1', 'fact', ?, ?, 1)",
+      id,
+      content,
+      category,
+    );
+  const learn = (id: string, content: string, createdAt: number) =>
+    learnPreferenceFromTalk(local.d1, {
+      id,
+      userId: "u1",
+      conversationId: "c1",
+      content,
+      createdAt,
+    });
+  const persona = async () => (await readLearnedPreference(local.d1, "u1")).persona?.value;
+
   afterAll(async () => {
     await local?.dispose();
     if (persistRoot) await rm(persistRoot, { recursive: true, force: true });
@@ -126,7 +144,82 @@ describe("おぼえた好みの読み書き", () => {
 
   it("話した子の札をよく選ぶ札にする", async () => {
     await addConversation();
-    await refreshLikedTags(local.d1, "u1", 5);
+    await refreshLikedTags(local.d1, "u1");
+    expect((await readLearnedPreference(local.d1, "u1")).likedTags?.value).toBe("再会・甘々");
+  });
+
+  it("相手の名前や二人称がある記憶は、子をまたぐ人物像に入れない", async () => {
+    await addConversation();
+    await addMemory("j1:0", "見本の料理が好き");
+    await addMemory("j1:1", "あなたの声が好き");
+    await addMemory("j1:2", "会社員です");
+    await learn("j1", "会社員です", 10);
+    await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBe("会社員です");
+  });
+
+  it("記憶を直すと人物像も直った文になり、相手の話に直すと外れる", async () => {
+    await addConversation();
+    await addMemory("j1:0", "会社員です");
+    await learn("j1", "会社員です", 10);
+    await run("UPDATE v2_memory SET content = '看護師です' WHERE id = 'j1:0'");
+    await expect(persona()).resolves.toBe("看護師です");
+    await run("UPDATE v2_memory SET content = 'お前の話' WHERE id = 'j1:0'");
+    await expect(persona()).resolves.toBeUndefined();
+  });
+
+  it("遅れて届いた古い発言の記憶も足し、日時は大きい方を残す", async () => {
+    await addConversation();
+    await addMemory("j2:0", "朝が弱い");
+    await learn("j2", "朝が弱い", 20);
+    await addMemory("j1:0", "会社員です");
+    await learn("j1", "会社員です", 10);
+    const { persona: entry } = await readLearnedPreference(local.d1, "u1");
+    expect(entry).toEqual({ value: "朝が弱い\n会社員です", source: "talk", updatedAt: 20 });
+  });
+
+  it("「元に戻す」で会話の人物像を戻しても、記憶とのつながりが残る", async () => {
+    await addConversation();
+    await addMemory("j1:0", "会社員です");
+    await learn("j1", "会社員です", 10);
+    await saveLearnedPreference(local.d1, "u1", "persona", "手で書いた。", "manual", 20);
+    await saveLearnedPreference(local.d1, "u1", "persona", "会社員です", "talk", 30);
+    await expect(persona()).resolves.toBe("会社員です");
+    await run("UPDATE v2_memory SET deleted_at = 40 WHERE id = 'j1:0'");
+    await expect(persona()).resolves.toBeUndefined();
+  });
+
+  it.each([
+    "俺のことはちゃんと呼んで",
+    "俺のことはもっと呼んで",
+    "俺のことはユウと呼んで",
+    "俺のことはユウって呼んでほしくない",
+    "俺のことはおっさんって呼んでたよね",
+  ])("呼び名にしない: %s", async (content) => {
+    await learn("none", content, 10);
+    expect((await readLearnedPreference(local.d1, "u1")).callName).toBeNull();
+  });
+
+  it.each([
+    "俺のことはユウって呼んで。",
+    "俺のことはユウって呼んでね",
+    "俺のことはユウって呼んでください",
+    "俺のことは「ユウ」と呼んでほしい",
+  ])("呼び名にする: %s", async (content) => {
+    await learn("none", content, 10);
+    expect((await readLearnedPreference(local.d1, "u1")).callName?.value).toBe("ユウ");
+  });
+
+  it.each(["最初に戻した", "札を全部外した"])("%s後は、前の履歴から札が戻らない", async (how) => {
+    await addConversation();
+    await refreshLikedTags(local.d1, "u1");
+    if (how === "最初に戻した") await resetLearnedPreference(local.d1, "u1", 100);
+    else await saveLearnedPreference(local.d1, "u1", "likedTags", "", "manual", 100);
+    await refreshLikedTags(local.d1, "u1");
+    expect((await readLearnedPreference(local.d1, "u1")).likedTags).toBeNull();
+    // 後でまた話した分は数える
+    await run("UPDATE v2_conversation SET updated_at = 200 WHERE id = 'c1'");
+    await refreshLikedTags(local.d1, "u1");
+    await refreshLikedTags(local.d1, "u1");
     expect((await readLearnedPreference(local.d1, "u1")).likedTags?.value).toBe("再会・甘々");
   });
 });

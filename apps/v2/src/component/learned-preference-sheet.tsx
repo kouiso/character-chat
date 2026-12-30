@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import {
-  LEARNED_MAX_CHARS,
+  learnedMaxChars,
   patchPreference,
   PreferenceRejectedError,
   type LearnedKey,
@@ -37,9 +37,6 @@ const FIELDS: Record<LearnedKey, { kind: "line" | "multiline" | "chips"; notes: 
 };
 
 const TAG_CHOICES = ["再会", "甘々", "初対面", "職場", "年上", "強気", "そっけない"];
-
-const maxChars = (field: LearnedKey) =>
-  field === "callName" ? LEARNED_MAX_CHARS.callName : LEARNED_MAX_CHARS.text;
 
 const splitTags = (value: string) => value.split("・").filter(Boolean);
 
@@ -105,7 +102,7 @@ const FieldInput = ({
     return <TagChips label={name} initial={initial} value={value} onChange={onChange} />;
   }
   const count = [...value.trim()].length;
-  const max = maxChars(field);
+  const max = learnedMaxChars(field);
   const props = {
     "aria-label": name,
     className: count > max ? "v2-pref-input over" : "v2-pref-input",
@@ -210,7 +207,7 @@ export const LearnedPreferenceSheet = ({
     skip();
     onSaved(next);
   });
-  const tooLong = [...value.trim()].length > maxChars(field);
+  const tooLong = [...value.trim()].length > learnedMaxChars(field);
 
   const requestClose = () => {
     if (saving) return;
@@ -223,6 +220,14 @@ export const LearnedPreferenceSheet = ({
       ref={ref}
       className="v2-pref-sheet"
       aria-labelledby={titleId}
+      // Esc の 2 回押しは cancel を止めても閉じる事がある（confirm-sheet.tsx と同じ扱い）
+      onClose={(event) => {
+        const dialog = ref.current;
+        // 上に重ねた確かめの close は聞き流す。開き直した後に届く分も同じ
+        if (event.target !== dialog || !dialog.isConnected || dialog.open) return;
+        if (saving || value !== initial) dialog.showModal();
+        requestClose();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         requestClose();

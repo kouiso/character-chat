@@ -656,3 +656,12 @@ describe("返答スタイルの軸の一覧", () => {
     expect([...CHAT_STYLES]).toEqual(["balanced", "prose", "dialogue"]);
   });
 });
+
+describe("userPersona の 18 歳未満の確認", () => {
+  it("思わせる表現は 422 で、何も書かん", async () => {
+    await setUserPersona(local.d1, "local", "会社員", T0);
+    const res = await putSettings({ userPersona: "17歳" });
+    expect(res.status).toBe(422);
+    expect(await readUserPersona(local.d1, "local")).toBe("会社員");
+  });
+});

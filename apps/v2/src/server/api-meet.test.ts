@@ -2,7 +2,12 @@
 // 出会う（板 Meet・MeetList・MeetEmpty）: 会える子の一覧と「とっておく」。
 // 見せる範囲（local・公式・移行元名義）は canAccessCharacter と同じ定義であること、
 // とっておくが他の人に見えんこと、冪等であることを確かめる。
-import { characterTable, ensureLocalUser, v2ConversationTable } from "@v2/db";
+import {
+  characterTable,
+  ensureLocalUser,
+  saveLearnedPreference,
+  v2ConversationTable,
+} from "@v2/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { userTable } from "../../../../src/schema/user";
@@ -117,6 +122,25 @@ describe("出会う", () => {
     const ownIndex = items.findIndex((item) => item.id === ownId);
     expect(officialIndex).toBeGreaterThanOrEqual(0);
     expect(officialIndex).toBeLessThan(ownIndex);
+  });
+
+  it.each([
+    { name: "よく選ぶ札の子は先", liked: "職場", avoided: "", at: "first" },
+    { name: "あまり選ばない札の子は後", liked: "", avoided: "職場", at: "last" },
+    { name: "両方の札を持つ子は後", liked: "年上", avoided: "職場", at: "last" },
+  ])("$name", async ({ liked, avoided, at }) => {
+    const id = crypto.randomUUID();
+    // 元の並びでは中ほどに来る子にして、並べ替えだけで端へ動くことを見る
+    await seedCharacter(local, { id, userId: "local", name: "札の子", tags: ["職場", "年上"] });
+    await saveLearnedPreference(local.d1, "local", "likedTags", liked, "manual", now);
+    await saveLearnedPreference(local.d1, "local", "avoidedTags", avoided, "manual", now);
+    try {
+      const ids = (await listMeetCharacters(local.d1)).map((item) => item.id);
+      expect(ids.indexOf(id)).toBe(at === "first" ? 0 : ids.length - 1);
+    } finally {
+      await local.d1.prepare("DELETE FROM v2_learned_preference").run();
+      await local.d1.prepare("DELETE FROM character WHERE id = ?").bind(id).run();
+    }
   });
 
   it("話したことがある子には最後に話した時刻がつく", async () => {

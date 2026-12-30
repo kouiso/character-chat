@@ -2,6 +2,9 @@
 // 「漏れ」とは、別の利用者・別のキャラ（同名でも）・同じキャラの別会話・同じ会話の
 // 眠った枝の記憶が、指示文・話しかけ・画面に出る事。読み手は memoryReadConditions を
 // 自分の and(...) に足すか、selectScopedMemories から始める。
+// 例外: おぼえた好みの人物像だけは、利用者の中で子をまたいで指示文に入る（板「どの子にも
+// 同じ内容が伝わります」）。同じ読み方をおすすめの場面も使うが、場面は利用者の画面にだけ出る。
+// またいでよいのは userWideMemoryConditions と isAboutUserOnly の両方を通る行だけ。
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 import { v2ConversationTable, v2MemoryTable, v2MessageTable } from "./v2-schema";
@@ -88,3 +91,24 @@ export const selectScopedMemories = (
     .from(v2MemoryTable)
     .innerJoin(v2ConversationTable, eq(v2ConversationTable.id, v2MemoryTable.conversationId))
     .where(and(memoryReadConditions(scope), ...conditions));
+
+// 子をまたぐ読み手の条件。利用者の区切り・論理削除・置き換わり・今の枝は外さん。
+export const userWideMemoryConditions = (userId: string): SQL | undefined => {
+  if (!userId) throw new MemoryScopeError("memoryReadScope の userId が空です");
+  return and(
+    eq(v2ConversationTable.userId, userId),
+    isNull(v2MemoryTable.deletedAt),
+    isNull(v2MemoryTable.supersededBy),
+    sourceOnActiveBranch,
+  );
+};
+
+const SECOND_PERSON =
+  /君|きみ|キミ|お前|おまえ|オマエ|あなた|アナタ|貴方|貴女|あんた|アンタ|てめえ|そなた|おぬし/;
+
+// 利用者自身の事だと言える行か。相手の名前や二人称がある行は、その子との話なので通さん。
+export const isAboutUserOnly = (content: string, characterNames: readonly string[]): boolean =>
+  !SECOND_PERSON.test(content) &&
+  !characterNames
+    .flatMap((name) => [name, ...name.split(/[\s・=＝]+/)])
+    .some((name) => name !== "" && content.includes(name));
