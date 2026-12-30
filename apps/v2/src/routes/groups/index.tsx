@@ -1,5 +1,5 @@
 // パーティモード: グループ一覧＋作成（RIT-216・板 Groups）。2人以上のキャラ選択が要る。
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { createFileRoute, getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 
@@ -17,12 +17,30 @@ const GroupsPage = () => {
   const router = useRouter();
   const navigate = useNavigate();
 
+  // 移る先の読み込み中にブラウザで戻ると、この画面は残ったまま /groups に戻る。
+  // 作り終えた後に戻って来た時は作成画面を閉じる（送信中の表示と無効の「戻る」が残るため）
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  useEffect(
+    () =>
+      router.history.subscribe(() => {
+        const path = router.history.location.pathname.replace(/\/$/, "");
+        if (createdId && path === "/groups") {
+          setMaking(false);
+          setCreatedId(null);
+        }
+      }),
+    [router, createdId],
+  );
+
   if (making) {
     return (
       <GroupCreateScreen
         characters={characters}
         onBack={() => setMaking(false)}
-        onCreated={(id) => void navigate({ to: "/groups/$id", params: { id } })}
+        onCreated={(id) => {
+          setCreatedId(id);
+          void navigate({ to: "/groups/$id", params: { id } });
+        }}
       />
     );
   }
