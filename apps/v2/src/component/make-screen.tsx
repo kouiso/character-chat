@@ -58,12 +58,22 @@ export const BottomBar = ({ children }: { children: React.ReactNode }) => (
   <div className="v2-make-bottom-bar">{children}</div>
 );
 
-export const SubHeader = ({ title, back }: { title: string; back: "/create" }) => (
+export const SubHeader = ({
+  title,
+  back,
+  children,
+}: {
+  title: string;
+  back: "/create" | "/stories";
+  // 右端の操作（「…」など）
+  children?: React.ReactNode;
+}) => (
   <header className="v2-make-head">
     <Link to={back} aria-label="戻る" className="v2-make-icon-button">
       <BackIcon />
     </Link>
     <h1>{title}</h1>
+    {children}
   </header>
 );
 
@@ -89,7 +99,7 @@ const LampIcon = () => (
   </LineIcon>
 );
 
-const AlertIcon = () => (
+export const AlertIcon = () => (
   <LineIcon size={20}>
     <circle cx="12" cy="12" r="8.5" />
     <path d="M12 7.5v5.5" />
@@ -150,15 +160,17 @@ export const SectionHead = ({
 export const EmptyState = ({
   title,
   text,
+  icon = <LampIcon />,
   children,
 }: {
+  icon?: React.ReactNode;
   title: string;
   text: React.ReactNode;
   children?: React.ReactNode;
 }) => (
   <div className="v2-make-empty">
     <span className="v2-make-empty-lamp" aria-hidden="true">
-      <LampIcon />
+      {icon}
     </span>
     <div className="v2-make-empty-title">{title}</div>
     <div className="v2-make-empty-text">{text}</div>
@@ -169,11 +181,15 @@ export const EmptyState = ({
 export const ErrorCard = ({
   message,
   note,
+  retryLabel,
   onRetry,
 }: {
   message: string;
   note?: string;
-  onRetry: () => void;
+  // 同じ画面に「もう一度」が並ぶ時の読み上げの名前
+  retryLabel?: string;
+  // 主ボタンがやり直しを兼ねる時は札にボタンを置かない
+  onRetry?: () => void;
 }) => (
   <div role="alert" className="v2-make-error">
     <div className="v2-make-error-head">
@@ -185,10 +201,17 @@ export const ErrorCard = ({
       </div>
       {note && <div className="v2-make-error-note">{note}</div>}
     </div>
-    <button type="button" className="v2-make-surface-button small" onClick={onRetry}>
-      <RetryIcon />
-      <span>もう一度</span>
-    </button>
+    {onRetry && (
+      <button
+        type="button"
+        className="v2-make-surface-button small"
+        aria-label={retryLabel}
+        onClick={onRetry}
+      >
+        <RetryIcon />
+        <span>もう一度</span>
+      </button>
+    )}
   </div>
 );
 
@@ -237,9 +260,11 @@ const CloseIcon = () => (
 // 6.27 下からのシート。暗幕を押しても閉じる
 export const Sheet = ({
   title,
+  closeLabel = "閉じる",
   onClose,
   children,
 }: {
+  closeLabel?: string;
   title: string;
   onClose: () => void;
   children: React.ReactNode;
@@ -255,7 +280,12 @@ export const Sheet = ({
       <div className="v2-make-sheet-grabber" aria-hidden="true" />
       <div className="v2-make-sheet-head">
         <h2>{title}</h2>
-        <button type="button" aria-label="閉じる" className="v2-make-icon-button" onClick={onClose}>
+        <button
+          type="button"
+          aria-label={closeLabel}
+          className="v2-make-icon-button"
+          onClick={onClose}
+        >
           <CloseIcon />
         </button>
       </div>

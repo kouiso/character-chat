@@ -109,6 +109,10 @@ vi.mock("./platform", () => ({
   getPlatform: vi.fn(async () => ({
     env: {
       DB: {
+        batch: async (statements: { run: () => Promise<unknown> }[]) => {
+          for (const statement of statements) await statement.run();
+          return [];
+        },
         prepare: (sql: string) => ({
           bind: (...args: unknown[]) => ({
             first: async () => firstRow(sql, args),
@@ -201,6 +205,7 @@ describe("api-stories", () => {
     expect(state.chapters.get(a)?.ord).toBe(1);
     expect((await handleChapterReorder(id, post({ ids: [a] }))).status).toBe(400);
     expect((await handleChapterReorder(id, post({ ids: [a, "nope"] }))).status).toBe(400);
+    expect((await handleChapterReorder(id, post({ ids: [a, a] }))).status).toBe(400);
   });
 
   it("ストーリー削除で章も消える", async () => {

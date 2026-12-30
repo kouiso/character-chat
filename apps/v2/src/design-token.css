@@ -201,6 +201,24 @@
   --height-image-home: 420px;
   --height-image-meet: 516px;
 
+  /* ストーリーの画面（#325） */
+  --height-story-cast: 56px;
+  --height-story-textarea: 136px;
+  --height-story-bar: 84px;
+  --space-story-center: 96px;
+  --space-story-read: 6px;
+  --space-story-skel: 10px;
+  --size-story-error-icon: 14px;
+  --height-story-skel-line: 12px;
+  --height-story-skel-title: 16px;
+  --width-story-skel-name: 168px;
+  --width-story-skel-note: 88px;
+  --width-story-skel-label: 32px;
+  --width-story-skel-row: 128px;
+  --width-story-skel-row-long: 152px;
+  --width-story-skel-row-short: 72px;
+  --width-story-skel-section: 120px;
+
   /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
   --icon-size: 24px;
   --icon-stroke: 1.75;
