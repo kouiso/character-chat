@@ -10,7 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-const mocks = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
+const mocks = vi.hoisted((): { env: Record<string, unknown> } => ({ env: {} }));
 
 vi.mock("cloudflare:workers", () => ({ waitUntil: () => undefined }));
 vi.mock("./platform", () => ({ getPlatform: async () => ({ env: mocks.env }) }));
@@ -145,9 +145,14 @@ describe("handleCreateGroup", () => {
     expect(await readGroupSetting(local.db, id)).toEqual(setting);
   });
 
-  it("題・場面の上限を超えたら 400", async () => {
-    expect((await post({ title: "あ".repeat(101) })).status).toBe(400);
-    expect((await post({ scene: "あ".repeat(2001) })).status).toBe(400);
+  it.each([
+    ["title", 101, "グループの題は 100 文字までです。"],
+    ["scene", 2001, "場面は 2,000 文字までです。"],
+    ["userRole", 101, "あなたの立場は 100 文字までです。"],
+  ])("%s が %i 文字なら、超過の理由で 400", async (field, length, message) => {
+    const response = await post({ [field]: "あ".repeat(length) });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ message });
   });
 
   it.each(["title", "scene", "userRole"])("%s が 18 歳未満を思わせる時は 422", async (field) => {

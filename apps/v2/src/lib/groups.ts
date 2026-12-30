@@ -26,7 +26,8 @@ export const createGroup = async (input: {
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
     const message = body?.message ?? "場を作成できませんでした。";
-    throw res.status === 422 ? new GroupRejectedError(message) : new Error(message);
+    const rejected = res.status === 422 || res.status === 404;
+    throw rejected ? new GroupRejectedError(message) : new Error(message);
   }
   return await res.json();
 };

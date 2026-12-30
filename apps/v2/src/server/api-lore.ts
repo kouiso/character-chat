@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { canAccessCharacter } from "./character-access";
 import { LOCAL_USER_ID } from "./identity";
+import { assertAdultOnly, MinorContentError, minorSaveMessage } from "./minor-guard";
 import { getPlatform } from "./platform";
 
 const json = (status: number, body: Record<string, unknown>): Response =>
@@ -27,6 +28,10 @@ const deleteBodySchema = z.object({
 });
 
 const errorResponse = (error: unknown): Response => {
+  // code は画面が知っている値にそろえる
+  if (error instanceof MinorContentError) {
+    return json(422, { code: "invalid", message: minorSaveMessage(error) });
+  }
   if (error instanceof LoreError) {
     const status = error.code === "invalid" ? 422 : 409;
     return json(status, { code: error.code });
@@ -57,6 +62,7 @@ export const handleLoreCreate = async (
   const inaccessible = await accessibleOr404(env.DB, characterId);
   if (inaccessible) return inaccessible;
   try {
+    assertAdultOnly([parsed.data.keyword, parsed.data.content]);
     const entry = await addLoreEntry(createDb(env.DB), {
       scope: scope(characterId),
       keyword: parsed.data.keyword,
@@ -79,6 +85,7 @@ export const handleLoreUpdate = async (
   const inaccessible = await accessibleOr404(env.DB, characterId);
   if (inaccessible) return inaccessible;
   try {
+    assertAdultOnly([parsed.data.keyword, parsed.data.content]);
     const entry = await updateLoreEntry(createDb(env.DB), {
       scope: scope(characterId),
       id: loreId,

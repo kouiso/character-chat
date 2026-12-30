@@ -1,4 +1,4 @@
-/* グループの画面（板 Groups）。値は design-token.css の変数だけ。 */
+/* グループの画面（板 Groups）。色は design-token.css の変数だけ、寸法は板の実寸。 */
 .v2-group-row {
   min-height: 88px;
 }
@@ -31,6 +31,20 @@
   left: 0;
   top: 0;
   display: flex;
+}
+
+/* 重なった顔の境目が判るように、下の地の色で縁を取る */
+.v2-group-faces .v2-make-face,
+.v2-group-faces .v2-clip-noface {
+  box-shadow:
+    var(--edge-top-press),
+    0 0 0 2px var(--color-ground-mid);
+}
+
+.v2-group-lineup-face .v2-make-face {
+  box-shadow:
+    var(--edge-top-press),
+    0 0 0 2px var(--color-lineup-ring);
 }
 
 .v2-group-faces > span:nth-child(2) {
@@ -91,7 +105,9 @@
   height: 52px;
   border-radius: var(--radius-pill);
   background: var(--gradient-own);
-  box-shadow: var(--edge-top-press);
+  box-shadow:
+    var(--edge-top-own),
+    0 0 0 2px var(--color-lineup-ring);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -153,6 +169,11 @@
   cursor: pointer;
 }
 
+/* 立場が長くても、行の名前は縦に潰さず値の側を省略する */
+.v2-group-role > span:first-child {
+  flex: none;
+}
+
 .v2-group-role-note,
 .v2-group-role-value {
   color: var(--color-text-sub);
@@ -171,6 +192,11 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.v2-group-submit-wrap {
+  display: flex;
+  flex-direction: column;
 }
 
 /* 足りない時も押せて理由を出すので、disabled ではなく見た目だけ下げる */

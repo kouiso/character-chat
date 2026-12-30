@@ -34,7 +34,7 @@ import { readCharacter } from "./character-data.server";
 import { crossOriginError, crossSiteError } from "./cross-origin";
 import { pickNextSpeaker, postUserToGroup, regenerateGroupReply, runGroupTurn } from "./group-turn";
 import { LOCAL_USER_ID } from "./identity";
-import { assertAdultOnly, MinorContentError } from "./minor-guard";
+import { minorSaveMessage, rejectMinorInput } from "./minor-guard";
 import { createProviderLookup, retryProviderLookup } from "./openrouter-lookup";
 import { getPlatform } from "./platform";
 import { SSE_HEADERS } from "./sse";
@@ -49,6 +49,21 @@ const CreateGroupBody = z.object({
   userRole: z.string().max(GROUP_ROLE_MAX).optional(),
   lead: z.enum(GROUP_LEADS).optional(),
 });
+
+// 長すぎる欄がある時に人数の文を返すと、直す所が判らない
+const TOO_LONG_MESSAGES: Record<string, string> = {
+  title: `グループの題は ${GROUP_TITLE_MAX.toLocaleString("ja-JP")} 文字までです。`,
+  scene: `場面は ${GROUP_SCENE_MAX.toLocaleString("ja-JP")} 文字までです。`,
+  userRole: `あなたの立場は ${GROUP_ROLE_MAX.toLocaleString("ja-JP")} 文字までです。`,
+};
+
+const invalidCreateMessage = (error: z.ZodError): string => {
+  const tooLong = error.issues
+    .filter((issue) => issue.code === "too_big")
+    .map((issue) => TOO_LONG_MESSAGES[String(issue.path[0])])
+    .find((message) => message !== undefined);
+  return tooLong ?? "場の作成には2人以上のキャラが要ります。";
+};
 
 const PostMessageBody = z.object({
   // 本文が無い時は、利用者の発言を積まずに返事だけを作る（指名・成り行きで・もう一度）
@@ -77,19 +92,6 @@ const ChooseReplyBody = z.object({
 
 const notFound = () => Response.json({ message: "場が見つかりません。" }, { status: 404 });
 
-const minorRejection = (texts: readonly (string | undefined)[]): Response | null => {
-  try {
-    assertAdultOnly(texts);
-    return null;
-  } catch (error) {
-    if (!(error instanceof MinorContentError)) throw error;
-    return Response.json(
-      { message: `未成年を思わせる表現「${error.matched}」が含まれているため保存できません` },
-      { status: 422 },
-    );
-  }
-};
-
 const loadGroupCharacter = async (characterId: string) => {
   const { ok } = await readCharacter(characterId);
   return ok ? { name: ok.name, systemPrompt: ok.systemPrompt } : null;
@@ -98,11 +100,11 @@ const loadGroupCharacter = async (characterId: string) => {
 export const handleCreateGroup = async (request: Request): Promise<Response> => {
   const parsed = CreateGroupBody.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return Response.json({ message: "場の作成には2人以上のキャラが要ります。" }, { status: 400 });
+    return Response.json({ message: invalidCreateMessage(parsed.error) }, { status: 400 });
   }
   const { title, scene, userRole, lead } = parsed.data;
   // 題・場面・立場は利用者が自由に書けるので、保存する前に確かめる
-  const rejected = minorRejection([title, scene, userRole]);
+  const rejected = rejectMinorInput([title, scene, userRole], minorSaveMessage);
   if (rejected) return rejected;
   const { env } = await getPlatform();
   const db = createDb(env.DB);
@@ -221,7 +223,7 @@ export const handleGroupSetting = async (request: Request, groupId: string): Pro
   if (!parsed.success) {
     return Response.json({ message: "設定を確認してください。" }, { status: 400 });
   }
-  const rejected = minorRejection([parsed.data.userRole]);
+  const rejected = rejectMinorInput([parsed.data.userRole], minorSaveMessage);
   if (rejected) return rejected;
   const { env } = await getPlatform();
   const db = createDb(env.DB);
@@ -337,7 +339,7 @@ const chooseReply = async (request: Request, db: V2Db, groupId: string): Promise
   if (!parsed.success) {
     return Response.json({ message: "返事を確認してください。" }, { status: 400 });
   }
-  const rejected = minorRejection([parsed.data.content]);
+  const rejected = rejectMinorInput([parsed.data.content], minorSaveMessage);
   if (rejected) return rejected;
   const last = (await listGroupHistory(db, groupId)).at(-1);
   if (!last?.speakerCharacterId || last.turn !== parsed.data.turn) {
@@ -368,7 +370,7 @@ const postMessage = async (
   }
   const { content, regenerate, rewindTo, mood } = parsed.data;
   // 保存より前に、断る理由と失敗しうる準備を済ませる。応答が始まれば発言は保存されている
-  const rejected = minorRejection([content]);
+  const rejected = rejectMinorInput([content], minorSaveMessage);
   if (rejected) return rejected;
   if ((await listGroupMembers(db, groupId)).length === 0) {
     return Response.json({ message: "話せる子がいません。" }, { status: 409 });

@@ -219,6 +219,10 @@ const RoleField = ({
         <span className="v2-group-role-value">{summary || "おまかせ"}</span>
         <ChevronIcon />
       </button>
+      {/* 超えたまま閉じても、送れない理由が画面に残るようにする */}
+      {!open && userRole.length > GROUP_ROLE_MAX && (
+        <CharCount label="あなたの立場" count={userRole.length} max={GROUP_ROLE_MAX} />
+      )}
       {open && (
         <GroupRoleSheet
           userRole={userRole}
@@ -249,9 +253,11 @@ const isDirty = (draft: Draft) =>
   draft.userRole !== "" ||
   draft.lead !== "auto";
 
+const isMissing = (draft: Draft) =>
+  draft.characterIds.length < GROUP_MEMBERS_MIN || draft.title.trim() === "";
+
 const isReady = (draft: Draft) =>
-  draft.characterIds.length >= GROUP_MEMBERS_MIN &&
-  draft.title.trim() !== "" &&
+  !isMissing(draft) &&
   draft.title.trim().length <= GROUP_TITLE_MAX &&
   draft.scene.length <= GROUP_SCENE_MAX &&
   draft.userRole.length <= GROUP_ROLE_MAX;
@@ -280,10 +286,10 @@ const useCreateGroup = (onCreated: (id: string) => void) => {
         title: draft.title.trim(),
         userRole: draft.userRole.trim(),
       });
+      // 成功の後は戻さない。移る先の読み込み中にもう一度押すと、同じグループが 2 つできる
       onCreated(id);
     } catch (error) {
       setFailure(error instanceof GroupRejectedError ? { rejected: error.message } : "retry");
-    } finally {
       running.current = false;
       setBusy(false);
     }
@@ -299,11 +305,14 @@ const submitLabel = (busy: boolean, failure: Failure | null) => {
 
 const SubmitArea = ({
   ready,
+  missing,
   attempted,
   busy,
   failure,
 }: {
   ready: boolean;
+  // 人数か題が足りない。ほかの理由で送れない時は、各欄の下の文が理由を言う
+  missing: boolean;
   attempted: boolean;
   busy: boolean;
   failure: Failure | null;
@@ -316,16 +325,18 @@ const SubmitArea = ({
       />
     )}
     <div className="v2-clip-submit">
-      {!ready && !attempted && (
+      {missing && !attempted && (
         <p className="v2-clip-hint center">2 人以上を選んで題を入れると、つくれます。</p>
       )}
-      <button
-        type="submit"
-        className="v2-make-primary v2-group-submit"
-        aria-disabled={!ready || busy}
-      >
-        <span>{submitLabel(busy, failure)}</span>
-      </button>
+      <div role={busy ? "status" : undefined} className="v2-group-submit-wrap">
+        <button
+          type="submit"
+          className="v2-make-primary v2-group-submit"
+          aria-disabled={!ready || busy}
+        >
+          <span>{submitLabel(busy, failure)}</span>
+        </button>
+      </div>
     </div>
   </>
 );
@@ -376,6 +387,7 @@ export const GroupCreateScreen = ({
           type="button"
           aria-label="戻る"
           className="v2-make-icon-button"
+          disabled={busy}
           onClick={leave.back}
         >
           <BackIcon />
@@ -410,7 +422,13 @@ export const GroupCreateScreen = ({
           onUserRole={(userRole) => patch({ userRole })}
           onLead={(lead) => patch({ lead })}
         />
-        <SubmitArea ready={ready} attempted={attempted} busy={busy} failure={failure} />
+        <SubmitArea
+          ready={ready}
+          missing={isMissing(draft)}
+          attempted={attempted}
+          busy={busy}
+          failure={failure}
+        />
       </form>
       {leave.sheet}
     </main>
