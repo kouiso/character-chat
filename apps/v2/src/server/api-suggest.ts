@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { loadHistory } from "./engine";
 import { LOCAL_USER_ID } from "./identity";
+import { MINOR_PROMPT_LINE } from "./minor-guard";
 import { getPlatform } from "./platform";
 import { readChatMode, readSafeMode } from "./user-settings";
 
@@ -28,6 +29,7 @@ const SUGGEST_SYSTEM = [
   "あなたはロールプレイの続きを考える作家。",
   "渡す会話の続きとして、ユーザー（role=user の発話者）が次に言いそうな発話を3つ考え、1行1個だけ返す。",
   "各行は発話文だけ。番号・記号・引用・説明は付けん。各100字以内。場面を進める方向で3つとも違う内容にする。",
+  MINOR_PROMPT_LINE,
 ].join("\n");
 
 // 出力はモデル任せなので行の掃除は広めに受ける（先頭記号・番号・括弧を剥がす）。

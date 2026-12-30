@@ -14,6 +14,7 @@ import { PROMPT_VERSION } from "@v2/prompt";
 
 import { listOwnerIds } from "./identity";
 import { ImageGenerationError } from "./image-generation";
+import { assertAdultOnly } from "./minor-guard";
 
 // Wan 3.0: 720p $0.10/s。5秒で約 $0.50（上流実績 cost も行へ残す）。
 export const VIDEO_MODEL = "alibaba:wan@3.0";
@@ -126,7 +127,7 @@ const buildVideoPrompt = async (
   db: D1Database,
   sourceMessageId: string,
   instruction?: string,
-): Promise<string> => {
+): Promise<{ sourcePrompt: string | undefined; prompt: string }> => {
   const row = await db
     .prepare(
       "SELECT prompt FROM v2_image_generation WHERE message_id = ? ORDER BY created_at DESC LIMIT 1",
@@ -134,7 +135,7 @@ const buildVideoPrompt = async (
     .bind(sourceMessageId)
     .first<{ prompt: string }>();
   const base = instruction?.trim() || row?.prompt || "";
-  return base ? `${base}, ${MOTION_HINT}` : MOTION_HINT;
+  return { sourcePrompt: row?.prompt, prompt: base ? `${base}, ${MOTION_HINT}` : MOTION_HINT };
 };
 
 type GenerationRow = {
@@ -201,7 +202,13 @@ export const startVideoGeneration = async (input: {
   if (!source?.imageKey) {
     throw new ImageGenerationError("元画像が見つかりません。", 404);
   }
-  const prompt = await buildVideoPrompt(env.DB, input.sourceMessageId, input.instruction);
+  const { sourcePrompt, prompt } = await buildVideoPrompt(
+    env.DB,
+    input.sourceMessageId,
+    input.instruction,
+  );
+  // 動きの指定で指示文が差し替わっても、絵に写っている人物は元の指示文の人物
+  assertAdultOnly([sourcePrompt, prompt]);
   const generationId = crypto.randomUUID();
   const base = baseRow({
     generationId,
