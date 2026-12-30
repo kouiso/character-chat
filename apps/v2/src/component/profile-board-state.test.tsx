@@ -141,7 +141,8 @@ const open = async ({
     `/characters/${sample.character.id}`,
     ["/chat/$id", "/characters/$id/edit", "/my"],
   );
-  await screen.findByText(sample.scenes[0] ?? "");
+  // 長い会話名は下の帯にも同じ文が出る
+  await screen.findAllByText(sample.scenes[0] ?? "");
   return fetchMock;
 };
 
