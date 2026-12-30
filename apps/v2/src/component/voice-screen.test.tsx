@@ -113,8 +113,7 @@ describe("声の画面", () => {
   });
 
   it("まだ声を決めていない時: 選ばずに試し聞きすると、はじめの声で鳴らし、印は付かない", async () => {
-    route = async (url) =>
-      url === "/api/tts" ? new Promise<Response>(() => {}) : json(undecided);
+    route = async (url) => (url === "/api/tts" ? new Promise<Response>(() => {}) : json(undecided));
     renderScreen();
     await screen.findByText("まだ決めていません。", { exact: false });
     fireEvent.click(screen.getByRole("button", { name: "試し聞き" }));
