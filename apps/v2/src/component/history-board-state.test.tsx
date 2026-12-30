@@ -1,6 +1,6 @@
 // 板 History の 19 状態を 1 件ずつ画面に出し、板の文が全部出ることを確かめる。
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { afterEach, expect, vi } from "vitest";
 
 import { dismissToast } from "../lib/toast";
 import { failed, offline, pending, stubApi } from "../test/api-stub";
@@ -71,7 +71,13 @@ const cafe = chat(
 );
 
 const USUAL: HistoryItem[] = [
-  chat("suzu-room", "霜月 鈴", "金曜の夜・鈴の部屋", jst(11, 5, 23, 48), "…起きてる？ 鍵、開けといた"),
+  chat(
+    "suzu-room",
+    "霜月 鈴",
+    "金曜の夜・鈴の部屋",
+    jst(11, 5, 23, 48),
+    "…起きてる？ 鍵、開けといた",
+  ),
   group(
     "drink",
     ["霜月 鈴", "ひなた"],
@@ -87,7 +93,13 @@ const USUAL: HistoryItem[] = [
     jst(11, 3, 7, 10),
     "パン、焼けましたよ",
   ),
-  chat("way-home", "橘 夜々", "放送のあとの帰り道", jst(11, 2, 23, 10), "今夜の放送、聴いてくれた？"),
+  chat(
+    "way-home",
+    "橘 夜々",
+    "放送のあとの帰り道",
+    jst(11, 2, 23, 10),
+    "今夜の放送、聴いてくれた？",
+  ),
   chat("flower", "真壁 志乃", "閉店後の花屋で", jst(10, 30, 21, 40), "売れ残りだけど、持ってく？"),
   group(
     "counter",
@@ -135,9 +147,6 @@ const LEFT: HistoryItem[] = [
     "もう一杯だけね",
   ),
   group("bench", [], "終電のあとのベンチ", jst(10, 12, 0, 40), "缶コーヒー、3 本買ってきたよ"),
-  // 板の見本はグループだけやが、全消しの入口は 1 対 1 の会話がある時にだけ出す
-  // （グループは全消しで残るため）。板と同じ頭を出すために 1 件足す
-  chat("older", "さくら", "無題の会話", jst(10, 1, 9, 0), "また今度"),
 ];
 
 const HITS = [
@@ -162,8 +171,7 @@ const open = async (items: HistoryItem[], routes: Routes = []) => {
   );
 };
 
-const click = async (name: string) =>
-  fireEvent.click(await screen.findByRole("button", { name }));
+const click = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
 
 const openRowMenu = async (routes: Routes = []) => {
   await open(USUAL, routes);
@@ -331,6 +339,10 @@ describeBoard("History", {
     show: async () => {
       await open(LEFT);
       await screen.findByText("みんな削除されました");
+      expect(screen.queryByRole("button", { name: "もっと（履歴をすべて削除）" })).toBeNull();
     },
+    // 板には右上の「…」があるが、グループだけの一覧では出さない。すべて削除はグループを
+    // 消さんので、押しても何も消えへん入口になるため（板との違いとして PR に書く）
+    sample: ["もっと（履歴をすべて削除）"],
   },
 });
