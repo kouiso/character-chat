@@ -104,4 +104,11 @@ describe("POST /api/chat/:id/branch-options", () => {
     expect(human.content).toContain("キャラ: …来てくれたんだ");
     expect(human.content).toContain("控えめだが、寂しがり。");
   });
+
+  it("モデルへ渡す指示文に 18 歳未満を出さない行がある", async () => {
+    mocks.env.V2_FAKE_MODEL = "0";
+    mocks.invoke.mockResolvedValue({ content: "外へ出て夜道を歩く" });
+    await handleBranchOptionsRequest("char", post({ conversationId: "conv" }));
+    expect(mocks.invoke.mock.calls[0][0][0].content).toContain("登場人物は 18 歳未満を出さん。");
+  });
 });

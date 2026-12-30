@@ -9,6 +9,7 @@ import { createDb, readCharacterDetail } from "@v2/db";
 
 import { readCharacter } from "./character-data.server";
 import { LOCAL_USER_ID, resolveEditorUserId } from "./identity";
+import { minorGenerationMessage, MINOR_PROMPT_LINE, rejectMinorInput } from "./minor-guard";
 import { getPlatform } from "./platform";
 import { readChatMode, readSafeMode } from "./user-settings";
 
@@ -32,6 +33,7 @@ const OPENINGS_SYSTEM = [
   "既存の作品・実在の人物は使わない。キャラの資料が薄く自然な場面を考えられない時は、空の配列を返す。",
   "次の JSON 配列だけを返す。説明やコードブロックは付けない。",
   '[{"scene":"場面の文","relation":"ふたりの関係"}]',
+  MINOR_PROMPT_LINE,
 ].join("\n");
 
 const contentToText = (content: unknown): string => {
@@ -162,6 +164,8 @@ export const handleOpeningsRequest = async (id: string, request: Request): Promi
   if (!env.DB) return json(502, { message: FAIL_MESSAGE });
   const prompt = await openingsPromptFor(env.DB, id);
   if (prompt === null) return json(404, { message: "キャラが見つかりませんでした。" });
+  const minor = rejectMinorInput([prompt], minorGenerationMessage);
+  if (minor) return minor;
 
   const safeMode = await readSafeMode(env.DB, LOCAL_USER_ID);
   const chatMode = await readChatMode(env.DB, LOCAL_USER_ID);

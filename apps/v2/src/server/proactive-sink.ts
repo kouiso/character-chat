@@ -14,6 +14,7 @@ import { PROMPT_VERSION } from "@v2/prompt";
 
 import { readCharacter } from "./character-data.server";
 import { LOCAL_USER_ID } from "./identity";
+import { MINOR_PROMPT_LINE } from "./minor-guard";
 import { createProviderLookup, resolveProvider, retryProviderLookup } from "./openrouter-lookup";
 import { findRecallCue, recallCueLead, type RecallCue } from "./proactive-recall";
 import { reportFailure } from "./log";
@@ -99,6 +100,7 @@ const buildPrompt = (input: {
     historyText ? `最近のやり取り:\n${historyText}` : "",
     "",
     "話しかける一言だけを出力してください。",
+    MINOR_PROMPT_LINE,
   ]
     .filter((line) => line !== "")
     .join("\n");

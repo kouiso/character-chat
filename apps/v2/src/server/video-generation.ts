@@ -14,6 +14,7 @@ import { PROMPT_VERSION } from "@v2/prompt";
 
 import { listOwnerIds } from "./identity";
 import { ImageGenerationError } from "./image-generation";
+import { assertAdultOnly } from "./minor-guard";
 
 // Wan 3.0: 720p $0.10/s。5秒で約 $0.50（上流実績 cost も行へ残す）。
 export const VIDEO_MODEL = "alibaba:wan@3.0";
@@ -202,6 +203,7 @@ export const startVideoGeneration = async (input: {
     throw new ImageGenerationError("元画像が見つかりません。", 404);
   }
   const prompt = await buildVideoPrompt(env.DB, input.sourceMessageId, input.instruction);
+  assertAdultOnly([prompt]);
   const generationId = crypto.randomUUID();
   const base = baseRow({
     generationId,

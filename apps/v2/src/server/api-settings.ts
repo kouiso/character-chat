@@ -1,8 +1,8 @@
 // ユーザー設定 API（RIT-199）。GET=現在値、PUT=更新（冪等・渡した項目だけ置き換え）。
-import { assertAdultOnly, MinorContentError } from "@v2/db";
 import { z } from "zod";
 
 import { LOCAL_USER_ID } from "./identity";
+import { minorSaveMessage, rejectMinorInput } from "./minor-guard";
 import { getPlatform } from "./platform";
 import {
   CHAT_MODES,
@@ -148,48 +148,34 @@ const describeInvalidSettings = (issues: readonly SettingsIssue[]) => {
   };
 };
 
-// 人物像は全部の子の指示文へ入るので、何も書く前に確かめる
-const rejectMinorPersona = (persona: string | undefined): Response | null => {
-  if (persona === undefined) return null;
-  try {
-    assertAdultOnly([persona]);
-    return null;
-  } catch (error) {
-    if (!(error instanceof MinorContentError)) throw error;
-    return json(422, {
-      message: `未成年を思わせる表現「${error.matched}」が含まれているため保存できません`,
-    });
-  }
-};
-
-// 本文を読み、通らなければその場で返す応答にする
 const readSettingsBody = async (
   request: Request,
 ): Promise<z.infer<typeof settingsSchema> | Response> => {
   const parsed = settingsSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json(400, describeInvalidSettings(parsed.error.issues));
-  return rejectMinorPersona(parsed.data.userPersona) ?? parsed.data;
+  // ユーザーの人物像も場面の登場人物になる。他の項目を書く前に断る
+  return rejectMinorInput([parsed.data.userPersona], minorSaveMessage) ?? parsed.data;
 };
 
 // PUT /api/settings — 渡した項目だけ更新する（切替は次ターンから効く）。
 export const handleSettingsWriteRequest = async (request: Request): Promise<Response> => {
-  const parsed = await readSettingsBody(request);
-  if (parsed instanceof Response) return parsed;
+  const data = await readSettingsBody(request);
+  if (data instanceof Response) return data;
   const { env } = await getPlatform();
   const now = Date.now();
-  if (parsed.safeMode !== undefined) await setSafeMode(env.DB, LOCAL_USER_ID, parsed.safeMode, now);
-  if (parsed.chatMode !== undefined) await setChatMode(env.DB, LOCAL_USER_ID, parsed.chatMode, now);
-  if (parsed.style !== undefined) await setChatStyle(env.DB, LOCAL_USER_ID, parsed.style, now);
-  if (parsed.narrationPov !== undefined)
-    await setNarrationPov(env.DB, LOCAL_USER_ID, parsed.narrationPov, now);
-  if (parsed.replyStyle !== undefined)
-    await setReplyStyle(env.DB, LOCAL_USER_ID, parsed.replyStyle, now);
-  if (parsed.voiceAutoplay !== undefined)
-    await setVoiceAutoplay(env.DB, LOCAL_USER_ID, parsed.voiceAutoplay, now);
-  if (parsed.userPersona !== undefined)
-    await setUserPersona(env.DB, LOCAL_USER_ID, parsed.userPersona, now);
-  if (parsed.handedness !== undefined)
-    await setHandedness(env.DB, LOCAL_USER_ID, parsed.handedness, now);
-  await writeNotificationUpdates(env, parsed, now);
+  if (data.safeMode !== undefined) await setSafeMode(env.DB, LOCAL_USER_ID, data.safeMode, now);
+  if (data.chatMode !== undefined) await setChatMode(env.DB, LOCAL_USER_ID, data.chatMode, now);
+  if (data.style !== undefined) await setChatStyle(env.DB, LOCAL_USER_ID, data.style, now);
+  if (data.narrationPov !== undefined)
+    await setNarrationPov(env.DB, LOCAL_USER_ID, data.narrationPov, now);
+  if (data.replyStyle !== undefined)
+    await setReplyStyle(env.DB, LOCAL_USER_ID, data.replyStyle, now);
+  if (data.voiceAutoplay !== undefined)
+    await setVoiceAutoplay(env.DB, LOCAL_USER_ID, data.voiceAutoplay, now);
+  if (data.userPersona !== undefined)
+    await setUserPersona(env.DB, LOCAL_USER_ID, data.userPersona, now);
+  if (data.handedness !== undefined)
+    await setHandedness(env.DB, LOCAL_USER_ID, data.handedness, now);
+  await writeNotificationUpdates(env, data, now);
   return json(200, await readSettings());
 };
