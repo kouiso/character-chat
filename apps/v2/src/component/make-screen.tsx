@@ -183,13 +183,18 @@ export const ErrorCard = ({
   note,
   retryLabel,
   onRetry,
+  actionLabel,
+  secondary,
 }: {
   message: string;
-  note?: string;
+  note?: React.ReactNode;
   // 同じ画面に「もう一度」が並ぶ時の読み上げの名前
   retryLabel?: string;
   // 主ボタンがやり直しを兼ねる時は札にボタンを置かない
   onRetry?: () => void;
+  // 「もう一度」でない次の一手（図像は付けない）
+  actionLabel?: string;
+  secondary?: React.ReactNode;
 }) => (
   <div role="alert" className="v2-make-error">
     <div className="v2-make-error-head">
@@ -201,16 +206,21 @@ export const ErrorCard = ({
       </div>
       {note && <div className="v2-make-error-note">{note}</div>}
     </div>
-    {onRetry && (
-      <button
-        type="button"
-        className="v2-make-surface-button small"
-        aria-label={retryLabel}
-        onClick={onRetry}
-      >
-        <RetryIcon />
-        <span>もう一度</span>
-      </button>
+    {(onRetry || secondary) && (
+      <div className="v2-make-error-actions">
+        {onRetry && (
+          <button
+            type="button"
+            className="v2-make-surface-button small"
+            aria-label={retryLabel}
+            onClick={onRetry}
+          >
+            {!actionLabel && <RetryIcon />}
+            <span>{actionLabel ?? "もう一度"}</span>
+          </button>
+        )}
+        {secondary}
+      </div>
     )}
   </div>
 );

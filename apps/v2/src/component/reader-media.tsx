@@ -1,8 +1,9 @@
 // リーダーの本文に差し込む絵とクリップ。読み込めなかった分は、その場で取り直せる。
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { ClientOnly, Link } from "@tanstack/react-router";
 
+import { useVideoPlayback } from "../hook/use-video-playback";
 import { parseComicKeys } from "../lib/stories";
 import { RouteState } from "./route-state";
 
@@ -141,7 +142,7 @@ export const Comic = ({
   );
 };
 
-const PlayIcon = ({ playing }: { playing: boolean }) => (
+export const PlayIcon = ({ playing }: { playing: boolean }) => (
   <svg
     viewBox="0 0 24 24"
     fill="none"
@@ -156,53 +157,26 @@ const PlayIcon = ({ playing }: { playing: boolean }) => (
 );
 
 export const Clip = ({ chapter, number }: { chapter: ChapterRow; number: number }) => {
-  const { failed, attempt, fail, retry } = useRetry();
-  const video = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const [percent, setPercent] = useState(0);
+  const { failed, playing, percent, toggle, retry, videoProps } = useVideoPlayback(
+    chapterUrl("video", chapter.id),
+  );
   if (failed) {
     return (
       <RouteState
         state="error"
         title="クリップを再生できませんでした。"
-        onRetry={() => {
-          setPlaying(false);
-          setPercent(0);
-          retry();
-        }}
+        onRetry={retry}
         retryLabel="もう一度 クリップを再生する"
       />
     );
   }
-  const toggle = () => {
-    const element = video.current;
-    if (!element) return;
-    if (playing) {
-      element.pause();
-      return;
-    }
-    // 再生できない中身は video の error でも届く。ここでは握りつぶしを避けて同じ札にする
-    void element.play().catch((error: unknown) => {
-      if (error instanceof DOMException && error.name === "NotSupportedError") fail();
-    });
-  };
   return (
     <div className="v2-reader-clip" role="group" aria-label={`第${number}章のクリップ`}>
       <ClientOnly>
         <video
-          ref={video}
-          src={withAttempt(chapterUrl("video", chapter.id), attempt)}
+          {...videoProps}
           poster={chapter.imageKey ? chapterUrl("media", chapter.id) : undefined}
           preload="metadata"
-          playsInline
-          onClick={toggle}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onTimeUpdate={(event) => {
-            const { currentTime, duration } = event.currentTarget;
-            if (duration > 0) setPercent(Math.round((currentTime / duration) * 100));
-          }}
-          onError={fail}
         />
       </ClientOnly>
       <div className="v2-reader-clip-bar">
