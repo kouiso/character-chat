@@ -14,6 +14,8 @@ type OwnedTable = {
   owner: string;
   insert: string;
   values: (userId: string, characterId: string) => (string | number)[];
+  // 親の行が要る表だけ
+  before?: Pick<OwnedTable, "insert" | "values">;
 };
 
 const ownerColumns = "user_id || ':' || character_id";
@@ -24,6 +26,33 @@ const TABLES: OwnedTable[] = [
     owner: ownerColumns,
     insert:
       "INSERT INTO v2_character_preference (user_id, character_id, updated_at) VALUES (?, ?, 1)",
+    values: (userId, characterId) => [userId, characterId],
+  },
+  {
+    table: "v2_post",
+    owner: ownerColumns,
+    insert:
+      "INSERT INTO v2_post (id, user_id, character_id, body, created_at) VALUES (?, ?, ?, 'b', 1)",
+    values: (userId, characterId) => [`${userId}:${characterId}`, userId, characterId],
+  },
+  {
+    // 子の列が無いので、つぶやきの id を「持ち主:子」にして辿る
+    table: "v2_post_seen",
+    owner: "post_id",
+    insert:
+      "INSERT INTO v2_post_seen (user_id, post_id, created_at) SELECT ?, id, 1 FROM v2_post WHERE id = ?",
+    values: (userId, characterId) => [userId, `${userId}:${characterId}`],
+    before: {
+      insert:
+        "INSERT INTO v2_post (id, user_id, character_id, body, created_at) VALUES (?, ?, ?, 'b', 1)",
+      values: (userId, characterId) => [`${userId}:${characterId}`, userId, characterId],
+    },
+  },
+  {
+    table: "v2_diary",
+    owner: ownerColumns,
+    insert:
+      "INSERT INTO v2_diary (user_id, character_id, day, body, created_at) VALUES (?, ?, '2026-11-06', 'b', 1)",
     values: (userId, characterId) => [userId, characterId],
   },
 ];
@@ -43,7 +72,7 @@ describe("削除で土台の表に行が残らない", () => {
   });
 
   // 本人の子と別の人の子を 1 人ずつ作り、本人は両方に、別の人は自分の子に行を持つ
-  const seed = async ({ insert, values }: OwnedTable) => {
+  const seed = async ({ insert, values, before }: OwnedTable) => {
     const suffix = crypto.randomUUID();
     const me = `me-${suffix}`;
     const other = `other-${suffix}`;
@@ -70,6 +99,12 @@ describe("削除で土台の表に行が残らない", () => {
       [me, theirs],
       [other, theirs],
     ]) {
+      if (before) {
+        await local.d1
+          .prepare(before.insert)
+          .bind(...before.values(userId, characterId))
+          .run();
+      }
       await local.d1
         .prepare(insert)
         .bind(...values(userId, characterId))
