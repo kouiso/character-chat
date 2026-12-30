@@ -33,7 +33,7 @@ describe("つぶやきと日記を書く", () => {
       {
         db: createDb(local.d1),
         model: model(),
-        loadCharacter: async () => ({ systemPrompt: "あなたは山小屋の番人です。" }),
+        loadCharacter: async () => ({ systemPrompt: "あなたは山小屋の番人です。", name: "試し役" }),
         now: () => now,
       },
       characterId,

@@ -1,7 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
+import { describeError } from "@v2/db";
 import { z } from "zod";
 
+import { proactiveSlotStorage, readAlarmSlot, setAlarmSlot } from "./alarm-slot";
+import { createEnvDailyPost, nextDailyPostAt, runDailyPosts } from "./daily-post";
 import { LOCAL_USER_ID } from "./identity";
+import { jstDayStartMs } from "./jst-date";
+import { reportFailure } from "./log";
 import { DEFAULT_PROACTIVE_SETTINGS } from "./proactive-notification-policy";
 import { ProactiveNotificationStore } from "./proactive-notification-store";
 import { createEnvProactiveSink } from "./proactive-sink";
@@ -30,33 +35,83 @@ const EnabledBody = z.object({
   enabled: z.boolean(),
 });
 
+// その子と話した日の翌朝に 1 回だけ起きるための、最後に話した時刻。話しかけの入切とは別に持つ。
+const DAILY_ACTIVITY_KEY = "daily:activity";
+
 const json = (status: number, body: Record<string, unknown>): Response =>
   Response.json(body, { status });
 
 export class ProactiveScheduler extends DurableObject<Cloudflare.Env> {
   private readonly store: ProactiveNotificationStore;
   private readonly sinkFactory: typeof createEnvProactiveSink;
+  private readonly dailyFactory: typeof createEnvDailyPost;
+  private readonly clock: () => Date;
 
   constructor(
     ctx: DurableObjectState,
     env: Cloudflare.Env,
     sinkFactory: typeof createEnvProactiveSink = createEnvProactiveSink,
     clock?: () => Date,
+    dailyFactory: typeof createEnvDailyPost = createEnvDailyPost,
   ) {
     super(ctx, env);
     this.store = new ProactiveNotificationStore({
       recipientId: LOCAL_USER_ID,
-      storage: ctx.storage,
+      storage: proactiveSlotStorage(ctx.storage),
       clock,
     });
     this.sinkFactory = sinkFactory;
+    this.dailyFactory = dailyFactory;
+    this.clock = clock ?? (() => new Date());
   }
 
-  async alarm(): Promise<void> {
+  private async runProactive(): Promise<void> {
     // alarm は何発来ても store 側の予約で二重送信は起きん。
     await this.store.runAlarm(
       await this.sinkFactory(this.env as unknown as Parameters<typeof createEnvProactiveSink>[0]),
     );
+  }
+
+  private async runDaily(): Promise<void> {
+    const now = this.clock().getTime();
+    const due = await this.ctx.storage.transaction((tx) => readAlarmSlot(tx, "daily"));
+    if (due === null || due > now) return;
+    try {
+      await runDailyPosts(
+        await this.dailyFactory(this.env as unknown as Parameters<typeof createEnvDailyPost>[0]),
+      );
+    } catch (error) {
+      reportFailure(this.env, {
+        event: "daily_post_failed",
+        level: "error",
+        reason: describeError(error),
+      });
+    }
+    // 失敗しても過ぎた時刻を残さない。残すと alarm が鳴り続ける
+    await this.ctx.storage.transaction(async (tx) => {
+      const lastTalk = await tx.get<number>(DAILY_ACTIVITY_KEY);
+      const talkedToday = lastTalk !== undefined && lastTalk >= jstDayStartMs(now);
+      await setAlarmSlot(tx, "daily", talkedToday ? nextDailyPostAt(now) : null);
+    });
+  }
+
+  async alarm(): Promise<void> {
+    // 話しかけが失敗しても、ほかの仕事は動かしてから投げ直す
+    try {
+      await this.runProactive();
+    } finally {
+      await this.runDaily();
+    }
+  }
+
+  private async reserveDaily(): Promise<void> {
+    const now = this.clock().getTime();
+    await this.ctx.storage.transaction(async (tx) => {
+      await tx.put(DAILY_ACTIVITY_KEY, now);
+      // きのう話した分の予定が残っている時は、そのまま待つ
+      if ((await readAlarmSlot(tx, "daily")) === null)
+        await setAlarmSlot(tx, "daily", nextDailyPostAt(now));
+    });
   }
 
   private async putSettings(request: Request): Promise<Response> {
@@ -88,6 +143,7 @@ export class ProactiveScheduler extends DurableObject<Cloudflare.Env> {
     const parsed = ActivityBody.safeParse(await request.json());
     if (!parsed.success) return json(400, { message: "invalid activity" });
     await this.store.recordActivity(parsed.data.characterId);
+    await this.reserveDaily();
     return json(200, { ok: true });
   }
 

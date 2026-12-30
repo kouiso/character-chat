@@ -52,7 +52,11 @@ const withContext = async (
     const scope = { userId: LOCAL_USER_ID, characterId: parsed.data };
     return await handle({ db: createDb(env.DB), env, scope });
   } catch (error) {
-    reportFailure(env, { event: "worker_request_failed", level: "error", reason: describeError(error) });
+    reportFailure(env, {
+      event: "worker_request_failed",
+      level: "error",
+      reason: describeError(error),
+    });
     return fail(503, "保存先を利用できません。再試行してください。");
   }
 };

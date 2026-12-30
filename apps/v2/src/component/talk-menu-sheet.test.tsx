@@ -86,6 +86,9 @@ describe("TalkMenuSheet", () => {
     expect(href(/記憶/)).toBe("/chat/a/memory");
     expect(href(/資料/)).toBe("/chat/a/documents");
     expect(href(/プロフィール/)).toBe("/characters/a");
+    expect(screen.getByRole("link", { name: /プロフィール/ })).toHaveTextContent(
+      "つぶやき・日記 ほか",
+    );
     expect(href(/この会話のアルバム/)).toBe("/chat/a/album?conversationId=conv");
     // 板に無いが残している入口
     expect(screen.getByRole("button", { name: "画像履歴" })).toBeInTheDocument();

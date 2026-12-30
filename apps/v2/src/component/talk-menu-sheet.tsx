@@ -138,7 +138,7 @@ export const TalkMenuSheet = ({
           />
           <Row label="記憶" href={`${base}/memory`} />
           <Row label="資料" href={`${base}/documents`} />
-          <Row label="プロフィール" href={profile} />
+          <Row label="プロフィール" value="つぶやき・日記 ほか" href={profile} />
         </div>
         <ProactiveToggle characterId={characterId} />
         <div className="v2-talk-menu-card">

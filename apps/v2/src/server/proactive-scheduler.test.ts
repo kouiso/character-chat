@@ -5,6 +5,7 @@ import { FakeProactiveStorage } from "../test/proactive-notification-fixture";
 
 import { ProactiveScheduler } from "./proactive-scheduler";
 
+import type * as DailyPost from "./daily-post";
 import type { ProactiveAlarm, ProactiveNotificationSink } from "./proactive-notification-store";
 
 vi.mock("cloudflare:workers", () => ({
@@ -16,6 +17,12 @@ vi.mock("cloudflare:workers", () => ({
       this.env = env;
     }
   },
+}));
+
+const daily = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("./daily-post", async (importOriginal) => ({
+  ...(await importOriginal<typeof DailyPost>()),
+  runDailyPosts: daily,
 }));
 
 const settings = (over: Record<string, unknown> = {}) => ({
@@ -66,7 +73,9 @@ describe("ProactiveScheduler DO", () => {
       {} as Cloudflare.Env,
       () => Promise.resolve(sink),
       () => new Date(now),
+      () => Promise.resolve({} as DailyPost.DailyPostDeps),
     );
+    daily.mockClear();
   });
   afterEach(() => vi.useRealTimers());
 
@@ -150,5 +159,42 @@ describe("ProactiveScheduler DO", () => {
     now = new Date("2026-11-09T03:00:00.000Z");
     await scheduler.alarm();
     expect(notifications).toHaveLength(2);
+  });
+
+  const talk = (characterId: string) =>
+    call(scheduler, "/activity", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ characterId }),
+    });
+
+  it("話した日の翌朝 3 時に 1 回だけ、つぶやきと日記の仕事が動く。話しかけが切でも動く", async () => {
+    await talk("char-1");
+    expect(storage.alarmAt).toBe(Date.parse("2026-11-09T03:00:00+09:00"));
+    now = new Date("2026-11-09T03:00:00+09:00");
+    await scheduler.alarm();
+    await scheduler.alarm();
+    expect(daily).toHaveBeenCalledTimes(1);
+    expect(storage.alarmAt).toBeNull();
+  });
+
+  it("仕事の予定は、話しかけの組み直しや切では消えない。きょう話した分は次の朝に残る", async () => {
+    await talk("char-1");
+    const dailyAt = Date.parse("2026-11-09T03:00:00+09:00");
+    await putSettings(scheduler, "char-1", settings({ idleMinutes: 24 * 60 }));
+    expect(storage.alarmAt).toBe(dailyAt);
+    await call(scheduler, "/enabled", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ characterId: "char-1", enabled: false }),
+    });
+    expect(storage.alarmAt).toBe(dailyAt);
+    // 日付が変わってから話した分は、3 時の仕事の後に次の朝へ持ち越す
+    now = new Date("2026-11-09T01:00:00+09:00");
+    await talk("char-1");
+    expect(storage.alarmAt).toBe(dailyAt);
+    now = new Date(dailyAt);
+    await scheduler.alarm();
+    expect(storage.alarmAt).toBe(Date.parse("2026-11-10T03:00:00+09:00"));
   });
 });

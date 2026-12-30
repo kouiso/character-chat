@@ -37,6 +37,7 @@ export type LogEventName =
   | "document_r2_delete_failed"
   | "document_retrieval_failed"
   | "proactive_push_failed"
+  | "daily_post_failed"
   | "legacy_migration_failed"
   | "image_generation_error"
   | "video_generation_error"

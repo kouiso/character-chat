@@ -30,7 +30,7 @@ const INNER_MAX = 120;
 export type PostGenerationDeps = {
   db: V2Db;
   model: BaseChatModel;
-  loadCharacter: (characterId: string) => Promise<{ systemPrompt: string } | null>;
+  loadCharacter: (characterId: string) => Promise<{ systemPrompt: string; name: string } | null>;
   now?: () => number;
 };
 

@@ -17,7 +17,7 @@ import { LOCAL_USER_ID } from "./identity";
 import { createProviderLookup, resolveProvider, retryProviderLookup } from "./openrouter-lookup";
 import { findRecallCue, recallCueLead, type RecallCue } from "./proactive-recall";
 import { reportFailure } from "./log";
-import { pushPayloadFor, sendProactivePush, type PushVapidConfig } from "./push";
+import { pushPayloadFor, sendProactivePush, type PushKind, type PushVapidConfig } from "./push";
 import { readNotificationSettings } from "./user-settings";
 
 import type { ProactiveNotificationSink } from "./proactive-notification-store";
@@ -173,23 +173,42 @@ export const createProactiveSink = (deps: ProactiveSinkDeps): ProactiveNotificat
   },
 });
 
-// 「通知の設定」の正本は v2_user_settings。受け取る・話しかけが切れている時は
-// メッセージの保存だけ残して push は送らん（文を隠す時は汎用文になる）。
-export const createProactivePush =
-  (db: V2Db, env: PushVapidConfig & { DB: D1Database }): NonNullable<ProactiveSinkDeps["push"]> =>
-  async ({ characterId, characterName, text, conversationId }) => {
+export type NoticePush = (input: {
+  kind: PushKind;
+  characterName: string;
+  text: string;
+  url: string;
+  tag: string;
+}) => Promise<void>;
+
+// 「通知の設定」の正本は v2_user_settings。受け取る・その種類が切れている時は
+// push を送らん（文を隠す時は汎用文になる）。
+export const createNoticePush =
+  (db: V2Db, env: PushVapidConfig & { DB: D1Database }): NoticePush =>
+  async ({ kind, characterName, text, url, tag }) => {
     const notify = await readNotificationSettings(env.DB, LOCAL_USER_ID);
-    const payload = pushPayloadFor(notify, "proactive", { characterName, text });
+    const payload = pushPayloadFor(notify, kind, { characterName, text });
     if (!payload) return;
     await sendProactivePush(db, env, {
       userId: LOCAL_USER_ID,
-      payload: {
-        ...payload,
-        url: `/chat/${characterId}?conversationId=${conversationId}`,
-        tag: conversationId,
-      },
+      payload: { ...payload, url, tag },
     });
   };
+
+export const createProactivePush = (
+  db: V2Db,
+  env: PushVapidConfig & { DB: D1Database },
+): NonNullable<ProactiveSinkDeps["push"]> => {
+  const push = createNoticePush(db, env);
+  return ({ characterId, characterName, text, conversationId }) =>
+    push({
+      kind: "proactive",
+      characterName,
+      text,
+      url: `/chat/${characterId}?conversationId=${conversationId}`,
+      tag: conversationId,
+    });
+};
 
 export const createEnvProactiveSink = async (env: {
   DB: Parameters<typeof createDb>[0];

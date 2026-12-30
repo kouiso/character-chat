@@ -170,6 +170,10 @@ const characterDeleteStatements = (
     `DELETE FROM v2_character_document_chunk WHERE document_id IN (${DOC_SUB})`,
     `DELETE FROM v2_character_document WHERE character_id = ?`,
     ...(keepWorks ? [] : characterWorkStatements),
+    // 「見たよ」はつぶやきの id で辿るので、つぶやきより先に消す
+    `DELETE FROM v2_post_seen WHERE post_id IN (SELECT id FROM v2_post WHERE character_id = ?)`,
+    `DELETE FROM v2_post WHERE character_id = ?`,
+    `DELETE FROM v2_diary WHERE character_id = ?`,
     `DELETE FROM v2_lore_entry WHERE character_id = ?`,
     `DELETE FROM v2_character_voice WHERE character_id = ?`,
     `DELETE FROM v2_character_preference WHERE character_id = ?`,
@@ -438,6 +442,10 @@ const collectR2Keys = async (d1: D1Database, characterId: string): Promise<strin
     ),
   );
   for (const row of reservationRows) pushIf(keys, row.object_key);
+  const postRows = await selectAll<{ image_key: string | null }>(
+    bindForEachMark(d1, "SELECT image_key FROM v2_post WHERE character_id = ?", characterId),
+  );
+  for (const row of postRows) pushIf(keys, row.image_key);
   const docRows = await selectAll<{ r2_key: string | null }>(
     bindForEachMark(
       d1,
@@ -565,6 +573,11 @@ export const deleteAccountCascade = async (
   // 先に消したキャラの作品はキャラの行から辿れないので、名義で集めて消す
   const where = { clip: `user_id IN (${marks})`, story: `user_id IN (${marks})` };
   const workKeys = await collectWorkR2Keys(d1, where, userIds);
+  // ほかの人の子に書かれた本人あてのつぶやきは、キャラの削除では辿れない
+  const postRows = await selectAll<{ image_key: string | null }>(
+    bindValues(d1, `SELECT image_key FROM v2_post WHERE user_id IN (${marks})`, userIds),
+  );
+  for (const row of postRows) pushIf(workKeys, row.image_key);
   if (beforeDelete && workKeys.length > 0) await beforeDelete({ r2Keys: workKeys, memories: [] });
   r2Keys.push(...workKeys);
 
@@ -581,6 +594,9 @@ export const deleteAccountCascade = async (
     `DELETE FROM v2_group_memory WHERE group_id IN (${groupSub})`,
     `DELETE FROM v2_group_member WHERE group_id IN (${groupSub})`,
     `DELETE FROM v2_group WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_post_seen WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_post WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_diary WHERE user_id IN (${marks})`,
     `DELETE FROM v2_user_settings WHERE user_id IN (${marks})`,
     `DELETE FROM v2_push_subscription WHERE user_id IN (${marks})`,
     `DELETE FROM v2_follow WHERE user_id IN (${marks})`,
