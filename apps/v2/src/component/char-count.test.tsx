@@ -18,6 +18,8 @@ describe("CharCount", () => {
 
   it("超えたら上限と今の数の文を出す", () => {
     const { container } = render(<CharCount label="こだわり" count={1001} max={1000} />);
+    // 板は 2 文を行で分ける
+    expect(container.querySelector(".v2-char-count-text br")).not.toBeNull();
     expect(container.textContent).toContain("こだわりは 1,000 文字までです。いま 1,001 文字です。");
     expect(container.textContent).toContain("1,001 / 1,000");
   });

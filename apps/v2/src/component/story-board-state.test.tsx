@@ -150,6 +150,14 @@ const detail = (patch: Partial<StoryDetailRow> = {}): StoryDetailRow => ({
 // 板の見本は下の名前だけで呼ぶ。画面はキャラの名前をそのまま入れるので、違うのは人名だけ
 const PLACEHOLDER = "例: 日曜の夜だけ、鈴の部屋で古い映画を観る。";
 const sample = [PLACEHOLDER];
+// 板は見本の子の頭文字の札を下の名前から描く。画面は名前の 1 文字目（KIT 6.12）で、違うのは人名だけ
+const INITIALS = ["澪", "紬", "玲"];
+// sample で外した札は、画面の 1 文字目が出ていることをここで確かめる
+const expectInitials = () => {
+  for (const initial of ["霧", "朝", "氷"]) {
+    expect(screen.getAllByText(initial, { selector: "[aria-hidden]" })).not.toHaveLength(0);
+  }
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -289,7 +297,11 @@ describeBoard("Stories", {
     },
   },
   新しいストーリー: {
-    show: () => newSheet([], "日曜の夜の再放送"),
+    show: async () => {
+      await newSheet([], "日曜の夜の再放送");
+      expectInitials();
+    },
+    sample: INITIALS,
   },
   タイトルが空の時: {
     show: async () => {
@@ -320,7 +332,11 @@ describeBoard("Stories", {
     },
   },
   "たくさんある時・長い題": {
-    show: () => list(manyStories),
+    show: async () => {
+      await list(manyStories);
+      expectInitials();
+    },
+    sample: INITIALS,
   },
   読み込んでいる間: {
     show: async () => {
