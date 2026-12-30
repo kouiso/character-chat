@@ -254,6 +254,25 @@ describe("CharacterForm", () => {
     expect(screen.getByRole("button", { name: submitName })).toBeEnabled();
   });
 
+  it("タグが 21 個以上の子は文で出し、20 個にすると保存できる", () => {
+    const tags = Array.from({ length: 21 }, (_, index) => `札${index + 1}`);
+    render(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={{ ...content, tags }}
+        revision={1}
+        draftKey="many-tags"
+        onSubmit={vi.fn()}
+      />,
+    );
+    const reason = "タグは 20 個までです。札を押して外してください。";
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: submitName })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "タグ「札21」を外す" }));
+    expect(screen.queryByText(reason)).toBeNull();
+    expect(screen.getByRole("button", { name: submitName })).toBeEnabled();
+  });
+
   it("必須が空のまま保存すると、送らずに欄を示す", () => {
     const save = vi.fn();
     render(<CharacterForm onReload={vi.fn()} revision={0} draftKey="empty" onSubmit={save} />);

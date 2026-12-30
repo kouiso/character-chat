@@ -21,6 +21,9 @@ const CrossIcon = () => (
 
 // 取り込んだ子が持ちうる、そのままでは保存できんタグ。黙って失敗させず文で出す。
 export const tagProblem = (tags: string[]): string | null => {
+  if (tags.length > CHARACTER_LIMIT.tagCount) {
+    return `タグは ${CHARACTER_LIMIT.tagCount} 個までです。札を押して外してください。`;
+  }
   if (tags.some((tag) => !tag.trim())) return "空のタグがあります。札を押して外してください。";
   if (tags.some((tag) => tag.trim().length > CHARACTER_LIMIT.tag)) {
     return `${CHARACTER_LIMIT.tag} 文字を超えるタグがあります。札を押して外してください。`;
