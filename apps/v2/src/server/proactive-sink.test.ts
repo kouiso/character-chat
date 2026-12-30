@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
+import { MINOR_PROMPT_LINE } from "./minor-guard";
 import { createProactiveSink } from "./proactive-sink";
 
 const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
@@ -85,6 +86,7 @@ describe("話しかけの生成と保存", () => {
     expect(calls).toHaveLength(1);
     const prompt = calls[0][0]?.content ?? "";
     expect(prompt).toContain("話しかける一言");
+    expect(prompt).toContain(MINOR_PROMPT_LINE);
   });
 
   it("声の調子のしるしは保存する一言に残らん（RIT-212）", async () => {
