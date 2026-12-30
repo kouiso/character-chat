@@ -286,7 +286,14 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* 超えた時は板どおり、文（2 行）の下の右端に数えを置く。 */
+.v2-talk-counter.over {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
 .v2-talk-counter.over .v2-talk-counter-num {
+  align-self: flex-end;
   color: var(--color-danger);
 }
 .v2-talk-counter-text {
@@ -295,6 +302,14 @@
   display: flex;
   gap: 6px;
   color: var(--color-danger);
+}
+.v2-talk-counter-text > span > span {
+  display: block;
+}
+
+/* 失敗の枠と返事の候補の間（板 TalkError）。 */
+.v2-talk-footer .v2-turn-failure {
+  margin-bottom: 12px;
 }
 
 .v2-talk-footer .v2-suggestions {

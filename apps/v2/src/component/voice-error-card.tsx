@@ -1,5 +1,6 @@
-// 声で聞けなかった時の札（板 TalkError「声で聞けなかった時」）。鳴らせなかった返事の下に出す。
+// 返事の下に出す失敗の札。声で聞けなかった時の札は、鳴らせなかった返事の下に出す。
 // 閉じる（×）は板に無い。札は「もう一度」・新しい送信・別の返事を聞く・会話を離れる時に消える。
+import { useSafeModeFailure } from "../hook/use-safe-mode";
 import { TalkIcon } from "./talk-icon";
 
 import "./voice-status-bar.css";
@@ -12,6 +13,21 @@ const ErrorMark = () => (
   </svg>
 );
 
+const ErrorCard = ({ text, onRetry }: { text: string; onRetry: () => void }) => (
+  <div className="v2-voice-error" role="alert">
+    <div className="v2-voice-error-line">
+      <span className="v2-voice-error-mark">
+        <ErrorMark />
+      </span>
+      <p className="v2-voice-error-text">{text}</p>
+    </div>
+    <button type="button" className="v2-voice-error-retry" onClick={onRetry}>
+      <TalkIcon name="retry" />
+      もう一度
+    </button>
+  </div>
+);
+
 export const VoiceErrorCard = ({
   afterStart,
   onRetry,
@@ -20,18 +36,15 @@ export const VoiceErrorCard = ({
   afterStart: boolean;
   onRetry: () => void;
 }) => (
-  <div className="v2-voice-error" role="alert">
-    <div className="v2-voice-error-line">
-      <span className="v2-voice-error-mark">
-        <ErrorMark />
-      </span>
-      <p className="v2-voice-error-text">
-        {afterStart ? "声が途中で止まりました。" : "声を出せませんでした。"}
-      </p>
-    </div>
-    <button type="button" className="v2-voice-error-retry" onClick={onRetry}>
-      <TalkIcon name="retry" />
-      もう一度
-    </button>
-  </div>
+  <ErrorCard
+    text={afterStart ? "声が途中で止まりました。" : "声を出せませんでした。"}
+    onRetry={onRetry}
+  />
 );
+
+// 心の声を出してよいかの設定を読めなかった時の札（板 TalkError「心の声を出せなかった時」）。
+// 心の声の在る返事の下にだけ置く。
+export const InnerVoiceErrorCard = () => {
+  const { failed, retry } = useSafeModeFailure();
+  return failed ? <ErrorCard text="心の声を出せませんでした。" onRetry={retry} /> : null;
+};
