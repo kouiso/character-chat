@@ -7,6 +7,8 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { characterDraftKey, EMPTY_CHARACTER_CONTENT } from "../lib/character-draft";
 
+import { useWizardFaceUpload } from "./create-wizard-face-upload";
+
 const DETAIL_MAX = 1000;
 
 // 板の選択肢。語は板のまま変えない。
@@ -273,6 +275,8 @@ const StageTwo = ({
   onPickImage,
   onReplaceImage,
   detailLength,
+  sending,
+  uploadError,
   onCreate,
 }: {
   input: WizardInput;
@@ -281,13 +285,16 @@ const StageTwo = ({
   onPickImage: (file: File) => void;
   onReplaceImage: () => void;
   detailLength: number;
+  sending: boolean;
+  uploadError: string | null;
   onCreate: () => void;
 }) => {
   const freeId = useId();
   const detailId = useId();
   const overLimit = detailLength > DETAIL_MAX;
   return (
-    <>
+    // 送っている間に書き足した分は下書きに入らないので、欄ごと止める。
+    <fieldset className="v2-wizard-fields" disabled={sending}>
       <ChoiceChips
         label="始まり方"
         options={BEGINNINGS}
@@ -350,10 +357,20 @@ const StageTwo = ({
       {input.faceChoice === "upload" && (
         <FaceImagePicker imageState={imageState} onPick={onPickImage} onReplace={onReplaceImage} />
       )}
+      {sending && (
+        <p className="v2-make-note" role="status">
+          顔を送っています
+        </p>
+      )}
+      {uploadError && (
+        <p className="v2-make-note v2-wizard-over" role="alert">
+          {uploadError}
+        </p>
+      )}
       <button type="button" className="v2-make-primary" disabled={overLimit} onClick={onCreate}>
         <span>つくる</span>
       </button>
-    </>
+    </fieldset>
   );
 };
 
@@ -399,6 +416,8 @@ export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
   );
   const [imageState, setImageState] = useState<FaceImageState>({ kind: "none" });
 
+  const face = useWizardFaceUpload();
+
   useEffect(() => {
     writeWizardInput(ownerUserId, input);
   }, [ownerUserId, input]);
@@ -411,10 +430,12 @@ export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
   );
 
   const patch = (part: Partial<WizardInput>) => {
+    if (part.faceChoice) face.clearError();
     setInput((prev) => ({ ...prev, ...part }));
   };
 
   const pickImage = (file: File) => {
+    face.clearError();
     if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
       setImageState({ kind: "shape-error" });
       return;
@@ -427,7 +448,7 @@ export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
     setImageState({ kind: "picked", file, previewUrl: URL.createObjectURL(file) });
   };
 
-  const finish = () => {
+  const openConfirm = (avatarRef: string | null) => {
     const fields = composeWizardFields(input);
     const draft = {
       schemaVersion: 1 as const,
@@ -438,6 +459,7 @@ export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
         appearance: fields.appearance,
         speechStyle: fields.speechStyle,
         prologue: fields.prologue,
+        avatarRef,
       },
       tagsText: "",
     };
@@ -448,6 +470,16 @@ export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
     }
     clearWizardInput(ownerUserId);
     void navigate({ to: "/characters/new" });
+  };
+
+  const finish = () => {
+    if (input.faceChoice !== "upload" || imageState.kind !== "picked") {
+      openConfirm(null);
+      return;
+    }
+    setMenuOpen(false);
+    setDeleteState("closed");
+    void face.upload(imageState.file).then((avatarRef) => avatarRef && openConfirm(avatarRef));
   };
 
   const confirmDelete = () => {
@@ -475,6 +507,7 @@ export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
           className="v2-make-icon-button"
           aria-label="もっと（つくりかけを削除）"
           aria-expanded={menuOpen}
+          disabled={face.sending}
           onClick={() => setMenuOpen((open) => !open)}
         >
           …
@@ -505,8 +538,13 @@ export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
             patch={patch}
             imageState={imageState}
             onPickImage={pickImage}
-            onReplaceImage={() => setImageState({ kind: "none" })}
+            onReplaceImage={() => {
+              face.clearError();
+              setImageState({ kind: "none" });
+            }}
             detailLength={detailLength}
+            sending={face.sending}
+            uploadError={face.error}
             onCreate={finish}
           />
         )}

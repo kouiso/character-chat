@@ -6,6 +6,7 @@ export * from "./character";
 export * from "./client";
 export * from "./conversation-meta";
 export * from "./turn-store";
+export { deadTurnExclusionText } from "./turn-dead-sql";
 export * from "./v2-schema";
 export * from "./character-version";
 export * from "./character-version-store";

@@ -4,7 +4,22 @@ import type { CreationNoticePhase } from "../lib/turn-phase";
 
 // 待ちの知らせ（板 TalkWaiting 1・2・3）。相手の吹き出しの形をした点 3 つの泡を
 // 発言の並びの中に出す。長引く時だけ泡の右に副の文を足す。
-export const ChatWaiting = ({ phase }: { phase: CreationNoticePhase }) => {
+export const TypingDots = () => (
+  <span className="v2-turn-typing" aria-hidden="true">
+    <span className="v2-typing-dot" />
+    <span className="v2-typing-dot" />
+    <span className="v2-typing-dot" />
+  </span>
+);
+
+export const ChatWaiting = ({
+  phase,
+  label,
+}: {
+  phase: CreationNoticePhase;
+  // 板に 1 文が決まっている待ち（はじまり・再生成）は、その文だけを出す。
+  label?: string;
+}) => {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   useEffect(() => {
@@ -19,19 +34,23 @@ export const ChatWaiting = ({ phase }: { phase: CreationNoticePhase }) => {
     <div
       className="v2-turn-row assistant v2-turn-waiting"
       role="status"
-      aria-label="返事を書いています"
+      aria-label={label ?? "返事を書いています"}
       // 画面の文言は段階で分けず「作成中」に揃える。裏側の段階は画面検証が
       // 出来事の境を確かめられるよう、見た目へ影響しない印として残す。
       data-phase={phase}
     >
-      <span className="v2-turn-typing" aria-hidden="true">
-        <span className="v2-typing-dot" />
-        <span className="v2-typing-dot" />
-        <span className="v2-typing-dot" />
-      </span>
-      <span className="v2-turn-waiting-main">作成中</span>
-      <span className="v2-turn-waiting-elapsed">{elapsedSeconds}秒</span>
-      {phase === "slow" && <span className="v2-turn-waiting-sub">少し時間がかかっています</span>}
+      <TypingDots />
+      {label ? (
+        <span className="v2-turn-waiting-sub">{label}</span>
+      ) : (
+        <>
+          <span className="v2-turn-waiting-main">作成中</span>
+          <span className="v2-turn-waiting-elapsed">{elapsedSeconds}秒</span>
+          {phase === "slow" && (
+            <span className="v2-turn-waiting-sub">少し時間がかかっています</span>
+          )}
+        </>
+      )}
     </div>
   );
 };

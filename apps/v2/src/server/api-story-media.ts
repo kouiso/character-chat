@@ -2,7 +2,7 @@
 // Novita/Runware 経路を使い、生成物は v2_chapter の列へ紐付ける。
 import { readSafeMode } from "@v2/db";
 
-import { loadOwnedChapter } from "./api-story-illustration";
+import { DELETED_CHARACTER_FAILURE, loadOwnedChapter } from "./api-story-illustration";
 import { LOCAL_USER_ID } from "./identity";
 import {
   COMIC_PANEL_COUNT,
@@ -69,6 +69,7 @@ export const generateChapterComic = async (input: {
   const { env } = input;
   const chapter = await loadOwnedChapter(env, input.storyId, input.chapterId);
   if (!chapter) return { ok: false, status: 404, message: "章が見つかりません。" };
+  if (chapter.hasCharacter === 0) return DELETED_CHARACTER_FAILURE;
   const visual = await readCharacterVisual(env.DB, chapter.characterId);
   const safeMode = await readSafeMode(env.DB, LOCAL_USER_ID);
   const beats = splitSceneBeats([chapter.narration, chapter.body].filter(Boolean).join("\n"));
@@ -237,6 +238,7 @@ export const startChapterVideo = async (input: {
   const { env } = input;
   const chapter = await loadOwnedChapter(env, input.storyId, input.chapterId);
   if (!chapter) return { ok: false, status: 404, message: "章が見つかりません。" };
+  if (chapter.hasCharacter === 0) return DELETED_CHARACTER_FAILURE;
   const media = await loadChapterMedia(env, input.storyId, input.chapterId);
   if (!media?.imageKey) {
     return { ok: false, status: 422, message: "先に章の挿絵を生成してください。" };

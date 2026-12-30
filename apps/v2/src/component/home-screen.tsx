@@ -91,7 +91,7 @@ const initialColor = (id: string) => {
   return initialPalette[hash % initialPalette.length];
 };
 
-const FaceTile = ({
+export const FaceTile = ({
   character,
   className,
 }: {
@@ -180,6 +180,12 @@ const ChatContinuationRow = ({
   </li>
 );
 
+// 自分の発言は名前を付けない。話し手が一覧に居ないのは削除した子
+const speakerName = (group: GroupContinuationRow, speaker: CharacterListItem | undefined) => {
+  if (!group.speakerCharacterId) return "";
+  return speaker?.name ?? "削除された子";
+};
+
 // 場の行は先頭メンバー 2 人の顔を重ねる（板 HomeStates「つづきからにグループがある時」）
 const GroupContinuationRow = ({
   group,
@@ -217,7 +223,7 @@ const GroupContinuationRow = ({
         <span className="v2-home-continuation-name">{group.title}</span>
         <span className="v2-home-continuation-preview">
           {group.lastMessage
-            ? `${speaker ? `${speaker.name}` : ""}${quoteLine(group.lastMessage)}`
+            ? `${speakerName(group, speaker)}${quoteLine(group.lastMessage)}`
             : group.title}
         </span>
       </span>
@@ -232,6 +238,13 @@ export type HomeHeroData = {
   pinned: boolean;
   latest: ConversationSummaryRow;
 };
+
+// 板のホームに無い入口。段組みを板とそろえるため、右上に浮かせて場所を取らせない
+const SettingsPlate = () => (
+  <Link to="/settings" className="v2-home-settings" aria-label="設定を開く">
+    設定
+  </Link>
+);
 
 // 主役が居る時の絵の頭（シートの外）
 const HomeHeroSection = ({ hero }: { hero: HomeHeroData }) => {
@@ -269,6 +282,15 @@ const HomeHeroSheetTop = ({ hero }: { hero: HomeHeroData }) => {
         <span>
           {formatHomeDay(latest.updatedAt)} {formatHomeTime(latest.updatedAt)}
         </span>
+        <Link
+          to="/chat/$id"
+          params={{ id: character.id }}
+          search={{ newChat: crypto.randomUUID() }}
+          className="v2-home-secondary"
+          aria-label={`${character.name}と新しい会話を始める`}
+        >
+          新しい会話
+        </Link>
       </div>
       <div className="v2-home-name">
         <h1>{character.name}</h1>
@@ -289,15 +311,6 @@ const HomeHeroSheetTop = ({ hero }: { hero: HomeHeroData }) => {
         <span>ゆうべのつづき</span>
         <ArrowRightIcon />
       </Link>
-      <Link
-        to="/chat/$id"
-        params={{ id: character.id }}
-        search={{ newChat: crypto.randomUUID() }}
-        className="v2-home-secondary"
-        aria-label={`${character.name}と新しい会話を始める`}
-      >
-        新しい会話
-      </Link>
     </>
   );
 };
@@ -312,19 +325,14 @@ export const HomeScreen = ({
 }) => (
   <>
     {hero && <HomeHeroSection hero={hero} />}
+    <SettingsPlate />
     <div className={hero ? "v2-home-sheet" : "v2-home-sheet v2-home-sheet--top"}>
-      <div className="v2-home-topbar">
-        <Link to="/settings" className="v2-home-settings" aria-label="設定を開く">
-          設定
-        </Link>
-      </div>
       {hero && <HomeHeroSheetTop hero={hero} />}
       {continuations.length > 0 && (
         <>
           <div className="v2-home-section">
             <h2>つづきから</h2>
-            {/* 履歴の画面は未着工。行き先ができたら差し替える */}
-            <Link to="/my" className="v2-home-history">
+            <Link to="/history" className="v2-home-history">
               <span>履歴</span>
               <ChevronRightIcon />
             </Link>
@@ -356,11 +364,7 @@ export const HomeScreen = ({
 // いつもの子がまだいない時（HomeEmpty 上段）: 迎える子が居ない空の画面
 export const HomeEmptyScreen = () => (
   <>
-    <div className="v2-home-topbar v2-home-topbar--edge">
-      <Link to="/settings" className="v2-home-settings" aria-label="設定を開く">
-        設定
-      </Link>
-    </div>
+    <SettingsPlate />
     <ScreenBlock
       role="status"
       iconTone="peach"
@@ -397,7 +401,7 @@ export const HomeLoadingScreen = ({ slow, onRetry }: { slow: boolean; onRetry: (
       </div>
       <div className="v2-home-section">
         <h2>つづきから</h2>
-        <Link to="/my" className="v2-home-history">
+        <Link to="/history" className="v2-home-history">
           <span>履歴</span>
           <ChevronRightIcon />
         </Link>

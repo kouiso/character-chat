@@ -1,0 +1,363 @@
+/* 履歴（板 History）。値は design-token.css の変数だけ使う。 */
+.v2-history {
+  padding-bottom: var(--safe-bottom);
+}
+
+.v2-history .v2-back-header h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-history svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.v2-history .v2-back-header button:last-child svg,
+.v2-history-more svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.2;
+}
+
+.v2-history .v2-back-header h1 + button,
+.v2-history-more {
+  color: var(--color-text-sub);
+}
+
+.v2-history-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-gutter) 0;
+}
+
+.v2-history-search > div {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-history-search > div > svg {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: 20px;
+  height: 20px;
+  color: var(--color-text-sub);
+}
+
+.v2-history-search input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  height: var(--height-input);
+  padding: 0 var(--space-4) 0 44px;
+  border: 1px solid var(--color-well-border);
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--text-body-size);
+  line-height: var(--text-input-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+}
+
+.v2-history-search > button,
+.v2-history-more {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--height-touch);
+  height: var(--height-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+}
+
+.v2-history-search > button {
+  color: var(--color-text);
+}
+
+.v2-history-search > button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.v2-history-list {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) var(--space-gutter) var(--space-8);
+}
+
+.v2-history-list h2 {
+  margin: 0;
+  padding: var(--space-2) 0;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+}
+
+.v2-history-list .v2-history-body-head {
+  padding-top: var(--space-6);
+}
+
+.v2-history-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2-history-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-shadow: var(--edge-top);
+}
+
+.v2-history-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) 0;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.v2-history-face,
+.v2-history-faces-back,
+.v2-history-faces-front {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  font-weight: 700;
+}
+
+.v2-history-face {
+  width: 44px;
+  height: 44px;
+}
+
+.v2-history-face--gone {
+  background: var(--gradient-surface);
+  color: var(--color-text-sub);
+}
+
+.v2-history-face--gone svg {
+  width: 20px;
+  height: 20px;
+}
+
+.v2-history-faces {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.v2-history-faces-back,
+.v2-history-faces-front {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  font-size: var(--text-note-size);
+}
+
+.v2-history-faces-back {
+  top: 0;
+  left: 0;
+}
+
+.v2-history-faces-front {
+  right: 0;
+  bottom: 0;
+  box-shadow: 0 0 0 2px var(--color-ground-mid);
+}
+
+.v2-history-face img,
+.v2-history-faces img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.v2-history-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.v2-history-head,
+.v2-history-subject {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.v2-history-name,
+.v2-history-title,
+.v2-history-last {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-history-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-history-title {
+  min-width: 0;
+}
+
+.v2-history-when,
+.v2-history-badge,
+.v2-history-last,
+.v2-history-hit-from {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-history-when {
+  flex: none;
+}
+
+.v2-history-badge {
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-tail);
+  background: var(--color-surface-to);
+}
+
+.v2-history-hit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  box-shadow: var(--edge-top);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.v2-history-hit-text {
+  overflow-wrap: anywhere;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-history-hit-text mark {
+  background: none;
+  color: var(--color-peach);
+  font-weight: 700;
+}
+
+.v2-history-hit-skel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  box-shadow: var(--edge-top);
+}
+
+.v2-history-note {
+  margin: 0;
+}
+
+.v2-history-note span {
+  display: block;
+}
+
+.v2-history-search input::placeholder {
+  color: var(--color-text-sub);
+}
+
+/* 板は中央寄せではなく、欄や頭のすぐ下に置く */
+.v2-history .v2-screen-block {
+  justify-content: flex-start;
+  padding-top: calc(var(--space-8) * 2);
+  padding-bottom: var(--space-8);
+}
+
+.v2-history .v2-history-search ~ .v2-screen-block {
+  padding-top: calc(var(--space-8) + var(--space-6));
+}
+
+.v2-history .v2-screen-block svg {
+  width: 24px;
+  height: 24px;
+}
+
+.v2-history .v2-fill-btn svg,
+.v2-history .v2-surface-btn svg,
+.v2-history .v2-route-error-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.v2-history-load-failed {
+  padding: var(--space-1) var(--space-gutter) 0;
+}
+
+.v2-history-list .v2-route-error p,
+.v2-history-load-failed .v2-route-error p {
+  margin: 0;
+}
+
+.v2-history-skel-day {
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+.v2-history-skel-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  box-shadow: var(--edge-top);
+}
+
+.v2-history-skel-row > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* シートの中の「会話を削除」は消す色の文字とごみ箱（板 History） */
+.v2-talk-sheet .v2-talk-menu-item.v2-history-delete,
+.v2-talk-sheet .v2-talk-menu-item.v2-history-delete svg {
+  color: var(--color-danger);
+}
+
+/* 共通のシートの「札の中の行」用の角丸と詰めを、2 行が 1 枚に見える板の形へ戻す */
+.v2-talk-sheet .v2-history-menu > .v2-talk-menu-item {
+  gap: var(--space-3);
+  border-radius: 0;
+}

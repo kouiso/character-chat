@@ -16,6 +16,7 @@ import { Route as CatalogRouteImport } from './routes/catalog'
 import { Route as ClipsRouteImport } from './routes/clips'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as DesignKitRouteImport } from './routes/design-kit'
+import { Route as HistoryRouteImport } from './routes/history'
 import { Route as MyRouteImport } from './routes/my'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -28,6 +29,7 @@ import { Route as ApiConversationsRouteImport } from './routes/api/conversations
 import { Route as ApiFollowsRouteImport } from './routes/api/follows'
 import { Route as ApiGroupsRouteImport } from './routes/api/groups'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiHistoryRouteImport } from './routes/api/history'
 import { Route as ApiSettingsRouteImport } from './routes/api/settings'
 import { Route as ApiStoriesRouteImport } from './routes/api/stories'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
@@ -110,6 +112,7 @@ import { Route as ApiClipsIdRetryRouteImport } from './routes/api/clips/$id_/ret
 import { Route as ApiGroupsIdMessagesRouteImport } from './routes/api/groups/$id_/messages'
 import { Route as ApiStoriesIdChaptersRouteImport } from './routes/api/stories/$id_/chapters'
 import { Route as ApiStoriesIdForeshadowsRouteImport } from './routes/api/stories/$id_/foreshadows'
+import { Route as StoriesIdChaptersCidRouteImport } from './routes/stories/$id_/chapters/$cid'
 import { Route as ApiCatalogIdCommentsCidRouteImport } from './routes/api/catalog/$id_/comments/$cid'
 import { Route as ApiCharactersIdDocumentsDocRouteImport } from './routes/api/characters/$id_/documents/$doc'
 import { Route as ApiCharactersIdLoreLoreRouteImport } from './routes/api/characters/$id_/lore/$lore'
@@ -158,6 +161,11 @@ const CreateRoute = CreateRouteImport.update({
 const DesignKitRoute = DesignKitRouteImport.update({
   id: '/design-kit',
   path: '/design-kit',
+  getParentRoute: () => rootRouteImport,
+})
+const HistoryRoute = HistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
   getParentRoute: () => rootRouteImport,
 })
 const MyRoute = MyRouteImport.update({
@@ -218,6 +226,11 @@ const ApiGroupsRoute = ApiGroupsRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+})
+const ApiHistoryRoute = ApiHistoryRouteImport.update({
+  id: '/api/history',
+  path: '/api/history',
   getParentRoute: () => rootRouteImport,
 })
 const ApiSettingsRoute = ApiSettingsRouteImport.update({
@@ -632,6 +645,11 @@ const ApiStoriesIdForeshadowsRoute = ApiStoriesIdForeshadowsRouteImport.update({
   path: '/$id/foreshadows',
   getParentRoute: () => ApiStoriesRoute,
 })
+const StoriesIdChaptersCidRoute = StoriesIdChaptersCidRouteImport.update({
+  id: '/stories/$id_/chapters/$cid',
+  path: '/stories/$id/chapters/$cid',
+  getParentRoute: () => rootRouteImport,
+})
 const ApiCatalogIdCommentsCidRoute = ApiCatalogIdCommentsCidRouteImport.update({
   id: '/$cid',
   path: '/$cid',
@@ -722,6 +740,7 @@ export interface FileRoutesByFullPath {
   '/clips': typeof ClipsRoute
   '/create': typeof CreateRoute
   '/design-kit': typeof DesignKitRoute
+  '/history': typeof HistoryRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/settings': typeof SettingsRoute
@@ -734,6 +753,7 @@ export interface FileRoutesByFullPath {
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
+  '/api/history': typeof ApiHistoryRoute
   '/api/settings': typeof ApiSettingsRoute
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
@@ -816,6 +836,7 @@ export interface FileRoutesByFullPath {
   '/api/groups/$id/messages': typeof ApiGroupsIdMessagesRoute
   '/api/stories/$id/chapters': typeof ApiStoriesIdChaptersRouteWithChildren
   '/api/stories/$id/foreshadows': typeof ApiStoriesIdForeshadowsRouteWithChildren
+  '/stories/$id/chapters/$cid': typeof StoriesIdChaptersCidRoute
   '/api/catalog/$id/comments/$cid': typeof ApiCatalogIdCommentsCidRoute
   '/api/characters/$id/documents/$doc': typeof ApiCharactersIdDocumentsDocRoute
   '/api/characters/$id/lore/$lore': typeof ApiCharactersIdLoreLoreRoute
@@ -839,6 +860,7 @@ export interface FileRoutesByTo {
   '/clips': typeof ClipsRoute
   '/create': typeof CreateRoute
   '/design-kit': typeof DesignKitRoute
+  '/history': typeof HistoryRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/settings': typeof SettingsRoute
@@ -851,6 +873,7 @@ export interface FileRoutesByTo {
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
+  '/api/history': typeof ApiHistoryRoute
   '/api/settings': typeof ApiSettingsRoute
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
@@ -933,6 +956,7 @@ export interface FileRoutesByTo {
   '/api/groups/$id/messages': typeof ApiGroupsIdMessagesRoute
   '/api/stories/$id/chapters': typeof ApiStoriesIdChaptersRouteWithChildren
   '/api/stories/$id/foreshadows': typeof ApiStoriesIdForeshadowsRouteWithChildren
+  '/stories/$id/chapters/$cid': typeof StoriesIdChaptersCidRoute
   '/api/catalog/$id/comments/$cid': typeof ApiCatalogIdCommentsCidRoute
   '/api/characters/$id/documents/$doc': typeof ApiCharactersIdDocumentsDocRoute
   '/api/characters/$id/lore/$lore': typeof ApiCharactersIdLoreLoreRoute
@@ -957,6 +981,7 @@ export interface FileRoutesById {
   '/clips': typeof ClipsRoute
   '/create': typeof CreateRoute
   '/design-kit': typeof DesignKitRoute
+  '/history': typeof HistoryRoute
   '/my': typeof MyRoute
   '/notifications': typeof NotificationsRoute
   '/settings': typeof SettingsRoute
@@ -969,6 +994,7 @@ export interface FileRoutesById {
   '/api/follows': typeof ApiFollowsRoute
   '/api/groups': typeof ApiGroupsRouteWithChildren
   '/api/health': typeof ApiHealthRoute
+  '/api/history': typeof ApiHistoryRoute
   '/api/settings': typeof ApiSettingsRoute
   '/api/stories': typeof ApiStoriesRouteWithChildren
   '/api/tts': typeof ApiTtsRoute
@@ -1051,6 +1077,7 @@ export interface FileRoutesById {
   '/api/groups/$id_/messages': typeof ApiGroupsIdMessagesRoute
   '/api/stories/$id_/chapters': typeof ApiStoriesIdChaptersRouteWithChildren
   '/api/stories/$id_/foreshadows': typeof ApiStoriesIdForeshadowsRouteWithChildren
+  '/stories/$id_/chapters/$cid': typeof StoriesIdChaptersCidRoute
   '/api/catalog/$id_/comments/$cid': typeof ApiCatalogIdCommentsCidRoute
   '/api/characters/$id_/documents/$doc': typeof ApiCharactersIdDocumentsDocRoute
   '/api/characters/$id_/lore/$lore': typeof ApiCharactersIdLoreLoreRoute
@@ -1076,6 +1103,7 @@ export interface FileRouteTypes {
     | '/clips'
     | '/create'
     | '/design-kit'
+    | '/history'
     | '/my'
     | '/notifications'
     | '/settings'
@@ -1088,6 +1116,7 @@ export interface FileRouteTypes {
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
+    | '/api/history'
     | '/api/settings'
     | '/api/stories'
     | '/api/tts'
@@ -1170,6 +1199,7 @@ export interface FileRouteTypes {
     | '/api/groups/$id/messages'
     | '/api/stories/$id/chapters'
     | '/api/stories/$id/foreshadows'
+    | '/stories/$id/chapters/$cid'
     | '/api/catalog/$id/comments/$cid'
     | '/api/characters/$id/documents/$doc'
     | '/api/characters/$id/lore/$lore'
@@ -1193,6 +1223,7 @@ export interface FileRouteTypes {
     | '/clips'
     | '/create'
     | '/design-kit'
+    | '/history'
     | '/my'
     | '/notifications'
     | '/settings'
@@ -1205,6 +1236,7 @@ export interface FileRouteTypes {
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
+    | '/api/history'
     | '/api/settings'
     | '/api/stories'
     | '/api/tts'
@@ -1287,6 +1319,7 @@ export interface FileRouteTypes {
     | '/api/groups/$id/messages'
     | '/api/stories/$id/chapters'
     | '/api/stories/$id/foreshadows'
+    | '/stories/$id/chapters/$cid'
     | '/api/catalog/$id/comments/$cid'
     | '/api/characters/$id/documents/$doc'
     | '/api/characters/$id/lore/$lore'
@@ -1310,6 +1343,7 @@ export interface FileRouteTypes {
     | '/clips'
     | '/create'
     | '/design-kit'
+    | '/history'
     | '/my'
     | '/notifications'
     | '/settings'
@@ -1322,6 +1356,7 @@ export interface FileRouteTypes {
     | '/api/follows'
     | '/api/groups'
     | '/api/health'
+    | '/api/history'
     | '/api/settings'
     | '/api/stories'
     | '/api/tts'
@@ -1404,6 +1439,7 @@ export interface FileRouteTypes {
     | '/api/groups/$id_/messages'
     | '/api/stories/$id_/chapters'
     | '/api/stories/$id_/foreshadows'
+    | '/stories/$id_/chapters/$cid'
     | '/api/catalog/$id_/comments/$cid'
     | '/api/characters/$id_/documents/$doc'
     | '/api/characters/$id_/lore/$lore'
@@ -1428,6 +1464,7 @@ export interface RootRouteChildren {
   ClipsRoute: typeof ClipsRoute
   CreateRoute: typeof CreateRoute
   DesignKitRoute: typeof DesignKitRoute
+  HistoryRoute: typeof HistoryRoute
   MyRoute: typeof MyRoute
   NotificationsRoute: typeof NotificationsRoute
   SettingsRoute: typeof SettingsRoute
@@ -1440,6 +1477,7 @@ export interface RootRouteChildren {
   ApiFollowsRoute: typeof ApiFollowsRoute
   ApiGroupsRoute: typeof ApiGroupsRouteWithChildren
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiHistoryRoute: typeof ApiHistoryRoute
   ApiSettingsRoute: typeof ApiSettingsRoute
   ApiStoriesRoute: typeof ApiStoriesRouteWithChildren
   ApiTtsRoute: typeof ApiTtsRoute
@@ -1491,6 +1529,7 @@ export interface RootRouteChildren {
   ApiChatIdTurnRoute: typeof ApiChatIdTurnRoute
   ApiChatIdVideoRoute: typeof ApiChatIdVideoRoute
   ApiChatIdWithdrawRoute: typeof ApiChatIdWithdrawRoute
+  StoriesIdChaptersCidRoute: typeof StoriesIdChaptersCidRoute
   ApiProactiveCharactersIdSettingsRoute: typeof ApiProactiveCharactersIdSettingsRoute
 }
 
@@ -1543,6 +1582,13 @@ declare module '@tanstack/react-router' {
       path: '/design-kit'
       fullPath: '/design-kit'
       preLoaderRoute: typeof DesignKitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/history': {
+      id: '/history'
+      path: '/history'
+      fullPath: '/history'
+      preLoaderRoute: typeof HistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/my': {
@@ -1627,6 +1673,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/history': {
+      id: '/api/history'
+      path: '/api/history'
+      fullPath: '/api/history'
+      preLoaderRoute: typeof ApiHistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/settings': {
@@ -2203,6 +2256,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStoriesIdForeshadowsRouteImport
       parentRoute: typeof ApiStoriesRoute
     }
+    '/stories/$id_/chapters/$cid': {
+      id: '/stories/$id_/chapters/$cid'
+      path: '/stories/$id/chapters/$cid'
+      fullPath: '/stories/$id/chapters/$cid'
+      preLoaderRoute: typeof StoriesIdChaptersCidRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/catalog/$id_/comments/$cid': {
       id: '/api/catalog/$id_/comments/$cid'
       path: '/$cid'
@@ -2538,6 +2598,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClipsRoute: ClipsRoute,
   CreateRoute: CreateRoute,
   DesignKitRoute: DesignKitRoute,
+  HistoryRoute: HistoryRoute,
   MyRoute: MyRoute,
   NotificationsRoute: NotificationsRoute,
   SettingsRoute: SettingsRoute,
@@ -2550,6 +2611,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFollowsRoute: ApiFollowsRoute,
   ApiGroupsRoute: ApiGroupsRouteWithChildren,
   ApiHealthRoute: ApiHealthRoute,
+  ApiHistoryRoute: ApiHistoryRoute,
   ApiSettingsRoute: ApiSettingsRoute,
   ApiStoriesRoute: ApiStoriesRouteWithChildren,
   ApiTtsRoute: ApiTtsRoute,
@@ -2601,6 +2663,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatIdTurnRoute: ApiChatIdTurnRoute,
   ApiChatIdVideoRoute: ApiChatIdVideoRoute,
   ApiChatIdWithdrawRoute: ApiChatIdWithdrawRoute,
+  StoriesIdChaptersCidRoute: StoriesIdChaptersCidRoute,
   ApiProactiveCharactersIdSettingsRoute: ApiProactiveCharactersIdSettingsRoute,
 }
 export const routeTree = rootRouteImport
