@@ -3,7 +3,6 @@ import {
   CALL_NAME_MAX_CHARS,
   LEARNED_KEYS,
   LEARNED_TEXT_MAX_CHARS,
-  MinorContentError,
   readLearnedPreference,
   resetLearnedPreference,
   saveLearnedPreference,
@@ -11,6 +10,7 @@ import {
 import { z } from "zod";
 
 import { LOCAL_USER_ID } from "./identity";
+import { MinorContentError, minorSaveMessage } from "./minor-guard";
 import { getPlatform } from "./platform";
 
 const json = (status: number, body: unknown): Response => Response.json(body, { status });
@@ -45,9 +45,7 @@ export const handlePreferenceWriteRequest = async (request: Request): Promise<Re
     await saveLearnedPreference(env.DB, LOCAL_USER_ID, key, value, source, Date.now(), updatedAt);
   } catch (error) {
     if (!(error instanceof MinorContentError)) throw error;
-    return json(422, {
-      message: `未成年を思わせる表現「${error.matched}」が含まれているため保存できません`,
-    });
+    return json(422, { message: minorSaveMessage(error) });
   }
   return json(200, await readLearnedPreference(env.DB, LOCAL_USER_ID));
 };

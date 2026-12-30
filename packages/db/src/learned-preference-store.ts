@@ -51,6 +51,7 @@ const TALK_LINE_KEYS = [
   ["persona", "long"],
   ["scenes", "relation"],
 ] as const;
+type TalkCategory = (typeof TALK_LINE_KEYS)[number][1];
 // D1 の束縛数の上限を超えんよう、写しの行数を抑える
 const TALK_LINE_LIMIT = 20;
 
@@ -79,12 +80,13 @@ const versionName = (contentJson: string | null): string => {
 
 type Line = { id: string; content: string };
 
-// 子をまたいで出してよい行だけを返す。記憶を直すと中身が変わるので、読むたびに確かめる。
+// 子をまたいで出してよい行だけを返す。記憶は直すと中身も区分も変わるので、読むたびに確かめる。
 const readUserWideLines = async (
   d1: D1Database,
   userId: string,
   by: "id" | "content",
   keys: string[],
+  category: TalkCategory,
 ): Promise<Line[]> => {
   if (keys.length === 0) return [];
   const column = by === "id" ? v2MemoryTable.id : v2MemoryTable.content;
@@ -92,23 +94,31 @@ const readUserWideLines = async (
     .select({
       id: v2MemoryTable.id,
       content: v2MemoryTable.content,
-      name: characterTable.name,
       versionJson: characterVersionTable.contentJson,
     })
     .from(v2MemoryTable)
     .innerJoin(v2ConversationTable, eq(v2ConversationTable.id, v2MemoryTable.conversationId))
-    .innerJoin(characterTable, eq(characterTable.id, v2ConversationTable.characterId))
     .leftJoin(
       characterVersionTable,
       eq(characterVersionTable.id, v2ConversationTable.characterVersionId),
     )
-    .where(and(userWideMemoryConditions(userId), inArray(column, keys)));
+    .where(
+      and(
+        userWideMemoryConditions(userId),
+        eq(v2MemoryTable.category, category),
+        inArray(column, keys),
+      ),
+    );
+  if (rows.length === 0) return [];
+  // 別の子の名前が出る行も、その子との話なので全部の子の名前で見る
+  const characters = await createDb(d1).select({ name: characterTable.name }).from(characterTable);
+  const names = characters.map((character) => character.name);
   const lines = rows.filter(
     (row) =>
       // 行は改行で区切って扱うので、改行を含む記憶は写さない
       !row.content.includes("\n") &&
       !findMinorViolation([row.content]) &&
-      isAboutUserOnly(row.content, [row.name, versionName(row.versionJson)]),
+      isAboutUserOnly(row.content, [...names, versionName(row.versionJson)]),
   );
   return keys.flatMap((key) => {
     const line = lines.find((row) => row[by] === key);
@@ -116,11 +126,18 @@ const readUserWideLines = async (
   });
 };
 
-const isTalkLineKey = (key: string): boolean => TALK_LINE_KEYS.some(([name]) => name === key);
+// 会話から写す欄なら、写し元の記憶の区分
+const talkCategory = (key: string): TalkCategory | undefined =>
+  TALK_LINE_KEYS.find(([name]) => name === key)?.[1];
 
 // 会話から写した欄の value は、記憶の id を改行で並べた物
-const readStoredLines = (d1: D1Database, userId: string, value: string): Promise<Line[]> =>
-  readUserWideLines(d1, userId, "id", value.split("\n").slice(-TALK_LINE_LIMIT));
+const readStoredLines = (
+  d1: D1Database,
+  userId: string,
+  value: string,
+  category: TalkCategory,
+): Promise<Line[]> =>
+  readUserWideLines(d1, userId, "id", value.split("\n").slice(-TALK_LINE_LIMIT), category);
 
 export const readLearnedPreference = async (
   d1: D1Database,
@@ -140,10 +157,12 @@ export const readLearnedPreference = async (
     .all<Row>();
   for (const row of results) {
     if (!isLearnedKey(row.key)) continue;
-    const value =
-      row.source === "talk" && isTalkLineKey(row.key)
-        ? (await readStoredLines(d1, userId, row.value)).map((line) => line.content).join("\n")
-        : row.value;
+    const category = row.source === "talk" ? talkCategory(row.key) : undefined;
+    const value = category
+      ? (await readStoredLines(d1, userId, row.value, category))
+          .map((line) => line.content)
+          .join("\n")
+      : row.value;
     if (value) result[row.key] = { value, source: row.source, updatedAt: row.updated_at };
   }
   const written = await readUserPersonaText(d1, userId);
@@ -215,11 +234,12 @@ const userRowStatement = async (
   }
   // 手書きの人物像は user_persona が持つ
   if (key === "persona" && source === "manual") return deleteRow(d1, userId, key);
-  if (source !== "talk" || !isTalkLineKey(key)) {
+  const category = source === "talk" ? talkCategory(key) : undefined;
+  if (!category) {
     return writeRow(d1, userId, key, value, source, at, "overwrite");
   }
   // 「元に戻す」で届くのは文なので、元の記憶の id に引き直す
-  const lines = await readUserWideLines(d1, userId, "content", value.split("\n"));
+  const lines = await readUserWideLines(d1, userId, "content", value.split("\n"), category);
   return lines.length === 0
     ? deleteRow(d1, userId, key)
     : writeRow(d1, userId, key, lines.map((line) => line.id).join("\n"), source, at, "overwrite");
@@ -275,10 +295,10 @@ export const resetLearnedPreference = async (
   ]);
 };
 
-// 名乗って頼む形だけを拾う。「と呼んで」は「ちゃんと」「もっと」と紛れるので「」つきだけ。
-// 「呼んで」の後ろも頼みの終わり方だけにして、打ち消しや思い出話を拾わん。
+// 文の頭で「俺のことは〜って呼んで」と名乗った形だけを拾う。名前は「」つきか全部カタカナの時だけで、
+// 「もう」「名前で」「これから」などを呼び名に取り違えん。「呼んで」の後ろは頼みの終わり方だけ。
 const CALL_NAME_PATTERN =
-  /(?:(?:私|僕|俺|わたし|ぼく|おれ|自分)のことは|呼び方は)[、\s]*(?:「([^「」\n]+?)」(?:って|と)|([^\s「」、。！？!?]+?)って)(?:呼んで|よんで)(?=(?:ください|下さい|ほしい|欲しい)?(?:です)?[ねよな]{0,2}(?:$|[、。！？!?\s」…♪]))/;
+  /(?:^|[。！？!?\n])\s*(?:私|わたし|あたし|ワタシ|僕|ぼく|ボク|俺|おれ|オレ|自分)のことは[、\s]*(?:「([^「」\n]+?)」(?:って|と)|([ァ-ヶー]+)って)(?:呼んで|よんで)(?=(?:ください|下さい|ほしい|欲しい)?(?:です)?[ねよな]{0,2}(?:$|[、。！？!?\s…♪]))/;
 
 // 新しい行を後ろに足し、上限を超えた分は前から落とす
 const mergeLines = (current: Line[], fresh: Line[]): Line[] => {
@@ -323,9 +343,9 @@ const copyMemoryLines = async (d1: D1Database, job: TalkJob): Promise<void> => {
     const ids = memories
       .filter((memory) => memory.category === category)
       .map((memory) => memory.id);
-    const fresh = await readUserWideLines(d1, job.userId, "id", ids);
+    const fresh = await readUserWideLines(d1, job.userId, "id", ids, category);
     if (fresh.length === 0) continue;
-    const current = row ? await readStoredLines(d1, job.userId, row.value) : [];
+    const current = row ? await readStoredLines(d1, job.userId, row.value, category) : [];
     const value = mergeLines(current, fresh)
       .map((line) => line.id)
       .join("\n");

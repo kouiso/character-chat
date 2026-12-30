@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { characterTable } from "../../../src/schema/character";
 import { userTable } from "../../../src/schema/user";
 
 import { characterContentSchema } from "./character-version";
@@ -164,9 +165,54 @@ describe("おぼえた好みの読み書き", () => {
     await addConversation();
     await addMemory("j1:0", "会社員です");
     await learn("j1", "会社員です", 10);
-    await run("UPDATE v2_memory SET content = '看護師です' WHERE id = 'j1:0'");
-    await expect(persona()).resolves.toBe("看護師です");
+    await run("UPDATE v2_memory SET content = '仕事は看護師です' WHERE id = 'j1:0'");
+    await expect(persona()).resolves.toBe("仕事は看護師です");
     await run("UPDATE v2_memory SET content = 'お前の話' WHERE id = 'j1:0'");
+    await expect(persona()).resolves.toBeUndefined();
+  });
+
+  it.each([
+    "付き合ってもう3か月になる",
+    "合鍵を渡してある",
+    "ひなたと付き合ってる",
+    "ひなたの職場は大阪",
+    "朝倉の会社まで行った",
+    "仕事の後は一緒に帰る",
+    "コーヒーをいれてくれた",
+    "あなたの趣味が好き",
+    "猫が好き",
+  ])("利用者自身の事とはっきりしない記憶は写らない: %s", async (content) => {
+    await addConversation();
+    // 別の子の名前（区切り無し）も、姓や名だけで弾く
+    await local.db.insert(characterTable).values({
+      id: crypto.randomUUID(),
+      userId: "u1",
+      name: "朝倉ひなた",
+      systemPrompt: "テスト用です。",
+      greeting: "こんにちは。",
+      tags: [],
+      createdAt: 1,
+    });
+    await addMemory("j1:0", content);
+    await addMemory("j1:1", content, "relation");
+    await learn("j1", content, 10);
+    const learned = await readLearnedPreference(local.d1, "u1");
+    expect(learned.persona).toBeNull();
+    expect(learned.scenes).toBeNull();
+  });
+
+  it.each(["会社員です", "職場は大阪"])("利用者自身の事は写る: %s", async (content) => {
+    await addConversation();
+    await addMemory("j1:0", content);
+    await learn("j1", content, 10);
+    await expect(persona()).resolves.toBe(content);
+  });
+
+  it("記憶の区分を relation に直すと人物像から外れる", async () => {
+    await addConversation();
+    await addMemory("j1:0", "会社員です");
+    await learn("j1", "会社員です", 10);
+    await run("UPDATE v2_memory SET category = 'relation' WHERE id = 'j1:0'");
     await expect(persona()).resolves.toBeUndefined();
   });
 
@@ -197,6 +243,12 @@ describe("おぼえた好みの読み書き", () => {
     "俺のことはユウと呼んで",
     "俺のことはユウって呼んでほしくない",
     "俺のことはおっさんって呼んでたよね",
+    "これからユウって呼んでね",
+    "もうユウって呼んで",
+    "名前でユウって呼んで",
+    "妹が俺のことはバカって呼んで、笑ってた",
+    "俺のことはもうって呼んで",
+    "呼び方はユウって呼んで",
   ])("呼び名にしない: %s", async (content) => {
     await learn("none", content, 10);
     expect((await readLearnedPreference(local.d1, "u1")).callName).toBeNull();
@@ -207,6 +259,7 @@ describe("おぼえた好みの読み書き", () => {
     "俺のことはユウって呼んでね",
     "俺のことはユウって呼んでください",
     "俺のことは「ユウ」と呼んでほしい",
+    "よろしくね。僕のことは「ユウ」って呼んで",
   ])("呼び名にする: %s", async (content) => {
     await learn("none", content, 10);
     expect((await readLearnedPreference(local.d1, "u1")).callName?.value).toBe("ユウ");
@@ -265,9 +318,9 @@ describe("おぼえた好みの読み書き", () => {
     await addConversation("c2");
     await addConversation("c3", "u2");
     await addMemory("j1:0", "会社員です");
-    await addMemory("j1:1", "帰り道に話す", "relation");
+    await addMemory("j1:1", "仕事帰りに話す", "relation");
     await addMemory("j2:0", "朝が弱い", "long", "c2");
-    await addMemory("j3:0", "猫が好き", "long", "c3");
+    await addMemory("j3:0", "コーヒーが好き", "long", "c3");
     await learn("j1", "会社員です", 10);
     await learnPreferenceFromTalk(local.d1, {
       id: "j2",
@@ -280,7 +333,7 @@ describe("おぼえた好みの読み書き", () => {
       id: "j3",
       userId: "u2",
       conversationId: "c3",
-      content: "猫が好き",
+      content: "コーヒーが好き",
       createdAt: 30,
     });
     await saveLearnedPreference(local.d1, "u1", "callName", "ユウ", "manual", 40);

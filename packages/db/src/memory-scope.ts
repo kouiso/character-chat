@@ -103,12 +103,47 @@ export const userWideMemoryConditions = (userId: string): SQL | undefined => {
   );
 };
 
-const SECOND_PERSON =
-  /君|きみ|キミ|お前|おまえ|オマエ|あなた|アナタ|貴方|貴女|あんた|アンタ|てめえ|そなた|おぬし/;
+// 利用者自身の事だとはっきり分かる行だけを通す。弾く語を並べる向きだと、その子との話が
+// 言い回し次第で漏れるので、仕事・住まい・趣味・飲食・生活の時間の語がある行に限る。
+const ABOUT_USER_TOPIC = new RegExp(
+  [
+    "仕事|会社|職場|勤め|勤務|働い|働く|職業|出社|通勤|残業|夜勤",
+    "に住|住んで|住まい|実家|一人暮らし|引っ越",
+    "趣味",
+    "食べ物|飲み物|好物|コーヒー|珈琲|紅茶|緑茶|お茶|お酒|ビール|ワイン|日本酒|焼酎|ウイスキー",
+    "甘い物|甘いもの|辛い物|辛いもの|ラーメン|うどん|カレー|寿司|焼肉|チョコ|ケーキ",
+    "早起き|朝型|夜型|起床|就寝|朝が(?:弱|早|強|苦手)|夜が(?:弱|遅|強|苦手)|帰りが(?:遅|早)",
+  ].join("|"),
+);
 
-// 利用者自身の事だと言える行か。相手の名前や二人称がある行は、その子との話なので通さん。
+// 上の語があっても、相手や二人の話が混ざる行は通さん
+const ABOUT_SOMEONE_ELSE = new RegExp(
+  [
+    "君|きみ|キミ|お前|おまえ|オマエ|あなた|アナタ|貴方|貴女|あんた|アンタ|てめえ|そなた|おぬし",
+    "付き合|交際|恋人|彼|嫁|妻|夫|旦那|結婚|婚約|同棲|同居|合鍵|デート|キス|抱|添い寝",
+    "一緒|ふたり|二人|2人|２人|この子|あの子|その子|先輩|会い|会う|会っ|会え|迎え|泊ま|愛して",
+    "くれ|もら|あげ|渡",
+  ].join("|"),
+);
+
+// 区切りの無い名前は姓や名だけでも呼ぶ。部分を名前とみなすのは短い人名らしい物だけにする
+// （公式の子の名前には文の形の物があり、その切れ端まで見ると何も写らん）。漢字・カタカナの
+// 部分は 2 字以上ならどこでも、ひらがなは「朝倉ひなた」のように漢字の後ろの名だけ見る。
+const PERSON_NAME_MAX_CHARS = 8;
+const nameParts = (name: string): string[] =>
+  name.split(/[\s・=＝]+/).flatMap((part) => {
+    const chars = [...part];
+    if (chars.length > PERSON_NAME_MAX_CHARS) return [part];
+    const inner = chars
+      .flatMap((_, start) =>
+        chars.slice(start + 1).map((__, length) => chars.slice(start, start + length + 2).join("")),
+      )
+      .filter((piece) => !/[ぁ-ん]/.test(piece));
+    const given = /^\p{Script=Han}+([ぁ-んー]{2,})$/u.exec(part)?.[1];
+    return [part, ...inner, ...(given ? [given] : [])];
+  });
+
 export const isAboutUserOnly = (content: string, characterNames: readonly string[]): boolean =>
-  !SECOND_PERSON.test(content) &&
-  !characterNames
-    .flatMap((name) => [name, ...name.split(/[\s・=＝]+/)])
-    .some((name) => name !== "" && content.includes(name));
+  ABOUT_USER_TOPIC.test(content) &&
+  !ABOUT_SOMEONE_ELSE.test(content) &&
+  !characterNames.flatMap(nameParts).some((name) => name !== "" && content.includes(name));
