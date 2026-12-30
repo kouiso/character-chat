@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { ImageGenerationError } from "./image-generation";
 import { LOCAL_USER_ID } from "./identity";
+import { MinorContentError, minorGenerationMessage } from "./minor-guard";
 import { getPlatform } from "./platform";
 import {
   ClipGenerationFailedError,
@@ -24,6 +25,9 @@ export const clipErrorResponse = (error: unknown): Response => {
   }
   if (error instanceof ClipGenerationFailedError) {
     return json(error.status, { message: error.message, clipId: error.clipId });
+  }
+  if (error instanceof MinorContentError) {
+    return json(422, { message: minorGenerationMessage(error) });
   }
   if (error instanceof ImageGenerationError) {
     return json(error.status, { message: error.message });
