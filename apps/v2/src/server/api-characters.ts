@@ -20,6 +20,7 @@ import { crossOriginError, crossSiteError } from "./cross-origin";
 import { deleteExternalCopies, ExternalDeleteError } from "./external-delete";
 import { reportFailure } from "./log";
 import { LOCAL_USER_ID, resolveEditorUserId } from "./identity";
+import { MinorContentError, minorSaveMessage } from "./minor-guard";
 import { getPlatform, runAfterResponse } from "./platform";
 
 const limitedText = (max: number) => z.string().trim().max(max).default("");
@@ -95,6 +96,7 @@ const readBody = async <T>(request: Request, schema: RequestSchema<T>): Promise<
 };
 
 const handleError = (error: unknown): Response => {
+  if (error instanceof MinorContentError) return message(422, minorSaveMessage(error));
   if (error instanceof CharacterConflictError) {
     return message(409, "別の画面で変更されています。最新の内容を読み直してください。");
   }

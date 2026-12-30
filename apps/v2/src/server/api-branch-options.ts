@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { loadConversationCharacter, loadHistory } from "./engine";
 import { LOCAL_USER_ID } from "./identity";
+import { MINOR_PROMPT_LINE } from "./minor-guard";
 import { getPlatform } from "./platform";
 import { readChatMode, readSafeMode } from "./user-settings";
 
@@ -28,6 +29,7 @@ const BRANCH_SYSTEM = [
   "渡す会話の続きとして、物語の分かれ道（次の展開・行動の選択肢）を3つ考え、1行1個だけ返す。",
   "ユーザーに言わせる返信文・セリフにはしない。場面がどう進むかの行動や展開にする。",
   "各行は選択肢だけ。番号・記号・引用・説明は付けん。各100字以内。3つとも違う方向にする。",
+  MINOR_PROMPT_LINE,
 ].join("\n");
 
 const parseOptions = (text: string): string[] =>
