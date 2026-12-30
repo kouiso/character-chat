@@ -103,7 +103,11 @@ const isMySubScreen = (path: string) =>
   startsWithSegment(path, "/settings") ||
   startsWithSegment(path, "/notifications") ||
   startsWithSegment(path, "/history") ||
-  /^\/characters\/[^/]+\/versions/.test(path);
+  /^\/characters\/[^/]+\/(versions|voice|settings)/.test(path);
+
+// プロフィール（板 Profile）は下に自分の帯を持つので、タブの帯を重ねない
+const isProfile = (path: string) =>
+  /^\/characters\/(?!(?:new|create|interview|story|wizard)$)[^/]+$/.test(path);
 
 // Talk（会話・グループ会話）とリーダーは絵と入力欄が画面いっぱいなので、ボードどおり帯を出さない
 export const hidesTabBar = (path: string) =>
@@ -112,7 +116,8 @@ export const hidesTabBar = (path: string) =>
   /^\/groups\/[^/]+/.test(path) ||
   /^\/stories\/[^/]+\/read/.test(path) ||
   isMakeSubScreen(path) ||
-  isMySubScreen(path);
+  isMySubScreen(path) ||
+  isProfile(path);
 
 export const AppTabBar = () => {
   const path = useRouterState({ select: (state) => state.location.pathname });

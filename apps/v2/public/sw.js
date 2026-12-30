@@ -1,5 +1,8 @@
 // 話しかけの Web Push 受け手。通知本文と遷移先 URL は payload に乗ってくる。
-self.addEventListener("install", () => self.skipWaiting());
+// 更新は画面の帯の「今すぐ更新」で受ける。勝手に入れ替えない。
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (event) => {

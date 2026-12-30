@@ -141,7 +141,7 @@ describe("許可ゲート（板の3帯）", () => {
     fireEvent.click(screen.getByRole("button", { name: "追加のしかた" }));
     expect(screen.getByRole("dialog", { name: "ホーム画面に追加" })).toBeInTheDocument();
     expect(screen.getByText("燈をひらく")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+    fireEvent.click(screen.getByRole("button", { name: "追加のしかたを閉じる" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

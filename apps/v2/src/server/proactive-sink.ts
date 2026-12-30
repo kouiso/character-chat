@@ -17,7 +17,7 @@ import { LOCAL_USER_ID } from "./identity";
 import { createProviderLookup, resolveProvider, retryProviderLookup } from "./openrouter-lookup";
 import { findRecallCue, recallCueLead, type RecallCue } from "./proactive-recall";
 import { reportFailure } from "./log";
-import { proactivePushPayloadFor, sendProactivePush } from "./push";
+import { pushPayloadFor, sendProactivePush, type PushVapidConfig } from "./push";
 import { readNotificationSettings } from "./user-settings";
 
 import type { ProactiveNotificationSink } from "./proactive-notification-store";
@@ -173,6 +173,24 @@ export const createProactiveSink = (deps: ProactiveSinkDeps): ProactiveNotificat
   },
 });
 
+// 「通知の設定」の正本は v2_user_settings。受け取る・話しかけが切れている時は
+// メッセージの保存だけ残して push は送らん（文を隠す時は汎用文になる）。
+export const createProactivePush =
+  (db: V2Db, env: PushVapidConfig & { DB: D1Database }): NonNullable<ProactiveSinkDeps["push"]> =>
+  async ({ characterId, characterName, text, conversationId }) => {
+    const notify = await readNotificationSettings(env.DB, LOCAL_USER_ID);
+    const payload = pushPayloadFor(notify, "proactive", { characterName, text });
+    if (!payload) return;
+    await sendProactivePush(db, env, {
+      userId: LOCAL_USER_ID,
+      payload: {
+        ...payload,
+        url: `/chat/${characterId}?conversationId=${conversationId}`,
+        tag: conversationId,
+      },
+    });
+  };
+
 export const createEnvProactiveSink = async (env: {
   DB: Parameters<typeof createDb>[0];
   OPENROUTER_API_KEY?: string;
@@ -201,20 +219,6 @@ export const createEnvProactiveSink = async (env: {
       { safeMode: await readSafeMode(env.DB, LOCAL_USER_ID) },
     ),
     providerLookup: (upstreamId) => retryProviderLookup(lookup, upstreamId),
-    push: async ({ characterId, characterName, text, conversationId }) => {
-      // 「通知の設定」の正本は v2_user_settings。受け取る・話しかけが切れている時は
-      // メッセージの保存だけ残して push は送らん（文を隠す時は汎用文になる）。
-      const notify = await readNotificationSettings(env.DB, LOCAL_USER_ID);
-      const payload = proactivePushPayloadFor(notify, { characterName, text });
-      if (!payload) return;
-      await sendProactivePush(db, env, {
-        userId: LOCAL_USER_ID,
-        payload: {
-          ...payload,
-          url: `/chat/${characterId}?conversationId=${conversationId}`,
-          tag: conversationId,
-        },
-      });
-    },
+    push: createProactivePush(db, env),
   });
 };

@@ -1,5 +1,6 @@
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 
+import { AppBanner } from "../component/app-banner";
 import { AppErrorState, AppLoadingState, AppNotFoundState } from "../component/app-route-state";
 import { AppTabBar } from "../component/app-tab-bar";
 import { NativeBackButton } from "../component/native-back-button";
@@ -16,6 +17,7 @@ const RootDocument = ({ children }: { children: React.ReactNode }) => (
     <body>
       <div id="root">{children}</div>
       <AppTabBar />
+      <AppBanner />
       <ToastHost />
       <NativeBackButton />
       <NativeSessionGuard />

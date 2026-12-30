@@ -43,7 +43,7 @@ const loadOpenings = async (characterId: string): Promise<Opening[]> => {
   return parsed.data.openings;
 };
 
-const sharedOpenings = (characterId: string): Promise<Opening[]> => {
+export const sharedOpenings = (characterId: string): Promise<Opening[]> => {
   const cached = openingsCache.get(characterId);
   if (cached) return cached;
   const loading = loadOpenings(characterId);

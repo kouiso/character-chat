@@ -4,6 +4,7 @@ import {
   connectChatTurn,
   parseEventBlock,
 } from "./chat-session";
+import { beginReply } from "./reply-activity";
 
 import type { PendingTurn } from "./chat-session";
 import type { ChatSseEvent } from "./sse-events";
@@ -169,6 +170,19 @@ const openConnection = (
 // 受付を追いかける流れ。POST か GET でつなぎ、切れたら番号の続きから繋ぎ直す。
 // 部屋側の配信期限（180秒）で正常に切れても、終わりの印が来てへん限りつなぎ直す。
 export async function* followTurn(
+  pending: PendingTurn,
+  options: FollowTurnOptions,
+): AsyncGenerator<TurnStreamSignal> {
+  // 読み手が途中でやめた時も finally で必ず下ろす。
+  const end = beginReply();
+  try {
+    yield* followConnections(pending, options);
+  } finally {
+    end();
+  }
+}
+
+async function* followConnections(
   pending: PendingTurn,
   options: FollowTurnOptions,
 ): AsyncGenerator<TurnStreamSignal> {

@@ -105,6 +105,25 @@ describe("ProactiveScheduler DO", () => {
     expect(schedule.every((entry) => entry.dueAt === null)).toBe(true);
   });
 
+  it("話しかけるを入にすると予定が立ち、切っても他の子は入のまま", async () => {
+    const toggle = (characterId: string, enabled: boolean) =>
+      call(scheduler, "/enabled", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ characterId, enabled }),
+      });
+    await toggle("char-1", true);
+    await toggle("char-2", true);
+    await toggle("char-1", false);
+    expect(await (await call(scheduler, "/enabled")).json()).toEqual({
+      enabled: { "char-1": false, "char-2": true },
+    });
+    const schedule = await readSchedule(scheduler);
+    expect(schedule.some((entry) => entry.characterId === "char-2" && entry.dueAt !== null)).toBe(
+      true,
+    );
+  });
+
   it("期限を迎えたら一言を送り、同じ alarm では二度送らん", async () => {
     await putSettings(scheduler, "char-1");
     now = new Date(now.getTime() + 61 * 60_000);

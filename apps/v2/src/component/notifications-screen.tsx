@@ -8,6 +8,8 @@ import { Link } from "@tanstack/react-router";
 import { subscribeToPush } from "../lib/push";
 import { avatarUrl } from "../lib/avatar-url";
 
+import { HowToSheet, needsInstall } from "./app-banner";
+
 import "./notifications-screen.css";
 
 export type NotifySettings = {
@@ -44,8 +46,9 @@ const pushSupported = (): boolean =>
   typeof globalThis.PushManager === "function" &&
   typeof Notification !== "undefined";
 
+// ホーム画面に追加する前の iOS は、API があっても通知が届かないので未対応に倒す。
 const detectPermission = (): PermissionState =>
-  pushSupported() ? Notification.permission : "unsupported";
+  !needsInstall() && pushSupported() ? Notification.permission : "unsupported";
 
 const CATEGORY_ROWS: { key: "proactive" | "feed" | "call" | "anniversary"; label: string }[] = [
   { key: "proactive", label: "話しかけ" },
@@ -102,23 +105,6 @@ const RetryIcon = () => (
   >
     <path d="M20 11a8 8 0 1 0-2.3 6.3" />
     <path d="M20 5v6h-6" />
-  </svg>
-);
-
-const CloseIcon = () => (
-  <svg
-    width="20"
-    height="20"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.75"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M6 6l12 12" />
-    <path d="M18 6L6 18" />
   </svg>
 );
 
@@ -223,53 +209,20 @@ const GateNote = ({
   );
 };
 
-// 「追加のしかた」のシート（板「追加のしかた」を押した時）。
-const HowToSheet = ({ onClose }: { onClose: () => void }) => (
-  <div className="v2-notify-sheet-overlay" onClick={onClose}>
-    <div
-      className="v2-notify-sheet"
-      role="dialog"
-      aria-label="ホーム画面に追加"
-      onClick={(event) => event.stopPropagation()}
-    >
-      <span className="v2-notify-sheet-grabber" />
-      <div className="v2-notify-sheet-head">
-        <h2>ホーム画面に追加</h2>
-        <button
-          type="button"
-          className="v2-notify-icon-button"
-          aria-label="閉じる"
-          onClick={onClose}
-        >
-          <CloseIcon />
-        </button>
-      </div>
-      <ol className="v2-notify-steps">
-        <li>共有</li>
-        <li>ホーム画面に追加</li>
-        <li>燈をひらく</li>
-      </ol>
-      <p className="v2-notify-note">
-        共有から「ホーム画面に追加」を選びます。
-        <br />
-        追加した燈から開くと、通知が届きます。
-      </p>
-    </div>
-  </div>
-);
-
 // ロック画面の例。文を隠す時はアプリ名＋1 行だけ（push.ts の payload と同じ文）。
-const LockPreview = ({ hideText, firstName }: { hideText: boolean; firstName?: string }) => (
-  <div className="v2-notify-preview">
-    <span className="v2-notify-preview-head">
-      <span className="v2-notify-preview-app">{hideText ? "燈" : (firstName ?? "燈")}</span>
-      <span className="v2-notify-preview-time">いま</span>
-    </span>
-    <span className="v2-notify-preview-body">
-      {hideText ? "新しいメッセージがあります" : "「…起きてる？ 鍵、開けといた」"}
-    </span>
-  </div>
-);
+const LockPreview = ({ hideText, firstName }: { hideText: boolean; firstName?: string }) => {
+  const app = hideText ? "燈" : (firstName ?? "燈");
+  const body = hideText ? "新しいメッセージがあります" : "「…起きてる？ 鍵、開けといた」";
+  return (
+    <div className="v2-notify-preview" role="img" aria-label={`通知の見本 ${app} ${body}`}>
+      <span className="v2-notify-preview-head">
+        <span className="v2-notify-preview-app">{app}</span>
+        <span className="v2-notify-preview-time">いま</span>
+      </span>
+      <span className="v2-notify-preview-body">{body}</span>
+    </div>
+  );
+};
 
 const putSetting = async (body: Record<string, unknown>) => {
   try {

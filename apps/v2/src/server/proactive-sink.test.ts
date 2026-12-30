@@ -5,10 +5,19 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
-import { createProactiveSink } from "./proactive-sink";
+import { createProactivePush, createProactiveSink } from "./proactive-sink";
+
+import type * as Push from "./push";
 
 const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 vi.mock("./platform", () => ({ getPlatform: async () => platform }));
+
+// 通知は送る口を身代わりにして、渡る payload だけを見る。
+const sent = vi.hoisted(() => vi.fn(async () => ({ sent: 1, dropped: 0 })));
+vi.mock("./push", async (importOriginal) => ({
+  ...(await importOriginal<typeof Push>()),
+  sendProactivePush: sent,
+}));
 
 // sink 内の readCharacter は platform.env.DB を引くので、local D1 を指させる。
 const calls: { role: string; content: string }[][] = [];
@@ -231,5 +240,48 @@ describe("話しかけの生成と保存", () => {
       .bind("no-such-character")
       .all<{ id: string }>();
     expect(convs).toHaveLength(0);
+  });
+
+  // 通知の設定は local の行を書き換えて確かめる。
+  const notifyRow = (proactive: number, hideText: number) =>
+    local.d1
+      .prepare(
+        `INSERT INTO v2_user_settings
+           (user_id, notify_enabled, notify_proactive, notify_hide_text, updated_at)
+         VALUES ('local', 1, ?, ?, 0)
+         ON CONFLICT(user_id) DO UPDATE SET notify_enabled = 1,
+           notify_proactive = excluded.notify_proactive,
+           notify_hide_text = excluded.notify_hide_text`,
+      )
+      .bind(proactive, hideText)
+      .run();
+
+  const message = {
+    characterId: "c1",
+    characterName: "試し役",
+    text: "そろそろお茶にしよ？",
+    conversationId: "conv-1",
+  };
+
+  it("文を隠す時は、通知の見出しと本文に名前も台詞も入らん", async () => {
+    sent.mockClear();
+    await notifyRow(1, 1);
+    await createProactivePush(createDb(local.d1), { DB: local.d1 })(message);
+    expect(sent).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+      userId: "local",
+      payload: {
+        title: "燈",
+        body: "新しいメッセージがあります",
+        url: "/chat/c1?conversationId=conv-1",
+        tag: "conv-1",
+      },
+    });
+  });
+
+  it("話しかけを切っていると送らん", async () => {
+    sent.mockClear();
+    await notifyRow(0, 1);
+    await createProactivePush(createDb(local.d1), { DB: local.d1 })(message);
+    expect(sent).not.toHaveBeenCalled();
   });
 });
