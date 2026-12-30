@@ -7,6 +7,7 @@ import { z } from "zod";
 import { CONVERSATION_TEMPLATES, CONVERSATION_TEMPLATE_IDS } from "../lib/conversation-template";
 
 import { LOCAL_USER_ID } from "./identity";
+import { minorGenerationMessage, MINOR_PROMPT_LINE, rejectMinorInput } from "./minor-guard";
 import { getPlatform } from "./platform";
 import { readChatMode, readSafeMode } from "./user-settings";
 
@@ -47,6 +48,7 @@ const DRAFT_SYSTEM = [
   "既存の作品・実在の人物の名前や設定は使わない。",
   "次の JSON オブジェクト1つだけを返す。説明やコードブロックは付けない。",
   '{"name":"名前(80字以内)","bio":"紹介(200字以内)","personality":"人格(600字以内)","speechStyle":"口調・話し方(300字以内)","greeting":"初回のひとこと(200字以内)","prologue":"始まり方(200字以内。出会いの場面)"}',
+  MINOR_PROMPT_LINE,
 ].join("\n");
 
 // 型を選んだ時だけ、方向と口調の既定値を足す。キーワードが口調を決めていればそちらを優先させる。
@@ -228,6 +230,15 @@ const readKeywordsBody = async (request: Request): Promise<KeywordsBody> => {
   }
   const parsed = bodySchema.safeParse(body.value);
   if (parsed.success) {
+    const minor = rejectMinorInput(
+      [
+        parsed.data.keywords,
+        parsed.data.story,
+        ...(parsed.data.interview ?? []).flatMap((item) => [item.question, item.answer]),
+      ],
+      minorGenerationMessage,
+    );
+    if (minor) return { ok: false, response: minor };
     return {
       ok: true,
       keywords: parsed.data.keywords,

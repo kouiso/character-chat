@@ -47,6 +47,21 @@ beforeEach(() => {
 });
 
 describe("POST /api/characters/interview", () => {
+  it("18 歳未満の答えは 422 で、モデルを呼ばない", async () => {
+    const response = await handleCharacterInterviewRequest(
+      post({ keywords: "", answers: [{ question: "年は？", answer: "17歳" }] }),
+    );
+    expect(response.status).toBe(422);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("指示文に 18 歳未満を出さない行がある", async () => {
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validQuestion) });
+    await handleCharacterInterviewRequest(post({ keywords: "カフェの子", answers: [] }));
+    const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
+    expect(messages[0]?.content).toContain("登場人物は 18 歳未満を出さん。");
+  });
+
   it("fake 経路は固定の質問を返し、モデルを呼ばない", async () => {
     mocks.env.V2_FAKE_MODEL = "1";
     const response = await handleCharacterInterviewRequest(

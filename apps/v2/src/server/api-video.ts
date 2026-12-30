@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import { ImageGenerationError } from "./image-generation";
+import { MinorContentError, minorGenerationMessage } from "./minor-guard";
 import { getPlatform } from "./platform";
 import { pollVideoGeneration, startVideoGeneration } from "./video-generation";
 
@@ -10,6 +11,9 @@ const json = (status: number, body: Record<string, unknown>): Response =>
   Response.json(body, { status });
 
 const errorResponse = (error: unknown): Response => {
+  if (error instanceof MinorContentError) {
+    return json(422, { message: minorGenerationMessage(error) });
+  }
   if (error instanceof ImageGenerationError) {
     return json(error.status, { message: error.message });
   }
