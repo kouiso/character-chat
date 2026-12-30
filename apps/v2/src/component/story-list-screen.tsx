@@ -358,7 +358,8 @@ export const StoryListLoading = () => {
 export const StoryListError = () => {
   const router = useRouter();
   useCancelPendingCreateOnNavigate();
-  const offline = typeof navigator !== "undefined" && !navigator.onLine;
+  // サーバで描く時の navigator は onLine を持たないので、false の時だけ圏外にする
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
   return (
     <main className="v2-make">
       <SubHeader title="ストーリー" back="/create" />

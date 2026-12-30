@@ -1,0 +1,471 @@
+// #325: 板 Stories の 13 状態と StoryEdit の 20 状態を 1 つずつ出し、板の文が画面にそろうことを確かめる。
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, vi } from "vitest";
+
+import { dismissToast } from "../lib/toast";
+import { Route as EditRoute } from "../routes/stories/$id";
+import { Route as ListRoute } from "../routes/stories/index";
+import { failed, offline, pending, stubApi } from "../test/api-stub";
+import { describeBoard } from "../test/board";
+import { renderAt } from "../test/render-at";
+
+import { StoryEditLoading } from "./story-edit-screen";
+import { StoryListLoading } from "./story-list-screen";
+import { ToastHost } from "./toast";
+
+import type { StoryDetailRow, StoryListRow } from "../server/api-stories";
+import type { CharacterListItem } from "../server/characters";
+import type { Routes } from "../test/api-stub";
+
+const server = vi.hoisted(() => ({
+  characters: [] as unknown[],
+  stories: [] as unknown[],
+  story: null as unknown,
+  fail: false,
+}));
+const loaded = vi.hoisted(() => async <T,>(value: () => T) => {
+  if (server.fail) throw new Error("load");
+  return value();
+});
+vi.mock("../server/characters", () => ({ listCharacters: async () => server.characters }));
+vi.mock("../server/stories", () => ({
+  listStories: () => loaded(() => server.stories),
+  getStory: () => loaded(() => server.story),
+}));
+// 伏線の欄は板に無い。自分で通信するので、板の状態の試験からは外す
+vi.mock("./foreshadow-editor", () => ({ ForeshadowEditor: () => null }));
+
+// 板の見本の「きょう」は 11月7日 土曜（CAST.md）
+const NOW = new Date("2026-11-07T12:00:00+09:00");
+const day = (date: string) => Date.parse(`${date}T12:00:00+09:00`);
+
+const cast = (id: string, name: string, tag: string): CharacterListItem => ({
+  id,
+  name,
+  avatar: null,
+  tags: [tag],
+  canEdit: true,
+  playCount: 0,
+});
+const suzu = cast("suzu", "霜月 鈴", "夜型のイラストレーター");
+const characters = [
+  suzu,
+  cast("hinata", "ひなた", "夜勤明けの看護師"),
+  cast("sakura", "さくら", "カフェの店員"),
+  cast("mio", "霧島 澪", "裏通りのバーの店主"),
+  cast("tsumugi", "朝比奈 紬", "古書店の店主"),
+  cast("rei", "氷室 玲", "取引先のプランナー"),
+];
+
+const row = (
+  id: string,
+  title: string,
+  characterName: string | null,
+  chapterCount: number,
+  date: string,
+): StoryListRow => ({
+  id,
+  title,
+  characterId: characters.find((item) => item.name === characterName)?.id ?? "gone",
+  characterName,
+  worldview: "",
+  updatedAt: day(date),
+  chapterCount,
+});
+const alley = row("story-1", "締め切り明けの路地裏", "霜月 鈴", 3, "2026-11-03");
+const detour = row("story-2", "夜勤明けの寄り道", "ひなた", 1, "2026-11-02");
+const coffee = row("story-3", "帰り道の缶コーヒー", null, 2, "2026-10-12");
+const supper = row("story-4", "ひとりぶんの夜食", "さくら", 0, "2026-09-02");
+const fewStories = [alley, detour, coffee, supper];
+const LONG_TITLE = "締め切り明けの路地裏で、傘を一本だけ持って帰った日のこと";
+const manyStories = [
+  row("m1", LONG_TITLE, "霜月 鈴", 12, "2026-11-03"),
+  detour,
+  row("m3", "日曜の夜の再放送", "霜月 鈴", 4, "2026-11-02"),
+  row("m4", "終電のあとの喫茶店", "霧島 澪", 6, "2026-10-31"),
+  row("m5", "閉店まぎわのカフェで、最後の一杯を待つあいだ", "さくら", 3, "2026-10-28"),
+  coffee,
+  row("m7", "古本屋の二階", "朝比奈 紬", 5, "2026-10-05"),
+  row("m8", "休憩室の窓", "ひなた", 2, "2026-09-30"),
+  row("m9", "雨の日のバス停", "氷室 玲", 8, "2026-09-21"),
+  row("m10", "インクの匂い", "霜月 鈴", 1, "2026-09-14"),
+  supper,
+  row("m12", "屋上の鍵", "霧島 澪", 3, "2026-08-30"),
+];
+
+const chapter = (ord: number, title: string) => ({
+  id: `ch${ord}`,
+  ord,
+  title,
+  body: "",
+  narration: "",
+  imageKey: null,
+  comicKeys: null,
+  videoKey: null,
+  videoTaskId: null,
+  updatedAt: 0,
+});
+const threeChapters = [chapter(0, "画材屋の裏口で"), chapter(1, "遠回りの帰り道"), chapter(2, "")];
+const twelveChapters = [
+  "画材屋の裏口で",
+  "遠回りの帰り道",
+  "",
+  "ぬるいコーヒーと、乾ききらない原稿のあいだで考えたこと",
+  "日曜の夜の再放送",
+  "傘を一本だけ",
+  "非常階段の三段め",
+  "締め切りの前の晩、鈴がはじめて弱音を吐いた話",
+  "街灯の点く時間",
+  "",
+  "朝のインク",
+  "路地の出口",
+].map((title, ord) => chapter(ord, title));
+
+const detail = (patch: Partial<StoryDetailRow> = {}): StoryDetailRow => ({
+  id: "story-1",
+  title: "締め切り明けの路地裏",
+  characterId: "suzu",
+  characterName: "霜月 鈴",
+  worldview:
+    "駅裏の細い路地に、鈴の行きつけの画材屋がある。締め切りが明けた日だけ、鈴は昼間に外へ出てくる。",
+  createdAt: 0,
+  updatedAt: 0,
+  chapters: threeChapters,
+  ...patch,
+});
+
+// 板の見本は下の名前だけで呼ぶ。画面はキャラの名前をそのまま入れるので、違うのは人名だけ
+const PLACEHOLDER = "例: 日曜の夜だけ、鈴の部屋で古い映画を観る。";
+const sample = [PLACEHOLDER];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  // jsdom は画面送りを実装していない
+  window.scrollTo = () => {};
+  server.characters = characters;
+  server.stories = fewStories;
+  server.story = detail();
+  server.fail = false;
+});
+
+afterEach(() => {
+  cleanup();
+  dismissToast();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const show = async (path: string) => {
+  const root = createRootRoute({
+    component: () => (
+      <>
+        <Outlet />
+        <ToastHost />
+      </>
+    ),
+  });
+  // route の定義を丸ごと展開すると型が合わないので、画面に効く欄だけを移す
+  const list = createRoute({
+    getParentRoute: () => root,
+    path: "/stories/",
+    loader: ListRoute.options.loader,
+    pendingComponent: ListRoute.options.pendingComponent,
+    errorComponent: ListRoute.options.errorComponent,
+    component: ListRoute.options.component,
+  });
+  const editor = createRoute({
+    getParentRoute: () => root,
+    path: "/stories/$id",
+    loader: EditRoute.options.loader,
+    pendingComponent: EditRoute.options.pendingComponent,
+    errorComponent: EditRoute.options.errorComponent,
+    notFoundComponent: EditRoute.options.notFoundComponent,
+    component: EditRoute.options.component,
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([list, editor]),
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  render(<RouterProvider router={router} />);
+  await act(() => router.load());
+};
+
+const button = (name: string) => screen.findByRole("button", { name });
+const click = async (name: string) => fireEvent.click(await button(name));
+const text = (value: string) => screen.findByText(value);
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+const list = async (stories: StoryListRow[] = fewStories) => {
+  server.stories = stories;
+  await show("/stories");
+  await button("ストーリーをつくる");
+};
+
+const newSheet = async (routes: Routes = [], title?: string) => {
+  stubApi(routes);
+  await list();
+  await click("ストーリーをつくる");
+  await screen.findByRole("dialog", { name: "新しいストーリー" });
+  if (title !== undefined) type("タイトル", title);
+};
+
+const edit = async (patch: Partial<StoryDetailRow> = {}, routes: Routes = []) => {
+  stubApi(routes);
+  server.story = detail(patch);
+  await show("/stories/story-1");
+  await screen.findByRole("heading", { name: "ストーリーの編集" });
+};
+
+const openDelete = async (routes: Routes = []) => {
+  await edit({}, routes);
+  await click("ストーリーの操作（削除）");
+  await click("ストーリーを削除");
+  await screen.findByRole("alertdialog", { name: "このストーリーを削除しますか？" });
+};
+
+const moveFirstChapter = () =>
+  fireEvent.keyDown(
+    screen.getByRole("button", { name: "「画材屋の裏口で」をつまんで並べ替える" }),
+    {
+      key: "ArrowDown",
+    },
+  );
+
+const failLoad = async (path: string, message: string) => {
+  server.fail = true;
+  await show(path);
+  await text(message);
+};
+
+describeBoard("Stories", {
+  ストーリーの一覧: {
+    show: () => list(),
+  },
+  "行の「…」を開いた時": {
+    show: async () => {
+      await list();
+      await click("「締め切り明けの路地裏」の操作（編集・削除）");
+      await screen.findByRole("dialog", { name: "締め切り明けの路地裏" });
+      await button("編集");
+      await button("削除");
+    },
+  },
+  新しいストーリー: {
+    show: () => newSheet([], "日曜の夜の再放送"),
+  },
+  タイトルが空の時: {
+    show: async () => {
+      await newSheet();
+      await text("タイトルを入れると、つくれます。");
+    },
+  },
+  つくっている間: {
+    show: async () => {
+      await newSheet([["POST /api/stories", pending]], "日曜の夜の再放送");
+      await click("つくる");
+      await button("つくっています");
+    },
+  },
+  つくれなかった時: {
+    show: async () => {
+      await newSheet([["POST /api/stories", failed()]], "日曜の夜の再放送");
+      await click("つくる");
+      await button("もう一度");
+    },
+  },
+  ストーリーがまだ無い時: {
+    show: async () => {
+      await list([]);
+      await text("まだ、ストーリーはありません");
+    },
+  },
+  "たくさんある時・長い題": {
+    show: () => list(manyStories),
+  },
+  読み込んでいる間: {
+    show: async () => {
+      await renderAt(<StoryListLoading />, "/stories", ["/create"]);
+      await screen.findByRole("status", { name: "読み込んでいます" });
+    },
+  },
+  読み込みが長引いた時: {
+    show: async () => {
+      // 描いた後に偽の時計へ替えると、5 秒の timer が本物のまま残る
+      vi.useFakeTimers();
+      await act(async () => {
+        void renderAt(<StoryListLoading />, "/stories", ["/create"]);
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      screen.getByText("時間がかかっています。");
+    },
+  },
+  読み込めない時: {
+    show: () => failLoad("/stories", "ストーリーを読み込めませんでした。"),
+  },
+  オフラインの時: {
+    show: async () => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      stubApi([["GET /api", offline]]);
+      await failLoad("/stories", "オフラインです。");
+    },
+  },
+  ストーリーを削除したあと: {
+    show: async () => {
+      stubApi([["DELETE /api/stories/story-1", { ok: true }]]);
+      await list();
+      await click("「締め切り明けの路地裏」の操作（編集・削除）");
+      await click("削除");
+      server.stories = [detour, coffee, supper];
+      await click("削除する");
+      await text("ストーリーを削除しました");
+      await waitFor(() => expect(screen.queryByText("締め切り明けの路地裏")).toBeNull());
+    },
+  },
+});
+
+describeBoard("StoryEdit", {
+  ストーリーの編集: {
+    show: () => edit(),
+    sample,
+  },
+  "右上の「…」を開いた時": {
+    show: async () => {
+      await edit();
+      await click("ストーリーの操作（削除）");
+      await screen.findByRole("dialog", { name: "締め切り明けの路地裏" });
+      await button("ストーリーを削除");
+    },
+    sample,
+  },
+  "つくったばかりの時（章もあらすじもまだ無い）": {
+    show: () => edit({ title: "日曜の夜の再放送", worldview: "", chapters: [] }),
+    sample,
+  },
+  "章が多い時・長い題": {
+    show: () => edit({ title: LONG_TITLE, chapters: twelveChapters }),
+  },
+  あらすじが長すぎる時: {
+    show: async () => {
+      await edit();
+      type("あらすじ", "あ".repeat(2035));
+      await text("2,035 / 2,000");
+    },
+    sample,
+  },
+  "保存している間（章を足す・並べ替えは止まる）": {
+    show: async () => {
+      await edit({}, [["PUT /api/stories/story-1", pending]]);
+      await click("保存");
+      await button("保存しています");
+    },
+  },
+  章を足している間: {
+    show: async () => {
+      await edit({}, [["POST /api/stories/story-1/chapters", pending]]);
+      await click("章を足す");
+      await button("章を足しています");
+    },
+    sample,
+  },
+  保存できた時: {
+    show: async () => {
+      await edit({}, [["PUT /api/stories/story-1", { ok: true }]]);
+      await click("保存");
+      await text("保存しました");
+    },
+  },
+  章を足せなかった時: {
+    show: async () => {
+      await edit({}, [["POST /api/stories/story-1/chapters", failed()]]);
+      await click("章を足す");
+      await button("もう一度 章を足す");
+    },
+  },
+  章の順番を変えられなかった時: {
+    show: async () => {
+      await edit({}, [["POST /api/stories/story-1/chapters/reorder", failed()]]);
+      moveFirstChapter();
+      await button("もう一度 並べ替える");
+    },
+  },
+  タイトルが空のまま保存した時: {
+    show: async () => {
+      await edit();
+      type("タイトル", "");
+      await click("保存");
+      await text("タイトルを入れてください。");
+    },
+  },
+  保存できなかった時: {
+    show: async () => {
+      await edit({}, [["PUT /api/stories/story-1", failed()]]);
+      await click("保存");
+      await text("ストーリーを保存できませんでした。");
+    },
+  },
+  ストーリーを削除する前の確かめ: {
+    show: () => openDelete(),
+    sample,
+  },
+  ストーリーを削除している間: {
+    show: async () => {
+      await openDelete([["DELETE /api/stories/story-1", pending]]);
+      await click("削除する");
+      await button("削除しています");
+    },
+  },
+  ストーリーを削除できなかった時: {
+    show: async () => {
+      await openDelete([["DELETE /api/stories/story-1", failed()]]);
+      await click("削除する");
+      await text("ストーリーを削除できませんでした。");
+    },
+  },
+  保存せずに戻ろうとした時の確かめ: {
+    show: async () => {
+      await edit();
+      type("タイトル", "締め切り明けの路地裏の続き");
+      fireEvent.click(screen.getByRole("link", { name: "戻る" }));
+      await screen.findByRole("alertdialog", { name: "保存せずに閉じますか？" });
+      // 板の背景は直す前の画面なので、題を見本の値へ戻してから文をそろえる
+      type("タイトル", "締め切り明けの路地裏");
+    },
+    sample,
+  },
+  登場する子が削除された時: {
+    show: () =>
+      edit({
+        title: "帰り道の缶コーヒー",
+        characterName: null,
+        chapters: threeChapters.slice(0, 2),
+      }),
+  },
+  読み込んでいる間: {
+    show: async () => {
+      await renderAt(<StoryEditLoading />, "/stories/story-1", ["/stories"]);
+      await screen.findByRole("status", { name: "読み込んでいます" });
+    },
+  },
+  読み込めない時: {
+    show: () => failLoad("/stories/story-1", "ストーリーを読み込めませんでした。"),
+  },
+  ストーリーが見つからない時: {
+    show: async () => {
+      server.story = null;
+      await show("/stories/story-1");
+      await text("このストーリーが見つかりませんでした");
+    },
+  },
+});

@@ -21,4 +21,13 @@ describe("CharCount", () => {
     expect(container.textContent).toContain("こだわりは 1,000 文字までです。いま 1,001 文字です。");
     expect(container.textContent).toContain("1,001 / 1,000");
   });
+
+  it("数えの読み上げの名前は板の文にする", () => {
+    const { rerender } = render(<CharCount label="こだわり" count={47} max={2000} multiline />);
+    expect(screen.getByRole("img", { name: "47 文字。上限は 2,000 文字" })).toBeInTheDocument();
+    rerender(<CharCount label="こだわり" count={2035} max={2000} multiline />);
+    expect(
+      screen.getByRole("img", { name: "2,035 文字。上限は 2,000 文字。超えています" }),
+    ).toBeInTheDocument();
+  });
 });

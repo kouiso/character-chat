@@ -323,6 +323,14 @@ describe("板 Stories", () => {
     expect(screen.getByText("つながったら、もう一度読み込めます。")).toBeInTheDocument();
   });
 
+  it("通信の有無が分からない環境（サーバで描く時）では、オフラインと言わない", async () => {
+    vi.stubGlobal("navigator", { userAgent: "" });
+    server.fail = true;
+    await show("/stories");
+    expect(await text("ストーリーを読み込めませんでした。")).toBeInTheDocument();
+    expect(screen.queryByText("オフラインです。")).toBeNull();
+  });
+
   it("ストーリーを削除したあと", async () => {
     await show("/stories");
     await click("「公園の記録」の操作（編集・削除）");
