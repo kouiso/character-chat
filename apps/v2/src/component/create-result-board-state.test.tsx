@@ -272,6 +272,8 @@ describeBoard("CreateResult", {
     show: async () => {
       breakStorage();
       await ready();
+      // 書けなかった事は描いた後の effect で分かるので、出るまで待つ
+      await screen.findByText("つくりかけを残せません。");
     },
   },
 });
