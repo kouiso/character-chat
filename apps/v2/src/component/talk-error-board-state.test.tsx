@@ -207,12 +207,13 @@ describeBoard("TalkError", {
   },
   返事が途中で止まった時: {
     show: async () => {
-      await unanswered(
+      const fetchMock = await unanswered(
         attempt,
         chunk(0, narration("鈴はペンを置き、ソファの端を空けた。")),
         chunk(1, "<dialogue>「ん。…座れば。</dialogue>"),
         failure(4),
       );
+      expect(sends(fetchMock)).toBe(1);
     },
   },
   もう一度送れない時: {
@@ -232,7 +233,7 @@ describeBoard("TalkError", {
   },
   入力に戻したあと: {
     show: async () => {
-      await sendFromStart(failed(500), [
+      const fetchMock = await sendFromStart(failed(500), [
         ...AROUND,
         [
           "/withdraw",
@@ -242,6 +243,7 @@ describeBoard("TalkError", {
       await press("入力に戻す");
       await waitFor(async () => expect(await input()).toHaveValue(OWN));
       await found("コーヒーある？");
+      expect(sends(fetchMock)).toBe(1);
     },
   },
   オフラインの時: {
@@ -257,22 +259,27 @@ describeBoard("TalkError", {
   },
   返事の候補を出せなかった時: {
     show: async () => {
-      await openAnswered({ routes: [["/suggest", failed(500)]] });
+      const fetchMock = await openAnswered({ routes: [["/suggest", failed(500)]] });
       await screen.findByText("候補を出せませんでした");
+      expect(sends(fetchMock)).toBe(0);
     },
   },
   心の声を出せなかった時: {
     show: async () => {
-      await openAnswered({ suggestions: NEXT_CHIPS, routes: [["/api/settings", failed(500)]] });
+      const fetchMock = await openAnswered({
+        suggestions: NEXT_CHIPS,
+        routes: [["/api/settings", failed(500)]],
+      });
       await screen.findByText("心の声を出せませんでした。");
       await found("今日のこと話す");
+      expect(sends(fetchMock)).toBe(0);
     },
   },
   声で聞けなかった時: {
     // 板は 2 つの失敗を並べる。画面の声は 1 度に 1 つなので、1 つ目の札を写して残す。
     show: async () => {
       let calls = 0;
-      await openAnswered({
+      const fetchMock = await openAnswered({
         routes: [
           [
             "/api/tts",
@@ -294,6 +301,7 @@ describeBoard("TalkError", {
       if (!(media instanceof HTMLMediaElement)) throw new Error("鳴らした要素が無い");
       act(() => void media.dispatchEvent(new Event("error")));
       await screen.findByText("声が途中で止まりました。");
+      expect(sends(fetchMock)).toBe(0);
     },
   },
 });
