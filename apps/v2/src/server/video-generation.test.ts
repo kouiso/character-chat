@@ -401,4 +401,20 @@ describe("画像→動画変換", () => {
       }),
     ).rejects.toMatchObject({ status: 503 });
   });
+
+  it("違反する指示は上流へ何も送らない", async () => {
+    const fetchImpl = runwareFetch("succeed");
+    await expect(
+      startVideoGeneration({
+        env: env(bucketOf()),
+        characterId: charId,
+        conversationId: "rit190-conv",
+        sourceMessageId: "rit190-src",
+        instruction: "17歳",
+        fetchImpl,
+      }),
+    ).rejects.toMatchObject({ name: "MinorContentError" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect((await videoRows()).results).toHaveLength(0);
+  });
 });

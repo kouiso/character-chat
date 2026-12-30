@@ -10,6 +10,7 @@ import {
   type LocalD1,
 } from "../../../../packages/db/src/test/local-d1";
 
+import { MINOR_PROMPT_LINE } from "./minor-guard";
 import { pickNextSpeaker, postUserToGroup, runGroupTurn } from "./group-turn";
 
 const CHARACTERS: Record<string, { name: string; systemPrompt: string }> = {
@@ -68,6 +69,21 @@ describe("runGroupTurn", () => {
 
   afterEach(async () => {
     await local.dispose();
+  });
+
+  it("model が受ける指示文に 18 歳未満を出さない行がある", async () => {
+    let received = "";
+    const model = new (class extends FakeListChatModel {
+      override async invoke(input: { role: string; content: string }[]) {
+        received = input[0]?.content ?? "";
+        return new AIMessageChunk("うん");
+      }
+    })({ responses: ["unused"] });
+    await runGroupTurn(
+      { db: local.db, model, loadCharacter: async (id) => CHARACTERS[id] ?? null, now: () => 1 },
+      { groupId },
+    );
+    expect(received).toContain(MINOR_PROMPT_LINE);
   });
 
   it("3人の場で20ターン回して全員が1回以上話し、同じ人が5回連続で話さん", async () => {

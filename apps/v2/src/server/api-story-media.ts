@@ -16,6 +16,7 @@ import {
   type ImageEnv,
 } from "./image-generation";
 import { createNovitaClient, type NovitaTxt2ImgInput } from "./image-novita";
+import { assertAdultOnly, minorBlocked } from "./minor-guard";
 import { getPlatform } from "./platform";
 import {
   findTaskItem,
@@ -61,17 +62,20 @@ export type ChapterComicResult =
   | { ok: true; panels: (string | null)[]; comicUrls: (string | null)[] }
   | { ok: false; status: number; message: string };
 
-export const generateChapterComic = async (input: {
+type ChapterComicInput = {
   env: MediaEnv;
   storyId: string;
   chapterId: string;
   job?: string;
   fetchImpl?: typeof fetch;
-}): Promise<ChapterComicResult> => {
+};
+
+const drawChapterComic = async (input: ChapterComicInput): Promise<ChapterComicResult> => {
   const { env } = input;
   const chapter = await loadOwnedChapter(env, input.storyId, input.chapterId);
   if (!chapter) return { ok: false, status: 404, message: "章が見つかりません。" };
   if (chapter.hasCharacter === 0) return DELETED_CHARACTER_FAILURE;
+  assertAdultOnly([chapter.narration, chapter.body]);
   const visual = await readCharacterVisual(env.DB, chapter.characterId);
   const safeMode = await readSafeMode(env.DB, LOCAL_USER_ID);
   const beats = splitSceneBeats([chapter.narration, chapter.body].filter(Boolean).join("\n"));
@@ -136,6 +140,9 @@ export const generateChapterComic = async (input: {
     ),
   };
 };
+
+export const generateChapterComic = (input: ChapterComicInput): Promise<ChapterComicResult> =>
+  drawChapterComic(input).catch(minorBlocked);
 
 export const handleChapterComicPost = async (
   storyId: string,
@@ -245,12 +252,14 @@ const launchVideo = async (
 };
 
 // 起動: 章挿絵を first-frame に Runware videoInference へ投げ、task id を章へ残す。
-export const startChapterVideo = async (input: {
+type ChapterVideoInput = {
   env: MediaEnv;
   storyId: string;
   chapterId: string;
   fetchImpl?: typeof fetch;
-}): Promise<ChapterVideoResult> => {
+};
+
+const animateChapter = async (input: ChapterVideoInput): Promise<ChapterVideoResult> => {
   const { env } = input;
   const chapter = await loadOwnedChapter(env, input.storyId, input.chapterId);
   if (!chapter) return { ok: false, status: 404, message: "章が見つかりません。" };
@@ -259,6 +268,8 @@ export const startChapterVideo = async (input: {
   if (!media?.imageKey) {
     return { ok: false, status: 422, message: "先に章の挿絵を生成してください。" };
   }
+  // 指示文は冒頭だけでも、確認は章の本文の全部で行う
+  assertAdultOnly([chapter.narration, chapter.body]);
   const promptBase = [chapter.narration, chapter.body.slice(0, 200)]
     .filter(Boolean)
     .join(" ")
@@ -270,6 +281,9 @@ export const startChapterVideo = async (input: {
     fetchImpl: input.fetchImpl,
   });
 };
+
+export const startChapterVideo = (input: ChapterVideoInput): Promise<ChapterVideoResult> =>
+  animateChapter(input).catch(minorBlocked);
 
 // 完了した動画の取得→R2→章への保存。
 const completeChapterVideo = async (
