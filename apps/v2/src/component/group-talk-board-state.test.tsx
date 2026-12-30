@@ -9,6 +9,7 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { CHECK_TIMEOUT_MS } from "../hook/use-group-talk";
 import { encodeGroupEvent, type GroupEvent } from "../lib/group-event";
 import { Route } from "../routes/groups/$id";
 import { failed, pending, stubApi, type Routes } from "../test/api-stub";
@@ -18,6 +19,7 @@ import { renderAt } from "../test/render-at";
 import { getGroupView } from "../server/groups";
 
 import { GroupTalk } from "./group-talk";
+import { ToastHost } from "./toast";
 
 import type { GroupView } from "../server/api-group";
 
@@ -544,5 +546,35 @@ describe("グループの会話の操作", () => {
     saved.push(message(2, null, "新しい"));
     await act(() => router.history.push("/groups/g1"));
     expect(await screen.findByText("新しい")).toBeInTheDocument();
+  });
+
+  it("送れず、確かめもできない時の「もう一度」は、理由を知らせる", async () => {
+    const fetchMock = await failSending();
+    await screen.findByRole("alert");
+    render(<ToastHost />);
+    press("もう一度");
+    expect(
+      await screen.findByText("送れたかを確かめられないため、まだ送り直していません。"),
+    ).toBeInTheDocument();
+    expect(posts(fetchMock)).toHaveLength(1);
+  });
+
+  it("止めた後の確かめが返らなくても、時間切れで送れるようになる", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const hang = (_url: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("timeout")));
+      });
+    await open(makeView({ messages: [] }), [
+      ["POST /api/groups/g1/messages", pending],
+      ["GET /api/groups/g1/messages", hang],
+    ]);
+    send("やあ");
+    press("返事を止める");
+    fireEvent.change(input(), { target: { value: "次の文" } });
+    expect(screen.getByRole("button", { name: "送信" })).toBeDisabled();
+    await act(() => vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS));
+    expect(screen.getByRole("button", { name: "送信" })).toBeEnabled();
+    expect(input()).toHaveValue("やあ 次の文");
   });
 });

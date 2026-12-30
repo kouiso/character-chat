@@ -33,6 +33,8 @@ export type TalkPhase =
 export type Variants = { turn: number; list: string[]; index: number };
 
 const SLOW_MS = 5000;
+// 確かめの読み直しが返らないと、送信が押せないままになる
+export const CHECK_TIMEOUT_MS = 10_000;
 
 // 読み直しで使うのは発言の並びだけ
 const savedSchema = z.object({
@@ -219,12 +221,20 @@ export const useGroupTalk = (groupId: string, view: GroupView) => {
 
   // 途中で切れた・止めた時は、サーバに残った物へ合わせる
   const fetchSaved = async (): Promise<SavedMessage[] | null> => {
-    const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}/messages`).catch(
-      () => null,
-    );
-    if (!res?.ok) return null;
-    const saved = savedSchema.safeParse(await res.json().catch(() => null));
-    return saved.success ? saved.data.messages : null;
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), CHECK_TIMEOUT_MS);
+    try {
+      const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}/messages`, {
+        signal: timeout.signal,
+      });
+      if (!res.ok) return null;
+      const saved = savedSchema.safeParse(await res.json());
+      return saved.success ? saved.data.messages : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
   const showSaved = (saved: SavedMessage[]) => {
@@ -364,7 +374,11 @@ export const useGroupTalk = (groupId: string, view: GroupView) => {
       return;
     }
     // 確かめられない時は送り直さない（二重に積まないため）
-    if ((await settlePending()) === "unsaved") await run(lastRequest.current);
+    const state = await settlePending();
+    if (state === "unknown") {
+      showToast({ text: "送れたかを確かめられないため、まだ送り直していません。" });
+    }
+    if (state === "unsaved") await run(lastRequest.current);
   };
 
   // 送れなかった発言を引っ込めて、打った文を返す
