@@ -1,6 +1,6 @@
 // ホーム（板 Main・HomeEmpty・HomeStates）。「いつもの子」（留めた子）か
 // 「さいきん話した子」が迎え、つづきから（会話＋グループ）を時系列で並べる。
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
 import { conversationDisplayTitle } from "../lib/conversation-meta";
@@ -44,6 +44,10 @@ export const formatHomeTime = (time: number) => {
   const d = new Date(time);
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
+
+// サーバ（UTC）で日時の文字を組むと端末の時刻帯と食い違い、React が画面を作り直す。
+// 文字は端末で画面が出てから入れる。
+export const LocalStamp = ({ text }: { text: () => string }) => (useHydrated() ? text() : null);
 
 // セリフの吹き出しと行のプレビューは板どおり「」で包む。本文に既に括弧があればそのまま
 const quoteLine = (text: string) => (text.startsWith("「") ? text : `「${text}」`);
@@ -166,7 +170,9 @@ const ChatContinuationRow = ({
             : conversationDisplayTitle(conversation.title, character.name, conversation.createdAt)}
         </span>
       </span>
-      <span className="v2-home-continuation-day">{formatHomeDay(conversation.updatedAt)}</span>
+      <span className="v2-home-continuation-day">
+        <LocalStamp text={() => formatHomeDay(conversation.updatedAt)} />
+      </span>
     </Link>
     <Link
       to="/chat/$id"
@@ -227,7 +233,9 @@ const GroupContinuationRow = ({
             : group.title}
         </span>
       </span>
-      <span className="v2-home-continuation-day">{formatHomeDay(group.updatedAt)}</span>
+      <span className="v2-home-continuation-day">
+        <LocalStamp text={() => formatHomeDay(group.updatedAt)} />
+      </span>
     </Link>
   </li>
 );
@@ -280,7 +288,9 @@ const HomeHeroSheetTop = ({ hero }: { hero: HomeHeroData }) => {
         <span className="v2-home-arrival-dot" aria-hidden="true" />
         <span className="v2-home-arrival-new">新着</span>
         <span>
-          {formatHomeDay(latest.updatedAt)} {formatHomeTime(latest.updatedAt)}
+          <LocalStamp
+            text={() => `${formatHomeDay(latest.updatedAt)} ${formatHomeTime(latest.updatedAt)}`}
+          />
         </span>
         <Link
           to="/chat/$id"
