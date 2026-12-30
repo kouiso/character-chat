@@ -219,6 +219,20 @@
   --width-story-skel-row-short: 72px;
   --width-story-skel-section: 120px;
 
+  /* 章の画面（#326） */
+  --height-chapter-body: 474px;
+  --height-chapter-body-blank: 304px;
+  --height-chapter-narration: 108px;
+  --height-chapter-row: 104px;
+  --width-chapter-thumb: 60px;
+  --height-chapter-thumb: 80px;
+  --space-chapter-panel: 2px;
+  --space-chapter-status: 2px;
+  --size-chapter-play: 24px;
+  --size-chapter-missing-icon: 14px;
+  --size-chapter-action-icon: 18px;
+  --height-chapter-skel-body: 304px;
+
   /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
   --icon-size: 24px;
   --icon-stroke: 1.75;

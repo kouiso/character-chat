@@ -54,7 +54,33 @@ const firstKeys = (sql: string, args: unknown[]): Record<string, unknown> | null
   return { videoKey: (ch.video_key as string | undefined) ?? null };
 };
 
+// 完成の書き込みは task が変わっていない時だけ。RETURNING なので first で届く
+const finishVideo = (args: unknown[]): { id: unknown } | null => {
+  const ch = state.chapters.get(`${args[2]}`);
+  if (!ch || ch.video_task_id !== args[3]) return null;
+  ch.video_key = args[0];
+  ch.video_task_id = undefined;
+  return { id: args[2] };
+};
+
+const finishComic = (args: unknown[]): { id: unknown } | null => {
+  const ch = state.chapters.get(`${args[2]}`);
+  if (!ch) return null;
+  ch.comic_keys = args[0];
+  return { id: args[2] };
+};
+
+const finishReturning = (sql: string, args: unknown[]): { matched: boolean; row: unknown } => {
+  if (sql.includes("SET video_key") && sql.includes("RETURNING id"))
+    return { matched: true, row: finishVideo(args) };
+  if (sql.includes("SET comic_keys") && sql.includes("RETURNING id"))
+    return { matched: true, row: finishComic(args) };
+  return { matched: false, row: null };
+};
+
 const firstRow = (sql: string, args: unknown[]): unknown => {
+  const returning = finishReturning(sql, args);
+  if (returning.matched) return returning.row;
   if (sql.includes("video_task_id AS videoTaskId")) return firstChapterMedia(args);
   if (sql.includes("video_key AS videoKey")) return firstVideoKey(args);
   if (sql.includes("comic_keys AS keys")) return firstKeys(sql, args);
@@ -70,11 +96,6 @@ const writeChapterUpdate = (sql: string, args: unknown[]): boolean => {
     if (ch) ch.comic_keys = args[0];
   } else if (sql.includes("SET video_task_id = ?")) {
     if (ch) ch.video_task_id = args[0];
-  } else if (sql.includes("video_task_id = NULL") && sql.includes("video_key = ?")) {
-    if (ch) {
-      ch.video_key = args[0];
-      ch.video_task_id = undefined;
-    }
   } else if (sql.includes("video_task_id = NULL")) {
     if (ch) ch.video_task_id = undefined;
   } else return false;
@@ -116,6 +137,7 @@ vi.mock("./platform", () => ({
       },
       BUCKET: {
         put: async (key: string, bytes: Uint8Array) => state.bucket.set(key, bytes),
+        delete: async (key: string) => state.bucket.delete(key),
         get: async (key: string) => {
           const bytes = state.bucket.get(key);
           if (!bytes) return null;
@@ -266,6 +288,34 @@ describe("generateChapterComic", () => {
     expect(currencySqls()).toEqual([]);
   });
 
+  it("生成中に章が消えた時はコマ画像を残さず 404 を返す", async () => {
+    seed();
+    let deleted = false;
+    const deletingFetch = vi.fn(async (url: RequestInfo | URL): Promise<Response> => {
+      const u = String(url);
+      if (u.includes("txt2img")) return Response.json({ task_id: "t1" });
+      if (u.includes("task-result"))
+        return Response.json({
+          task: { task_id: "t1", status: "TASK_STATUS_SUCCEED" },
+          images: [{ image_url: "http://img.test/x.png", seed: 42 }],
+        });
+      if (!deleted) {
+        deleted = true;
+        state.chapters.delete("c1");
+      }
+      return new Response(PNG, { status: 200, headers: { "content-type": "image/png" } });
+    });
+    const { env } = await getPlatform();
+    const result = await generateChapterComic({
+      env,
+      storyId: "s1",
+      chapterId: "c1",
+      fetchImpl: deletingFetch as unknown as typeof fetch,
+    });
+    expect(result).toEqual({ ok: false, status: 404, message: "章が見つかりません。" });
+    expect(state.bucket.size).toBe(0);
+  });
+
   it("他人の章は 404", async () => {
     state.stories.set("s1", { id: "s1", user_id: "other", character_id: "char1" });
     state.chapters.set("c1", { id: "c1", story_id: "s1", title: "", body: "", narration: "" });
@@ -283,13 +333,19 @@ describe("chapter video", () => {
     state.bucket.clear();
   });
 
-  const runwareJson = (task: Record<string, unknown>, videoReady: boolean): Response | null => {
+  const runwareJson = (
+    task: Record<string, unknown>,
+    videoReady: boolean,
+    taskError?: string,
+  ): Response | null => {
     if (task.taskType === "mediaStorage")
       return Response.json({
         data: [{ taskType: "mediaStorage", taskUUID: task.taskUUID, mediaUUID: "m1" }],
       });
     if (task.taskType === "videoInference")
       return Response.json({ data: [{ taskType: "videoInference", taskUUID: task.taskUUID }] });
+    if (task.taskType === "getResponse" && taskError)
+      return Response.json({ data: [], errors: [{ message: taskError }] });
     if (task.taskType === "getResponse")
       return Response.json({
         data: [
@@ -306,7 +362,7 @@ describe("chapter video", () => {
     return null;
   };
 
-  const runwareFetch = (videoReady: boolean) =>
+  const runwareFetch = (videoReady: boolean, taskError?: string) =>
     vi.fn(async (_url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       // runwareCall は [{authentication}, task] の2要素ボディで、応答は {data: []} 形。
       const body = JSON.parse(`${init?.body ?? "[]"}`) as {
@@ -314,7 +370,7 @@ describe("chapter video", () => {
         taskUUID?: string;
       }[];
       const task = Array.isArray(body) && body.length > 1 ? body[1] : {};
-      const json = runwareJson(task as Record<string, unknown>, videoReady);
+      const json = runwareJson(task as Record<string, unknown>, videoReady, taskError);
       if (json) return json;
       return new Response(new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]), {
         status: 200,
@@ -353,6 +409,54 @@ describe("chapter video", () => {
     expect(`${state.chapters.get("c1")?.video_key}`).toMatch(/^videos\//);
     expect(await readChapterVideoKey(env.DB, "c1")).toMatch(/^videos\//);
     expect(currencySqls()).toEqual([]);
+  });
+
+  it("上流が task の失敗を返した時は video_task_id を外す", async () => {
+    seed();
+    state.chapters.set("c1", { ...state.chapters.get("c1"), image_key: "images/k1.png" });
+    state.bucket.set("images/k1.png", PNG);
+    const { env } = await getPlatform();
+    const start = await startChapterVideo({
+      env,
+      storyId: "s1",
+      chapterId: "c1",
+      fetchImpl: runwareFetch(false) as unknown as typeof fetch,
+    });
+    expect(start).toEqual({ ok: true, status: "processing" });
+
+    const polled = await pollChapterVideo({
+      env,
+      storyId: "s1",
+      chapterId: "c1",
+      fetchImpl: runwareFetch(false, "generation rejected") as unknown as typeof fetch,
+    });
+    expect(polled).toMatchObject({ ok: false, status: 502 });
+    expect(state.chapters.get("c1")?.video_task_id).toBeUndefined();
+  });
+
+  it("状態取得の通信失敗では video_task_id を残す", async () => {
+    seed();
+    state.chapters.set("c1", { ...state.chapters.get("c1"), image_key: "images/k1.png" });
+    state.bucket.set("images/k1.png", PNG);
+    const { env } = await getPlatform();
+    const start = await startChapterVideo({
+      env,
+      storyId: "s1",
+      chapterId: "c1",
+      fetchImpl: runwareFetch(false) as unknown as typeof fetch,
+    });
+    expect(start).toEqual({ ok: true, status: "processing" });
+    const taskId = state.chapters.get("c1")?.video_task_id;
+
+    const failingFetch = vi.fn(async () => new Response("upstream busy", { status: 500 }));
+    const polled = await pollChapterVideo({
+      env,
+      storyId: "s1",
+      chapterId: "c1",
+      fetchImpl: failingFetch as unknown as typeof fetch,
+    });
+    expect(polled).toMatchObject({ ok: false, status: 502 });
+    expect(state.chapters.get("c1")?.video_task_id).toBe(taskId);
   });
 
   it("readChapterComicPanelKey は所有者のコマキーを返す", async () => {

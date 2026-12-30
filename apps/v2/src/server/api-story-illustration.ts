@@ -2,6 +2,7 @@
 // 紐付け先は v2_message ではなく v2_chapter.image_key。
 import { readSafeMode } from "@v2/db";
 
+import { discardIfStopped, readJob, STOPPED_FAILURE } from "./chapter-stop";
 import { LOCAL_USER_ID } from "./identity";
 import {
   fetchImageBytes,
@@ -53,6 +54,7 @@ export type ChapterIllustrationResult =
 const runIllustration = async (deps: {
   env: ImageEnv;
   chapterId: string;
+  job: string | undefined;
   params: Parameters<ReturnType<typeof createNovitaClient>["initTxt2Img"]>[0];
   fetchImpl?: typeof fetch;
 }): Promise<ChapterIllustrationResult> => {
@@ -83,9 +85,18 @@ const runIllustration = async (deps: {
     const bytes = await fetchImageBytes(deps.fetchImpl ?? fetch, result.imageUrl);
     const imageKey = `images/${crypto.randomUUID()}.png`;
     await env.BUCKET.put(imageKey, bytes, { httpMetadata: { contentType: "image/png" } });
-    await env.DB.prepare("UPDATE v2_chapter SET image_key = ?, updated_at = ? WHERE id = ?")
+    if (await discardIfStopped(env.BUCKET, deps.chapterId, deps.job, [imageKey]))
+      return STOPPED_FAILURE;
+    // 生成中に章が消えていたら行へ紐付けられない。先に置いた実体は残さない
+    const written = await env.DB.prepare(
+      "UPDATE v2_chapter SET image_key = ?, updated_at = ? WHERE id = ? RETURNING id",
+    )
       .bind(imageKey, Date.now(), deps.chapterId)
-      .run();
+      .first();
+    if (!written) {
+      await env.BUCKET.delete(imageKey);
+      return { ok: false, status: 404, message: "章が見つかりません。" };
+    }
     return {
       ok: true,
       imageUrl: `/api/chapter-media/${encodeURIComponent(deps.chapterId)}`,
@@ -100,6 +111,7 @@ export const generateChapterIllustration = async (input: {
   env: ImageEnv;
   storyId: string;
   chapterId: string;
+  job?: string;
   fetchImpl?: typeof fetch;
 }): Promise<ChapterIllustrationResult> => {
   const { env } = input;
@@ -132,6 +144,7 @@ export const generateChapterIllustration = async (input: {
   return runIllustration({
     env,
     chapterId: chapter.id,
+    job: input.job,
     params: { prompt, negativePrompt, ...params },
     fetchImpl: input.fetchImpl,
   });
@@ -140,9 +153,11 @@ export const generateChapterIllustration = async (input: {
 export const handleChapterIllustrationPost = async (
   storyId: string,
   chapterId: string,
+  request: Request,
 ): Promise<Response> => {
   const { env } = await getPlatform();
-  const result = await generateChapterIllustration({ env, storyId, chapterId });
+  const job = readJob(request);
+  const result = await generateChapterIllustration({ env, storyId, chapterId, job });
   return Response.json(result, { status: result.ok ? 200 : result.status });
 };
 

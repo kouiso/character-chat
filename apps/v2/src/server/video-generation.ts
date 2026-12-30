@@ -62,7 +62,7 @@ export const runwareCall = async (
   env: VideoEnv,
   fetchImpl: typeof fetch,
   task: Record<string, unknown>,
-): Promise<{ data: Record<string, unknown>[]; error?: string }> => {
+): Promise<{ data: Record<string, unknown>[]; error?: string; taskError?: string }> => {
   const apiKey = requireApiKey(env);
   const response = await fetchImpl(apiBase(env), {
     method: "POST",
@@ -78,7 +78,11 @@ export const runwareCall = async (
   const data = Array.isArray(payload.data) ? payload.data.filter(isRecord) : [];
   const message = firstErrorMessage(payload.errors);
   if (Array.isArray(payload.errors) && payload.errors.length > 0) {
-    return { data, error: message ?? "runware task error" };
+    return {
+      data,
+      error: message ?? "runware task error",
+      taskError: message ?? "runware task error",
+    };
   }
   return { data };
 };

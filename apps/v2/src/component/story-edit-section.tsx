@@ -49,6 +49,7 @@ export const ChapterSection = ({
       ) : (
         <StoryChapterList
           storyId={story.id}
+          storyTitle={story.title}
           chapters={story.chapters}
           disabled={busy}
           onReorder={(ids) => void chapters.reorder(ids)}

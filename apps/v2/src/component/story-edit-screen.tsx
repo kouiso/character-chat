@@ -1,7 +1,7 @@
 // 板 StoryEdit の 20 状態。区画は story-edit-section、状態は story-edit-state。
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { Link, useBlocker, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { showToast } from "../lib/toast";
 
@@ -12,6 +12,7 @@ import { StoryActionSheet } from "./story-action-sheet";
 import { StoryDeleteSheet } from "./story-delete-sheet";
 import { CastSection, ChapterSection, SaveBar, StoryFace, StoryFields } from "./story-edit-section";
 import { useStoryChapters, useStoryForm } from "./story-edit-state";
+import { useUnsavedGuard } from "./use-unsaved-guard";
 import { MoreIcon, TrashIcon } from "./story-icon";
 
 import "./story-screen.css";
@@ -27,21 +28,6 @@ const Frame = ({ action, children }: { action?: React.ReactNode; children: React
     <div className="v2-make-body">{children}</div>
   </main>
 );
-
-// 保存していない変更がある間だけ、移る前に確かめる。
-const useUnsavedGuard = (dirty: boolean) => {
-  const skipped = useRef(false);
-  const unsaved = () => dirty && !skipped.current;
-  const blocker = useBlocker({
-    shouldBlockFn: unsaved,
-    enableBeforeUnload: unsaved,
-    withResolver: true,
-  });
-  const skip = () => {
-    skipped.current = true;
-  };
-  return { blocker, skip };
-};
 
 export const StoryEditScreen = ({
   story: initial,
