@@ -105,12 +105,17 @@ const openingsPromptFor = async (d1: D1Database, id: string): Promise<string | n
 };
 
 // 編集で足した始まり方がある子は、それをそのまま選ばせる（モデルは呼ばない）。
-const savedOpenings = async (d1: D1Database, id: string): Promise<Opening[]> => {
+const savedOpenings = async (d1: D1Database, id: string): Promise<Response | null> => {
   const db = createDb(d1);
   const detail = await readCharacterDetail(db, id, await resolveEditorUserId(d1, db, id)).catch(
     () => null,
   );
-  return (detail?.content.openingScenes ?? []).map((scene) => ({ scene, relation: "" }));
+  const scenes = detail?.content.openingScenes ?? [];
+  if (scenes.length === 0) return null;
+  return (
+    rejectMinorInput(scenes, minorGenerationMessage) ??
+    json(200, { openings: scenes.map((scene) => ({ scene, relation: "" })) })
+  );
 };
 
 const requestError = (request: Request): Response | null => {
@@ -162,15 +167,20 @@ const askModel = async (
   return "failed";
 };
 
+// モデルを呼ばずに返せる答え。
+const readyOpenings = async (env: Cloudflare.Env, id: string): Promise<Response | null> => {
+  const saved = env.DB ? await savedOpenings(env.DB, id) : null;
+  if (saved) return saved;
+  // テストの固定経路（interview API と同じ守り）。
+  return env.APP_ENV === "test" && env.V2_FAKE_MODEL === "1" ? fakeOpenings() : null;
+};
+
 export const handleOpeningsRequest = async (id: string, request: Request): Promise<Response> => {
   const rejected = requestError(request);
   if (rejected) return rejected;
   const { env } = await getPlatform();
-  const saved = env.DB ? await savedOpenings(env.DB, id) : [];
-  if (saved.length > 0) return json(200, { openings: saved });
-
-  // テストの固定経路（interview API と同じ守り）。
-  if (env.APP_ENV === "test" && env.V2_FAKE_MODEL === "1") return fakeOpenings();
+  const ready = await readyOpenings(env, id);
+  if (ready) return ready;
 
   if (!env.DB) return json(502, { message: FAIL_MESSAGE });
   const prompt = await openingsPromptFor(env.DB, id);

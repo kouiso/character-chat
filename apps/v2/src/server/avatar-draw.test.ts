@@ -31,6 +31,9 @@ describe("drawAvatarImage", () => {
     const result = await drawAvatarImage(env, look);
     expect(result).toEqual({ ok: true, bytes: png });
     expect(String(fetchMock.mock.calls[0]?.[1]?.body)).toContain("brown hair");
+    expect(String(fetchMock.mock.calls[0]?.[1]?.body)).toContain(
+      '"negative_prompt":"child, underage',
+    );
   });
 
   it("18歳未満を思わせる値は 422 で、上流へ 1 回も送らない", async () => {

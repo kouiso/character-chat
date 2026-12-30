@@ -3,15 +3,11 @@
 import { composeVisualPrompt } from "@v2/db/character-version";
 import { z } from "zod";
 
-import {
-  findMinorViolation,
-  minorViolationReason,
-} from "../../../../functions/api/lib/minor-guard";
-
 import { fetchImageBytes, pollForImage, prepareImageJob } from "./image-generation";
 import { createNovitaClient } from "./image-novita";
 import { createRunwareClient } from "./image-runware";
 import { reportFailure } from "./log";
+import { assertAdultOnly, minorGenerationMessage, MinorContentError } from "./minor-guard";
 
 const field = z.string().trim().max(100).default("");
 const lookSchema = z.object({ hair: field, eyes: field, body: field, outfit: field });
@@ -82,12 +78,12 @@ export const drawAvatarImage = async (env: DrawEnv, body: unknown): Promise<Draw
   if (!look.success) return fail(400, "リクエストを確認してください。");
   const visualPrompt = promptFor(look.data);
   if (!visualPrompt) return fail(400, "「絵の見た目」が、まだ空です。");
-  // 18歳未満は描かない。欄の値と組み上げた指示の両方を送る前に見る
-  const violation = findMinorViolation([...Object.values(look.data), visualPrompt]);
-  if (violation) return fail(422, minorViolationReason(violation));
   try {
+    // 18歳未満は描かない。欄の値と組み上げた指示の両方を送る前に見る
+    assertAdultOnly([...Object.values(look.data), visualPrompt]);
     return await generate(env, visualPrompt);
-  } catch {
+  } catch (error) {
+    if (error instanceof MinorContentError) return fail(422, minorGenerationMessage(error));
     // 失敗の文には指示の本文が混ざりうるので、記録には出来事だけ残す
     reportFailure(env, { event: "image_generation_error", level: "error", status: 502 });
     return fail(502, FAILED);
