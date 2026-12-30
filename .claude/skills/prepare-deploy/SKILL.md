@@ -13,4 +13,4 @@ description: main の変更を本番（Cloudflare Pages・Workers・D1）へ出�
 4. **検査する**: `task ci`（lint と build）と `pnpm test` を main の head で通す。失敗したまま出さない。
 5. **出す**: `task deploy` は migration の適用・build・Pages への反映まで 1 回で行う。依頼者の許可を得てから実行する。本番の実決済を動かす操作はしない。
 6. **出した後**: skill `prod-verify` で本番を確かめ、結果を報告する。
-7. **返す物**: 入る変更の件数と要約、新しい migration の有無、検査の結果、デプロイの実行有無。
+7. **返す物**: 入る変更の件数と要約、新しい migration の有無、適用の前に出た bookmark（戻す時の根拠になる）、検査の結果、デプロイの実行有無。
