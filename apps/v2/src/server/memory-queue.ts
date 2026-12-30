@@ -7,12 +7,14 @@ import {
   dropSummary,
   failMemoryExtraction,
   failMemoryIndex,
+  learnPreferenceFromTalk,
   listForgottenContents,
   listPendingMemoryJobs,
   listRedactPendingSummaries,
   loadMemoryExtractionSource,
   markMemoryJobsQueued,
   markMemoryPublishFailure,
+  refreshLikedTags,
   memoryQueueBodySchema,
   type ExtractionScope,
   type MemoryExtractionSource,
@@ -244,6 +246,24 @@ const tryPurgeExpiredMemories = async (
   }
 };
 
+// 抽出のあとに好みを覚える。失敗しても記憶の配送はやり直さん（記憶はもう保存できている）。
+const tryLearnPreference = async (
+  env: Pick<Cloudflare.Env, "DB">,
+  source: MemoryExtractionSource,
+): Promise<void> => {
+  try {
+    await learnPreferenceFromTalk(env.DB, source);
+    await refreshLikedTags(env.DB, source.userId, Date.now());
+  } catch (error) {
+    reportFailure(env, {
+      event: "preference_learn_failed",
+      level: "error",
+      jobId: source.id,
+      reason: describeError(error),
+    });
+  }
+};
+
 // 抜き出し job 1 件の配送。索引の失敗は job ごとに数える（RIT-74 FR-5）。
 // 抜き出しの失敗は terminal だけ failed にする — 抜き出し済みの再配送で数を混ぜんため。
 const consumeOneMemoryJob = async (
@@ -258,6 +278,7 @@ const consumeOneMemoryJob = async (
     if (source) {
       await tryPurgeExpiredMemories(db, env, source.conversationId);
       await runMemoryExtraction(db, env, source);
+      await tryLearnPreference(env, source);
     }
     if (memoryVectorReady(env)) {
       indexing = true;

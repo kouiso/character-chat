@@ -1,0 +1,166 @@
+import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
+
+import { dismissToast } from "../lib/toast";
+import { failed, pending, stubApi, type Routes } from "../test/api-stub";
+import { describeBoard } from "../test/board";
+import { renderAt } from "../test/render-at";
+
+import { LearnedPreferenceScreen } from "./learned-preference-screen";
+import { ToastHost } from "./toast";
+
+afterEach(() => {
+  cleanup();
+  dismissToast();
+  vi.unstubAllGlobals();
+});
+
+const yesterday = Date.now() - 86_400_000;
+const entry = (value: string, source: "talk" | "meet" | "manual" = "talk") => ({
+  value,
+  source,
+  updatedAt: yesterday,
+});
+const PERSONA = "30 代の会社員。仕事帰りに寄る。";
+const LONG_PERSONA =
+  "30 代の会社員。聞き上手で、自分の話はあまりしない。仕事帰りに寄ることが多く、金曜は帰りが遅い。甘い物が好きで、コーヒーは砂糖なし。雨の日は口数が減る。";
+const PREFS = {
+  callName: entry("あなた"),
+  persona: entry(PERSONA),
+  likedTags: entry("再会・甘々", "meet"),
+  avoidedTags: entry("強気", "meet"),
+  scenes: entry("夜の店・帰り道"),
+  voice: null,
+};
+const NONE = {
+  callName: null,
+  persona: null,
+  likedTags: null,
+  avoidedTags: null,
+  scenes: null,
+  voice: null,
+};
+
+const open = async (routes: Routes, loaded = true) => {
+  stubApi(routes);
+  await renderAt(
+    <>
+      <LearnedPreferenceScreen />
+      <ToastHost />
+    </>,
+    "/preferences",
+    ["/settings", "/my"],
+  );
+  if (loaded) await screen.findByRole("button", { name: "もっと（最初に戻す）" });
+};
+const ready = (extra: Routes = [], prefs: unknown = PREFS) =>
+  open([...extra, ["GET /api/preferences", prefs]]);
+
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value } });
+
+const openCallName = async (extra: Routes = [], prefs: unknown = PREFS) => {
+  await ready(extra, prefs);
+  click("呼ばれ方を書き換える");
+};
+const saveName = async (reply: unknown) => {
+  await openCallName([["PATCH /api/preferences", reply]]);
+  type("呼ばれ方", "ユウ");
+  click("保存");
+};
+const askReset = async (extra: Routes = []) => {
+  await ready(extra);
+  click("もっと（最初に戻す）");
+  click("おぼえた好みを最初に戻す");
+};
+
+describeBoard("LearnedPrefs", {
+  ふだん: { show: () => ready() },
+  "行を押した時（呼ばれ方を書き換える）": {
+    show: () => openCallName([], { ...PREFS, callName: entry("ユウ") }),
+  },
+  "呼ばれ方を空にした時（保存すると消える）": {
+    show: async () => {
+      await openCallName();
+      type("呼ばれ方", "");
+    },
+  },
+  呼ばれ方が長すぎる時: {
+    show: async () => {
+      await openCallName();
+      type("呼ばれ方", "ユウくん、いつもおつかれさま");
+    },
+  },
+  "長い文を書き換える時（あなたの人物像）": {
+    show: async () => {
+      await ready();
+      click("あなたの人物像を書き換える");
+      type("あなたの人物像", "30 代の会社員。聞き上手。\n仕事帰りに寄ることが多い。");
+    },
+  },
+  札の行を押した時: {
+    show: async () => {
+      await ready();
+      click("よく選ぶ札を書き換える");
+    },
+  },
+  保存している間: {
+    show: () => saveName(pending),
+  },
+  保存できなかった時: {
+    show: async () => {
+      await saveName(failed(500));
+      await screen.findByRole("alert");
+    },
+  },
+  保存できた時: {
+    show: async () => {
+      await saveName({});
+      await screen.findByRole("button", { name: "元に戻す" });
+    },
+  },
+  書きかけで閉じようとした時: {
+    show: async () => {
+      await openCallName();
+      type("呼ばれ方", "ユウ");
+      click("書き換えるのをやめる");
+    },
+  },
+  "右上の「…」を押した時": {
+    show: async () => {
+      await ready();
+      click("もっと（最初に戻す）");
+    },
+  },
+  最初に戻す前の確かめ: { show: () => askReset() },
+  最初に戻している間: {
+    show: async () => {
+      await askReset([["DELETE /api/preferences", pending]]);
+      click("最初に戻す");
+    },
+  },
+  最初に戻せなかった時: {
+    show: async () => {
+      await askReset([["DELETE /api/preferences", failed(500)]]);
+      click("最初に戻す");
+      await screen.findByRole("button", { name: "もう一度" });
+    },
+  },
+  最初に戻したあと: {
+    show: async () => {
+      await askReset([["DELETE /api/preferences", {}]]);
+      click("最初に戻す");
+      await screen.findByText("最初に戻しました");
+    },
+  },
+  まだ何もおぼえていない時: { show: () => ready([], NONE) },
+  おぼえた文が長い時: { show: () => ready([], { ...PREFS, persona: entry(LONG_PERSONA) }) },
+  読み込んでいる間: { show: () => open([["GET /api/preferences", pending]], false) },
+  好みを読み込めなかった時: {
+    show: async () => {
+      await open([["GET /api/preferences", failed(500)]], false);
+      await screen.findByRole("button", { name: "もう一度" });
+    },
+  },
+});

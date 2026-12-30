@@ -37,3 +37,4 @@ export * from "./foreshadow-limits";
 export * from "./foreshadow-store";
 export * from "./lore-limits";
 export * from "./lore-store";
+export * from "./learned-preference-store";

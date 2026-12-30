@@ -581,6 +581,7 @@ export const deleteAccountCascade = async (
     `DELETE FROM v2_group_member WHERE group_id IN (${groupSub})`,
     `DELETE FROM v2_group WHERE user_id IN (${marks})`,
     `DELETE FROM v2_user_settings WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_learned_preference WHERE user_id IN (${marks})`,
     `DELETE FROM v2_push_subscription WHERE user_id IN (${marks})`,
     `DELETE FROM v2_follow WHERE user_id IN (${marks})`,
     `DELETE FROM v2_board_post WHERE user_id IN (${marks})`,

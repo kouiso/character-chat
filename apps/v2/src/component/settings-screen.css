@@ -241,7 +241,8 @@
 }
 
 .v2-settings-nav-row {
-  cursor: default;
+  cursor: pointer;
+  text-decoration: none;
 }
 
 .v2-settings-row-label {

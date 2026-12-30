@@ -1,10 +1,13 @@
 // 出会う（板 Meet・MeetList・MeetEmpty）: 会える子の一覧と「とっておく」の印。
 // 一覧の正は character（local・公式・移行元名義）。公開カタログ（v2_character_publish）は
 // 仕様書でも「あとで足す」なのでここには混ぜん（板は「公式と自作のキャラ」だけを描く）。
+import { describeError, readLearnedPreference, refreshLikedTags } from "@v2/db";
 import { z } from "zod";
 
 import { canAccessCharacter } from "./character-access";
 import { LOCAL_USER_ID } from "./identity";
+import { sortByTaste } from "../lib/meet-taste";
+import { reportFailure } from "./log";
 import { getPlatform } from "./platform";
 
 const json = (status: number, body: Record<string, unknown>): Response =>
@@ -72,7 +75,7 @@ export const listMeetCharacters = async (
     )
     .bind(userId, userId, userId, userId)
     .all<MeetRow>();
-  return (results ?? []).map((row) => ({
+  const characters = (results ?? []).map((row) => ({
     id: row.id,
     name: row.name,
     avatar: row.avatar,
@@ -83,6 +86,42 @@ export const listMeetCharacters = async (
     lastTalkedAt: row.last_talked_at,
     keptAt: row.kept_at,
   }));
+  return orderByLearnedTags(db, userId, characters);
+};
+
+// おぼえた好みで並べ替える。よく選ぶ札の子を先に、あまり選ばない札の子を後に。
+const orderByLearnedTags = async (
+  db: D1Database,
+  userId: string,
+  characters: MeetCharacter[],
+): Promise<MeetCharacter[]> => {
+  try {
+    const { likedTags, avoidedTags } = await readLearnedPreference(db, userId);
+    const sorted = sortByTaste(characters, likedTags?.value.split("・") ?? []);
+    const avoided = avoidedTags?.value.split("・") ?? [];
+    const isAvoided = (item: MeetCharacter) =>
+      avoided.some((chip) => item.tags.some((tag) => tag.includes(chip)));
+    return [...sorted.filter((item) => !isAvoided(item)), ...sorted.filter(isAvoided)];
+  } catch (error) {
+    // 並びは足しなので、好みが読めない時は元の順で出す
+    reportFailure(
+      {},
+      { event: "preference_read_failed", level: "warn", reason: describeError(error) },
+    );
+    return characters;
+  }
+};
+
+const tryRefreshLikedTags = async (db: D1Database): Promise<void> => {
+  try {
+    await refreshLikedTags(db, LOCAL_USER_ID, Date.now());
+  } catch (error) {
+    // とっておくの印は付いているので、集計の失敗では応答を落とさん
+    reportFailure(
+      {},
+      { event: "preference_learn_failed", level: "warn", reason: describeError(error) },
+    );
+  }
 };
 
 // PUT /api/characters/:id/keep — とっておく（冪等 upsert）
@@ -96,6 +135,7 @@ export const handleKeepSet = async (characterId: string): Promise<Response> => {
   )
     .bind(characterId, LOCAL_USER_ID, Date.now())
     .run();
+  await tryRefreshLikedTags(env.DB);
   return json(200, { kept: true });
 };
 
@@ -105,5 +145,6 @@ export const handleKeepUnset = async (characterId: string): Promise<Response> =>
   await env.DB.prepare("DELETE FROM v2_character_keep WHERE character_id = ? AND user_id = ?")
     .bind(characterId, LOCAL_USER_ID)
     .run();
+  await tryRefreshLikedTags(env.DB);
   return json(200, { kept: false });
 };

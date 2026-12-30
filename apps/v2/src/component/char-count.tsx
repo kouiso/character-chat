@@ -9,12 +9,15 @@ export const CharCount = ({
   count,
   max,
   multiline = false,
+  describe = false,
 }: {
   // 長すぎる時の文の主語（例「こだわり」）
   label: string;
   count: number;
   max: number;
   multiline?: boolean;
+  // 数を読み上げの文にする（板 LearnedPrefs）
+  describe?: boolean;
 }) => {
   const over = count > max;
   if (!multiline && !over && count <= max * 0.8) return null;
@@ -28,7 +31,13 @@ export const CharCount = ({
           </>
         )}
       </span>
-      <span className="v2-char-count-num">
+      <span
+        className="v2-char-count-num"
+        {...(describe && {
+          role: "img",
+          "aria-label": `${format(count)} 文字。上限は ${format(max)} 文字${over ? "。超えています" : ""}`,
+        })}
+      >
         {format(count)} / {format(max)}
       </span>
     </div>

@@ -377,13 +377,12 @@ export const SettingsScreen = ({ settings }: { settings: UserSettings }) => {
         <div className="v2-settings-gap-24" aria-hidden="true" />
 
         <div className="v2-settings-card">
-          {/* 行き先（AIがおぼえた好みの画面）はまだ無い。見た目だけ揃えて押せないまま置く */}
-          <span className="v2-settings-nav-row" role="link" aria-disabled="true">
+          <Link to="/preferences" className="v2-settings-nav-row">
             <span className="v2-settings-row-label">AI がおぼえた好み</span>
             <span className="v2-settings-nav-chevron">
               <ChevronRight />
             </span>
-          </span>
+          </Link>
         </div>
         <div className="v2-settings-gap-32" aria-hidden="true" />
       </div>

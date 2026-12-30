@@ -16,6 +16,8 @@ export type LogEventName =
   | "memory_manual_index_failed"
   | "memory_vector_drop_failed"
   | "memory_purge_failed"
+  | "preference_learn_failed"
+  | "preference_read_failed"
   | "conversation_delete_d1_failed"
   | "conversation_bulk_delete_failed"
   | "conversation_delete_external_failed"
