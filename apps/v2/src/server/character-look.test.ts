@@ -4,6 +4,8 @@ import {
   createCharacterWithVersion,
   createDb,
   ensureLocalUser,
+  readCharacterDetail,
+  restoreCharacterVersion,
   updateCharacterWithVersion,
 } from "@v2/db";
 import { characterContentSchema } from "@v2/db/character-version";
@@ -44,6 +46,59 @@ describe("「絵の見た目」", () => {
       expectedRevision: 1,
       content: { ...content, lookHair: "" },
     });
+    // 取り込んだ値が無い子は、欄を空にすると指示に残る物が無い
     expect((await readCharacterVisual(local.d1, created.id)).visualPrompt).toBeNull();
+  });
+
+  const imported = "a person with silver hair";
+  const meta = JSON.stringify({ appearance: "a person", artStyle: "anime" });
+
+  it.each([
+    ["image_meta あり・欄を空にする", meta, "clear"],
+    ["image_meta なし・欄を空にする", null, "clear"],
+    ["image_meta あり・前の版へ戻す", meta, "restore"],
+    ["image_meta なし・前の版へ戻す", null, "restore"],
+  ])("取り込んだ見た目は欄を保存した後も戻る（%s）", async (_, imageMeta, way) => {
+    const db = createDb(local.d1);
+    const id = crypto.randomUUID();
+    await local.d1
+      .prepare(
+        "INSERT INTO character (id, user_id, name, system_prompt, greeting, tags, visual_prompt, image_meta, created_at) VALUES (?, 'local', '案内役', '旅の案内人', 'こんにちは。', '[]', ?, ?, 1)",
+      )
+      .bind(id, imported, imageMeta)
+      .run();
+    const before = await readCharacterDetail(db, id, "local");
+    if (!before?.currentVersionId) throw new Error("版が作られていない");
+    const saved = await updateCharacterWithVersion(db, {
+      id,
+      userId: "local",
+      expectedRevision: before.revision,
+      content: { ...before.content, lookHair: "brown" },
+    });
+    if (!saved) throw new Error("保存できていない");
+    expect((await readCharacterVisual(local.d1, id)).visualPrompt).toBe("brown hair");
+
+    if (way === "clear") {
+      await updateCharacterWithVersion(db, {
+        id,
+        userId: "local",
+        expectedRevision: saved.revision,
+        content: { ...before.content, lookHair: "" },
+      });
+    } else {
+      await restoreCharacterVersion(db, {
+        id,
+        userId: "local",
+        versionId: before.currentVersionId,
+        expectedRevision: saved.revision,
+      });
+    }
+
+    expect((await readCharacterVisual(local.d1, id)).visualPrompt).toBe(imported);
+    const column = await local.d1
+      .prepare("SELECT visual_prompt FROM character WHERE id = ?")
+      .bind(id)
+      .first<{ visual_prompt: string | null }>();
+    expect(column?.visual_prompt).toBe(imported);
   });
 });

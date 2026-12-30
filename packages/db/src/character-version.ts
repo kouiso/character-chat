@@ -25,8 +25,9 @@ export const characterContentSchema = z.object({
     .max(5)
     .transform((scenes) => scenes.filter((scene) => scene !== ""))
     .default([]),
-  // 画像の生成に渡す見た目。character_visual は drizzle で作る D1 に無いので版の中に持ち、
-  // 保存の時に character.visual_prompt へ写す。
+  // 画像の生成に渡す見た目。drizzle の character_visual は v1 の 1 キャラ 1 行の表で、髪色・肌・
+  // 年齢の見かけまで全部必須のため、自由に書く 4 欄とは形が合わず版ごとにも持てん。版の中に持ち、
+  // 画像を作る時に現在の版から読む。character.visual_prompt へは書かん（取り込み済みの値を残す）。
   lookHair: z.string().trim().max(100).default(""),
   lookEyes: z.string().trim().max(100).default(""),
   lookBody: z.string().trim().max(100).default(""),

@@ -219,6 +219,41 @@ describe("CharacterForm", () => {
     expect(screen.getByLabelText("名前")).toHaveValue("あ".repeat(41));
   });
 
+  it("「何を覚えるか」が長すぎる子は、記憶の節を開いて理由を出す", () => {
+    render(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={{ ...content, memoryInstruction: "あ".repeat(1001) }}
+        revision={1}
+        draftKey="long-memory"
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("何を覚えるか")).toBeInTheDocument();
+    expect(screen.getByText(/何を覚えるかは 1,000 文字までです。/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: submitName })).toBeDisabled();
+  });
+
+  it.each([
+    ["あ".repeat(51), "50 文字を超えるタグがあります。札を押して外してください。"],
+    ["", "空のタグがあります。札を押して外してください。"],
+  ])("そのままでは保存できないタグは文で出す（%#）", (tag, reason) => {
+    render(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={{ ...content, tags: [tag] }}
+        revision={1}
+        draftKey="bad-tag"
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: submitName })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: `タグ「${tag}」を外す` }));
+    expect(screen.queryByText(reason)).toBeNull();
+    expect(screen.getByRole("button", { name: submitName })).toBeEnabled();
+  });
+
   it("必須が空のまま保存すると、送らずに欄を示す", () => {
     const save = vi.fn();
     render(<CharacterForm onReload={vi.fn()} revision={0} draftKey="empty" onSubmit={save} />);

@@ -15,6 +15,10 @@ import {
   v2ImageGenerationTable,
   v2MessageTable,
 } from "@v2/db";
+import {
+  composeVisualPrompt,
+  storedCharacterContentSchema,
+} from "@v2/db/character-version";
 import { stripToneTags } from "@v2/judge";
 import { PROMPT_VERSION } from "@v2/prompt";
 
@@ -135,6 +139,7 @@ type CharacterVisual = {
 
 type CharacterVisualRow = {
   visual_prompt: string | null;
+  version_content: string | null;
   image_meta: string | null;
   lora_model: string | null;
   lora_weight: number | null;
@@ -144,16 +149,29 @@ type CharacterVisualRow = {
 const parseImageMeta = (raw: string | null): CharacterVisual["imageMeta"] =>
   raw ? (JSON.parse(raw) as CharacterVisual["imageMeta"]) : null;
 
+const versionLookSchema = storedCharacterContentSchema.pick({
+  lookHair: true,
+  lookEyes: true,
+  lookBody: true,
+  lookOutfit: true,
+});
+
+// 画面の「絵の見た目」は版の中だけに置く。visual_prompt へ写すと取り込み済みの値が消えて
+// 戻せんので、読む時に現在の版を優先し、欄が空の子は visual_prompt をそのまま使う。
+const versionVisualPrompt = (raw: string | null): string =>
+  raw ? composeVisualPrompt(versionLookSchema.parse(JSON.parse(raw))) : "";
+
 const toCharacterVisual = (row: CharacterVisualRow | null): CharacterVisual => {
   const {
     visual_prompt = null,
+    version_content = null,
     image_meta = null,
     lora_model = null,
     lora_weight = null,
     lora_trigger_prompt = null,
   } = row ?? {};
   return {
-    visualPrompt: visual_prompt,
+    visualPrompt: versionVisualPrompt(version_content) || visual_prompt,
     imageMeta: parseImageMeta(image_meta),
     loraModel: lora_model,
     loraWeight: lora_weight,
@@ -169,7 +187,9 @@ export const readCharacterVisual = async (
 ): Promise<CharacterVisual> => {
   const row = await db
     .prepare(
-      "SELECT visual_prompt, image_meta, lora_model, lora_weight, lora_trigger_prompt " +
+      "SELECT visual_prompt, image_meta, lora_model, lora_weight, lora_trigger_prompt, " +
+        "(SELECT content_json FROM character_version " +
+        "WHERE character_version.id = character.current_version_id) AS version_content " +
         "FROM character WHERE id = ?",
     )
     .bind(characterId)
