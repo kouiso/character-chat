@@ -711,6 +711,8 @@ const useRestore = ({
     if (!detail || restoring) return;
     setRestoring(true);
     setConflicted(false);
+    // 前に成功した知らせを残すと、今回の失敗の知らせと並んでしまう
+    setRestored(false);
     try {
       const saved = await requestCharacter(
         `${characterPath(character.id)}/restore`,
@@ -827,6 +829,8 @@ export const VersionsScreen = ({
       draftRemovalFailed={draftRemovalFailed}
       confirmOpen={confirmOpen}
       onSelect={(id) => {
+        // 送り直しの間に選び替えると、後から出る「もう一度」が確かめ無しで別の版を戻してしまう
+        if (restoring) return;
         // 失敗の表示を残したまま別の版を選ぶと、「もう一度」が違う版を戻してしまう
         clearFailure();
         setSelectedId(id);

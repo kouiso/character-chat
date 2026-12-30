@@ -451,4 +451,49 @@ describe("VersionsScreen", () => {
     expect(screen.getByText("雨宿りの軒先")).toBeInTheDocument();
     expect(screen.getByText("本屋の前")).toBeInTheDocument();
   });
+
+  const confirmRestore = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "この設定に戻す" }));
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "戻す" }),
+    );
+  };
+
+  it("成功の後に別の版で失敗したら、前の成功の知らせは残らない", async () => {
+    let posts = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          posts += 1;
+          return posts === 1
+            ? Response.json({ id: "char-1", revision: 6, versionId: "v1" })
+            : new Response("{}", { status: 503 });
+        }
+        const id = String(input).split("/").at(-1) ?? "";
+        return Response.json({ id, version: 1, createdAt: detailStamp(id), content });
+      }),
+    );
+    await renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
+    await confirmRestore();
+    await screen.findByText("前の設定に戻しました");
+    fireEvent.click(screen.getByRole("button", { name: "11月5日 23:12の設定を見る" }));
+    await confirmRestore();
+    await screen.findByText("前の設定に戻せませんでした。");
+    expect(screen.queryByText("前の設定に戻しました")).not.toBeInTheDocument();
+  });
+
+  it("送り直しの間は、別の版を選べない", async () => {
+    await restoreRejected(() => new Response("{}", { status: 503 }));
+    const retry = await screen.findByRole("button", { name: "もう一度" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    fireEvent.click(retry);
+    const other = screen.getByRole("button", { name: "11月5日 23:12の設定を見る" });
+    fireEvent.click(other);
+    expect(other).toHaveAttribute("aria-pressed", "false");
+  });
 });
