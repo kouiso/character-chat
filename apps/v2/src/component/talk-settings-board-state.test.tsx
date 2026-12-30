@@ -1,5 +1,5 @@
 // 板 TalkSettings の 15 状態を 1 件ずつ出す。
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { failed, offline, pending, stubApi } from "../test/api-stub";
@@ -51,6 +51,8 @@ type Options = {
   name?: string;
   proactive?: unknown;
   put?: unknown;
+  // 画像の保存だけ別の返事にしたい時に使う
+  preferencePut?: unknown;
   preference?: unknown;
   voiceType?: string;
   vapid?: unknown;
@@ -60,13 +62,14 @@ const open = async ({
   name = RIN,
   proactive = { settings, nextAt: NEXT },
   put = { ok: true },
+  preferencePut = put,
   preference = { imageMix: true, imageFrequency: "normal" },
   voiceType = "calm",
   vapid = { publicKey: "AAAA" },
 }: Options = {}) => {
   const fetchMock = stubApi([
     ["PUT /api/proactive/characters/a/settings", put],
-    ["PUT /api/characters/a/preference", put],
+    ["PUT /api/characters/a/preference", preferencePut],
     ["/proactive/characters/a/settings", proactive],
     ["/preference", preference],
     ["/voice", voice(voiceType)],
@@ -88,6 +91,25 @@ const sentBodies = (fetchMock: ReturnType<typeof stubApi>) =>
   fetchMock.mock.calls.flatMap(([, init]) =>
     init?.method === "PUT" ? [JSON.parse(String(init.body))] : [],
   );
+
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+const openCountSheet = async () =>
+  fireEvent.click(await screen.findByRole("button", { name: /^1 日に話しかける回数/ }));
+const stepButton = (name: "減らす" | "増やす") =>
+  screen.queryByRole("button", { name, hidden: true });
+const pressStep = (name: "減らす" | "増やす") =>
+  fireEvent.click(screen.getByRole("button", { name, hidden: true }));
+const toggleImage = async () =>
+  fireEvent.click(await screen.findByRole("switch", { name: "会話に画像を混ぜる" }));
+const SAVE_FAILED = "保存できませんでした。前の設定のままです。";
+// 1 回目だけ失敗し、次からは成功する返事
+const failOnce = () => {
+  let count = 0;
+  return () => {
+    count += 1;
+    return count === 1 ? Response.json({}, { status: 500 }) : Response.json({ ok: true });
+  };
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -174,7 +196,11 @@ describeBoard("TalkSettings", {
   静かな時間のはじめとおわりが同じ時: {
     show: async () => {
       const fetchMock = await open();
-      fireEvent.change(await screen.findByLabelText("おわり"), { target: { value: "23:00" } });
+      const end = await screen.findByLabelText("おわり");
+      fireEvent.change(end, { target: { value: "23:00" } });
+      await screen.findByText("はじめとおわりは、別の時刻にしてください。");
+      // 送信は非同期なので、少し待ってから送っていない事を確かめる。
+      await settle();
       expect(sentBodies(fetchMock)).toEqual([]);
     },
   },
@@ -235,5 +261,134 @@ describe("この子との設定の保存", () => {
     fireEvent.click(await screen.findByRole("button", { name: "もう一度" }));
     await waitFor(() => expect(sentBodies(fetchMock)).toHaveLength(2));
     expect(sentBodies(fetchMock)[1]).toEqual({ settings: { ...settings, enabled: false } });
+  });
+});
+
+describe("保存に失敗した後の操作", () => {
+  it("画像の保存が 500 でも、回数の行を押すと開く", async () => {
+    await open({ preferencePut: failed(500) });
+    await toggleImage();
+    await screen.findByText(SAVE_FAILED);
+    await openCountSheet();
+    expect(stepButton("増やす")).not.toBeNull();
+  });
+
+  it("回数の保存が 500 の後に「もう一度」が成功しても、シートは閉じたまま", async () => {
+    const fetchMock = await open({ put: failOnce() });
+    await openCountSheet();
+    pressStep("増やす");
+    await screen.findByText(SAVE_FAILED);
+    expect(stepButton("増やす")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    await waitFor(() => expect(sentBodies(fetchMock)).toHaveLength(2));
+    await settle();
+    expect(stepButton("増やす")).toBeNull();
+  });
+
+  it("2 つの欄が続けて失敗したら、知らせは両方に残る", async () => {
+    await open({ put: failed(500) });
+    await toggle();
+    await screen.findByText(SAVE_FAILED);
+    await toggleImage();
+    await waitFor(() => expect(screen.getAllByText(SAVE_FAILED)).toHaveLength(2));
+  });
+
+  it("2 つの欄がオフラインなら札は 1 枚で、「もう一度」は両方を送り直す", async () => {
+    const fetchMock = await open({ put: offline });
+    await toggle();
+    await screen.findByText("オフラインです。");
+    await toggleImage();
+    await settle();
+    expect(screen.getAllByText("オフラインです。")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    await waitFor(() => expect(sentBodies(fetchMock)).toHaveLength(4));
+    expect(sentBodies(fetchMock).slice(2)).toEqual(
+      expect.arrayContaining([
+        { settings: { ...settings, enabled: false } },
+        { imageMix: false, imageFrequency: "normal" },
+      ]),
+    );
+  });
+});
+
+describe("通知の許可を聞く時機", () => {
+  const off = { settings: { ...settings, enabled: false }, nextAt: null };
+  const openOff = async (put: unknown) => {
+    stubPush("default");
+    await open({ proactive: off, put });
+    await toggle();
+  };
+
+  it("保存が返るまでは聞かない", async () => {
+    await openOff(pending);
+    await settle();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("保存に失敗した時は聞かず、「もう一度」が成功してから聞く", async () => {
+    await openOff(failOnce());
+    await screen.findByText(SAVE_FAILED);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+  });
+
+  it("返る前に切った時は聞かない", async () => {
+    // 1 回目の返事を握っておき、切った後で返す
+    let resolve: (response: Response) => void = () => {};
+    const first = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    let count = 0;
+    await openOff(() => {
+      count += 1;
+      return count === 1 ? first : Response.json({ ok: true });
+    });
+    await toggle();
+    await act(async () => resolve(Response.json({ ok: true })));
+    await settle();
+    expect(count).toBe(2);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("回数の端と静かな時間", () => {
+  it.each([
+    [0, "減らす", "増やす", 1],
+    [24, "増やす", "減らす", 23],
+  ] as const)("回数が %i の時に「%s」は送らない", async (dailyLimit, blocked, allowed, sent) => {
+    const fetchMock = await open({ proactive: { settings: { ...settings, dailyLimit } } });
+    await openCountSheet();
+    pressStep(blocked);
+    pressStep(allowed);
+    await settle();
+    expect(sentBodies(fetchMock)).toEqual([{ settings: { ...settings, dailyLimit: sent } }]);
+  });
+
+  it("静かな時間を正しい値に変えると設定を丸ごと送る", async () => {
+    const fetchMock = await open();
+    fireEvent.change(await screen.findByLabelText("おわり"), { target: { value: "06:30" } });
+    await waitFor(() =>
+      expect(sentBodies(fetchMock)).toEqual([
+        { settings: { ...settings, quietHours: { startMinute: 1380, endMinute: 390 } } },
+      ]),
+    );
+  });
+
+  it("減らす・増やすは板と同じ 18px の線の絵", async () => {
+    await open();
+    await openCountSheet();
+    for (const [name, paths] of [
+      ["減らす", ["M5 12h14"]],
+      ["増やす", ["M12 5v14", "M5 12h14"]],
+    ] as const) {
+      const svg = stepButton(name)?.querySelector("svg");
+      expect(svg).toHaveAttribute("width", "18");
+      expect(svg).toHaveAttribute("stroke-width", "2");
+      expect([...(svg?.querySelectorAll("path") ?? [])].map((p) => p.getAttribute("d"))).toEqual(
+        paths,
+      );
+      expect(stepButton(name)).toHaveTextContent(/^$/);
+    }
   });
 });

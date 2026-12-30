@@ -102,10 +102,31 @@ describe("声の画面", () => {
     expect(screen.queryByText("まだ決めていません。", { exact: false })).toBeNull();
   });
 
-  it("まだ声を決めていない時: 知らせと、落ち着いた・全部ふつう", async () => {
+  it("まだ声を決めていない時: 知らせを出し、どの声にも印を付けない。話し方は全部ふつう", async () => {
     route = async () => json(undecided);
     renderScreen();
     expect(await screen.findByText("まだ決めていません。", { exact: false })).toBeTruthy();
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+    for (const name of ["話す速さ", "声の高さ", "抑揚"]) {
+      expect(screen.getByRole("slider", { name }).getAttribute("aria-valuetext")).toBe("ふつう");
+    }
+  });
+
+  it("まだ声を決めていない時: 選ばずに試し聞きすると、はじめの声で鳴らし、印は付かない", async () => {
+    route = async (url) =>
+      url === "/api/tts" ? new Promise<Response>(() => {}) : json(undecided);
+    renderScreen();
+    await screen.findByText("まだ決めていません。", { exact: false });
+    fireEvent.click(screen.getByRole("button", { name: "試し聞き" }));
+    const body = JSON.parse(String(calls.find((c) => c.url === "/api/tts")?.init?.body));
+    expect(body.preview.voiceType).toBe("calm");
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+  });
+
+  it("まだ声を決めていない時: はじめの声と同じ声を選んでも、選んだ印が付く", async () => {
+    route = async () => json(undecided);
+    renderScreen();
+    fireEvent.click(await screen.findByRole("radio", { name: "落ち着いた" }));
     expect(screen.getByRole("radio", { name: "落ち着いた" }).getAttribute("aria-checked")).toBe(
       "true",
     );
@@ -238,9 +259,7 @@ describe("声の画面", () => {
     fireEvent.click(screen.getByRole("button", { name: "元に戻す" }));
     await waitFor(() => expect(calls.some((c) => c.init?.method === "DELETE")).toBe(true));
     expect(await screen.findByText("まだ決めていません。", { exact: false })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "落ち着いた" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
   });
 
   it("保存できなかった時: 文を出し、選んだ値は残り、もう一度で同じ保存をやり直す", async () => {

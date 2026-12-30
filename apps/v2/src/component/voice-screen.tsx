@@ -65,7 +65,7 @@ const VoiceTypeList = ({
   disabled,
   onChange,
 }: {
-  value: VoiceChoice["voiceType"];
+  value: VoiceChoice["voiceType"] | null;
   disabled: boolean;
   onChange: (next: VoiceChoice["voiceType"]) => void;
 }) => (
@@ -281,9 +281,9 @@ const Editor = ({ editor, choice }: { editor: VoiceEditor; choice: VoiceChoice }
     <h2 className="v2-voice-section">声の種類</h2>
     {/* 保存の間は選び直せない（保存が終わった時に、間に動かした値が消えるため）。 */}
     <VoiceTypeList
-      value={choice.voiceType}
+      value={editor.markedType}
       disabled={editor.save === "saving"}
-      onChange={(voiceType) => editor.setChoice({ ...choice, voiceType })}
+      onChange={editor.pickType}
     />
     <h2 className="v2-voice-section">話し方</h2>
     <div className="v2-voice-sliders">

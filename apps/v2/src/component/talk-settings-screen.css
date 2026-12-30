@@ -390,13 +390,16 @@ button.v2-ts-row:not([role="switch"]),
 }
 
 .v2-ts-stepper-box button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: var(--height-touch);
   height: var(--height-touch);
+  padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-text);
-  font-size: var(--text-title-size);
   cursor: pointer;
 }
 

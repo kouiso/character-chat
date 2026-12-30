@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Link, useRouter } from "@tanstack/react-router";
 
-import { useTalkSettings, type TalkSettingsEditor } from "../hook/use-talk-settings";
+import { useTalkSettings, type Section, type TalkSettingsEditor } from "../hook/use-talk-settings";
 import { shortCharacterName } from "../lib/character-name";
 import {
   clockLabel,
@@ -134,6 +134,24 @@ const TimeRow = ({
   </label>
 );
 
+// 板 TalkSettings の減らす・増やすの絵。
+const StepIcon = ({ direction }: { direction: 1 | -1 }) => (
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {direction === 1 && <path d="M12 5v14" />}
+    <path d="M5 12h14" />
+  </svg>
+);
+
 const Stepper = ({
   title,
   label,
@@ -154,11 +172,11 @@ const Stepper = ({
       <span className="v2-ts-stepper-label">{label}</span>
       <div className="v2-ts-stepper-box">
         <button type="button" aria-label="減らす" onClick={() => onStep(-1)}>
-          −
+          <StepIcon direction={-1} />
         </button>
         <span aria-live="polite">{value}</span>
         <button type="button" aria-label="増やす" onClick={() => onStep(1)}>
-          ＋
+          <StepIcon direction={1} />
         </button>
       </div>
     </div>
@@ -216,18 +234,21 @@ const RetryButton = ({ onClick }: { onClick: () => void }) => (
   </button>
 );
 
-const SaveFailed = ({ editor, section }: { editor: TalkSettingsEditor; section: string }) =>
-  editor.failure && !editor.failure.offline && editor.failure.section === section ? (
+const SaveFailed = ({ editor, section }: { editor: TalkSettingsEditor; section: Section }) => {
+  const failure = editor.failures[section];
+  if (!failure || failure.offline) return null;
+  return (
     <>
       <div className="v2-ts-alert" role="alert">
         <AlertIcon />
         <span>保存できませんでした。前の設定のままです。</span>
       </div>
       <div>
-        <RetryButton onClick={editor.failure.retry} />
+        <RetryButton onClick={failure.retry} />
       </div>
     </>
-  ) : null;
+  );
+};
 
 const ProactiveRows = ({
   editor,
@@ -240,21 +261,18 @@ const ProactiveRows = ({
   settings: ProactiveSettings;
   nextAt: number | null;
 }) => {
-  const [sheet, setSheet] = useState<"count" | "idle" | null>(null);
-  // 保存に失敗した時は、後ろの知らせが見えるようにシートを閉じる。
-  const open = editor.failure ? null : sheet;
   const none = settings.dailyLimit === 0;
   return (
     <>
       <ValueRow
         label="1 日に話しかける回数"
         value={`${settings.dailyLimit} 通`}
-        onClick={() => setSheet("count")}
+        onClick={() => editor.openSheet("count")}
       />
       <ValueRow
         label="話してから待つ時間"
         value={idleLabel(settings.idleMinutes)}
-        onClick={() => setSheet("idle")}
+        onClick={() => editor.openSheet("idle")}
       />
       <div className="v2-ts-row">
         <span className="v2-ts-label">次の予定</span>
@@ -262,7 +280,7 @@ const ProactiveRows = ({
           {none || nextAt === null ? "ありません" : nextAtLabel(nextAt)}
         </span>
       </div>
-      {open === "count" && (
+      {editor.sheet === "count" && (
         <Stepper
           title="1 日に話しかける回数"
           label="回数"
@@ -271,7 +289,7 @@ const ProactiveRows = ({
             const dailyLimit = Math.min(24, Math.max(0, settings.dailyLimit + direction));
             if (dailyLimit !== settings.dailyLimit) editor.saveSettings({ dailyLimit });
           }}
-          onClose={() => setSheet(null)}
+          onClose={editor.closeSheet}
           note={
             <>
               変えると、すぐに効きます。
@@ -280,7 +298,7 @@ const ProactiveRows = ({
           }
         />
       )}
-      {open === "idle" && (
+      {editor.sheet === "idle" && (
         <Stepper
           title="話してから待つ時間"
           label="時間"
@@ -289,7 +307,7 @@ const ProactiveRows = ({
             const idleMinutes = stepIdle(settings.idleMinutes, direction);
             if (idleMinutes !== settings.idleMinutes) editor.saveSettings({ idleMinutes });
           }}
-          onClose={() => setSheet(null)}
+          onClose={editor.closeSheet}
           note="変えると、すぐに効きます。"
         />
       )}
@@ -543,14 +561,16 @@ const Body = ({
     return <RowSkeleton rows={SKELETON_ROWS} />;
   }
   const { settings, nextAt, preference } = editor.data;
+  // オフラインの札は 1 枚にまとめ、「もう一度」で失敗した欄を全部送り直す。
+  const offline = Object.values(editor.failures).filter((failure) => failure?.offline);
   return (
     <>
-      {editor.failure?.offline && (
+      {offline.length > 0 && (
         <div className="v2-ts-failure">
           <NoticeCard
             title="オフラインです。"
             note="前の設定のままです。"
-            onRetry={editor.failure.retry}
+            onRetry={() => offline.forEach((failure) => failure?.retry())}
           />
         </div>
       )}

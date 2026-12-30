@@ -75,6 +75,8 @@ export const useVoiceEditor = (characterId: string, greeting: string | null | un
   const [load, setLoad] = useState<"loading" | "error" | "ready">("loading");
   const [saved, setSaved] = useState<StoredVoice | null>(null);
   const [choice, setChoice] = useState<VoiceChoice | null>(null);
+  // 声を決めていない間、本人が声の種類を押したか。押すまではどの声にも印を付けない。
+  const [typePicked, setTypePicked] = useState(false);
   const [preview, setPreview] = useState<PreviewState>("idle");
   const [save, setSave] = useState<SaveState>("idle");
   const [undo, setUndo] = useState<StoredVoice | null>(null);
@@ -171,6 +173,7 @@ export const useVoiceEditor = (characterId: string, greeting: string | null | un
       failedUndo.current = null;
       setSaved(stored);
       setChoice(choiceOf(stored));
+      setTypePicked(false);
       setSave("idle");
       if (before !== null) setUndo(before);
     } catch (error) {
@@ -202,6 +205,12 @@ export const useVoiceEditor = (characterId: string, greeting: string | null | un
     saved,
     choice,
     setChoice,
+    // 画面で印を付ける声。choice は決めていない時も既定の声を持つ（試し聞きと保存に使う）。
+    markedType: saved?.isDecided || typePicked ? (choice?.voiceType ?? null) : null,
+    pickType: (voiceType: VoiceChoice["voiceType"]) => {
+      setTypePicked(true);
+      setChoice((current) => current && { ...current, voiceType });
+    },
     preview,
     save,
     undo,
