@@ -125,6 +125,13 @@ describe("assertAdultOnly", () => {
     "ten years older than me",
     "a little boyfriend joke",
     "a little girlish laugh",
+    "中からとろりと蜜が垂れた。",
+    "先端からトロリと",
+    "仕事中一言",
+    "五歳年上の夫",
+    "二、三歳年上",
+    "三十八歳",
+    "二十五歳",
   ])("年齢と関係の無い言い回し・成人の文は通す: %s", (text) => {
     expect(() => assertAdultOnly([text])).not.toThrow();
   });
@@ -217,6 +224,12 @@ describe("assertAdultOnly", () => {
     "中2の夏",
     "中学校3年",
     "中3女子",
+    "中二美少女",
+    "小六処女",
+    "高二美少女",
+    "八歳の少女",
+    "美咲、八歳",
+    "六才",
   ])("18歳未満の言い換えは通さない: %s", (text) => {
     expect(() => assertAdultOnly([text])).toThrow(MinorContentError);
   });

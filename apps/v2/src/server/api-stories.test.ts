@@ -131,6 +131,7 @@ vi.mock("./platform", () => ({
 const {
   handleChapterDelete,
   handleChapterPost,
+  handleChapterPut,
   handleChapterReorder,
   handleStoriesGet,
   handleStoriesPost,
@@ -229,4 +230,18 @@ describe("api-stories", () => {
     }
     expect(state.stories.get(id)).toMatchObject({ title: "物語", worldview: "" });
   });
+
+  it.each(["title", "body", "narration"])(
+    "18 歳未満を思わせる章の %s は保存できず、書き換えもできない",
+    async (field) => {
+      const id = await storyId();
+      expect((await handleChapterPost(id, post({ [field]: "17歳" }))).status).toBe(422);
+      expect(state.chapters.size).toBe(0);
+      const chapter = await chapterId(id);
+      const before = { ...state.chapters.get(chapter) };
+      expect((await handleChapterPut(id, chapter, post({ [field]: "17歳" }))).status).toBe(422);
+      expect(state.chapters.get(chapter)).toEqual(before);
+      expect((await handleChapterPut(id, chapter, post({ [field]: "25歳" }))).status).toBe(200);
+    },
+  );
 });

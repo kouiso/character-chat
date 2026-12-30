@@ -223,6 +223,11 @@ const chapterBodySchema = z.object({
 export const handleChapterPost = async (storyId: string, request: Request): Promise<Response> => {
   const parsed = chapterBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json(400, { error: "invalid_body" });
+  const minor = rejectMinorInput(
+    [parsed.data.title, parsed.data.body, parsed.data.narration],
+    minorSaveMessage,
+  );
+  if (minor) return minor;
   const { env } = await getPlatform();
   if (!(await ownsStory(env.DB, storyId))) return json(404, { error: "story_not_found" });
   const top = await env.DB.prepare("SELECT MAX(ord) AS m FROM v2_chapter WHERE story_id = ?")
@@ -292,6 +297,11 @@ export const handleChapterPut = async (
 ): Promise<Response> => {
   const parsed = chapterBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json(400, { error: "invalid_body" });
+  const minor = rejectMinorInput(
+    [parsed.data.title, parsed.data.body, parsed.data.narration],
+    minorSaveMessage,
+  );
+  if (minor) return minor;
   const { env } = await getPlatform();
   if (!(await ownsChapter(env.DB, storyId, chapterId)))
     return json(404, { error: "chapter_not_found" });
