@@ -318,3 +318,35 @@ describe("composeWizardFields", () => {
     expect(fields.speechStyle).toBe("");
   });
 });
+
+describe("CreateWizard できあがりからの削除", () => {
+  it("選んだ内容も消えて、1 段めへ戻る", async () => {
+    const line = (event: unknown) => `${JSON.stringify(event)}\n`;
+    const draft = {
+      name: "ハル",
+      bio: "紹介",
+      personality: "人格",
+      speechStyle: "口調",
+      greeting: "ひとこと",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/characters/draft"
+          ? new Response(line({ type: "done", draft }))
+          : new Response(null, { status: 500 }),
+      ),
+    );
+    render(<CreateWizard ownerUserId="u" />);
+    fireEvent.click(screen.getByRole("button", { name: "ツンデレ" }));
+    fireEvent.click(screen.getByRole("button", { name: "つぎへ" }));
+    fireEvent.click(screen.getByRole("button", { name: "つくる" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^もっと（自分の画像/ }));
+    fireEvent.click(screen.getByRole("button", { name: "つくりかけを削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    expect(screen.getByRole("button", { name: "ツンデレ" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    expect(localStorage.getItem(wizardKey("u"))).not.toContain("ツンデレ");
+  });
+});

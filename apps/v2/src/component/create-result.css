@@ -381,3 +381,49 @@ body:has(.v2-result):has(.v2-tabbar) #root {
 body:has(.v2-result) .v2-confirm-discard {
   color: var(--color-text);
 }
+
+.v2-result .v2-make-head.v2-result-making h1 {
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-result-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.v2-result-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--color-grabber);
+}
+
+.v2-result-section.marked {
+  position: relative;
+  padding-left: calc(18px + var(--space-3));
+}
+
+.v2-result-section.marked > [aria-hidden="true"]:first-child {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 18px;
+  text-align: center;
+  color: var(--color-peach);
+}
+
+.v2-result-mark:not(.done)::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-peach);
+}
+
+.v2-result .v2-result-strong {
+  font-weight: 700;
+}

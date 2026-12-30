@@ -54,9 +54,21 @@ export const RetryButton = ({
   </button>
 );
 
-export const ProgressCard = ({ title, children }: { title: ReactNode; children?: ReactNode }) => (
+export const ProgressCard = ({
+  title,
+  action,
+  children,
+}: {
+  title: ReactNode;
+  // 題と同じ行の右に置く操作
+  action?: ReactNode;
+  children?: ReactNode;
+}) => (
   <div role="status" className="v2-result-progress">
-    <div className="v2-result-progress-head">{title}</div>
+    <div className="v2-result-progress-head">
+      <span>{title}</span>
+      {action}
+    </div>
     <div className="v2-result-progress-bar" aria-hidden="true">
       <span />
     </div>
@@ -226,16 +238,19 @@ const FaceStatus = ({
   return (
     <div className="v2-result-face-state">
       {state === "drawing" ? (
-        <ProgressCard title="顔を描いています">
-          <button
-            type="button"
-            className="v2-result-quiet"
-            aria-label="顔を描くのを止める"
-            onClick={onStop}
-          >
-            止める
-          </button>
-        </ProgressCard>
+        <ProgressCard
+          title="顔を描いています"
+          action={
+            <button
+              type="button"
+              className="v2-result-quiet"
+              aria-label="顔を描くのを止める"
+              onClick={onStop}
+            >
+              止める
+            </button>
+          }
+        />
       ) : (
         <ResultCard title="顔を描けませんでした。">
           <RetryButton onClick={() => onRetry?.()} />
@@ -283,6 +298,7 @@ const FaceArea = ({
           <span>描き直す</span>
         </button>
       )}
+      {state === "idle" && <span className="v2-result-divider" aria-hidden="true" />}
       <button
         type="button"
         aria-label="もっと（自分の画像を使う・細かく編集・ぜんぶやり直す）"
@@ -676,7 +692,9 @@ export const CreateResult = ({
       <SaveBar
         name={draft.name}
         save={save}
-        disabled={saving || changing || revise.text.length > FEEDBACK_MAX}
+        disabled={
+          saving || changing || upload.state === "busy" || revise.text.length > FEEDBACK_MAX
+        }
         onSave={onSave}
       />
       <Sheets

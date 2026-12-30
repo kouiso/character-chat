@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { CONVERSATION_TEMPLATE_IDS, CONVERSATION_TEMPLATES } from "../lib/conversation-template";
 
@@ -377,6 +378,7 @@ describe("parseDraft", () => {
 
 describe("POST /api/characters/draft の直しと少しずつの返し", () => {
   const stream = vi.fn();
+  const eventSchema = z.object({ type: z.string() });
   const chunks = (...texts: string[]) =>
     (async function* () {
       for (const content of texts) yield { content };
@@ -385,7 +387,7 @@ describe("POST /api/characters/draft の直しと少しずつの返し", () => {
     (await response.text())
       .split("\n")
       .filter(Boolean)
-      .map((text) => JSON.parse(text) as { type: string; text?: string; message?: string });
+      .map((text) => eventSchema.parse(JSON.parse(text)));
   const whole = JSON.stringify(validDraft);
 
   beforeEach(() => {
@@ -408,7 +410,9 @@ describe("POST /api/characters/draft の直しと少しずつの返し", () => {
     await handleCharacterDraftRequest(
       post({ keywords: "星空", base: { name: "ハル" }, feedback: "口調を丁寧に" }),
     );
-    const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
+    const messages = z
+      .array(z.object({ content: z.string() }))
+      .parse(mocks.invoke.mock.calls[0]?.[0]);
     expect(messages[1]?.content).toContain('"name":"ハル"');
     expect(messages[1]?.content).toMatch(/口調を丁寧に\n[^\n]+$/);
   });
@@ -442,6 +446,15 @@ describe("POST /api/characters/draft の直しと少しずつの返し", () => {
       await handleCharacterDraftRequest(post({ keywords: "星空", stream: true })),
     );
     expect(got.map((event) => event.type)).toEqual(["delta", "error"]);
+  });
+
+  // 生の文では年齢に見えず、JSON として読むと 17 歳になる形は、最後の確認で止める
+  it("書き方をずらした 18 歳未満は、完了にしない", async () => {
+    stream.mockResolvedValue(chunks(whole.replace("のんびりで", "1\\u0037歳で")));
+    const got = await events(
+      await handleCharacterDraftRequest(post({ keywords: "星空", stream: true })),
+    );
+    expect(got.map((event) => event.type)).toEqual(["delta"]);
   });
 
   it("次の候補へ替える時は reset を挟み、全部切れたら完了の印を付けない", async () => {

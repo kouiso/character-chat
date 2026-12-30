@@ -499,6 +499,13 @@ export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
         avatarRef={result.avatarRef}
         onBack={() => setResult(null)}
         onFinished={() => clearWizardInput(ownerUserId)}
+        onDiscard={() => {
+          clearWizardInput(ownerUserId);
+          setInput(EMPTY_INPUT);
+          setImageState({ kind: "none" });
+          setStage(1);
+          setResult(null);
+        }}
       />
     );
   }

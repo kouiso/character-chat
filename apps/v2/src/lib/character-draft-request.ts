@@ -210,12 +210,21 @@ export const streamCharacterDraft = async (
     : { kind: "interrupted", partial: parsePartialDraft(text) };
 };
 
+/** 断られた理由を画面に出してよい失敗。 */
+export class ShownError extends Error {
+  override readonly name = "ShownError";
+}
+
 /** 直し・やり直し用。結果を一度に受け取る。 */
 export const requestRevisedDraft = async (
   input: CharacterDraftInput,
   signal: AbortSignal,
 ): Promise<CharacterDraftFields> => {
   const response = await postDraft(input, signal);
-  if (!response.ok) throw new Error(`draft ${response.status}`);
+  if (!response.ok) {
+    const { kind, ...refused } = await refusal(response);
+    const reason = "message" in refused ? refused.message : undefined;
+    throw reason ? new ShownError(reason) : new Error(`draft ${response.status} ${kind}`);
+  }
   return responseSchema.parse(await response.json()).draft;
 };

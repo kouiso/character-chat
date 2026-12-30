@@ -42,6 +42,10 @@ export const CreateCharacterPage = () => {
         ownerUserId={ownerUserId}
         input={request}
         onBack={() => setShowResult(false)}
+        onDiscard={() => {
+          setRequest(null);
+          setShowResult(false);
+        }}
       />
     );
   }

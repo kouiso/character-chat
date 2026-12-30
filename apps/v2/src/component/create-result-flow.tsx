@@ -12,9 +12,11 @@ import {
   type AvatarLook,
 } from "../lib/avatar-client";
 import { unsavedAvatarUrl } from "../lib/avatar-url";
+import { CHARACTER_LIMIT } from "../lib/character-limit";
 import { characterDraftKey, type CharacterDraft } from "../lib/character-draft";
 import {
   requestRevisedDraft,
+  ShownError,
   streamCharacterDraft,
   type CharacterDraftFields,
   type CharacterDraftInput,
@@ -49,10 +51,6 @@ type Phase =
 
 const NOTHING: PartialDraft = { fields: {}, done: new Set() };
 
-class ShownError extends Error {
-  override readonly name = "ShownError";
-}
-
 const lookOf = (fields: Partial<CharacterDraftFields>): AvatarLook => {
   const look = {
     hair: fields.lookHair ?? "",
@@ -66,8 +64,25 @@ const lookOf = (fields: Partial<CharacterDraftFields>): AvatarLook => {
     : { ...look, hair: (fields.appearance ?? "").slice(0, 100) };
 };
 
+const LIMIT_OF: Record<string, number> = {
+  ...CHARACTER_LIMIT,
+  lookHair: CHARACTER_LIMIT.look,
+  lookEyes: CHARACTER_LIMIT.look,
+  lookBody: CHARACTER_LIMIT.look,
+  lookOutfit: CHARACTER_LIMIT.look,
+};
+
+const fits = (key: string, value: string | string[]): boolean =>
+  Array.isArray(value)
+    ? value.length <= CHARACTER_LIMIT.tagCount &&
+      value.every((tag) => tag.length <= CHARACTER_LIMIT.tag)
+    : value.length <= (LIMIT_OF[key] ?? 0);
+
+// 上限を超えた欄は残さない。残すと、次の正しい下書きを上書きして保存できなくなる
 const completed = ({ fields, done }: PartialDraft): Partial<CharacterDraftFields> =>
-  Object.fromEntries(Object.entries(fields).filter(([key]) => done.has(key)));
+  Object.fromEntries(
+    Object.entries(fields).filter(([key, value]) => done.has(key) && fits(key, value)),
+  );
 
 // 直しに渡すのは下書きの欄だけ。顔の参照などは送らない
 const draftFieldsOf = (content: CharacterContent): Partial<CharacterDraftFields> => ({
@@ -257,7 +272,13 @@ const PartialSections = ({
       {rows.map((row) => {
         const texts = row.texts.filter((text): text is string => Boolean(text));
         return (
-          <section key={row.title} className="v2-result-section">
+          <section key={row.title} className="v2-result-section marked">
+            <span
+              className={row.done ? "v2-result-mark done" : texts.length ? "v2-result-mark" : ""}
+              aria-hidden="true"
+            >
+              {row.done ? "✓" : ""}
+            </span>
             <h2>{row.title}</h2>
             {!missing && !row.done && texts.length > 0 && (
               <span role="status" aria-label="書いています" className="v2-result-writing">
@@ -265,7 +286,9 @@ const PartialSections = ({
               </span>
             )}
             {texts.map((text) => (
-              <p key={text}>{text}</p>
+              <p key={text} className={row.title === "名前" ? "v2-result-strong" : undefined}>
+                {text}
+              </p>
             ))}
             {texts.length === 0 &&
               (missing ? (
@@ -292,7 +315,7 @@ const Generating = ({
   const slow = useSlowFlag(SLOW_MS);
   return (
     <main className="v2-make v2-result">
-      <div className="v2-make-head root">
+      <div className="v2-make-head root v2-result-making">
         <h1>つくっています</h1>
         <button type="button" className="v2-result-quiet" onClick={onStop}>
           止める
@@ -373,6 +396,7 @@ export const CreateResultFlow = ({
   avatarRef = null,
   onBack,
   onFinished,
+  onDiscard,
 }: {
   ownerUserId: string;
   input: CharacterDraftInput;
@@ -380,8 +404,10 @@ export const CreateResultFlow = ({
   avatarRef?: string | null;
   // 入力の画面へ戻る
   onBack(): void;
-  // 保存できた・つくりかけを削除した
+  // 保存できた
   onFinished?(): void;
+  // つくりかけを削除した。入れた内容も消して入力の画面へ戻る
+  onDiscard(): void;
 }) => {
   const navigate = useNavigate();
   const face = useFace(avatarRef);
@@ -499,8 +525,7 @@ export const CreateResultFlow = ({
           return false;
         }
         face.stop();
-        onFinished?.();
-        onBack();
+        onDiscard();
         return true;
       }}
     />
