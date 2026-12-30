@@ -48,6 +48,10 @@
 }
 
 .v2-edit .v2-character-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
   display: flex;
   flex-direction: column;
 }
@@ -355,8 +359,13 @@
   color: var(--color-danger);
 }
 
+/* 手のボタンは文の下の行に、文の頭に揃えて置く（板の札） */
+.v2-edit .v2-edit-card > button {
+  margin-left: calc(20px + var(--space-2));
+}
+
 .v2-edit-card-text {
-  flex: 1;
+  flex: 1 1 calc(100% - 20px - var(--space-2));
   min-width: 0;
   display: flex;
   flex-direction: column;

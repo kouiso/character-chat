@@ -147,8 +147,8 @@ describe("CharacterEditor", () => {
       expect(localStorage.getItem(characterDraftKey("local", "character"))).not.toBeNull(),
     );
     fireEvent.click(screen.getByRole("link", { name: "戻る" }));
-    expect(await screen.findByText("保存せずに閉じますか？")).toBeInTheDocument();
-    open(/^保存せずに閉じる$/);
+    // シートは出てから effect で開くので、押せるようになるまで待つ
+    fireEvent.click(await screen.findByRole("button", { name: "保存せずに閉じる" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/characters/character"));
     expect(localStorage.getItem(characterDraftKey("local", "character"))).toBeNull();
   });

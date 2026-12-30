@@ -387,6 +387,10 @@ const VisibilityField = ({
   );
 };
 
+// 保存を押した所からは入力欄の上が見えないので、理由の札を画面に入れる
+const bringIntoView = (element: HTMLDivElement | null) =>
+  element?.scrollIntoView?.({ block: "nearest" });
+
 const FormNotes = ({
   failure,
   restored,
@@ -398,7 +402,9 @@ const FormNotes = ({
 }) => (
   <>
     {failure?.kind === "rejected" && (
-      <EditorCard title={failure.message} note="入れた内容は残っています。" />
+      <div ref={bringIntoView}>
+        <EditorCard title={failure.message} note="入れた内容は残っています。" />
+      </div>
     )}
     {restored && <p className="v2-edit-note">前に入れた内容を戻しました。</p>}
     <p className="v2-edit-note">
