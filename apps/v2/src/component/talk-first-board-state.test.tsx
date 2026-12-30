@@ -333,7 +333,7 @@ describeBoard("TalkWaiting", {
         openStream(
           frame("attempt", { attempt: 1 }, 1),
           chunk(0, narration("鈴はペンを置き、ソファの端を空けた。")),
-          chunk(1, dialogue("ん。…座れば。")),
+          chunk(1, "<dialogue>「ん。…座れば。</dialogue>"),
           // 3 つ目はまだ先にして、続きを待つ点が出た形にする。
           chunk(2, dialogue("コーヒー、ぬるいけど")),
           frame(
