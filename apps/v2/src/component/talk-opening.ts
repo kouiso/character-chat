@@ -115,14 +115,20 @@ export const composerPlaceholder = (
 
 // 「止める」を押した直後の出し分け（板 TalkWaiting「止める」を押したあと）。
 // 印は止めた返事の下に置き、返事が 1 つも無ければ並びの末尾に置く。候補は次の送信まで出さない。
-export const stoppedView = (stopped: boolean, replyIndex: number, suggestOn: boolean) => ({
-  markerIndex: stopped ? replyIndex : -1,
-  markerAtEnd: stopped && replyIndex < 0,
-  suggestOn: suggestOn && !stopped,
+// 止めた返事は id で覚える。末尾の吹き出しに付けると、別の返事や画像へ印が移る。
+// 保存された返事が無い時の replyId は null。
+export type StoppedNotice = { replyId: string | null } | null;
+
+export const stoppedView = (
+  notice: StoppedNotice,
+  bubbles: readonly { id?: string }[],
+  suggestOn: boolean,
+) => ({
+  markerIndex: notice?.replyId ? bubbles.findIndex((bubble) => bubble.id === notice.replyId) : -1,
+  markerAtEnd: notice !== null && notice.replyId === null,
+  suggestOn: suggestOn && notice === null,
 });
 
-// 返事の操作の置き方。返事を待っている間は「再生成」の行を畳み、前の返事の「…」は吹き出しの横へ戻る。
-// 自分で止めた返事は途中の文なので、声のボタンを出さない。
 export const replyActionState = (
   latest: boolean,
   pending: PendingTurn | null,

@@ -21,21 +21,15 @@ afterEach(() => {
 });
 
 // シートの後ろに見えるトークの文のうち、今の画面にまだ無い物。
-// これは場面帯・雰囲気・返事と発言の操作・画像の板（Scene・Mood・TalkMore・TalkRewrite・TalkImage）の
-// 持ち分で、この板では直さない。メニューと確かめの文はここへ入れない。
+// 持ち主の Task が入れたら、ここから外す。メニューと確かめの文はここへ入れない。
 const BEHIND_SHEET = [
-  /^いまの場面を開く /,
-  /^雰囲気を動かす /,
-  "自分の発言の操作（書き直す・ここから戻る）",
-  "この返事を声で聞く",
-  "霜月 鈴の画像を全画面で見る",
+  // 返事の版の切り替え（Task 19）
   "前の返事",
   "別の返事",
   "次の返事",
-  "もっと（この返事の操作）",
+  // 画像の全画面表示（Task 22）
+  "霜月 鈴の画像を全画面で見る",
 ];
-// 板の台詞は 2 行に分けて描かれる。見本の台詞なので対象外。
-const SAMPLE_LINES = ["「ん。…座れば。", "コーヒー、ぬるいけど」"];
 // 行き先の画面（#335）が出来るまで、この行は出さない。
 const FEED_ROW = "つぶやき・日記 ほか";
 const RELATION = "となりの部屋の住人";
@@ -142,12 +136,10 @@ const confirmRestart = async (restart: () => Promise<void>) => {
   fireEvent.click(menuRow(/はじめから話す/));
 };
 
-const behind = [...BEHIND_SHEET, ...SAMPLE_LINES];
-
 describeBoard("TalkMenu", {
   メニューを開いた時: {
     show: () => openMenu(),
-    sample: [...behind, FEED_ROW],
+    sample: [...BEHIND_SHEET, FEED_ROW],
   },
   "「会話の名前」を押した時": {
     show: async () => {
@@ -168,7 +160,7 @@ describeBoard("TalkMenu", {
   },
   "「ふたりの関係」を押した時": {
     show: () => openRelation(),
-    sample: behind,
+    sample: BEHIND_SHEET,
   },
   関係の欄が空のまま保存しようとした時: {
     show: async () => {
@@ -196,14 +188,13 @@ describeBoard("TalkMenu", {
       await saveNewRelation({});
       await screen.findByText("ふたりの関係を変えました");
     },
-    sample: behind,
   },
   "「はじめから話す」を押した時": {
     show: async () => {
       await confirmRestart(async () => {});
       await screen.findByRole("alertdialog");
     },
-    sample: behind,
+    sample: BEHIND_SHEET,
   },
   はじめから話せなかった時: {
     show: async () => {
@@ -213,7 +204,6 @@ describeBoard("TalkMenu", {
       );
       await screen.findByText("はじめから話せませんでした。");
     },
-    sample: behind,
   },
 });
 
@@ -278,10 +268,10 @@ describeBoard("Sizes", {
   "ホーム｜幅 430×高さ 932（安全域 上 59・下 34）": { show: () => showHome(430, 932) },
   "トーク｜幅 360×高さ 740（安全域 上 24・下 16）": {
     show: () => showSizedTalk(360, 740),
-    sample: behind,
+    sample: BEHIND_SHEET,
   },
   "トーク｜幅 430×高さ 932（安全域 上 59・下 34）": {
     show: () => showSizedTalk(430, 932),
-    sample: behind,
+    sample: BEHIND_SHEET,
   },
 });

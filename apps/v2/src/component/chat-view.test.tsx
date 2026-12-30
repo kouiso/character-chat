@@ -2326,7 +2326,12 @@ describe("ChatView", () => {
           turn: 2,
           history: [
             { id: "m1", turn: 1, role: "user", content: "途中で止める質問" },
-            { id: "m2", turn: 1, role: "assistant", content: "保存済みの返事" },
+            {
+              id: "m2",
+              turn: 1,
+              role: "assistant",
+              content: "一つ目の返事二つ目の返事三つ目の返事",
+            },
           ],
         });
       }),
@@ -2346,8 +2351,9 @@ describe("ChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: "返事を止める" }));
 
     // 届かんかったので、残りを全部出して入力へ戻る（作成中の「…」も消える）。
-    await screen.findByText("三つ目の返事");
-    expect(screen.getByText("二つ目の返事")).toBeInTheDocument();
+    // 出し切った返事は保存済みの 1 行になる。
+    await screen.findByText(/三つ目の返事/);
+    expect(screen.getByText(/二つ目の返事/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "送信" })).toBeInTheDocument();
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
   });

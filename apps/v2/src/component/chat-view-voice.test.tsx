@@ -242,6 +242,28 @@ describe("会話画面の声（RIT-211）", () => {
   });
 });
 
+describe("初回のひとことの声", () => {
+  it("出せなかった時は、ひとことの下に札を出し、もう一度で鳴らし直せる", async () => {
+    ttsStatus = 503;
+    stubServer({ autoplay: false });
+    render(
+      <ChatView
+        characterId="a"
+        characterName="霜月 鈴"
+        characterGreeting="<dialogue>待ってた。</dialogue>"
+      />,
+    );
+    await screen.findByText("待ってた。");
+    const row = turnRow("待ってた。");
+    fireEvent.click(within(row).getByRole("button", { name: "この返事を声で聞く" }));
+    const card = await within(row).findByRole("alert");
+    expect(card).toHaveTextContent("声を出せませんでした。");
+    ttsStatus = 200;
+    fireEvent.click(within(card).getByRole("button", { name: "もう一度" }));
+    await waitFor(() => expect(within(row).queryByRole("alert")).toBeNull());
+  });
+});
+
 function writeSession() {
   writeChatSession("a", { version: 1, conversationId: "conversation-a", pending: null });
 }

@@ -177,7 +177,9 @@ const slowAfter = async (ms: number, show: () => void) => {
 const found = (name: string | RegExp) => screen.findByRole("button", { name });
 
 // はじまりを書いている間は場面の記録がまだ無い。板の時と場所は見本なので比べない。
-const NO_SCENE_YET = /いつもの居酒屋/;
+const NO_SCENE_YET = ["夜・いつもの居酒屋", "いまの場面を開く 夜・いつもの居酒屋"];
+// 時と場所が無くても、場面を開くボタンは在る。
+const sceneButtonShown = () => found(/^いまの場面を開く/);
 
 describeBoard("TalkFirst", {
   はじめての会話: {
@@ -223,14 +225,16 @@ describeBoard("TalkFirst", {
     show: async () => {
       openOpening(pending);
       await screen.findByRole("status", { name: "はじまりを書いています" });
+      await sceneButtonShown();
     },
-    sample: [NO_SCENE_YET],
+    sample: NO_SCENE_YET,
   },
   はじまりを書くのに時間がかかっている時: {
     show: async () => {
       await slowAfter(15_000, () => openOpening(openStream(frame("attempt", { attempt: 1 }, 1))));
+      await sceneButtonShown();
     },
-    sample: [NO_SCENE_YET],
+    sample: NO_SCENE_YET,
   },
   はじまりを書けなかった時: {
     show: async () => {
