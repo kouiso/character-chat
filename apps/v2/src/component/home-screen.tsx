@@ -3,6 +3,7 @@
 import { Link } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { characterInitial } from "../lib/character-name";
 import { conversationDisplayTitle } from "../lib/conversation-meta";
 
 import {
@@ -105,7 +106,7 @@ export const FaceTile = ({
       style={face ? undefined : { background: initialColor(character.id) }}
       aria-hidden="true"
     >
-      {face ? <img src={face} alt="" loading="lazy" /> : character.name.slice(0, 1)}
+      {face ? <img src={face} alt="" loading="lazy" /> : characterInitial(character.name)}
     </span>
   );
 };
@@ -260,7 +261,7 @@ const HomeHeroSection = ({ hero }: { hero: HomeHeroData }) => {
           style={{ background: initialColor(character.id) }}
           aria-hidden="true"
         >
-          {character.name.slice(0, 1)}
+          {characterInitial(character.name)}
         </span>
       )}
       <div className="v2-home-hero-edge" aria-hidden="true" />
