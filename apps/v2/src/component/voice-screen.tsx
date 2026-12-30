@@ -303,6 +303,15 @@ const Editor = ({ editor, choice }: { editor: VoiceEditor; choice: VoiceChoice }
   </div>
 );
 
+// 下に出る知らせの分の場所。そこまで送って、知らせが保存のボタンに重ならないようにする。
+const ToastRoom = () => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView?.({ block: "end" });
+  }, []);
+  return <div ref={ref} className="v2-voice-toast-room" aria-hidden="true" />;
+};
+
 // 保存せずに戻る時の確かめ。開いている間は下の画面を操作の対象から外し、手元を「編集に戻る」へ
 // 移す。Escape は「編集に戻る」と同じ（消す方を目立たせない決まりに合わせる）。
 const LeaveSheet = ({ onDiscard, onStay }: { onDiscard: () => void; onStay: () => void }) => {
@@ -424,12 +433,13 @@ export const VoiceScreen = ({
       <Header name={characterName} onBack={() => void back()} />
       {editor.choice === null ? (
         <>
-          <h2 className="v2-voice-section">声の種類</h2>
+          {editor.load !== "error" && <h2 className="v2-voice-section">声の種類</h2>}
           <LoadingOrError editor={editor} />
         </>
       ) : (
         <Editor editor={editor} choice={editor.choice} />
       )}
+      {editor.undo !== null && <ToastRoom />}
       {editor.undo !== null && (
         <div className="v2-voice-toast" role="status">
           <span>声を保存しました</span>

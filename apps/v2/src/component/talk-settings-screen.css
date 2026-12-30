@@ -59,6 +59,11 @@
   padding: 0 var(--space-gutter) var(--space-6);
 }
 
+/* 先頭の札は見出しのすぐ下に置く。 */
+.v2-ts-body > :first-child {
+  margin-top: 0;
+}
+
 .v2-ts-card {
   flex: none;
   border-radius: var(--radius-card);
@@ -113,6 +118,21 @@ a.v2-ts-row,
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
   white-space: nowrap;
+}
+
+/* 次へ進む行は、右の矢印を小さく薄くして端へ寄せる。 */
+a.v2-ts-row,
+button.v2-ts-row:not([role="switch"]),
+.v2-ts-time {
+  padding-right: var(--space-3);
+}
+
+.v2-ts-row > svg,
+.v2-ts-section-link svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-sub);
 }
 
 .v2-ts-time input {
@@ -203,6 +223,7 @@ a.v2-ts-row,
   color: var(--color-text);
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
+  gap: 2px;
   text-decoration: none;
 }
 
@@ -457,4 +478,10 @@ a.v2-ts-row,
 .v2-ts-sample-text strong {
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
+}
+
+/* シートの中は見出しと左右をそろえる。 */
+.v2-talk-sheet .v2-ts-stepper,
+.v2-talk-sheet .v2-ts-note {
+  padding-inline: 0;
 }

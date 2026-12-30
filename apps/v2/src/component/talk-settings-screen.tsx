@@ -411,7 +411,7 @@ const NotificationCard = ({ editor }: { editor: TalkSettingsEditor }) => {
     return (
       <div className="v2-ts-card v2-ts-text">
         <span>ここでは通知を使えません。</span>
-        <span className="v2-ts-sub">開いている間だけ届きます。</span>
+        <span>開いている間だけ届きます。</span>
       </div>
     );
   }
@@ -479,6 +479,9 @@ const Images = ({
 }) => {
   const index = FREQUENCIES.findIndex((entry) => entry.value === preference.imageFrequency);
   const current = FREQUENCIES[index]?.label;
+  const fill: React.CSSProperties & { "--v2-ts-fill": string } = {
+    "--v2-ts-fill": `${(index / (FREQUENCIES.length - 1)) * 100}%`,
+  };
   return (
     <>
       <h2 className="v2-ts-section">画像</h2>
@@ -501,11 +504,7 @@ const Images = ({
               min={1}
               max={FREQUENCIES.length}
               value={index + 1}
-              style={
-                {
-                  "--v2-ts-fill": `${(index / (FREQUENCIES.length - 1)) * 100}%`,
-                } as React.CSSProperties
-              }
+              style={fill}
               onChange={(event) => {
                 const next = FREQUENCIES[Number(event.currentTarget.value) - 1];
                 if (next) editor.savePreference({ imageFrequency: next.value });

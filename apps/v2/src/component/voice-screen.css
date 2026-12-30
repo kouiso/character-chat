@@ -63,12 +63,14 @@
 }
 
 .v2-voice-undecided {
-  margin: 0 0 var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-1) var(--space-2);
   color: var(--color-text-sub);
 }
 
 .v2-voice-section {
   margin: 0;
+  padding: 0 var(--space-1);
   height: var(--height-touch);
   display: flex;
   align-items: center;
@@ -79,7 +81,7 @@
 }
 
 .v2-voice-page > .v2-voice-section {
-  padding: 0 var(--space-gutter);
+  padding: 0 calc(var(--space-gutter) + var(--space-1));
 }
 
 .v2-voice-types {
@@ -99,8 +101,8 @@
   background: transparent;
   color: var(--color-text);
   font: inherit;
-  font-size: var(--text-row-size);
-  line-height: var(--text-row-line);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -122,6 +124,7 @@
 }
 
 .v2-voice-sliders {
+  padding: 0 var(--space-1);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -328,7 +331,7 @@
 }
 
 .v2-voice-hint {
-  margin: var(--space-3) 0 0;
+  margin: var(--space-3) var(--space-1) 0;
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
@@ -336,6 +339,11 @@
 
 .v2-voice-load {
   margin: 0 var(--space-gutter);
+}
+
+.v2-voice-toast-room {
+  flex: none;
+  height: calc(var(--height-setting-row) + var(--space-6));
 }
 
 .v2-voice-toast {
@@ -347,6 +355,7 @@
   min-height: var(--height-setting-row);
   border-radius: var(--radius-pill);
   background: var(--color-plate);
+  box-shadow: var(--edge-ring), var(--shadow-surface);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -388,7 +397,6 @@
   padding: var(--space-2) var(--space-gutter) calc(var(--space-6) + var(--safe-bottom));
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
 }
 
 .v2-voice-sheet-grabber {
@@ -401,6 +409,7 @@
 
 .v2-voice-sheet h2 {
   margin: 0;
+  padding: var(--space-5) 0 var(--space-1);
   font-size: var(--text-title-size);
   line-height: var(--text-title-line);
   font-weight: 700;
@@ -413,14 +422,14 @@
 }
 
 .v2-voice-sheet-actions {
+  padding-top: var(--space-4);
   display: flex;
   gap: var(--space-2);
 }
 
 .v2-voice-discard {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 0 var(--space-4);
+  flex: none;
+  padding: 0 var(--space-5) 0 var(--space-1);
   background: transparent;
   color: var(--color-danger);
   font-size: var(--text-row-size);
