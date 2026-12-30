@@ -13,6 +13,7 @@ vi.mock("./video-generation", () => ({
   pollVideoGeneration: poll,
 }));
 
+const { MinorContentError } = await import("./minor-guard");
 const { handleVideoStartRequest, handleVideoStatusRequest } = await import("./api-video");
 
 const post = (body: Record<string, unknown>) =>
@@ -55,6 +56,11 @@ describe("handleVideoStartRequest", () => {
     expect((await post({ conversationId: "conv-1" })).status).toBe(400);
     expect((await post({ messageId: "m-1" })).status).toBe(400);
     expect((await post({})).status).toBe(400);
+  });
+
+  it("18 歳未満の指示は 422 にする", async () => {
+    start.mockRejectedValue(new MinorContentError("17歳"));
+    expect((await post({ conversationId: "conv-1", messageId: "m-1" })).status).toBe(422);
   });
 
   it("元画像が無い 404 はそのまま返す", async () => {

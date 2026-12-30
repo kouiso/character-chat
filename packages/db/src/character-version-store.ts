@@ -1,6 +1,7 @@
 // character_version は不変の本文を持ち、character は互換ミラーと現在版ポインターだけを持つ。
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 
+import { findMinorViolation } from "../../../functions/api/lib/minor-guard";
 import { characterTable } from "../../../src/schema/character";
 
 import {
@@ -318,11 +319,39 @@ export const ensureCurrentVersion = async (
     : null;
 };
 
+export class MinorContentError extends Error {
+  // erasableSyntaxOnly なので引数でのプロパティ宣言は使えない
+  readonly matched: string;
+
+  constructor(matched: string) {
+    super("minor content");
+    this.matched = matched;
+    this.name = "MinorContentError";
+  }
+}
+
+// 全角の数字と半角カナは語検査を素通りするので NFKC で揃える。画像の語の重み「:1.2」は
+// 「cleavage:1.2」のような成人向けの語を年齢の「age:1」と読ませるので外してから見る。
+const normalizeForGuard = (text: string): string =>
+  text.normalize("NFKC").replace(/:\s*\d\.\d+(?=\))/g, "");
+
+export const assertAdultOnly = (texts: readonly (string | null | undefined)[]): void => {
+  const violation = findMinorViolation(texts.map((text) => text && normalizeForGuard(text)));
+  if (violation) throw new MinorContentError(violation.matched);
+};
+
+// 欄を足しても漏れないように、内容の文字列を全部見る
+const contentTexts = (content: CharacterContent): string[] =>
+  Object.values(content).flatMap((value) =>
+    typeof value === "string" ? [value] : Array.isArray(value) ? value.map(String) : [],
+  );
+
 export const createCharacterWithVersion = async (
   db: V2Db,
   userId: string,
   content: CharacterContent,
 ): Promise<{ id: string; versionId: string; revision: number }> => {
+  assertAdultOnly(contentTexts(content));
   const id = crypto.randomUUID();
   const versionId = crypto.randomUUID();
   const now = Date.now();
@@ -534,6 +563,7 @@ export const updateCharacterWithVersion = async (
   db: V2Db,
   input: CharacterUpdateInput,
 ): Promise<{ revision: number; versionId: string; changed: boolean } | null> => {
+  assertAdultOnly(contentTexts(input.content));
   if (!(await ownedCharacter(db, input.id, input.userId))) return null;
   if (!(await ensureCurrentVersion(db, input.id, input.userId))) return null;
   const row = await ownedCharacter(db, input.id, input.userId);
@@ -590,6 +620,7 @@ export const restoreCharacterVersion = async (
     return { revision: current.revision, versionId: input.versionId };
   }
   const content = storedCharacterContentSchema.parse(JSON.parse(current.contentJson));
+  assertAdultOnly(contentTexts(content));
   const now = Date.now();
   const update = db
     .update(characterTable)

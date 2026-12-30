@@ -205,6 +205,21 @@ describe("クリップ生成", () => {
     expect(bucket.stored.has(rows[0].video_key as string)).toBe(true);
   });
 
+  it("違反する指示は上流へ何も送らず 422 になる", async () => {
+    const fetchImpl = runwareFetch("succeed");
+    const error = await startClipGeneration({
+      env: env(bucketOf()),
+      userId: "local",
+      characterId: charId,
+      imageGenerationId: "clip-src-gen",
+      instruction: "17歳",
+      fetchImpl,
+    }).catch((thrown: unknown) => thrown);
+    expect(clipErrorResponse(error).status).toBe(422);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect((await clipRows()).results).toHaveLength(0);
+  });
+
   it("動きの指定を足すとプロンプトが差し替わる", async () => {
     const started = await startClipGeneration({
       env: env(bucketOf()),
