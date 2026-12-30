@@ -292,8 +292,7 @@ describeBoard("ChapterEdit", {
     show: () => breakThumbnail("挿絵を大きく見る", "img", "挿絵を読み込めませんでした。"),
   },
   クリップを読み込めなかった時: {
-    show: () =>
-      breakThumbnail("クリップを再生する", "video", "クリップを読み込めませんでした。"),
+    show: () => breakThumbnail("クリップを再生する", "video", "クリップを読み込めませんでした。"),
   },
   "4コマの 1 コマを描けなかった時": {
     show: async () => {
