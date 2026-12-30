@@ -40,6 +40,21 @@ const CreateGroupBody = z.object({
   lead: z.enum(GROUP_LEADS).optional(),
 });
 
+// 長すぎる欄がある時に人数の文を返すと、直す所が判らない
+const TOO_LONG_MESSAGES: Record<string, string> = {
+  title: `グループの題は ${GROUP_TITLE_MAX.toLocaleString("ja-JP")} 文字までです。`,
+  scene: `場面は ${GROUP_SCENE_MAX.toLocaleString("ja-JP")} 文字までです。`,
+  userRole: `あなたの立場は ${GROUP_ROLE_MAX.toLocaleString("ja-JP")} 文字までです。`,
+};
+
+const invalidCreateMessage = (error: z.ZodError): string => {
+  const tooLong = error.issues
+    .filter((issue) => issue.code === "too_big")
+    .map((issue) => TOO_LONG_MESSAGES[String(issue.path[0])])
+    .find((message) => message !== undefined);
+  return tooLong ?? "場の作成には2人以上のキャラが要ります。";
+};
+
 const PostMessageBody = z.object({
   content: z.string().min(1).max(4000),
   // ユーザーの一言に全員が一度ずつ応えるのが自然な既定。上限は暴走防止。
@@ -54,7 +69,7 @@ const loadGroupCharacter = async (characterId: string) => {
 export const handleCreateGroup = async (request: Request): Promise<Response> => {
   const parsed = CreateGroupBody.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return Response.json({ message: "場の作成には2人以上のキャラが要ります。" }, { status: 400 });
+    return Response.json({ message: invalidCreateMessage(parsed.error) }, { status: 400 });
   }
   const { title, scene, userRole, lead } = parsed.data;
   // 題・場面・立場は利用者が自由に書けるので、保存する前に確かめる

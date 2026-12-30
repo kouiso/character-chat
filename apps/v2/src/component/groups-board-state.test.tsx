@@ -232,6 +232,44 @@ describe("グループの一覧とつくるの操作", () => {
     });
   });
 
+  it("場面が長すぎる時は、人数と題の案内を出さない", async () => {
+    await fill({ scene: "あ".repeat(2001) });
+    expect(screen.queryByText("2 人以上を選んで題を入れると、つくれます。")).toBeNull();
+  });
+
+  it.each([100, 101])("立場が %i 文字の時", async (length) => {
+    const fetchMock = stubApi([["POST /api/groups", { id: "new" }]]);
+    await fill();
+    fireEvent.click(screen.getByRole("button", { name: /自分で決める/ }));
+    fireEvent.click(screen.getByRole("radio", { name: "自由に書く" }));
+    type("自由に書く立場", "あ".repeat(length));
+    press("自分で決めるを閉じる");
+    press("グループをつくる");
+    const reason = screen.queryByText(/あなたの立場は 100 文字までです。/);
+    if (length === 100) {
+      expect(reason).toBeNull();
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    } else {
+      expect(reason).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  });
+
+  it("送っている間は戻れない", async () => {
+    const { onBack } = await submitted(pending);
+    expect(screen.getByRole("button", { name: "戻る" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("つくっています");
+    press("戻る");
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("選んだ子が居なくなっていた時は、理由を出して「もう一度」は出さない", async () => {
+    const message = "存在しないキャラが含まれています。";
+    await submitted(() => Response.json({ message }, { status: 404 }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByRole("button", { name: "もう一度" })).toBeNull();
+  });
+
   it("圏外でつくれなくても入れた内容は残る", async () => {
     await submitted(offline);
     await screen.findByRole("alert");
