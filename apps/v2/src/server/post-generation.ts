@@ -118,7 +118,7 @@ const writeDiary = async ({
     await write(deps.model, buildPrompt(systemPrompt, talk, DIARY_INSTRUCTION)),
   );
   if (!diary.body) return null;
-  const row = { ...scope, day, ...diary, conversationId: talk.conversationId };
+  const row = { ...scope, day, ...diary, conversationId: talk.conversationId, createdAt: now };
   return (await insertDiary(deps.db, row)) ? { day, body: diary.body } : null;
 };
 

@@ -28,6 +28,8 @@ export type DiaryRow = {
   inner: string;
   // 会話が削除された日は null（日記だけは読める）
   conversationId: string | null;
+  // 書いた時刻。画面の「きょう 3:02」に使う
+  createdAt: number;
 };
 
 const ownPost = (scope: PostScope) =>
@@ -136,6 +138,7 @@ export const listDiaries = async (
       day: v2DiaryTable.day,
       body: v2DiaryTable.body,
       inner: v2DiaryTable.inner,
+      createdAt: v2DiaryTable.createdAt,
       // 日記の行は会話を消しても残るので、今ある会話とだけ結ぶ
       conversationId: v2ConversationTable.id,
     })

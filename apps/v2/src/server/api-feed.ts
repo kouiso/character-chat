@@ -99,7 +99,11 @@ export const handleDiaryRequest = (characterId: string, request: Request): Promi
     });
     const page: PostPage<DiaryItem> = {
       // 日記は日が終わってから書くので、きのうの分が新着
-      items: diaries.map((diary) => ({ ...diary, fresh: diary.day >= yesterday })),
+      items: diaries.map(({ createdAt, ...diary }) => ({
+        ...diary,
+        writtenAt: createdAt,
+        fresh: diary.day >= yesterday,
+      })),
       nextCursor,
     };
     return privateJson(page);

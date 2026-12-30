@@ -87,7 +87,13 @@ describe("つぶやきと日記を書く", () => {
     const scope = { userId: "local", characterId: talked };
     const { diaries } = await listDiaries(createDb(local.d1), scope, { limit: 5 });
     expect(diaries).toEqual([
-      { day: "2026-11-06", body: "よく話した日。", inner: "また来てほしい。", conversationId },
+      {
+        day: "2026-11-06",
+        body: "よく話した日。",
+        inner: "また来てほしい。",
+        conversationId,
+        createdAt: now,
+      },
     ]);
   });
 

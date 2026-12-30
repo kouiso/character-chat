@@ -15,7 +15,7 @@ export type DiaryItem = {
   inner: string;
   conversationId: string | null;
   fresh: boolean;
-  // 書いた時刻。今の表には欄が無いので、サーバはまだ返さない
+  // 書いた時刻
   writtenAt?: number;
 };
 

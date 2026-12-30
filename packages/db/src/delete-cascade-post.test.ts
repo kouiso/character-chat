@@ -34,6 +34,7 @@ describe("削除とつぶやき・日記", () => {
       body: "b",
       inner: "",
       conversationId: null,
+      createdAt: 1,
     });
   };
   const addCharacter = async (userId: string, characterId: string) => {

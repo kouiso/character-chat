@@ -78,7 +78,7 @@ describe("post store (local D1)", () => {
   });
 
   it("日記は 1 日 1 件で、会話が無くなった日は会話の id を返さない", async () => {
-    const entry = { ...scope, body: "本文", inner: "本音" };
+    const entry = { ...scope, body: "本文", inner: "本音", createdAt: 7 };
     await insertDiary(local.db, { ...entry, day: "2026-11-05", conversationId: "gone" });
     await insertDiary(local.db, { ...entry, day: "2026-11-06", conversationId });
     expect(await insertDiary(local.db, { ...entry, day: "2026-11-06", conversationId: null })).toBe(
@@ -86,7 +86,9 @@ describe("post store (local D1)", () => {
     );
     expect(await hasDiary(local.db, scope, "2026-11-06")).toBe(true);
     const first = await listDiaries(local.db, scope, { limit: 1 });
-    expect(first.diaries.map((row) => row.conversationId)).toEqual([conversationId]);
+    expect(first.diaries.map((row) => [row.conversationId, row.createdAt])).toEqual([
+      [conversationId, 7],
+    ]);
     const rest = await listDiaries(local.db, scope, { cursor: first.nextCursor, limit: 1 });
     expect(rest.diaries.map((row) => [row.day, row.conversationId])).toEqual([
       ["2026-11-05", null],
