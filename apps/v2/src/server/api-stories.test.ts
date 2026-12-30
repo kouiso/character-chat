@@ -136,6 +136,7 @@ const {
   handleStoriesPost,
   handleStoryDelete,
   handleStoryGet,
+  handleStoryPut,
 } = await import("./api-stories");
 
 const post = (body: unknown): Request =>
@@ -214,5 +215,18 @@ describe("api-stories", () => {
     await handleStoryDelete(id);
     expect(state.stories.size).toBe(0);
     expect(state.chapters.size).toBe(0);
+  });
+
+  it("18 歳未満を思わせる世界観や題のストーリーは作れず、書き換えもできない", async () => {
+    for (const bad of [{ worldview: "17歳" }, { title: "17歳" }]) {
+      const res = await handleStoriesPost(post({ characterId: "c1", title: "物語", ...bad }));
+      expect(res.status).toBe(422);
+    }
+    expect(state.stories.size).toBe(0);
+    const id = await storyId();
+    for (const bad of [{ worldview: "17歳" }, { title: "17歳" }]) {
+      expect((await handleStoryPut(id, post(bad))).status).toBe(422);
+    }
+    expect(state.stories.get(id)).toMatchObject({ title: "物語", worldview: "" });
   });
 });
