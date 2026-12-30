@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
-import { sendProactivePush } from "./push";
+import { pushPayloadFor, sendProactivePush } from "./push";
 
 // テスト内で本物の VAPID 鍵ペアを作る（送信パスの暗号化を素通しで確かめる）。
 const generateVapid = async () => {
@@ -124,5 +124,31 @@ describe("sendProactivePush", () => {
       .bind(endpoint)
       .all<{ endpoint: string }>();
     expect(results).toHaveLength(0);
+  });
+});
+
+describe("pushPayloadFor", () => {
+  const notify = {
+    enabled: true,
+    proactive: true,
+    feed: true,
+    call: true,
+    anniversary: true,
+    hideText: false,
+  };
+  const input = { characterName: "試し役", text: "おはよう" };
+
+  it.each(["proactive", "feed", "call", "anniversary"] as const)(
+    "%s が切れている時と、大元が切れている時は送らん",
+    (kind) => {
+      expect(pushPayloadFor(notify, kind, input)).toEqual({ title: "試し役", body: "おはよう" });
+      expect(pushPayloadFor({ ...notify, [kind]: false }, kind, input)).toBeNull();
+      expect(pushPayloadFor({ ...notify, enabled: false }, kind, input)).toBeNull();
+    },
+  );
+
+  it("文を隠す時は名前も台詞も入らん", () => {
+    const payload = pushPayloadFor({ ...notify, hideText: true }, "feed", input);
+    expect(payload).toEqual({ title: "燈", body: "新しいメッセージがあります" });
   });
 });

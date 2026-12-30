@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as Session from "./chat-session";
 import { ChatConnectionError } from "./chat-session";
+import { replyInFlight } from "./reply-activity";
 
 import { followTurn, type TurnStreamSignal } from "./turn-stream";
 
@@ -242,6 +243,16 @@ describe("followTurn", () => {
     controller.abort();
     await consume;
     expect(connect).toHaveBeenCalledOnce();
+  });
+
+  it("流れを読んでいる間だけ受信中になり、途中でやめても下りる", async () => {
+    connect.mockResolvedValue(streamOf(block(1, chunkEvent(0, "やあ"))));
+    const gen = followTurn(pending, { attach: false, signal: new AbortController().signal });
+    expect(replyInFlight()).toBe(false);
+    await gen.next();
+    expect(replyInFlight()).toBe(true);
+    await gen.return(undefined);
+    expect(replyInFlight()).toBe(false);
   });
 
   it("中断されたら繋ぎ直さず静かに終わる", async () => {

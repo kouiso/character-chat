@@ -1,6 +1,7 @@
 import { buildPushPayload } from "@block65/webcrypto-web-push";
 import { deletePushSubscription, listPushSubscriptions } from "@v2/db";
 
+import type { NotificationSettings } from "./user-settings";
 import type { V2Db } from "@v2/db";
 
 export type PushVapidConfig = {
@@ -19,13 +20,17 @@ export type ProactivePushPayload = {
 export const vapidConfigured = (env: PushVapidConfig): boolean =>
   Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
 
-// 「通知の設定」の反映。受け取る・話しかけが切れている時は null（送らない）。
+// 通知の種類。「通知の設定」の届くものと 1 対 1。
+export type PushKind = "proactive" | "feed" | "call" | "anniversary";
+
+// 「通知の設定」の反映。受け取る・その種類が切れている時は null（送らない）。
 // 「通知の文を隠す」が入っている時はロック画面へ名前と本文を出さん。
-export const proactivePushPayloadFor = (
-  notify: { enabled: boolean; proactive: boolean; hideText: boolean },
+export const pushPayloadFor = (
+  notify: Pick<NotificationSettings, "enabled" | "hideText" | PushKind>,
+  kind: PushKind,
   input: { characterName: string; text: string },
 ): { title: string; body: string } | null => {
-  if (!notify.enabled || !notify.proactive) return null;
+  if (!notify.enabled || !notify[kind]) return null;
   return notify.hideText
     ? { title: "燈", body: "新しいメッセージがあります" }
     : { title: input.characterName, body: input.text };
