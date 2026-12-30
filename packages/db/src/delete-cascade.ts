@@ -142,6 +142,17 @@ const characterWorkStatements = [
   `DELETE FROM v2_clip WHERE character_id = ?`,
 ];
 
+// おぼえた好みの会話から写した行は、value に記憶の id を改行で並べている。キャラの欄が
+// 無いので、消える記憶の id だけを抜く。手で書いた行は触らない。
+const TALK_PREFERENCE = "source = 'talk' AND \"key\" IN ('persona', 'scenes')";
+const learnedPreferenceStatements = [
+  "UPDATE v2_learned_preference SET value = coalesce((" +
+    "SELECT group_concat(line.value, char(10)) " +
+    `FROM json_each('["' || replace(v2_learned_preference.value, char(10), '","') || '"]') AS line ` +
+    `WHERE line.value NOT IN (${MEM_SUB})), '') WHERE ${TALK_PREFERENCE}`,
+  `DELETE FROM v2_learned_preference WHERE ${TALK_PREFERENCE} AND value = ''`,
+];
+
 // 削除する全文の並び。上が先に実行される。参照されている側を後にする順:
 // 会話木の葉（chunk・generation・記憶の連結）→ 会話 → キャラ直結 → 版管理 → キャラ本体
 const characterDeleteStatements = (
@@ -153,6 +164,8 @@ const characterDeleteStatements = (
     `DELETE FROM v2_chunk WHERE message_id IN (${MSG_SUB})`,
     `DELETE FROM v2_generation_memory WHERE generation_id IN (${GEN_SUB}) OR memory_id IN (${MEM_SUB})`,
     `DELETE FROM v2_memory_source WHERE memory_id IN (${MEM_SUB})`,
+    // 記憶と会話の行が在るうちに引く
+    ...learnedPreferenceStatements,
     `DELETE FROM v2_memory_use WHERE conversation_id IN (${CONV_SUB})`,
     `DELETE FROM v2_memory_tombstone WHERE conversation_id IN (${CONV_SUB})`,
     `DELETE FROM v2_foreshadow_unlock WHERE conversation_id IN (${CONV_SUB})`,

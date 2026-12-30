@@ -8,6 +8,7 @@ import { userTable } from "../../../src/schema/user";
 
 import { characterContentSchema } from "./character-version";
 import { createCharacterWithVersion, MinorContentError } from "./character-version-store";
+import { deleteAccountCascade, deleteCharacterCascade } from "./delete-cascade";
 import {
   learnPreferenceFromTalk,
   readLearnedForPrompt,
@@ -46,10 +47,10 @@ describe("おぼえた好みの読み書き", () => {
   });
 
   // 会話はキャラと利用者の行を参照するので、先に作る
-  const addConversation = async () => {
+  const addConversation = async (id = "c1", userId = "u1") => {
     await local.db
       .insert(userTable)
-      .values({ id: "u1", email: "u1@example.invalid", createdAt: 1 })
+      .values({ id: userId, email: `${userId}@example.invalid`, createdAt: 1 })
       .onConflictDoNothing();
     const content = characterContentSchema.parse({
       name: "見本",
@@ -58,23 +59,25 @@ describe("おぼえた好みの読み書き", () => {
       greeting: "こんにちは。",
       tags: ["再会", "甘々"],
     });
-    const { id: characterId } = await createCharacterWithVersion(local.db, "u1", content);
+    const { id: characterId } = await createCharacterWithVersion(local.db, userId, content);
     await local.db.insert(v2ConversationTable).values({
-      id: "c1",
-      userId: "u1",
+      id,
+      userId,
       characterId,
-      threadId: "t1",
+      threadId: id,
       promptVersion: "p",
       createdAt: 1,
       updatedAt: 1,
     });
+    return characterId;
   };
 
-  const addMemory = (id: string, content: string, category = "long") =>
+  const addMemory = (id: string, content: string, category = "long", conversationId = "c1") =>
     run(
       "INSERT INTO v2_memory (id, conversation_id, kind, content, category, created_at) " +
-        "VALUES (?, 'c1', 'fact', ?, ?, 1)",
+        "VALUES (?, ?, 'fact', ?, ?, 1)",
       id,
+      conversationId,
       content,
       category,
     );
@@ -239,5 +242,61 @@ describe("おぼえた好みの読み書き", () => {
     );
     await refreshLikedTags(local.d1, "u1");
     expect((await readLearnedPreference(local.d1, "u1")).likedTags?.value).toBe("再会・甘々");
+  });
+
+  const rows = async (userId: string) =>
+    (
+      await local.d1
+        .prepare('SELECT "key", value FROM v2_learned_preference WHERE user_id = ? ORDER BY "key"')
+        .bind(userId)
+        .all<{ key: string; value: string }>()
+    ).results;
+
+  it("アカウントを消すとその人の行は 0 件で、別の人の行は残る", async () => {
+    await saveLearnedPreference(local.d1, "u1", "callName", "ユウ", "manual", 1);
+    await saveLearnedPreference(local.d1, "u2", "callName", "ハル", "manual", 1);
+    await deleteAccountCascade(local.d1, ["u1"]);
+    await expect(rows("u1")).resolves.toEqual([]);
+    await expect(rows("u2")).resolves.toEqual([{ key: "callName", value: "ハル" }]);
+  });
+
+  it("キャラを消すとその子の記憶を指す分だけが消え、手で書いた行と別の人の行は残る", async () => {
+    const gone = await addConversation("c1");
+    await addConversation("c2");
+    await addConversation("c3", "u2");
+    await addMemory("j1:0", "会社員です");
+    await addMemory("j1:1", "帰り道に話す", "relation");
+    await addMemory("j2:0", "朝が弱い", "long", "c2");
+    await addMemory("j3:0", "猫が好き", "long", "c3");
+    await learn("j1", "会社員です", 10);
+    await learnPreferenceFromTalk(local.d1, {
+      id: "j2",
+      userId: "u1",
+      conversationId: "c2",
+      content: "朝が弱い",
+      createdAt: 20,
+    });
+    await learnPreferenceFromTalk(local.d1, {
+      id: "j3",
+      userId: "u2",
+      conversationId: "c3",
+      content: "猫が好き",
+      createdAt: 30,
+    });
+    await saveLearnedPreference(local.d1, "u1", "callName", "ユウ", "manual", 40);
+    await expect(rows("u1")).resolves.toEqual([
+      { key: "callName", value: "ユウ" },
+      { key: "persona", value: "j1:0\nj2:0" },
+      { key: "scenes", value: "j1:1" },
+    ]);
+
+    await expect(deleteCharacterCascade(local.d1, gone, "u1")).resolves.toMatchObject({ ok: true });
+
+    // 場面は指す記憶が無くなったので行ごと消える
+    await expect(rows("u1")).resolves.toEqual([
+      { key: "callName", value: "ユウ" },
+      { key: "persona", value: "j2:0" },
+    ]);
+    await expect(rows("u2")).resolves.toEqual([{ key: "persona", value: "j3:0" }]);
   });
 });
