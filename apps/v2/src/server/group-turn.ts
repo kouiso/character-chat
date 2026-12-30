@@ -7,6 +7,7 @@ import {
 } from "@v2/db";
 import { extractVoice, stripToneTags, voiceCheck } from "@v2/judge";
 
+import { MINOR_PROMPT_LINE } from "./minor-guard";
 import { resolveProvider } from "./openrouter-lookup";
 
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
@@ -93,6 +94,7 @@ const buildGroupPrompt = (
     historyText ? `場の流れ:\n${historyText}` : "",
     "",
     "発言だけを出力してください。",
+    MINOR_PROMPT_LINE,
   ]
     .filter((line) => line !== "")
     .join("\n");

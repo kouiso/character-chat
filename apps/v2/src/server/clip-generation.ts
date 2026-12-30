@@ -6,6 +6,7 @@ import { createDb, loadCharacter } from "@v2/db";
 
 import { ImageGenerationError } from "./image-generation";
 import { listOwnerIds } from "./identity";
+import { assertAdultOnly } from "./minor-guard";
 import {
   findTaskItem,
   MOTION_HINT,
@@ -135,6 +136,8 @@ export const startClipGeneration = async (input: {
   const prompt = input.instruction?.trim()
     ? `${input.instruction.trim()}, ${MOTION_HINT}`
     : `${source.prompt}, ${MOTION_HINT}`;
+  // 動きの指定で指示文が差し替わっても、絵に写っている人物は元の指示文の人物
+  assertAdultOnly([source.prompt, prompt]);
   const clipId = crypto.randomUUID();
   const clipSeed = {
     id: clipId,

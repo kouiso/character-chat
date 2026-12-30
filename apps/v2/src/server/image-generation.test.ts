@@ -15,6 +15,7 @@ import {
   generateConversationComic,
   generateConversationImage,
 } from "./image-generation";
+import { assertAdultOnly, MinorContentError } from "./minor-guard";
 
 const NOW = 1794290000000;
 const PNG_HEAD = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -417,7 +418,7 @@ describe("generateConversationImage", () => {
     // txt2img では strength を上流へ送らん（img2img 専用。記録には残る）。
     expect(request.strength).toBeUndefined();
     // ユーザー negative が先頭、品質基線は重複なしで残る。
-    expect(String(request.negative_prompt)).toMatch(/^lowres, monochrome/);
+    expect(String(request.negative_prompt)).toMatch(/^child, underage, lowres, monochrome/);
     expect(String(request.negative_prompt)).toContain("extra limbs");
     expect(String(request.negative_prompt).split("lowres")).toHaveLength(2);
 
@@ -647,6 +648,10 @@ describe("generateConversationImage", () => {
         .run();
     });
 
+    it("違反する依頼文は img2img を呼ばない", async () => {
+      await expect(upstreamFor("17歳")).rejects.toThrow(MinorContentError);
+    });
+
     it("セーフモードではアダルトな依頼文を生成 prompt へ乗せない", async () => {
       const { setSafeMode } = await import("./user-settings");
       await setPhase("climax");
@@ -719,7 +724,7 @@ describe("generateConversationImage", () => {
       expect(prompt).toContain("window light");
       expect(prompt).not.toMatch(/(?:^|, )cum(?:,|$)/);
       expect(negativePrompt).toMatch(/(?:^|, )cum(?:,|$)/);
-      expect(negativePrompt.startsWith("cum,")).toBe(true);
+      expect(negativePrompt.startsWith("child, underage, cum,")).toBe(true);
       expect(negativePrompt).not.toContain("window light");
     });
 
@@ -790,7 +795,7 @@ describe("generateConversationImage", () => {
     it("既定 negative にある重みなしの禁止タグは先頭へ移して切り捨てを防ぐ", async () => {
       await setPhase("afterglow");
       const { negativePrompt } = await upstreamFor("facial, window light");
-      expect(negativePrompt.startsWith("facial,")).toBe(true);
+      expect(negativePrompt.startsWith("child, underage, facial,")).toBe(true);
       expect(negativePrompt.split("facial")).toHaveLength(2);
     });
 
@@ -1266,7 +1271,7 @@ describe("buildImagePrompt", () => {
       1,
       "monochrome, lowres",
     );
-    expect(negativePrompt).toMatch(/^monochrome, lowres/);
+    expect(negativePrompt).toMatch(/^child, underage, monochrome, lowres/);
     // キャラ設定の bad anatomy と基線の品質語は残り、lowres は重複しない。
     expect(negativePrompt).toContain("bad anatomy");
     expect(negativePrompt).toContain("watermark");
@@ -1447,5 +1452,69 @@ describe("buildImagePrompt", () => {
       1,
     );
     expect(prompt).toBe("");
+  });
+});
+
+describe("buildImagePrompt の 18 歳未満の確認", () => {
+  const visual = {
+    visualPrompt: null,
+    imageMeta: { appearance: "adult woman, 25 years old, silver hair", artStyle: "anime" },
+    loraModel: null,
+    loraWeight: null,
+    loraTriggerPrompt: null,
+  };
+
+  it("成人のキャラは通り、除外語は負の語の先頭にだけ入る", () => {
+    const built = buildImagePrompt(visual, [], "conversation", 1);
+    expect(built.negativePrompt).toMatch(/^child, underage/);
+    expect(built.prompt).not.toContain("underage");
+    expect(() => assertAdultOnly([built.prompt])).not.toThrow();
+    // 除外語そのものは判定に掛かる。だから負の欄は見ない
+    expect(() => assertAdultOnly([built.negativePrompt])).toThrow();
+  });
+
+  it("LoRA の経路でも除外語が先頭に入る", () => {
+    const built = buildImagePrompt(
+      { ...visual, loraModel: "model", loraWeight: 0.8, loraTriggerPrompt: "trigger" },
+      [],
+      "climax",
+      1,
+    );
+    expect(built.negativePrompt).toMatch(/^child, underage/);
+  });
+
+  it("キャラの絵の設定か場面が違反なら組み立てない", () => {
+    expect(() =>
+      buildImagePrompt(
+        { ...visual, imageMeta: { appearance: "15 years old", artStyle: "anime" } },
+        [],
+        "conversation",
+        1,
+      ),
+    ).toThrow(MinorContentError);
+    expect(() =>
+      buildImagePrompt(visual, [{ role: "assistant", content: "17歳の子" }], "conversation", 1),
+    ).toThrow(MinorContentError);
+  });
+
+  it("指示文に出ない絵の設定の欄でも違反なら組み立てない", () => {
+    expect(() =>
+      buildImagePrompt({ ...visual, loraTriggerPrompt: "17歳" }, [], "conversation", 1),
+    ).toThrow(MinorContentError);
+  });
+
+  it("成人向けの全ての段階と場面の語で誤って止まらない", () => {
+    for (const phase of ["conversation", "intimate", "erotic", "climax", "afterglow"] as const) {
+      for (let turn = 0; turn < 12; turn += 1) {
+        expect(() =>
+          buildImagePrompt(
+            visual,
+            [{ role: "assistant", content: "nude, kiss, window light" }],
+            phase,
+            turn,
+          ),
+        ).not.toThrow();
+      }
+    }
   });
 });

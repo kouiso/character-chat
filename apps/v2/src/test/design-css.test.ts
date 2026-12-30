@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 const DIR = resolve(__dirname, "../component");
 const LITERAL = /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch)\(/g;
 const BASELINE: Record<string, number> = {
-  "profile-screen.css": 7,
+  "profile-screen.css": 6,
   "talk-screen.css": 5,
   "voice-screen.css": 2,
   "voice-status-bar.css": 16,
