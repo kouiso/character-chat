@@ -147,4 +147,11 @@ describe("/api/chat/:id/conversation の名前と関係", () => {
     const rows = await local.db.select().from(v2ConversationTable);
     expect(rows.map((row) => row.title)).toEqual(["", ""]);
   });
+
+  it("18 歳未満を思わせる関係は 422 で、保存しない", async () => {
+    const response = await patch({ relation: "17歳の後輩" });
+    expect(response.status).toBe(422);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    await expect((await read()).json()).resolves.toMatchObject({ relation: "" });
+  });
 });

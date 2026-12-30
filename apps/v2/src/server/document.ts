@@ -22,6 +22,7 @@ import {
   type MemoryVectorBindings,
 } from "./memory-vector";
 import { reportFailure } from "./log";
+import { assertAdultOnly } from "./minor-guard";
 
 export const DOCUMENT_CHUNK_SIZE = 1_200;
 export const DOCUMENT_CHUNK_OVERLAP = 200;
@@ -130,6 +131,8 @@ export const uploadCharacterDocument = async (
     throw new DocumentError(409, "資料は 1 キャラ 15 個までです。");
   }
   const text = await extractDocumentText(input.bytes, input.mime);
+  // 置き場と表へ書く前に、抜き出した本文の全部を見る
+  assertAdultOnly([input.title, text]);
   const chunks = chunkDocumentText(text);
   if (chunks.length === 0) {
     throw new DocumentError(422, "本文が空です。");

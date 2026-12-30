@@ -401,4 +401,45 @@ describe("画像→動画変換", () => {
       }),
     ).rejects.toMatchObject({ status: 503 });
   });
+
+  it("違反する指示は上流へ何も送らない", async () => {
+    const fetchImpl = runwareFetch("succeed");
+    await expect(
+      startVideoGeneration({
+        env: env(bucketOf()),
+        characterId: charId,
+        conversationId: "rit190-conv",
+        sourceMessageId: "rit190-src",
+        instruction: "17歳",
+        fetchImpl,
+      }),
+    ).rejects.toMatchObject({ name: "MinorContentError" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect((await videoRows()).results).toHaveLength(0);
+  });
+
+  it("元画像の指示文が違反なら、動きの指定が無害でも上流へ何も送らない", async () => {
+    await local.d1
+      .prepare(
+        "INSERT INTO v2_image_generation (id, conversation_id, character_id, message_id, task_id, " +
+          "model, prompt, negative_prompt, width, height, image_key, status, created_at) " +
+          "VALUES ('minor-src-gen','rit190-conv',?,'rit190-src','t','m','17歳','',1,1,'images/rit190-src.png','ok',?)",
+      )
+      // 同じ発言の指示文は新しい方が使われる
+      .bind(charId, NOW + 1)
+      .run();
+    const fetchImpl = runwareFetch("succeed");
+    await expect(
+      startVideoGeneration({
+        env: env(bucketOf()),
+        characterId: charId,
+        conversationId: "rit190-conv",
+        sourceMessageId: "rit190-src",
+        instruction: "wind in hair",
+        fetchImpl,
+      }),
+    ).rejects.toMatchObject({ name: "MinorContentError" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await local.d1.prepare("DELETE FROM v2_image_generation WHERE id = 'minor-src-gen'").run();
+  });
 });

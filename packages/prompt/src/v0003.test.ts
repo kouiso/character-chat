@@ -36,6 +36,10 @@ describe("composeSystemPrompt v0003（RIT-212 声の調子のしるし）", () =
     expect(PROMPT_VERSION).toBe("v0003");
   });
 
+  it("18 歳未満を出さない行が入る", () => {
+    expect(composeSystemPrompt(input)).toContain("登場人物は 18 歳未満を出さん。");
+  });
+
   it("出力形式の節に <tone> の置き方の 1 行が入る", () => {
     const system = composeSystemPrompt(input);
     expect(system).toContain(

@@ -20,6 +20,13 @@ const TITLES: Record<View, string> = {
   relation: "ふたりの関係",
 };
 
+// 閉じるボタンの名前は、閉じる物に合わせて板の文にする。
+const CLOSE_LABELS: Record<View, string> = {
+  menu: "メニューを閉じる",
+  name: "名前を変えるのをやめる",
+  relation: "ふたりの関係を閉じる",
+};
+
 type MetaLoad =
   | { phase: "none" }
   | { phase: "loading" }
@@ -200,7 +207,7 @@ export const TalkMenuSheet = ({
   return (
     <TalkSheet
       title={TITLES[view]}
-      closeLabel={view === "name" ? "名前を変えるのをやめる" : undefined}
+      closeLabel={CLOSE_LABELS[view]}
       onClose={onClose}
       open={!confirmingDelete}
     >

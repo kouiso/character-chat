@@ -273,6 +273,40 @@ describe("generateChapterComic", () => {
     }
   });
 
+  it("違反する章は 422 で、上流へ何も送らない", async () => {
+    seed();
+    // どのコマの指示にも切り出されない後ろ側に置いて、本文全体の確認を見る
+    state.chapters.set("c1", {
+      ...state.chapters.get("c1"),
+      body: "花が咲く。".repeat(200) + "17歳",
+    });
+    const fetchImpl = novitaFetch();
+    const { env } = await getPlatform();
+    const result = await generateChapterComic({
+      env,
+      storyId: "s1",
+      chapterId: "c1",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(result).toMatchObject({ ok: false, status: 422 });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("違反する章は動画も 422 で、上流へ何も送らない", async () => {
+    seed();
+    state.chapters.set("c1", {
+      ...state.chapters.get("c1"),
+      body: "17歳",
+      image_key: "images/c1.png",
+    });
+    state.bucket.set("images/c1.png", PNG);
+    const fetchImpl = vi.fn();
+    const { env } = await getPlatform();
+    const result = await startChapterVideo({ env, storyId: "s1", chapterId: "c1", fetchImpl });
+    expect(result).toMatchObject({ ok: false, status: 422 });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("コマ失敗はそのコマだけ null になる", async () => {
     seed();
     const { env } = await getPlatform();

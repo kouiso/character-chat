@@ -160,6 +160,24 @@ describe("generateChapterIllustration", () => {
     expect(currencySqls()).toEqual([]);
   });
 
+  it("違反する章は 422 で、上流へ何も送らない", async () => {
+    seed();
+    // 絵の指示へ切り出されない後ろ側に置いて、本文全体の確認を見る
+    state.chapters.set("c1", {
+      ...state.chapters.get("c1"),
+      body: "花が咲く。".repeat(200) + "17歳",
+    });
+    const { env } = await getPlatform();
+    const result = await generateChapterIllustration({
+      env,
+      storyId: "s1",
+      chapterId: "c1",
+      fetchImpl: okFetch,
+    });
+    expect(result).toMatchObject({ ok: false, status: 422 });
+    expect(okFetch).not.toHaveBeenCalled();
+  });
+
   it("生成中に章が消えた時は画像を残さず 404 を返す", async () => {
     seed();
     const deletingFetch = vi.fn(async (url: RequestInfo | URL): Promise<Response> => {
