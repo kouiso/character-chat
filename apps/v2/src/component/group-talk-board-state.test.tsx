@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { encodeGroupEvent, type GroupEvent } from "../lib/group-events";
+import { encodeGroupEvent, type GroupEvent } from "../lib/group-event";
 import { Route } from "../routes/groups/$id";
 import { failed, pending, stubApi, type Routes } from "../test/api-stub";
 import { describeBoard } from "../test/board";
@@ -350,5 +350,59 @@ describe("グループの会話の操作", () => {
     send(HELLO);
     press("返事を止める");
     await waitFor(() => expect(input()).toHaveValue(HELLO));
+  });
+
+  const rewrite = async (saved: GroupView["messages"]) => {
+    const view = makeView({ messages: [message(1, null, "一"), ...TALK.slice(1)] });
+    const fetchMock = await open(view, [
+      ["POST /api/groups/g1/messages", pending],
+      ["GET /api/groups/g1/messages", { ...view, messages: saved }],
+    ]);
+    press("自分の発言の操作（書き直す・ここから戻る）");
+    press("書き直す");
+    fireEvent.change(input(), { target: { value: "直した文" } });
+    press("送信");
+    press("返事を止める");
+    return fetchMock;
+  };
+
+  it("書き直しを止めた時、保存されていれば入力欄へ返さない", async () => {
+    await rewrite([message(1, null, "直した文")]);
+    await waitFor(() => expect(screen.getByText("直した文")).toBeInTheDocument());
+    expect(input()).toHaveValue("");
+  });
+
+  it("書き直しを保存の前に止めたら、文と書き直しの印を返す", async () => {
+    const fetchMock = await rewrite([message(1, null, "一"), ...TALK.slice(1)]);
+    await waitFor(() => expect(input()).toHaveValue("直した文"));
+    press("送信");
+    expect(sent(fetchMock, 1)).toMatchObject({ content: "直した文", rewindTo: 1 });
+  });
+
+  it("返事の途中で切れても、届いた子は残し、残りの子だけ送り直す", async () => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(value) {
+        controller = value;
+        const events: GroupEvent[] = [{ type: "user", turn: 1 }, ...rinReplied];
+        for (const event of events) {
+          value.enqueue(new TextEncoder().encode(encodeGroupEvent(event)));
+        }
+      },
+    });
+    const fetchMock = await open(makeView({ messages: [] }), [
+      ["POST /api/groups/g1/messages", () => new Response(body)],
+      [
+        "GET /api/groups/g1/messages",
+        makeView({ messages: [message(1, null, HELLO), message(2, "rin", RIN_REPLY)] }),
+      ],
+    ]);
+    send(HELLO);
+    await screen.findByRole("status", { name: "ひなたが書いています" });
+    act(() => controller.error(new Error("切断")));
+    expect(await screen.findByRole("alert")).toHaveTextContent("鈴の返事は残っています。");
+    press("もう一度");
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(2));
+    expect(sent(fetchMock, 1)).toEqual({ speakers: ["hinata"], mood: "親しい" });
   });
 });

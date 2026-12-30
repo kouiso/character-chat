@@ -20,7 +20,7 @@ import { waitUntil } from "cloudflare:workers";
 import { z } from "zod";
 
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
-import { encodeGroupEvent, GROUP_REPLY_COUNT_MAX, type GroupEvent } from "../lib/group-events";
+import { encodeGroupEvent, GROUP_REPLY_COUNT_MAX, type GroupEvent } from "../lib/group-event";
 import {
   GROUP_LEADS,
   GROUP_MEMBERS_MAX,

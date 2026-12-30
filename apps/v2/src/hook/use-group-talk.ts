@@ -1,8 +1,15 @@
 // グループの会話の送受信。返事は 1 人分ずつ届き、失敗しても打った文と届いた返事は残す。
 import { useEffect, useRef, useState } from "react";
 
-import { readGroupEvents, type GroupEvent } from "../lib/group-events";
-import { chooseGroupReply, postGroupTurn, type GroupTurnRequest } from "../lib/groups";
+import { z } from "zod";
+
+import { readGroupEvents, type GroupEvent } from "../lib/group-event";
+import {
+  chooseGroupReply,
+  postGroupTurn,
+  readErrorMessage,
+  type GroupTurnRequest,
+} from "../lib/groups";
 
 import type { GroupView } from "../server/api-group";
 
@@ -25,7 +32,19 @@ export type Variants = { turn: number; list: string[]; index: number };
 
 const SLOW_MS = 5000;
 
-const fromView = (messages: GroupView["messages"]): TalkMessage[] =>
+// 読み直しで使うのは発言の並びだけ
+const savedSchema = z.object({
+  messages: z.array(
+    z.object({
+      turn: z.number(),
+      speakerCharacterId: z.string().nullable(),
+      content: z.string(),
+    }),
+  ),
+});
+type SavedMessage = z.infer<typeof savedSchema>["messages"][number];
+
+const fromView = (messages: SavedMessage[]): TalkMessage[] =>
   messages.map((m) => ({
     key: `turn-${m.turn}`,
     turn: m.turn,
@@ -134,30 +153,32 @@ const applyEvent = (
   }
 };
 
+const newProgress = (before: TalkMessage | undefined): Progress => ({
+  failed: [],
+  arrived: [],
+  speaking: null,
+  done: false,
+  before,
+});
+
+// progress は呼び出し側が持つ。途中で読めなくなっても、届いた分が分かる
 const consume = async (
   updates: Updates,
+  progress: Progress,
   body: ReadableStream<Uint8Array>,
   request: GroupTurnRequest,
-  before: TalkMessage | undefined,
-): Promise<Progress> => {
-  const progress: Progress = {
-    failed: [],
-    arrived: [],
-    speaking: null,
-    done: false,
-    before: request.regenerate ? before : undefined,
-  };
+) => {
   for await (const event of readGroupEvents(body)) {
     applyEvent(updates, progress, event, request);
   }
-  if (!progress.done && progress.speaking) progress.failed.push(progress.speaking);
-  return progress;
 };
+
+// まだ話し終えていない子は、届かなかった子に数える
+const unfinished = ({ failed, speaking }: Progress) => (speaking ? [...failed, speaking] : failed);
 
 // 応答が始まらなかった時の状態。本文が無ければ発言は関係ないので、返事の失敗にする
 const rejection = async (res: Response, request: GroupTurnRequest): Promise<TalkPhase> => {
-  const error = (await res.json().catch(() => null)) as { message?: string } | null;
-  if (res.status === 422) return { kind: "rejected", note: error?.message };
+  if (res.status === 422) return { kind: "rejected", note: await readErrorMessage(res) };
   if (request.content !== undefined) return { kind: "send_failed" };
   return { kind: "reply_failed", failed: request.speakers ?? [], arrived: [] };
 };
@@ -180,36 +201,52 @@ export const useGroupTalk = (groupId: string, view: GroupView) => {
       () => null,
     );
     if (!res?.ok) return null;
-    const saved = (await res.json()) as GroupView;
-    setMessages(fromView(saved.messages));
-    return saved.messages;
+    const saved = savedSchema.safeParse(await res.json().catch(() => null));
+    if (!saved.success) return null;
+    setMessages(fromView(saved.data.messages));
+    return saved.data.messages;
   };
 
   // 応答を受け取れなかった・途中で切れた時
-  const recover = async (request: GroupTurnRequest, accepted: boolean) => {
-    if (!accepted && request.content !== undefined) {
+  const recover = async (request: GroupTurnRequest, progress: Progress | null) => {
+    if (!progress && request.content !== undefined) {
       setPhase({ kind: "send_failed" });
       return;
     }
     await reload();
-    setPhase({ kind: "reply_failed", failed: request.speakers ?? [], arrived: [] });
+    if (!progress) {
+      setPhase({ kind: "reply_failed", failed: request.speakers ?? [], arrived: [] });
+      return;
+    }
+    const failed = unfinished(progress);
+    const { arrived } = progress;
+    // 次の子が始まる前に切れた時は、誰が残っているか分からないので送り直しを出さない
+    setPhase(
+      failed.length === 0 && arrived.length > 0
+        ? { kind: "idle" }
+        : { kind: "reply_failed", failed, arrived },
+    );
   };
 
   const exchange = async (request: GroupTurnRequest, signal: AbortSignal) => {
-    let accepted = false;
+    let progress: Progress | null = null;
     try {
       const res = await postGroupTurn(groupId, request, signal);
       if (!res.ok || !res.body) {
         setPhase(await rejection(res, request));
         return;
       }
-      accepted = true;
-      const { failed, arrived, done } = await consume(updates, res.body, request, messages.at(-1));
+      progress = newProgress(request.regenerate ? messages.at(-1) : undefined);
+      await consume(updates, progress, res.body, request);
       if (signal.aborted) return;
-      if (!done) await reload();
+      if (!progress.done) {
+        await recover(request, progress);
+        return;
+      }
+      const { failed, arrived } = progress;
       setPhase(failed.length > 0 ? { kind: "reply_failed", failed, arrived } : { kind: "idle" });
     } catch {
-      if (!signal.aborted) await recover(request, accepted);
+      if (!signal.aborted) await recover(request, progress);
     }
   };
 
@@ -234,8 +271,8 @@ export const useGroupTalk = (groupId: string, view: GroupView) => {
     if (running.current === abort) running.current = null;
   };
 
-  // 戻り値は、保存される前に止めて入力欄へ返す文
-  const stop = async (): Promise<string | null> => {
+  // 戻り値は、保存される前に止めた時に入力欄へ返す文と書き直しの印
+  const stop = async () => {
     const abort = running.current;
     if (!abort) return null;
     const speakerId = phase.kind === "waiting" ? phase.speakerId : null;
@@ -245,12 +282,17 @@ export const useGroupTalk = (groupId: string, view: GroupView) => {
     const pending = messages.find((m) => m.turn === null);
     if (!pending) return null;
     // 応答の前に止めた時は、保存されたか分からないので読み直して確かめる
-    const lastTurn = Math.max(0, ...messages.map((m) => m.turn ?? 0));
+    const { rewindTo } = lastRequest.current;
+    // 書き直しで消える発言は数えない
+    const lastTurn = Math.max(
+      0,
+      ...messages.map((m) => m.turn ?? 0).filter((turn) => turn < (rewindTo ?? Infinity)),
+    );
     const saved = await reload();
     const kept = saved?.some((m) => m.turn > lastTurn && m.content === pending.content);
     if (kept) return null;
     setMessages((prev) => prev.filter((m) => m.turn !== null));
-    return pending.content;
+    return { content: pending.content, rewindTo };
   };
 
   const retry = () => {

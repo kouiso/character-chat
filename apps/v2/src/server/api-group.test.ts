@@ -20,7 +20,7 @@ vi.mock("./character-data.server", () => ({
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
-import { readGroupEvents } from "../lib/group-events";
+import { readGroupEvents } from "../lib/group-event";
 
 import {
   handleCreateGroup,

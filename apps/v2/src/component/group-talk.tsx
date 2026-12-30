@@ -25,7 +25,7 @@ import {
   Suggestions,
 } from "./group-talk-part";
 import { GROUP_MOODS, GroupTray, type GroupMood } from "./group-talk-sheet";
-import { GroupSheets, type SheetName } from "./group-talk-sheets";
+import { GroupSheets, type SheetName } from "./group-talk-sheet-switch";
 import { SubHeader } from "./make-screen";
 import { VoiceErrorCard } from "./voice-error-card";
 
@@ -145,7 +145,9 @@ const useDraft = (talk: ReturnType<typeof useGroupTalk>, mood: string | undefine
     stop: async () => {
       const back = await talk.stop();
       // 止めた後に打ち始めた文は上書きしない
-      if (back) setInput((current) => current || back);
+      if (!back || input) return;
+      setInput(back.content);
+      setRewindTo(back.rewindTo);
     },
     rewrite: (message: TalkMessage) => {
       setInput(message.content);

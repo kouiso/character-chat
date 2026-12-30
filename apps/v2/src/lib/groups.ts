@@ -1,5 +1,7 @@
 // パーティモードのクライアント（RIT-216）。
 // 上限は画面とサーバで同じ値を使う（WORDING「文字数の上限」）。
+import { z } from "zod";
+
 export const GROUP_TITLE_MAX = 100;
 export const GROUP_SCENE_MAX = 2000;
 export const GROUP_ROLE_MAX = 100;
@@ -10,6 +12,13 @@ export type GroupLead = (typeof GROUP_LEADS)[number];
 
 // 入れた内容のせいで断られた時は、同じ内容で送り直しても通らないので理由を見せる
 export class GroupRejectedError extends Error {}
+
+const errorBodySchema = z.object({ message: z.string() });
+
+export const readErrorMessage = async (res: Response): Promise<string | undefined> => {
+  const parsed = errorBodySchema.safeParse(await res.json().catch(() => null));
+  return parsed.success ? parsed.data.message : undefined;
+};
 
 export const createGroup = async (input: {
   title: string;
@@ -57,15 +66,14 @@ const sendJson = (url: string, method: string, body: unknown, signal?: AbortSign
     signal,
   });
 
-// 応答は 1 人分ずつの SSE（lib/group-events.ts）
+// 応答は 1 人分ずつの SSE（lib/group-event.ts）
 export const postGroupTurn = (groupId: string, body: GroupTurnRequest, signal: AbortSignal) =>
   sendJson(`${groupPath(groupId)}/messages`, "POST", body, signal);
 
 export const saveGroupSetting = async (groupId: string, patch: GroupSettingPatch) => {
   const res = await sendJson(groupPath(groupId), "PATCH", patch);
   if (res.ok) return;
-  const body = (await res.json().catch(() => null)) as { message?: string } | null;
-  throw new Error(body?.message ?? "保存できませんでした。");
+  throw new Error((await readErrorMessage(res)) ?? "保存できませんでした。");
 };
 
 export const chooseGroupReply = async (groupId: string, turn: number, content: string) => {
