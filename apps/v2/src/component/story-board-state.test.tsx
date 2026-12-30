@@ -268,13 +268,14 @@ describeBoard("Stories", {
     show: async () => {
       await newSheet();
       await text("タイトルを入れると、つくれます。");
+      expect(screen.getByRole("button", { name: "つくる" })).toBeDisabled();
     },
   },
   つくっている間: {
     show: async () => {
       await newSheet([["POST /api/stories", pending]], "日曜の夜の再放送");
       await click("つくる");
-      await button("つくっています");
+      expect(await button("つくっています")).toBeDisabled();
     },
   },
   つくれなかった時: {
@@ -282,6 +283,7 @@ describeBoard("Stories", {
       await newSheet([["POST /api/stories", failed()]], "日曜の夜の再放送");
       await click("つくる");
       await button("もう一度");
+      expect(screen.getByLabelText("タイトル")).toHaveValue("日曜の夜の再放送");
     },
   },
   ストーリーがまだ無い時: {
@@ -337,7 +339,14 @@ describeBoard("Stories", {
 
 describeBoard("StoryEdit", {
   ストーリーの編集: {
-    show: () => edit(),
+    show: async () => {
+      await edit();
+      // 板の見本は下の名前で呼ぶ。sample で外した分をここで確かめる
+      expect(screen.getByLabelText("あらすじ")).toHaveAttribute(
+        "placeholder",
+        "例: 日曜の夜だけ、霜月 鈴の部屋で古い映画を観る。",
+      );
+    },
     sample,
   },
   "右上の「…」を開いた時": {
@@ -368,14 +377,19 @@ describeBoard("StoryEdit", {
     show: async () => {
       await edit({}, [["PUT /api/stories/story-1", pending]]);
       await click("保存");
-      await button("保存しています");
+      expect(await button("保存しています")).toBeDisabled();
+      // 保存の間は章を足すことも並べ替えることもできない
+      expect(screen.getByRole("button", { name: "章を足す" })).toBeDisabled();
+      expect(
+        screen.getByRole("button", { name: "「画材屋の裏口で」をつまんで並べ替える" }),
+      ).toHaveAttribute("aria-disabled", "true");
     },
   },
   章を足している間: {
     show: async () => {
       await edit({}, [["POST /api/stories/story-1/chapters", pending]]);
       await click("章を足す");
-      await button("章を足しています");
+      expect(await button("章を足しています")).toBeDisabled();
     },
     sample,
   },
@@ -398,6 +412,7 @@ describeBoard("StoryEdit", {
       await edit({}, [["POST /api/stories/story-1/chapters/reorder", failed()]]);
       moveFirstChapter();
       await button("もう一度 並べ替える");
+      expect(screen.getByRole("link", { name: "第1章「画材屋の裏口で」を編集" })).toBeVisible();
     },
   },
   タイトルが空のまま保存した時: {
@@ -413,6 +428,7 @@ describeBoard("StoryEdit", {
       await edit({}, [["PUT /api/stories/story-1", failed()]]);
       await click("保存");
       await text("ストーリーを保存できませんでした。");
+      expect(screen.getByLabelText("タイトル")).toHaveValue("締め切り明けの路地裏");
     },
   },
   ストーリーを削除する前の確かめ: {
@@ -423,7 +439,7 @@ describeBoard("StoryEdit", {
     show: async () => {
       await openDelete([["DELETE /api/stories/story-1", pending]]);
       await click("削除する");
-      await button("削除しています");
+      expect(await button("削除しています")).toBeDisabled();
     },
   },
   ストーリーを削除できなかった時: {
@@ -466,6 +482,7 @@ describeBoard("StoryEdit", {
       server.story = null;
       await show("/stories/story-1");
       await text("このストーリーが見つかりませんでした");
+      expect(screen.getByRole("link", { name: "一覧へ" })).toHaveAttribute("href", "/stories");
     },
   },
 });
