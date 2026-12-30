@@ -205,7 +205,7 @@ export const ConversationRelationForm = ({
       {writing && (
         <>
           <input
-            aria-label="関係を書く"
+            aria-label="ふたりの関係を書く"
             placeholder="例: となりの部屋の住人"
             aria-invalid={empty || over}
             value={text}
