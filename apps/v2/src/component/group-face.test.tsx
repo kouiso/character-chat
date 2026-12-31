@@ -15,7 +15,7 @@ import { Route as GroupsRoute } from "../routes/groups/index";
 import { Route as HomeRoute } from "../routes/index";
 import { HistoryRow } from "./history-row";
 
-import type { AnyRootRoute } from "@tanstack/react-router";
+import type { AnyRootRoute, RouteComponent } from "@tanstack/react-router";
 
 vi.mock("../server/characters", () => ({
   listCharacters: vi.fn(),
@@ -73,7 +73,7 @@ const screens = [
   },
 ];
 
-const mount = (path: string, component: React.ComponentType) => {
+const mount = (path: string, component: RouteComponent) => {
   const root = createRootRoute();
   return (data: object) => {
     const route = createRoute({
@@ -110,7 +110,7 @@ describe("グループの顔", () => {
   it.each(cases)(
     "$screen: $title",
     async ({ path, component, data, label, goneLabel, face, other }) => {
-      mount(path, component as React.ComponentType)({ ...data, groups: [groups[0], other] });
+      mount(path, component as RouteComponent)({ ...data, groups: [groups[0], other] });
       const linkOf = (name: string) => screen.findByRole("link", { name });
 
       expectGone(await linkOf(goneLabel), face);
