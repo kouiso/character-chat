@@ -203,6 +203,38 @@ describe("顔の絵の取り込み口", () => {
       ),
     );
 
+  it("他人の子は「描き直す」が 404 で、上流へ送らない", async () => {
+    const theirs = `av-theirs-${suffix}`;
+    await local.db.insert(characterTable).values({
+      id: theirs,
+      userId: stranger,
+      name: "検査キャラ",
+      systemPrompt: "設定",
+      greeting: "こんにちは",
+      tags: [],
+      avatar: null,
+      createdAt: Date.now(),
+    });
+    const upstream = vi.fn<typeof fetch>(async () => new Response(null, { status: 500 }));
+    vi.stubGlobal("fetch", upstream);
+    Object.assign(platform.env, { NOVITA_API_KEY: "test-key", MOCK_API_BASE: "https://mock.test" });
+    try {
+      const response = await handleAvatarPost(
+        theirs,
+        new Request("https://example.test/x", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ look: { hair: "brown" } }),
+        }),
+      );
+      expect(response.status).toBe(404);
+      expect(upstream).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      await local.d1.prepare("DELETE FROM character WHERE id = ?").bind(theirs).run();
+    }
+  });
+
   it("画像をアップロードすると参照が返り、保存前も保存後も顔として配信される", async () => {
     const response = await upload(mine, new Blob([png], { type: "image/png" }));
     expect(response.status).toBe(200);

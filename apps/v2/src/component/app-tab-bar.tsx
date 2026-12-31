@@ -104,7 +104,7 @@ const isMySubScreen = (path: string) =>
   startsWithSegment(path, "/notifications") ||
   startsWithSegment(path, "/history") ||
   startsWithSegment(path, "/preferences") ||
-  /^\/characters\/[^/]+\/(versions|voice|settings)/.test(path);
+  /^\/characters\/[^/]+\/(versions|edit|voice|settings)/.test(path);
 
 // Talk（会話・グループ会話）とリーダーは絵と入力欄が画面いっぱいなので、ボードどおり帯を出さない
 export const hidesTabBar = (path: string) =>

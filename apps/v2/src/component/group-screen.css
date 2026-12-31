@@ -34,8 +34,7 @@
 }
 
 /* 重なった顔の境目が判るように、下の地の色で縁を取る */
-.v2-group-faces .v2-make-face,
-.v2-group-faces .v2-clip-noface {
+.v2-group-faces .v2-make-face {
   box-shadow:
     var(--edge-top-press),
     0 0 0 2px var(--color-ground-mid);

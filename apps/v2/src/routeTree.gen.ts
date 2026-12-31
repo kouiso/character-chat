@@ -69,6 +69,7 @@ import { Route as ApiPushSubscriptionsRouteImport } from './routes/api/push/subs
 import { Route as ApiPushVapidKeyRouteImport } from './routes/api/push/vapid-key'
 import { Route as ApiStoriesIdRouteImport } from './routes/api/stories/$id'
 import { Route as ApiTtsStatusRouteImport } from './routes/api/tts_/status'
+import { Route as CharactersIdEditRouteImport } from './routes/characters/$id_/edit'
 import { Route as CharactersIdSettingsRouteImport } from './routes/characters/$id_/settings'
 import { Route as CharactersIdVersionsRouteImport } from './routes/characters/$id_/versions'
 import { Route as CharactersIdVoiceRouteImport } from './routes/characters/$id_/voice'
@@ -430,6 +431,11 @@ const ApiStoriesIdRoute = ApiStoriesIdRouteImport.update({
 const ApiTtsStatusRoute = ApiTtsStatusRouteImport.update({
   id: '/api/tts_/status',
   path: '/api/tts/status',
+  getParentRoute: () => rootRouteImport,
+})
+const CharactersIdEditRoute = CharactersIdEditRouteImport.update({
+  id: '/characters/$id_/edit',
+  path: '/characters/$id/edit',
   getParentRoute: () => rootRouteImport,
 })
 const CharactersIdSettingsRoute = CharactersIdSettingsRouteImport.update({
@@ -818,6 +824,7 @@ export interface FileRoutesByFullPath {
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/tts/status': typeof ApiTtsStatusRoute
+  '/characters/$id/edit': typeof CharactersIdEditRoute
   '/characters/$id/settings': typeof CharactersIdSettingsRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/characters/$id/voice': typeof CharactersIdVoiceRoute
@@ -942,6 +949,7 @@ export interface FileRoutesByTo {
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/tts/status': typeof ApiTtsStatusRoute
+  '/characters/$id/edit': typeof CharactersIdEditRoute
   '/characters/$id/settings': typeof CharactersIdSettingsRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/characters/$id/voice': typeof CharactersIdVoiceRoute
@@ -1067,6 +1075,7 @@ export interface FileRoutesById {
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/tts_/status': typeof ApiTtsStatusRoute
+  '/characters/$id_/edit': typeof CharactersIdEditRoute
   '/characters/$id_/settings': typeof CharactersIdSettingsRoute
   '/characters/$id_/versions': typeof CharactersIdVersionsRoute
   '/characters/$id_/voice': typeof CharactersIdVoiceRoute
@@ -1193,6 +1202,7 @@ export interface FileRouteTypes {
     | '/api/push/vapid-key'
     | '/api/stories/$id'
     | '/api/tts/status'
+    | '/characters/$id/edit'
     | '/characters/$id/settings'
     | '/characters/$id/versions'
     | '/characters/$id/voice'
@@ -1317,6 +1327,7 @@ export interface FileRouteTypes {
     | '/api/push/vapid-key'
     | '/api/stories/$id'
     | '/api/tts/status'
+    | '/characters/$id/edit'
     | '/characters/$id/settings'
     | '/characters/$id/versions'
     | '/characters/$id/voice'
@@ -1441,6 +1452,7 @@ export interface FileRouteTypes {
     | '/api/push/vapid-key'
     | '/api/stories/$id'
     | '/api/tts_/status'
+    | '/characters/$id_/edit'
     | '/characters/$id_/settings'
     | '/characters/$id_/versions'
     | '/characters/$id_/voice'
@@ -1558,6 +1570,7 @@ export interface RootRouteChildren {
   ApiPushSubscriptionsRoute: typeof ApiPushSubscriptionsRoute
   ApiPushVapidKeyRoute: typeof ApiPushVapidKeyRoute
   ApiTtsStatusRoute: typeof ApiTtsStatusRoute
+  CharactersIdEditRoute: typeof CharactersIdEditRoute
   CharactersIdSettingsRoute: typeof CharactersIdSettingsRoute
   CharactersIdVersionsRoute: typeof CharactersIdVersionsRoute
   CharactersIdVoiceRoute: typeof CharactersIdVoiceRoute
@@ -2005,6 +2018,13 @@ declare module '@tanstack/react-router' {
       path: '/api/tts/status'
       fullPath: '/api/tts/status'
       preLoaderRoute: typeof ApiTtsStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/characters/$id_/edit': {
+      id: '/characters/$id_/edit'
+      path: '/characters/$id/edit'
+      fullPath: '/characters/$id/edit'
+      preLoaderRoute: typeof CharactersIdEditRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/characters/$id_/settings': {
@@ -2725,6 +2745,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPushSubscriptionsRoute: ApiPushSubscriptionsRoute,
   ApiPushVapidKeyRoute: ApiPushVapidKeyRoute,
   ApiTtsStatusRoute: ApiTtsStatusRoute,
+  CharactersIdEditRoute: CharactersIdEditRoute,
   CharactersIdSettingsRoute: CharactersIdSettingsRoute,
   CharactersIdVersionsRoute: CharactersIdVersionsRoute,
   CharactersIdVoiceRoute: CharactersIdVoiceRoute,

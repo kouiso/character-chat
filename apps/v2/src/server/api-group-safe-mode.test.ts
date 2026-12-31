@@ -16,6 +16,10 @@ vi.mock("@v2/engine", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   createOpenRouterModel: mocks.createOpenRouterModel,
 }));
+// 居る子が 1 人も居ない場は返事のモデルを作らないので、2 人が居る事にする
+vi.mock("./character-data.server", () => ({
+  readCharacter: async (id: string) => ({ ok: { name: id, systemPrompt: "" } }),
+}));
 vi.mock("./group-turn", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   runGroupTurn: mocks.runGroupTurn,

@@ -117,6 +117,23 @@ describe("POST /api/characters/:id/openings", () => {
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
+  it("編集で足した始まり方はそのまま返し、モデルを呼ばない", async () => {
+    mocks.readCharacterDetail.mockResolvedValue({
+      ...characterDetail,
+      content: { ...characterDetail.content, openingScenes: ["雨の駅前で", "昼の図書館で"] },
+    });
+    const response = await handleOpeningsRequest("c1", post());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      openings: [
+        { scene: "雨の駅前で", relation: "" },
+        { scene: "昼の図書館で", relation: "" },
+      ],
+    });
+    expect(mocks.createModelChain).not.toHaveBeenCalled();
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
   it("キャラが無ければ 404", async () => {
     mocks.readCharacter.mockResolvedValue({ ok: null, failures: [] });
     const response = await handleOpeningsRequest("missing", post());
