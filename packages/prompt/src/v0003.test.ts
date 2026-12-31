@@ -114,3 +114,31 @@ describe("composeSystemPrompt v0003（RIT-212 声の調子のしるし）", () =
     }
   });
 });
+
+// 台帳の服は左が人でも物でもありうる（#315）。名前を足したり値を直したりせず写す。
+describe("場面台帳の服は書かれたまま指示文に出る", () => {
+  const clothingLine = (clothing: Record<string, string>): string | undefined =>
+    composeSystemPrompt({ ...input, ledger: { ...emptyLedger(), clothing } })
+      .split("\n")
+      .find((line) => line.startsWith("服:"));
+
+  it("子が 1 人", () => {
+    expect(clothingLine({ さくらのニット: "着ている" })).toBe("服: さくらのニット:着ている");
+  });
+
+  it("子が 2 人以上", () => {
+    expect(clothingLine({ さくらのニット: "着ている", 鈴のコート: "脱いで椅子に掛けた" })).toBe(
+      "服: さくらのニット:着ている、鈴のコート:脱いで椅子に掛けた",
+    );
+  });
+
+  it("名前を書かない", () => {
+    expect(
+      clothingLine({ 黒いジャケット: "肩に掛けている", 白いシャツ: "着ている、袖をまくっている" }),
+    ).toBe("服: 黒いジャケット:肩に掛けている、白いシャツ:着ている、袖をまくっている");
+  });
+
+  it("前の「誰:状態」の形の値", () => {
+    expect(clothingLine({ さくら: "ニット" })).toBe("服: さくら:ニット");
+  });
+});

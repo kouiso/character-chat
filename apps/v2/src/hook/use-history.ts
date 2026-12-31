@@ -58,6 +58,13 @@ export type HistorySearch =
 export const useHistorySearch = (query: string, items: HistoryItem[] | null) => {
   const [result, setResult] = useState<{ query: string; search: HistorySearch } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [seenQuery, setSeenQuery] = useState(query);
+  // 言葉が変わったら前の失敗は捨てる。残すと、同じ言葉に打ち直した時に
+  // 探し直している間も失敗の札が出たままになる
+  if (seenQuery !== query) {
+    setSeenQuery(query);
+    if (result?.search.status === "failed") setResult(null);
+  }
 
   useEffect(() => {
     if (!query) return;

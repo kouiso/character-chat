@@ -224,6 +224,10 @@
   letter-spacing: var(--text-tracking-strong);
 }
 
+.v2-history-name--gone {
+  color: var(--color-text-sub);
+}
+
 .v2-history-title {
   min-width: 0;
 }
