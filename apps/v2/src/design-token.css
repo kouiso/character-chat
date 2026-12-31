@@ -238,6 +238,9 @@
   --size-chapter-action-icon: 18px;
   --height-chapter-skel-body: 304px;
 
+  /* キャラの編集の画面（#323）。札の文の頭。図像の幅 20px と間 8px の和 */
+  --space-edit-card-indent: 28px;
+
   /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
   --icon-size: 24px;
   --icon-stroke: 1.75;
