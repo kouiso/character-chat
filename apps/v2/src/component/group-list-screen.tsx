@@ -5,7 +5,9 @@ import { Link } from "@tanstack/react-router";
 
 import { shortCharacterName } from "../lib/character-name";
 import { dayLabel } from "../lib/day-label";
+import { EVERYONE_DELETED, presentMembers } from "../lib/group-face";
 
+import { GoneFace } from "./gone-face";
 import { GroupDeleteSheet } from "./group-delete-sheet";
 import { BottomBar, EmptyState, Face, PlusIcon, SubHeader } from "./make-screen";
 
@@ -27,12 +29,7 @@ const Faces = ({ members }: { members: CharacterListItem[] }) => (
     ))}
     {members.length === 0 && (
       <span>
-        <span className="v2-clip-noface">
-          <svg viewBox="0 0 24 24">
-            <circle cx="12" cy="8.5" r="3.5" />
-            <path d="M5 20a7 7 0 0 1 14 0" />
-          </svg>
-        </span>
+        <GoneFace className="v2-make-face" />
       </span>
     )}
   </span>
@@ -86,7 +83,7 @@ export const GroupListScreen = ({
       <div className="v2-make-body">
         <ul className="v2-make-list">
           {groups.map((group) => {
-            const members = group.memberIds.flatMap((id) => byId.get(id) ?? []);
+            const members = presentMembers(group.memberIds, byId);
             const count = members.length > 0 ? `あなたと ${members.length} 人` : "";
             const names = members.map((m) => shortCharacterName(m.name)).join("・");
             return (
@@ -94,7 +91,7 @@ export const GroupListScreen = ({
                 <Link
                   to="/groups/$id"
                   params={{ id: group.id }}
-                  aria-label={`${group.title}を開く ${count ? `${count} ${names}` : "みんな削除されました"}`}
+                  aria-label={`${group.title}を開く ${count ? `${count} ${names}` : EVERYONE_DELETED}`}
                   className="v2-make-row-link v2-group-row"
                 >
                   <Faces members={members} />
@@ -109,7 +106,7 @@ export const GroupListScreen = ({
                           <span className="v2-group-count">{count}</span>　{names}
                         </>
                       ) : (
-                        "みんな削除されました"
+                        EVERYONE_DELETED
                       )}
                     </span>
                     {group.lastMessage && (

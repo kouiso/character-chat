@@ -1,7 +1,8 @@
-import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { CharacterEditor } from "../../component/character-editor";
+import { CHARACTER_LIMIT } from "../../lib/character-limit";
 import { readCharacterEditorIdentity } from "../../server/character-editor-identity";
 
 const routeApi = getRouteApi("/characters/new");
@@ -15,7 +16,7 @@ export const initialNameFromSearch = (name: string | undefined): string | undefi
   let utf16Length = 0;
   let result = "";
   for (const char of name) {
-    if (utf16Length + char.length > 80) break;
+    if (utf16Length + char.length > CHARACTER_LIMIT.name) break;
     utf16Length += char.length;
     result += char;
   }
@@ -27,8 +28,7 @@ export const NewCharacterPage = () => {
   const { name } = routeApi.useSearch();
   const navigate = useNavigate();
   return (
-    <main className="v2-editor">
-      <Link to="/">キャラクター一覧へ</Link>
+    <main className="v2-edit-page">
       <CharacterEditor
         ownerUserId={ownerUserId}
         initialName={initialNameFromSearch(name)}

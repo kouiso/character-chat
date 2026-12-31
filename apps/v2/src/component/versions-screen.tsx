@@ -107,7 +107,7 @@ const AlertIcon = () => (
 const Header = ({ characterId }: { characterId: string }) => (
   <header className="v2-versions-header">
     <Link
-      to="/characters/$id"
+      to="/characters/$id/edit"
       params={{ id: characterId }}
       aria-label="戻る"
       className="v2-versions-icon-button"
@@ -200,7 +200,7 @@ export const VersionsNotFoundState = ({ characterId }: { characterId: string }) 
   <FailurePage
     characterId={characterId}
     title="この設定が見つかりませんでした。"
-    action={{ label: "編集に戻る", to: "/characters/$id" }}
+    action={{ label: "編集に戻る", to: "/characters/$id/edit" }}
   />
 );
 

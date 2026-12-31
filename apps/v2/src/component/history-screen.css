@@ -159,16 +159,6 @@
   height: 44px;
 }
 
-.v2-history-face--gone {
-  background: var(--gradient-surface);
-  color: var(--color-text-sub);
-}
-
-.v2-history-face--gone svg {
-  width: 20px;
-  height: 20px;
-}
-
 .v2-history-faces {
   position: relative;
   flex: none;

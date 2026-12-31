@@ -45,7 +45,7 @@ import {
 } from "../lib/turn-phase";
 import { followTurn } from "../lib/turn-stream";
 import { playVoiceText, type VoicePlayback, type VoiceResult } from "../lib/tts";
-import { shortCharacterName } from "../lib/character-name";
+import { characterInitial, shortCharacterName } from "../lib/character-name";
 import { saveConversationMeta } from "../lib/conversation-meta-client";
 
 import { BranchControls } from "./branch-controls";
@@ -1113,7 +1113,7 @@ const GreetingRow = ({
   return (
     <div className="v2-turn-row assistant">
       <span className="v2-avatar" aria-hidden>
-        {name.slice(0, 1)}
+        {characterInitial(name)}
         {avatar && <img src={avatar} alt="" onError={(e) => e.currentTarget.remove()} />}
       </span>
       <div className="v2-bubble v2-message-turn assistant">
@@ -1134,7 +1134,7 @@ const GreetingRow = ({
 //（公式キャラは /avatars/ で配信）。
 const AssistantAvatar = ({ name, avatar }: { name: string; avatar?: string | null }) => (
   <span className="v2-avatar" aria-hidden>
-    {name.slice(0, 1)}
+    {characterInitial(name)}
     {avatar && <img src={avatar} alt="" onError={(e) => e.currentTarget.remove()} />}
   </span>
 );
