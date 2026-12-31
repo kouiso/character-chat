@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 
+import { EVERYONE_DELETED } from "../../lib/group-face";
 import { postGroupMessage } from "../../lib/groups";
 import { getGroupView } from "../../server/groups";
 
@@ -51,7 +52,7 @@ const GroupChatPage = () => {
 
   return (
     <div className="v2-group-chat">
-      <h1>{view.members.map((m) => m.name).join("・")}</h1>
+      <h1>{view.members.map((m) => m.name).join("・") || EVERYONE_DELETED}</h1>
       <Link to="/groups">パーティ一覧へ</Link>
       <div className="v2-group-messages">
         {messages.length === 0 && <p>まだ発言がありません。</p>}

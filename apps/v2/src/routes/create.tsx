@@ -10,6 +10,7 @@ import {
   EmptyState,
   ErrorCard,
   Face,
+  GroupFace,
   MoreLink,
   PencilIcon,
   RootHeader,
@@ -17,8 +18,8 @@ import {
   SkeletonRows,
 } from "../component/make-screen";
 import { characterDraftKey, readCharacterDraft } from "../lib/character-draft";
-import { titleInitial } from "../lib/character-name";
 import { dayLabel } from "../lib/day-label";
+import { EVERYONE_DELETED, presentMembers } from "../lib/group-face";
 import { readCharacterEditorIdentity } from "../server/character-editor-identity";
 import { listCharacters } from "../server/characters";
 import { listClips } from "../server/clips";
@@ -233,10 +234,7 @@ const MadeThings = ({ characters, stories, clips, groups }: MadeLists) => {
           </SectionHead>
           <ul className="v2-make-list">
             {groups.slice(0, SHOWN.groups).map((group) => {
-              const lead = byId.get(group.memberIds[0] ?? "");
-              const names = group.memberIds
-                .map((id) => byId.get(id)?.name)
-                .filter((name): name is string => Boolean(name));
+              const members = presentMembers(group.memberIds, byId);
               return (
                 <li key={group.id} className="v2-make-row">
                   <Link
@@ -245,15 +243,12 @@ const MadeThings = ({ characters, stories, clips, groups }: MadeLists) => {
                     aria-label={`グループ ${group.title} を開く`}
                     className="v2-make-row-link"
                   >
-                    <Face
-                      id={lead?.id ?? group.id}
-                      name={lead?.name ?? group.title}
-                      avatar={lead?.avatar}
-                      initial={lead ? undefined : titleInitial(group.title)}
-                    />
+                    <GroupFace lead={members[0]} />
                     <span className="v2-make-row-text">
                       <span className="v2-make-row-name">{group.title}</span>
-                      <span className="v2-make-row-note">{names.join("・")}</span>
+                      <span className="v2-make-row-note">
+                        {members.map((member) => member.name).join("・") || EVERYONE_DELETED}
+                      </span>
                     </span>
                     <span className="v2-make-row-date">{dayLabel(group.createdAt)}</span>
                   </Link>

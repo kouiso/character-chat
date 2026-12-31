@@ -10,11 +10,13 @@ import {
   EmptyState,
   ErrorCard,
   Face,
+  GroupFace,
   PlusIcon,
   SubHeader,
 } from "../../component/make-screen";
 import { GroupDeleteSheet } from "../../component/group-delete-sheet";
 import { dayLabel } from "../../lib/day-label";
+import { EVERYONE_DELETED, presentMembers } from "../../lib/group-face";
 import { createGroup } from "../../lib/groups";
 import { listCharacters } from "../../server/characters";
 import { listUserGroups } from "../../server/groups";
@@ -22,7 +24,7 @@ import { listUserGroups } from "../../server/groups";
 import "../../component/clip-screen.css";
 
 import type { CharacterListItem } from "../../server/characters";
-import { shortCharacterName, titleInitial } from "../../lib/character-name";
+import { shortCharacterName } from "../../lib/character-name";
 
 const routeApi = getRouteApi("/groups/");
 
@@ -259,10 +261,7 @@ const GroupsPage = () => {
       <div className="v2-make-body">
         <ul className="v2-make-list">
           {groups.map((group) => {
-            const members = group.memberIds
-              .map((id) => byId.get(id))
-              .filter((member): member is CharacterListItem => Boolean(member));
-            const lead = members[0];
+            const members = presentMembers(group.memberIds, byId);
             return (
               <li key={group.id} className="v2-make-row">
                 <Link
@@ -271,18 +270,13 @@ const GroupsPage = () => {
                   aria-label={`グループ ${group.title} を開く`}
                   className="v2-make-row-link"
                 >
-                  <Face
-                    id={lead?.id ?? group.id}
-                    name={lead?.name ?? group.title}
-                    avatar={lead?.avatar}
-                    initial={lead ? undefined : titleInitial(group.title)}
-                  />
+                  <GroupFace lead={members[0]} />
                   <span className="v2-make-row-text">
                     <span className="v2-make-row-name">{group.title}</span>
                     <span className="v2-make-row-note">
                       {members.length > 0
                         ? `あなたと ${members.length} 人・${members.map((m) => shortCharacterName(m.name)).join("・")}`
-                        : "みんな削除されました"}
+                        : EVERYONE_DELETED}
                     </span>
                   </span>
                   <span className="v2-make-row-date">{dayLabel(group.createdAt)}</span>
