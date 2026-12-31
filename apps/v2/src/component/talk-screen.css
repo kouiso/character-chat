@@ -1142,6 +1142,11 @@
   padding: 0 var(--space-1);
 }
 
+/* 見出しの棒は、一覧の見出しと同じ 56px の列に置く */
+.v2-scene-loading > * > :first-child {
+  margin-right: calc(56px - 40px);
+}
+
 .v2-scene-blank {
   display: flex;
   flex-direction: column;

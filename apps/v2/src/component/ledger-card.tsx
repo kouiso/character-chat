@@ -36,7 +36,7 @@ export const LedgerAlert = ({
 export const LedgerBlank = ({ title, lines }: { title: string; lines: readonly string[] }) => (
   <div className="v2-scene-blank">
     <span className="v2-scene-blank-icon">
-      <TalkIcon name="bulb" />
+      <TalkIcon name="lamp" />
     </span>
     <p className="v2-scene-blank-title">{title}</p>
     <p>
