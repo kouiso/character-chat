@@ -674,7 +674,14 @@
   color: var(--color-text);
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
-  font-weight: 700;
+  font-weight: 500;
+}
+.v2-talk-scene-pill .v2-ledger-toggle svg {
+  flex: none;
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
+  stroke-width: 1.75;
+  color: var(--color-text-sub);
 }
 .v2-talk-scene-pill .v2-ledger-toggle span {
   flex: 1;
@@ -975,6 +982,8 @@
 }
 
 .v2-scene {
+  /* 一覧の見出しの列。読み込み中の骨組みもそろえる */
+  --scene-label-width: 56px;
   display: flex;
   flex-direction: column;
   font-size: var(--text-body-size);
@@ -1000,6 +1009,42 @@
   padding: 0 var(--space-1) var(--space-3);
 }
 
+/* 字間は親の計算値（px）を引き継ぐので、字の大きさが違う行は em を当て直す */
+.v2-scene
+  :is(.v2-scene-lead, .v2-scene-hint, dt, .v2-scene-error, .v2-scene-count, .v2-scene-saved),
+.v2-scene .v2-talk-notice-note,
+.v2-scene .v2-scene-pair-stacked > span + span {
+  letter-spacing: var(--text-tracking);
+}
+
+/* 図像は板の寸法と線の太さ。TalkIcon の既定（22px・1.8）はトーク本体の寸法 */
+.v2-talk-sheet:has(.v2-scene) header button svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
+
+.v2-scene svg {
+  stroke-width: 1.75;
+}
+
+/* 空けるのは題と補足の間だけ。補足が 2 行ある時は詰める */
+.v2-scene .v2-talk-notice-text > span:not(:last-child):first-child {
+  margin-bottom: var(--space-1);
+}
+
+.v2-scene .v2-talk-notice-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* シート共通の button の指定に負けるので、場面の中の行ボタンは字間を当て直す */
+.v2-talk-sheet .v2-scene .v2-surface-btn,
+.v2-talk-sheet .v2-scene .v2-scene-add {
+  gap: var(--space-icon-label);
+  letter-spacing: var(--text-tracking-strong);
+}
+
 .v2-scene-list {
   overflow: hidden;
   border-radius: var(--radius-card);
@@ -1022,7 +1067,7 @@
 
 .v2-scene-row dt {
   flex: none;
-  width: 56px;
+  width: var(--scene-label-width);
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
 }
@@ -1053,6 +1098,18 @@
   color: var(--color-text-sub);
 }
 
+/* 件数が多い時は、名前の下に状態を積む（板「書いてある事が多い時」） */
+.v2-scene-pair-stacked + .v2-scene-pair-stacked {
+  padding-top: var(--space-2);
+}
+
+.v2-scene-pair-stacked > span + span {
+  display: block;
+  padding-left: 0;
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
 .v2-scene-none {
   color: var(--color-text-sub);
 }
@@ -1061,6 +1118,7 @@
   justify-content: center;
   min-height: var(--height-fill-button);
   margin-top: var(--space-4);
+  padding: 0 var(--space-4) 0 var(--space-3);
   border-radius: var(--radius-pill);
   background: var(--gradient-press);
 }
@@ -1084,6 +1142,13 @@
   gap: var(--space-3);
   height: var(--height-setting-row);
   padding: 0 var(--space-1);
+}
+
+/* 見出しの棒は、一覧の見出しと同じ幅の列に置く */
+.v2-scene-loading-label {
+  display: flex;
+  flex: none;
+  width: var(--scene-label-width);
 }
 
 .v2-scene-blank {
@@ -1111,6 +1176,11 @@
   background: var(--gradient-surface);
   box-shadow: var(--shadow-surface);
   color: var(--color-peach);
+}
+
+.v2-scene-blank-icon svg {
+  width: 24px;
+  height: 24px;
 }
 
 .v2-talk-sheet .v2-scene-blank-title {
@@ -1183,6 +1253,16 @@
   resize: none;
 }
 
+/* 1 行に収まらないできごとは、本文の行送りで読ませる */
+.v2-talk-sheet .v2-scene-form textarea.long {
+  line-height: var(--text-body-line);
+}
+
+.v2-talk-sheet .v2-scene-form ::placeholder {
+  color: var(--color-text-sub);
+  opacity: 1;
+}
+
 .v2-talk-sheet .v2-scene-form [aria-invalid="true"] {
   border-color: var(--color-error-border);
 }
@@ -1200,6 +1280,13 @@
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
   font-weight: 700;
+}
+
+.v2-talk-sheet .v2-scene-add svg {
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
+  stroke-width: 2;
+  color: var(--color-text-sub);
 }
 
 .v2-talk-sheet .v2-scene-error {
@@ -1239,6 +1326,9 @@
 }
 
 .v2-scene-count-num {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   flex: none;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1246,6 +1336,11 @@
 
 .v2-scene-count.over .v2-scene-count-num {
   color: var(--color-danger);
+}
+
+.v2-scene .v2-scene-count-num svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* 板では主ボタンの段は欄の左右 4px の余白の外にある */
