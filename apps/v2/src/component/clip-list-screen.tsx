@@ -201,7 +201,7 @@ const Notices = ({
 );
 
 const EmptyClips = () => (
-  <div className="v2-clip-body">
+  <div className="v2-clip-body empty">
     <EmptyState
       title="まだ、クリップはありません"
       text={
@@ -291,6 +291,7 @@ export const ClipListScreen = ({
     () => void onReload(),
   );
 
+  const waitingFirst = ready.length === 0 && pending.length > 0;
   const empty = ready.length + pending.length + actions.stopped.length === 0 && !failed;
 
   return (
@@ -300,11 +301,9 @@ export const ClipListScreen = ({
         <EmptyClips />
       ) : (
         <>
-          <div className="v2-clip-body list">
+          <div className={waitingFirst ? "v2-clip-body list first" : "v2-clip-body list"}>
             <Notices pending={pending} failed={failed} actions={actions} />
-            {ready.length === 0 && pending.length > 0 && (
-              <p className="v2-clip-lead">できあがると、ここに並びます。</p>
-            )}
+            {waitingFirst && <p className="v2-clip-lead">できあがると、ここに並びます。</p>}
             <ul className="v2-clip-feed">
               {ready.map((clip) => (
                 <ClipCard

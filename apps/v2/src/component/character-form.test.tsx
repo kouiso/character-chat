@@ -103,7 +103,6 @@ describe("CharacterForm", () => {
           schemaVersion: 1,
           expectedRevision: 1,
           content: { ...content, avatarRef },
-          tagsText: "",
         }),
       );
       show(
@@ -142,7 +141,6 @@ describe("CharacterForm", () => {
         schemaVersion: 1,
         expectedRevision: 0,
         content: { ...content, name: "下書きの名前" },
-        tagsText: "",
       }),
     );
     show(
@@ -155,6 +153,54 @@ describe("CharacterForm", () => {
       />,
     );
     expect(screen.getByLabelText("名前")).toHaveValue("下書きの名前");
+  });
+
+  it.each([
+    ["直した", "旅行、地図", ["旅行", "地図"]],
+    ["全部消した", "", []],
+  ])("タグを 1 本の文字列で持つ前の下書きは、%sタグを戻す", async (_, tagsText, expected) => {
+    const save = vi.fn().mockResolvedValue(1);
+    const key = characterDraftKey("owner", "character");
+    const tagged = { ...content, tags: ["案内"] };
+    localStorage.setItem(
+      key,
+      JSON.stringify({ schemaVersion: 1, expectedRevision: 0, content: tagged, tagsText }),
+    );
+    show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={tagged}
+        revision={0}
+        draftKey={key}
+        onSubmit={save}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: submitName }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ tags: expected }), 0);
+  });
+
+  it("札にした後の下書きは、足したタグを開き直しても戻す", async () => {
+    const save = vi.fn().mockResolvedValue(1);
+    const key = characterDraftKey("owner", "character");
+    const form = (
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={content}
+        revision={0}
+        draftKey={key}
+        onSubmit={save}
+      />
+    );
+    const first = show(form);
+    fireEvent.change(screen.getByLabelText("足すタグ"), { target: { value: "案内" } });
+    fireEvent.click(screen.getByRole("button", { name: "タグを足す" }));
+    await waitFor(() => expect(localStorage.getItem(key)).toContain("案内"));
+    first.unmount();
+    show(form);
+    fireEvent.click(screen.getByRole("button", { name: submitName }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ["案内"] }), 0);
   });
 
   it("保存失敗で入力を保持し、成功した時だけ下書きを消す", async () => {

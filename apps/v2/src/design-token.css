@@ -27,6 +27,8 @@
   --color-surface-to: #1d253b;
   --color-press-from: #262e49;
   --color-press-to: #212943;
+  /* 顔ぶれの札の上で、重なる顔を分ける縁（板 Groups） */
+  --color-lineup-ring: #1f273e;
   --color-own-from: #3c2428;
   --color-own-to: #352024;
   --color-plate: #0f1528;
@@ -224,6 +226,13 @@
   --width-story-skel-row-short: 72px;
   --width-story-skel-section: 120px;
 
+  /* クリップの画面（#328） */
+  --space-clip-empty-go: 28px;
+  --space-clip-check: 6px;
+  --space-clip-skel: 10px;
+  --edge-clip-ring: inset 0 0 0 2px var(--color-peach);
+  --edge-clip-track: inset 0 0 0 1px var(--color-well-border);
+
   /* 章の画面（#326） */
   --height-chapter-body: 474px;
   --height-chapter-body-blank: 304px;
@@ -237,6 +246,9 @@
   --size-chapter-missing-icon: 14px;
   --size-chapter-action-icon: 18px;
   --height-chapter-skel-body: 304px;
+
+  /* キャラの編集の画面（#323）。札の文の頭。図像の幅 20px と間 8px の和 */
+  --space-edit-card-indent: 28px;
 
   /* プロフィールの画面（#308） */
   --space-profile-restart: 2px;

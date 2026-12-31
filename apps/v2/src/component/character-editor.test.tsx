@@ -136,6 +136,31 @@ describe("CharacterEditor", () => {
     expect(screen.getByLabelText("名前")).toHaveValue("案内役");
   });
 
+  it("読み直している間は編集に戻れず、読み直せなかった後は戻れる", async () => {
+    let fail: (cause: Error) => void = () => {};
+    let details = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string, init?: RequestInit) => {
+        if (input === "/api/characters/character" && !init?.method) {
+          details += 1;
+          if (details > 1) return new Promise<Response>((_, reject) => (fail = reject));
+        }
+        return reply(detail, () => new Response(null, { status: 500 }))(input, init);
+      }),
+    );
+    await renderEditor(
+      <CharacterEditor characterId="character" ownerUserId="local" onSaved={vi.fn()} />,
+    );
+    open(/^ほか/);
+    open(/^変更を捨てて読み直す$/);
+    open(/^捨てて読み直す$/);
+    const back = screen.getByRole("button", { name: "編集に戻る" });
+    expect(back).toBeDisabled();
+    fail(new Error("offline"));
+    await waitFor(() => expect(back).toBeEnabled());
+  });
+
   it("保存していない変更がある時は、戻る前に聞き、閉じると下書きを消す", async () => {
     vi.stubGlobal("fetch", vi.fn(reply(detail, () => new Response(null, { status: 500 }))));
     const router = await renderEditor(

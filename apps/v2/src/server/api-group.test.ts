@@ -1,13 +1,26 @@
 // @vitest-environment node
 // RIT-216: 場一覧と表示データ（発言者名つき履歴）の検証。
-import { addGroupMember, createGroup, listGroups, saveGroupMessage } from "@v2/db";
+import {
+  addGroupMember,
+  createGroup,
+  listGroups,
+  readGroupSetting,
+  saveGroupMessage,
+} from "@v2/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+const mocks = vi.hoisted((): { env: Record<string, unknown> } => ({ env: {} }));
 
 vi.mock("cloudflare:workers", () => ({ waitUntil: () => undefined }));
+vi.mock("./platform", () => ({ getPlatform: async () => ({ env: mocks.env }) }));
+vi.mock("./character-data.server", () => ({
+  readCharacter: async (id: string) => ({ ok: { name: id, systemPrompt: "" } }),
+}));
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
-import { loadGroupView } from "./api-group";
+import { handleCreateGroup, loadGroupView } from "./api-group";
 
 const NAMES: Record<string, string> = { "char-a": "爺や", "char-b": "小娘" };
 
@@ -94,5 +107,48 @@ describe("loadGroupView", () => {
 
   it("存在しない場は null", async () => {
     expect(await loadGroupView(local.db, "nope", async () => null)).toBeNull();
+  });
+});
+
+describe("handleCreateGroup", () => {
+  let local: LocalD1;
+
+  beforeEach(async () => {
+    local = await openLocalD1();
+    mocks.env = { DB: local.d1 };
+  });
+
+  afterEach(async () => {
+    await local.dispose();
+  });
+
+  const post = (extra: Record<string, unknown>) =>
+    handleCreateGroup(
+      new Request("https://example.com/api/groups", {
+        method: "POST",
+        body: JSON.stringify({ title: "二人の場", characterIds: ["char-a", "char-b"], ...extra }),
+      }),
+    );
+
+  it("場面・立場・主導を保存する", async () => {
+    const setting = { scene: "金曜の夜、部屋", userRole: "先輩", lead: "user" };
+    const response = await post(setting);
+    expect(response.status).toBe(201);
+    const { id } = z.object({ id: z.string() }).parse(await response.json());
+    expect(await readGroupSetting(local.db, id)).toEqual(setting);
+  });
+
+  it.each([
+    ["title", 101, "グループの題は 100 文字までです。"],
+    ["scene", 2001, "場面は 2,000 文字までです。"],
+    ["userRole", 101, "あなたの立場は 100 文字までです。"],
+  ])("%s が %i 文字なら、超過の理由で 400", async (field, length, message) => {
+    const response = await post({ [field]: "あ".repeat(length) });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ message });
+  });
+
+  it.each(["title", "scene", "userRole"])("%s が 18 歳未満を思わせる時は 422", async (field) => {
+    expect((await post({ [field]: "17歳" })).status).toBe(422);
   });
 });

@@ -461,7 +461,6 @@ export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
         prologue: fields.prologue,
         avatarRef,
       },
-      tagsText: "",
     };
     try {
       localStorage.setItem(characterDraftKey(ownerUserId), JSON.stringify(draft));
