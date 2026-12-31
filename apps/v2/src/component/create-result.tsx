@@ -17,6 +17,11 @@ const FEEDBACK_MAX = 500;
 
 export type SaveStart = "talk" | "choose";
 export type FaceState = "idle" | "drawing" | "failed";
+// raw は確かめた時点の端末の中身。その後に書き換わった物は置き換えない
+export type OtherDraft = {
+  read(): { name: string; raw: string | null };
+  replace(raw: string | null): void;
+};
 
 export const ResultCard = ({
   title,
@@ -343,7 +348,7 @@ const Notices = ({
       <ResultCard title="つくりかけを残せません。" note="このまま最後まで進めてください。" />
     )}
     {onReplaceDraft && (
-      <ResultCard title="つくりかけを残せません。" note="別のところでつくりかけができています。">
+      <ResultCard title="つくりかけを残せません。" note="別の画面に、つくりかけがあります。">
         <button type="button" className="v2-result-press" onClick={onReplaceDraft}>
           この子で置き換える
         </button>
@@ -511,6 +516,36 @@ const RedoSheet = ({ onCancel, onConfirm }: { onCancel(): void; onConfirm(): voi
   </ConfirmSheet>
 );
 
+// 置き換えると別の画面で書いた物が消えるので、消える子の名前を見せて 1 回確かめる
+const ReplaceSheet = ({
+  name,
+  onCancel,
+  onConfirm,
+}: {
+  name: string;
+  onCancel(): void;
+  onConfirm(): void;
+}) => (
+  <ConfirmSheet
+    title="この子で置き換えますか？"
+    onDismiss={onCancel}
+    actions={
+      <>
+        <button type="button" className="v2-confirm-discard" onClick={onCancel}>
+          やめる
+        </button>
+        <button type="button" className="v2-confirm-keep" onClick={onConfirm}>
+          置き換える
+        </button>
+      </>
+    }
+  >
+    <p className="v2-confirm-body">
+      {name ? `「${name}」のつくりかけは消えます。` : "前のつくりかけは消えます。"}
+    </p>
+  </ConfirmSheet>
+);
+
 const DeleteSheet = ({ onCancel, onDelete }: { onCancel(): void; onDelete?(): boolean }) => {
   const [failed, setFailed] = useState(false);
   return (
@@ -635,7 +670,7 @@ export const CreateResult = ({
   onRedo,
   faceState = "idle",
   storageFailed = false,
-  onReplaceDraft,
+  otherDraft,
   onBack,
   onStopFace,
   onDrawFace,
@@ -651,8 +686,8 @@ export const CreateResult = ({
   faceState?: FaceState;
   // つくりかけを端末へ書けなかった
   storageFailed?: boolean;
-  // ある時は、別のところのつくりかけがあって残せていない
-  onReplaceDraft?(): void;
+  // ある時は、別の画面のつくりかけがあって残せていない
+  otherDraft?: OtherDraft;
   onBack?(): void;
   onStopFace?(): void;
   onDrawFace?(): void;
@@ -662,6 +697,7 @@ export const CreateResult = ({
   onDelete?(): boolean;
 }) => {
   const [sheet, setSheet] = useState<Sheet>("closed");
+  const [replacing, setReplacing] = useState<ReturnType<OtherDraft["read"]> | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const save = useAction();
   const redo = useAction();
@@ -700,7 +736,7 @@ export const CreateResult = ({
           storageFailed={storageFailed}
           redoBlocked={redoBlocked}
           onRedo={redraw}
-          onReplaceDraft={onReplaceDraft}
+          onReplaceDraft={otherDraft && (() => setReplacing(otherDraft.read()))}
         />
         <Details draft={draft} />
         <ReviseForm
@@ -730,6 +766,16 @@ export const CreateResult = ({
         onRedo={redraw}
         onDelete={onDelete}
       />
+      {replacing && otherDraft && (
+        <ReplaceSheet
+          name={replacing.name}
+          onCancel={() => setReplacing(null)}
+          onConfirm={() => {
+            setReplacing(null);
+            otherDraft.replace(replacing.raw);
+          }}
+        />
+      )}
     </main>
   );
 };

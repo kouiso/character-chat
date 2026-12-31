@@ -13,7 +13,8 @@
   cursor: default;
 }
 
-.v2-result svg {
+/* 字数の超過の注意の絵は char-count.css の大きさ（板 16px）のままにする */
+.v2-result svg:not(:where(.v2-char-count svg)) {
   width: var(--size-result-icon);
   height: var(--size-result-icon);
   flex: none;

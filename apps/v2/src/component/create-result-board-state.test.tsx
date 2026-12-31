@@ -3,7 +3,11 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import { characterContentSchema } from "@v2/db/character-version";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { characterDraftKey, readCharacterDraft } from "../lib/character-draft";
+import {
+  characterDraftKey,
+  EMPTY_CHARACTER_CONTENT,
+  readCharacterDraft,
+} from "../lib/character-draft";
 import { failed, offline, pending, stubApi, type Routes } from "../test/api-stub";
 import { describeBoard } from "../test/board";
 import { renderAt } from "../test/render-at";
@@ -731,7 +735,7 @@ describe("できあがりの崩れやすい所", () => {
     localStorage.setItem(draftKey(), OTHER);
     type(FEEDBACK);
     press("送信");
-    await screen.findByText("別のところでつくりかけができています。");
+    await screen.findByText("別の画面に、つくりかけがあります。");
     expect(localStorage.getItem(draftKey())).toBe(OTHER);
     press(/^もっと/);
     press("つくりかけを削除");
@@ -748,12 +752,49 @@ describe("できあがりの崩れやすい所", () => {
     localStorage.setItem(draftKey(), OTHER);
     press(/^もっと/);
     press("細かく編集");
-    await screen.findByText("別のところでつくりかけができています。");
+    await screen.findByText("別の画面に、つくりかけがあります。");
     expect(localStorage.getItem(draftKey())).toBe(OTHER);
     expect(router.state.location.pathname).toBe("/characters/wizard");
     expect(onFinished).not.toHaveBeenCalled();
     press("この子で置き換える");
+    // 押しただけでは消さず、消える事を確かめる
+    expect(screen.getByText("前のつくりかけは消えます。")).toBeTruthy();
+    expect(localStorage.getItem(draftKey())).toBe(OTHER);
+    press("やめる");
+    expect(localStorage.getItem(draftKey())).toBe(OTHER);
+    press("この子で置き換える");
+    press("置き換える");
     expect(readCharacterDraft(draftKey())?.content.name).toBe("さくら");
+  });
+
+  it("置き換えの確かめに消える子の名前を出し、その後に書き換わった物は消さない", async () => {
+    await open();
+    await screen.findByRole("button", { name: "描き直す" });
+    const other = (name: string) =>
+      JSON.stringify({
+        schemaVersion: 1,
+        expectedRevision: 0,
+        content: { ...EMPTY_CHARACTER_CONTENT, name },
+      });
+    localStorage.setItem(draftKey(), other("みお"));
+    press(/^もっと/);
+    press("細かく編集");
+    await screen.findByText("別の画面に、つくりかけがあります。");
+    press("この子で置き換える");
+    expect(screen.getByText("「みお」のつくりかけは消えます。")).toBeTruthy();
+    localStorage.setItem(draftKey(), other("あおい"));
+    press("置き換える");
+    expect(readCharacterDraft(draftKey())?.content.name).toBe("あおい");
+  });
+
+  it("細かく編集のつくりかけは、タグを落とさない形で書く", async () => {
+    await open();
+    await screen.findByRole("button", { name: "描き直す" });
+    press(/^もっと/);
+    press("細かく編集");
+    const stored = readCharacterDraft(draftKey());
+    expect(stored?.content.tags).toEqual(DRAFT.tags);
+    expect(stored).not.toHaveProperty("tagsText");
   });
 
   it("別のタブの下書きは、保存しても消さない", async () => {

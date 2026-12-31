@@ -13,7 +13,7 @@ import {
 } from "../lib/avatar-client";
 import { unsavedAvatarUrl } from "../lib/avatar-url";
 import { CHARACTER_LIMIT } from "../lib/character-limit";
-import { characterDraftKey, type CharacterDraft } from "../lib/character-draft";
+import { characterDraftKey, readCharacterDraft, type CharacterDraft } from "../lib/character-draft";
 import {
   requestRevisedDraft,
   ShownError,
@@ -159,8 +159,18 @@ const useStoredDraft = (key: string) => {
   return {
     state,
     keep,
-    replace: (content: CharacterContent) => {
-      seen.current = readStored(key);
+    peek: () => {
+      const raw = readStored(key);
+      let name = "";
+      try {
+        name = readCharacterDraft(key)?.content.name.trim() ?? "";
+      } catch {
+        // 読めない時は名前を出さずに確かめる
+      }
+      return { name, raw };
+    },
+    replace: (content: CharacterContent, raw: string | null) => {
+      seen.current = raw;
       keep(content);
     },
     // 別のタブの下書きは消さない。消せなかった時は投げる
@@ -569,7 +579,11 @@ export const CreateResultFlow = ({
       face={unsavedAvatarUrl(undefined, content.avatarRef)}
       faceState={face.state}
       storageFailed={stored.state === "failed"}
-      onReplaceDraft={stored.state === "other" ? () => stored.replace(content) : undefined}
+      otherDraft={
+        stored.state === "other"
+          ? { read: stored.peek, replace: (raw) => stored.replace(content, raw) }
+          : undefined
+      }
       onSave={save}
       onRevise={async (feedback) => {
         const base = draftFieldsOf(content);
