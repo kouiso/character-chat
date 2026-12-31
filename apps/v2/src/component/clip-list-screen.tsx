@@ -29,9 +29,9 @@ import type { CharacterListItem } from "../server/characters";
 
 const MoreIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
-    <circle cx="6" cy="12" r="1.5" />
-    <circle cx="12" cy="12" r="1.5" />
-    <circle cx="18" cy="12" r="1.5" />
+    <circle cx="6" cy="12" r="1.1" />
+    <circle cx="12" cy="12" r="1.1" />
+    <circle cx="18" cy="12" r="1.1" />
   </svg>
 );
 
@@ -39,7 +39,7 @@ const NoFace = () => (
   <span className="v2-clip-noface" aria-hidden="true">
     <svg viewBox="0 0 24 24">
       <circle cx="12" cy="8.5" r="3.5" />
-      <path d="M5.5 19.5a6.5 6.5 0 0 1 13 0" />
+      <path d="M5 20a7 7 0 0 1 14 0" />
     </svg>
   </span>
 );
@@ -241,10 +241,12 @@ const ClipSheets = ({
         onClose={() => onSheet(null)}
       >
         {!clip.characterDeleted && (
-          <Link to="/chat/$id" params={{ id: clip.characterId }} className="v2-action-sheet-row">
-            <span>{clip.characterName}と話す</span>
-            <ActionSheetRowArrow />
-          </Link>
+          <div className="v2-action-sheet-card">
+            <Link to="/chat/$id" params={{ id: clip.characterId }} className="v2-action-sheet-row">
+              <span>{clip.characterName}と話す</span>
+              <ActionSheetRowArrow />
+            </Link>
+          </div>
         )}
         <ActionSheetDelete
           label="クリップを削除"
