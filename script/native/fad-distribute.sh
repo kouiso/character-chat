@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# v2 のアプリ（Android）を Firebase App Distribution（FAD）で持ち主の端末へ配る。手元の Mac で動かす。
+# v2 のアプリ（Android）を Firebase App Distribution（FAD）で持ち主の端末へ配る。main に入った時は native-deliver.yml が、手で配る時は手元の Mac で動かす。
 #
 # 使い方（リポジトリの直下から）:
 #   script/native/fad-distribute.sh          # ビルド・署名・アップロードまで

@@ -117,11 +117,20 @@ Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配�
 | 宛先 | `script/native/fad-distribute.sh` の `ALLOWED_TESTERS` だけ（持ち主 1 人）。グループは使わない。人を足す時は持ち主の言葉を受けて、スクリプトとテスト（`fad-distribute.test.ts`）を同じ PR で直す |
 | 署名 | 配布専用の鍵 1 つ。毎回同じ鍵で署名しないと、端末で上書き更新できない。鍵とパスワードは 1Password に置き、リポジトリには入れない（項目「character-chat Android FAD signing key」と、鍵のファイル「character-chat Android FAD signing keystore file」。alias は `characterchat`） |
 | 版の番号 | `versionCode` はスクリプトが秒単位の時刻を渡す。配るたびに増える |
-| CI | 使わない。手元の Mac から配る |
+| CI | APK に入る物が変わって `main` に入ると、`.github/workflows/native-deliver.yml` が配る。画面だけの変更は本番の Worker の更新で届くので、配り直さない |
 
 iOS は配らない。FAD で iPhone に配るには有料の Apple 開発者アカウントが要り、その作成は持ち主が決める（#462）。
 
-手元の Mac で、リポジトリの直下から:
+CI に要る登録（リポジトリの Settings の Secrets and variables）:
+
+| 種類 | 名前 | 中身 |
+|---|---|---|
+| 変数 | `FAD_APP_ID` | Firebase の Android アプリの ID |
+| secret | `FAD_SERVICE_ACCOUNT_JSON` | `fad-uploader` の鍵（JSON の本文） |
+| secret | `ANDROID_KEYSTORE_BASE64` | 配布用の署名鍵のファイルを base64 にした物 |
+| secret | `ANDROID_KEYSTORE_PASSWORD`・`ANDROID_KEY_ALIAS`・`ANDROID_KEY_PASSWORD` | 署名鍵のパスワードと alias |
+
+手で配る時は、手元の Mac でリポジトリの直下から:
 
 ```sh
 pnpm install

@@ -1,0 +1,83 @@
+# v2 のアプリ（Android）を、main に入ったら持ち主の端末まで自動で届ける。
+#
+# 無駄に回さないための決まり:
+# - 動くのは APK に入る物が変わった時だけ。アプリは本番の画面を読むので、画面だけの変更は配り直さなくても届く
+# - ビルドは全部 Linux。iOS は配っていないので macOS は使わない
+# - 型・テストは PR と main の ci.yml が見ているので、ここでは繰り返さない
+# - 続けてマージした時、待ち行列に残るのは最新の 1 つだけ。配っている途中の物は止めない
+#
+# 宛先・署名・版の番号の決め方は script/native/fad-distribute.sh にある（手元から配る時と同じ物）。
+name: Native Deliver
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/v2/android/**
+      - apps/v2/native-shell/**
+      - apps/v2/src/native/**
+      - "!apps/v2/src/native/**/*.test.ts"
+      - apps/v2/src/lib/native-handoff-protocol.ts
+      - apps/v2/capacitor.config.ts
+      - apps/v2/package.json
+      - script/native/fad-distribute.sh
+      - .github/workflows/native-deliver.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android → FAD
+    # 配るのは main に入ったコードだけ。fork では鍵が無く必ず落ちるので動かさない
+    if: github.repository == 'kouiso/character-chat' && github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.RUNNER_LINUX_4VCPU || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore signing key and uploader credential
+        # ビルドの前に確かめる。足りない物があれば、時間を使う前にここで止まる
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SERVICE_ACCOUNT_JSON: ${{ secrets.FAD_SERVICE_ACCOUNT_JSON }}
+          FAD_APP_ID: ${{ vars.FAD_APP_ID }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 SERVICE_ACCOUNT_JSON FAD_APP_ID; do
+            [ -n "${!name}" ] || { echo "::error::$name が未登録（doc/v2/native-app.md の「持ち主の端末へ配る」）"; exit 1; }
+          done
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/fad.keystore"
+          printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/fad-uploader.json"
+
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build, sign and distribute
+        # APK は成果物に上げない。届け先は FAD だけにする
+        env:
+          FAD_APP_ID: ${{ vars.FAD_APP_ID }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/fad-uploader.json
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/fad.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: script/native/fad-distribute.sh
