@@ -285,6 +285,11 @@ const SortSheet = ({
   </div>
 );
 
+const notifyValue = (enabled: boolean | undefined) => {
+  if (enabled === undefined) return undefined;
+  return enabled ? "オン" : "オフ";
+};
+
 export const MyScreen = ({
   characters,
   notifyEnabled,
@@ -385,11 +390,7 @@ export const MyScreen = ({
           <div className="v2-my-card">
             <NavRow label="AI がおぼえた好み" />
             <NavRow label="設定" to="/settings" />
-            <NavRow
-              label="通知の設定"
-              value={notifyEnabled === undefined ? undefined : notifyEnabled ? "オン" : "オフ"}
-              to="/notifications"
-            />
+            <NavRow label="通知の設定" value={notifyValue(notifyEnabled)} to="/notifications" />
           </div>
         </nav>
 
