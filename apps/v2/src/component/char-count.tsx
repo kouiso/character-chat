@@ -24,7 +24,9 @@ export const CharCount = ({
         {over && (
           <>
             <span aria-hidden="true">! </span>
-            {label}は {format(max)} 文字までです。いま {format(count)} 文字です。
+            {label}は {format(max)} 文字までです。
+            <br />
+            いま {format(count)} 文字です。
           </>
         )}
       </span>
