@@ -44,13 +44,3 @@ export const GripIcon = () => (
     <path d="M5 15h14" />
   </Line>
 );
-
-// 削除された子の顔の代わり（WORDING 10'「面の色の丸＋人の図像」）
-export const GoneFace = () => (
-  <span className="v2-make-face v2-story-gone" aria-hidden="true">
-    <Line size={20}>
-      <circle cx="12" cy="8.5" r="3.5" />
-      <path d="M5.5 19.5c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5" />
-    </Line>
-  </span>
-);

@@ -5,6 +5,7 @@
 import { createDb } from "@v2/db";
 
 import { cleanupUnreferencedAvatarObjects, isUploadedAvatarRef } from "./avatar-cleanup";
+import { drawAvatarImage } from "./avatar-draw";
 import { LOCAL_USER_ID, listOwnerIds } from "./identity";
 import { normalizeType, R2_KEY_PATTERN, sniffMediaType } from "./media";
 import { getPlatform, runAfterResponse } from "./platform";
@@ -162,6 +163,13 @@ const readOwnImage = async (env: Env, imageKey: string): Promise<Picked<Uint8Arr
   }
 };
 
+const drawAndStore = async (characterId: string, look: unknown): Promise<Response> => {
+  const { env } = await getPlatform();
+  if (!(await characterAccess(env, characterId, false))) return fail(404, "notFound");
+  const drawn = await drawAvatarImage(env, look);
+  return drawn.ok ? storeChecked(env, drawn.bytes) : drawn.response;
+};
+
 const parseMessageId = (body: unknown): string | null => {
   const id =
     typeof body === "object" && body !== null && "messageId" in body ? body.messageId : null;
@@ -213,7 +221,9 @@ export const handleAvatarPost = async (
   } catch {
     return fail(400, "noFile");
   }
-  return handleAvatarFromImage(characterId, body);
+  return typeof body === "object" && body !== null && "look" in body
+    ? drawAndStore(characterId, body.look)
+    : handleAvatarFromImage(characterId, body);
 };
 
 const AVATAR_CANDIDATE_LIMIT = 60;

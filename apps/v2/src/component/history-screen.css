@@ -180,15 +180,9 @@
   box-shadow: var(--edge-top-press);
 }
 
-.v2-history-face--gone {
-  background: var(--color-face-none);
+/* 図像の丸は共通の部品。板 History は札の上端の光を付けない */
+.v2-history-face.v2-gone-face {
   box-shadow: none;
-  color: var(--color-text-sub);
-}
-
-.v2-history-face--gone svg {
-  width: 20px;
-  height: 20px;
 }
 
 .v2-history-faces {

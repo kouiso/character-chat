@@ -23,7 +23,8 @@ import {
 import { useSlowFlag } from "./screen-state";
 import { StoryActionSheet } from "./story-action-sheet";
 import { StoryDeleteSheet } from "./story-delete-sheet";
-import { EditIcon, GoneFace, MoreIcon, TrashIcon } from "./story-icon";
+import { GoneFace } from "./gone-face";
+import { EditIcon, MoreIcon, TrashIcon } from "./story-icon";
 
 import "./story-screen.css";
 
@@ -149,7 +150,7 @@ const StoryRow = ({
   const face = (
     <>
       {story.characterName === null ? (
-        <GoneFace />
+        <GoneFace className="v2-make-face" />
       ) : (
         <Face id={story.characterId} name={name} avatar={avatar} />
       )}

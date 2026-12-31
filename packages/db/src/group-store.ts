@@ -18,20 +18,45 @@ export type GroupMessage = {
   provider?: string | null;
 };
 
+export type GroupSetting = { scene: string; userRole: string; lead: "auto" | "user" | "member" };
+
 export const createGroup = async (
   db: V2Db,
-  input: { userId: string; title: string; promptVersion: string; now: number },
+  input: {
+    userId: string;
+    title: string;
+    scene?: string;
+    userRole?: string;
+    lead?: GroupSetting["lead"];
+    promptVersion: string;
+    now: number;
+  },
 ): Promise<string> => {
   const id = crypto.randomUUID();
   await db.insert(v2GroupTable).values({
     id,
     userId: input.userId,
     title: input.title,
+    scene: input.scene,
+    userRole: input.userRole,
+    lead: input.lead,
     promptVersion: input.promptVersion,
     createdAt: input.now,
     updatedAt: input.now,
   });
   return id;
+};
+
+export const readGroupSetting = async (db: V2Db, groupId: string): Promise<GroupSetting | null> => {
+  const [row] = await db
+    .select({
+      scene: v2GroupTable.scene,
+      userRole: v2GroupTable.userRole,
+      lead: v2GroupTable.lead,
+    })
+    .from(v2GroupTable)
+    .where(eq(v2GroupTable.id, groupId));
+  return row ?? null;
 };
 
 export const addGroupMember = async (
@@ -134,6 +159,19 @@ export const listGroupContinuations = async (
     byGroup.set(m.groupId, [...(byGroup.get(m.groupId) ?? []), m.characterId]);
   }
   return groups.map((g) => ({ ...g, memberIds: byGroup.get(g.id) ?? [] }));
+};
+
+// 場があるかは場の行で決める。子を全員消すとメンバーの行は 0 件になるが、場と発言は残る。
+export const findGroup = async (
+  db: V2Db,
+  groupId: string,
+  userId: string,
+): Promise<{ id: string } | null> => {
+  const [group] = await db
+    .select({ id: v2GroupTable.id })
+    .from(v2GroupTable)
+    .where(and(eq(v2GroupTable.id, groupId), eq(v2GroupTable.userId, userId)));
+  return group ?? null;
 };
 
 export const listGroupMembers = async (db: V2Db, groupId: string): Promise<GroupMember[]> =>
