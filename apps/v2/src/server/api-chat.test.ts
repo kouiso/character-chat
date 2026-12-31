@@ -306,6 +306,16 @@ describe("送信文の上限", () => {
   it("画面と API の上限は、model へ渡す現在の発言の予算と同じ", () => {
     expect(MAX_MESSAGE_LENGTH).toBe(DEFAULT_CONTEXT_BUDGET.currentMessageCharacters);
   });
+
+  it.each([
+    [20_000, 200],
+    [20_001, 400],
+  ])("%i 文字の発言は %i", async (length, status) => {
+    submit.mockResolvedValue({ status: "accepted", requestId: "r1", created: true });
+    platform.env = envWith({});
+    const response = await post({ text: "あ".repeat(length) });
+    expect(response.status).toBe(status);
+  });
 });
 
 describe("使いすぎ止め", () => {

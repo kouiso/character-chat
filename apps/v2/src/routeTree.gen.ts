@@ -69,6 +69,7 @@ import { Route as ApiPushSubscriptionsRouteImport } from './routes/api/push/subs
 import { Route as ApiPushVapidKeyRouteImport } from './routes/api/push/vapid-key'
 import { Route as ApiStoriesIdRouteImport } from './routes/api/stories/$id'
 import { Route as ApiTtsStatusRouteImport } from './routes/api/tts_/status'
+import { Route as CharactersIdSettingsRouteImport } from './routes/characters/$id_/settings'
 import { Route as CharactersIdVersionsRouteImport } from './routes/characters/$id_/versions'
 import { Route as CharactersIdVoiceRouteImport } from './routes/characters/$id_/voice'
 import { Route as ChatIdAlbumRouteImport } from './routes/chat/$id_/album'
@@ -87,6 +88,7 @@ import { Route as ApiCharactersIdKeepRouteImport } from './routes/api/characters
 import { Route as ApiCharactersIdLoreRouteImport } from './routes/api/characters/$id_/lore'
 import { Route as ApiCharactersIdMemoriesRouteImport } from './routes/api/characters/$id_/memories'
 import { Route as ApiCharactersIdOpeningsRouteImport } from './routes/api/characters/$id_/openings'
+import { Route as ApiCharactersIdPreferenceRouteImport } from './routes/api/characters/$id_/preference'
 import { Route as ApiCharactersIdPublishRouteImport } from './routes/api/characters/$id_/publish'
 import { Route as ApiCharactersIdRestoreRouteImport } from './routes/api/characters/$id_/restore'
 import { Route as ApiCharactersIdVersionsRouteImport } from './routes/api/characters/$id_/versions'
@@ -430,6 +432,11 @@ const ApiTtsStatusRoute = ApiTtsStatusRouteImport.update({
   path: '/api/tts/status',
   getParentRoute: () => rootRouteImport,
 })
+const CharactersIdSettingsRoute = CharactersIdSettingsRouteImport.update({
+  id: '/characters/$id_/settings',
+  path: '/characters/$id/settings',
+  getParentRoute: () => rootRouteImport,
+})
 const CharactersIdVersionsRoute = CharactersIdVersionsRouteImport.update({
   id: '/characters/$id_/versions',
   path: '/characters/$id/versions',
@@ -522,6 +529,12 @@ const ApiCharactersIdOpeningsRoute = ApiCharactersIdOpeningsRouteImport.update({
   path: '/$id/openings',
   getParentRoute: () => ApiCharactersRoute,
 })
+const ApiCharactersIdPreferenceRoute =
+  ApiCharactersIdPreferenceRouteImport.update({
+    id: '/$id_/preference',
+    path: '/$id/preference',
+    getParentRoute: () => ApiCharactersRoute,
+  })
 const ApiCharactersIdPublishRoute = ApiCharactersIdPublishRouteImport.update({
   id: '/$id_/publish',
   path: '/$id/publish',
@@ -805,6 +818,7 @@ export interface FileRoutesByFullPath {
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/tts/status': typeof ApiTtsStatusRoute
+  '/characters/$id/settings': typeof CharactersIdSettingsRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/characters/$id/voice': typeof CharactersIdVoiceRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
@@ -823,6 +837,7 @@ export interface FileRoutesByFullPath {
   '/api/characters/$id/lore': typeof ApiCharactersIdLoreRouteWithChildren
   '/api/characters/$id/memories': typeof ApiCharactersIdMemoriesRouteWithChildren
   '/api/characters/$id/openings': typeof ApiCharactersIdOpeningsRoute
+  '/api/characters/$id/preference': typeof ApiCharactersIdPreferenceRoute
   '/api/characters/$id/publish': typeof ApiCharactersIdPublishRoute
   '/api/characters/$id/restore': typeof ApiCharactersIdRestoreRoute
   '/api/characters/$id/versions': typeof ApiCharactersIdVersionsRouteWithChildren
@@ -927,6 +942,7 @@ export interface FileRoutesByTo {
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/tts/status': typeof ApiTtsStatusRoute
+  '/characters/$id/settings': typeof CharactersIdSettingsRoute
   '/characters/$id/versions': typeof CharactersIdVersionsRoute
   '/characters/$id/voice': typeof CharactersIdVoiceRoute
   '/chat/$id/album': typeof ChatIdAlbumRoute
@@ -945,6 +961,7 @@ export interface FileRoutesByTo {
   '/api/characters/$id/lore': typeof ApiCharactersIdLoreRouteWithChildren
   '/api/characters/$id/memories': typeof ApiCharactersIdMemoriesRouteWithChildren
   '/api/characters/$id/openings': typeof ApiCharactersIdOpeningsRoute
+  '/api/characters/$id/preference': typeof ApiCharactersIdPreferenceRoute
   '/api/characters/$id/publish': typeof ApiCharactersIdPublishRoute
   '/api/characters/$id/restore': typeof ApiCharactersIdRestoreRoute
   '/api/characters/$id/versions': typeof ApiCharactersIdVersionsRouteWithChildren
@@ -1050,6 +1067,7 @@ export interface FileRoutesById {
   '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/stories/$id': typeof ApiStoriesIdRoute
   '/api/tts_/status': typeof ApiTtsStatusRoute
+  '/characters/$id_/settings': typeof CharactersIdSettingsRoute
   '/characters/$id_/versions': typeof CharactersIdVersionsRoute
   '/characters/$id_/voice': typeof CharactersIdVoiceRoute
   '/chat/$id_/album': typeof ChatIdAlbumRoute
@@ -1068,6 +1086,7 @@ export interface FileRoutesById {
   '/api/characters/$id_/lore': typeof ApiCharactersIdLoreRouteWithChildren
   '/api/characters/$id_/memories': typeof ApiCharactersIdMemoriesRouteWithChildren
   '/api/characters/$id_/openings': typeof ApiCharactersIdOpeningsRoute
+  '/api/characters/$id_/preference': typeof ApiCharactersIdPreferenceRoute
   '/api/characters/$id_/publish': typeof ApiCharactersIdPublishRoute
   '/api/characters/$id_/restore': typeof ApiCharactersIdRestoreRoute
   '/api/characters/$id_/versions': typeof ApiCharactersIdVersionsRouteWithChildren
@@ -1174,6 +1193,7 @@ export interface FileRouteTypes {
     | '/api/push/vapid-key'
     | '/api/stories/$id'
     | '/api/tts/status'
+    | '/characters/$id/settings'
     | '/characters/$id/versions'
     | '/characters/$id/voice'
     | '/chat/$id/album'
@@ -1192,6 +1212,7 @@ export interface FileRouteTypes {
     | '/api/characters/$id/lore'
     | '/api/characters/$id/memories'
     | '/api/characters/$id/openings'
+    | '/api/characters/$id/preference'
     | '/api/characters/$id/publish'
     | '/api/characters/$id/restore'
     | '/api/characters/$id/versions'
@@ -1296,6 +1317,7 @@ export interface FileRouteTypes {
     | '/api/push/vapid-key'
     | '/api/stories/$id'
     | '/api/tts/status'
+    | '/characters/$id/settings'
     | '/characters/$id/versions'
     | '/characters/$id/voice'
     | '/chat/$id/album'
@@ -1314,6 +1336,7 @@ export interface FileRouteTypes {
     | '/api/characters/$id/lore'
     | '/api/characters/$id/memories'
     | '/api/characters/$id/openings'
+    | '/api/characters/$id/preference'
     | '/api/characters/$id/publish'
     | '/api/characters/$id/restore'
     | '/api/characters/$id/versions'
@@ -1418,6 +1441,7 @@ export interface FileRouteTypes {
     | '/api/push/vapid-key'
     | '/api/stories/$id'
     | '/api/tts_/status'
+    | '/characters/$id_/settings'
     | '/characters/$id_/versions'
     | '/characters/$id_/voice'
     | '/chat/$id_/album'
@@ -1436,6 +1460,7 @@ export interface FileRouteTypes {
     | '/api/characters/$id_/lore'
     | '/api/characters/$id_/memories'
     | '/api/characters/$id_/openings'
+    | '/api/characters/$id_/preference'
     | '/api/characters/$id_/publish'
     | '/api/characters/$id_/restore'
     | '/api/characters/$id_/versions'
@@ -1533,6 +1558,7 @@ export interface RootRouteChildren {
   ApiPushSubscriptionsRoute: typeof ApiPushSubscriptionsRoute
   ApiPushVapidKeyRoute: typeof ApiPushVapidKeyRoute
   ApiTtsStatusRoute: typeof ApiTtsStatusRoute
+  CharactersIdSettingsRoute: typeof CharactersIdSettingsRoute
   CharactersIdVersionsRoute: typeof CharactersIdVersionsRoute
   CharactersIdVoiceRoute: typeof CharactersIdVoiceRoute
   ChatIdAlbumRoute: typeof ChatIdAlbumRoute
@@ -1981,6 +2007,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTtsStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/characters/$id_/settings': {
+      id: '/characters/$id_/settings'
+      path: '/characters/$id/settings'
+      fullPath: '/characters/$id/settings'
+      preLoaderRoute: typeof CharactersIdSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/characters/$id_/versions': {
       id: '/characters/$id_/versions'
       path: '/characters/$id/versions'
@@ -2105,6 +2138,13 @@ declare module '@tanstack/react-router' {
       path: '/$id/openings'
       fullPath: '/api/characters/$id/openings'
       preLoaderRoute: typeof ApiCharactersIdOpeningsRouteImport
+      parentRoute: typeof ApiCharactersRoute
+    }
+    '/api/characters/$id_/preference': {
+      id: '/api/characters/$id_/preference'
+      path: '/$id/preference'
+      fullPath: '/api/characters/$id/preference'
+      preLoaderRoute: typeof ApiCharactersIdPreferenceRouteImport
       parentRoute: typeof ApiCharactersRoute
     }
     '/api/characters/$id_/publish': {
@@ -2516,6 +2556,7 @@ interface ApiCharactersRouteChildren {
   ApiCharactersIdLoreRoute: typeof ApiCharactersIdLoreRouteWithChildren
   ApiCharactersIdMemoriesRoute: typeof ApiCharactersIdMemoriesRouteWithChildren
   ApiCharactersIdOpeningsRoute: typeof ApiCharactersIdOpeningsRoute
+  ApiCharactersIdPreferenceRoute: typeof ApiCharactersIdPreferenceRoute
   ApiCharactersIdPublishRoute: typeof ApiCharactersIdPublishRoute
   ApiCharactersIdRestoreRoute: typeof ApiCharactersIdRestoreRoute
   ApiCharactersIdVersionsRoute: typeof ApiCharactersIdVersionsRouteWithChildren
@@ -2534,6 +2575,7 @@ const ApiCharactersRouteChildren: ApiCharactersRouteChildren = {
   ApiCharactersIdLoreRoute: ApiCharactersIdLoreRouteWithChildren,
   ApiCharactersIdMemoriesRoute: ApiCharactersIdMemoriesRouteWithChildren,
   ApiCharactersIdOpeningsRoute: ApiCharactersIdOpeningsRoute,
+  ApiCharactersIdPreferenceRoute: ApiCharactersIdPreferenceRoute,
   ApiCharactersIdPublishRoute: ApiCharactersIdPublishRoute,
   ApiCharactersIdRestoreRoute: ApiCharactersIdRestoreRoute,
   ApiCharactersIdVersionsRoute: ApiCharactersIdVersionsRouteWithChildren,
@@ -2683,6 +2725,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPushSubscriptionsRoute: ApiPushSubscriptionsRoute,
   ApiPushVapidKeyRoute: ApiPushVapidKeyRoute,
   ApiTtsStatusRoute: ApiTtsStatusRoute,
+  CharactersIdSettingsRoute: CharactersIdSettingsRoute,
   CharactersIdVersionsRoute: CharactersIdVersionsRoute,
   CharactersIdVoiceRoute: CharactersIdVoiceRoute,
   ChatIdAlbumRoute: ChatIdAlbumRoute,

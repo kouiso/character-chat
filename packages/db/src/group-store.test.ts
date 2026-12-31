@@ -7,6 +7,7 @@ import {
   listGroupHistory,
   listGroupMembers,
   listGroupMemories,
+  readGroupSetting,
   rememberGroupEvent,
   saveGroupMessage,
   updateGroupMessageProvider,
@@ -38,6 +39,26 @@ describe("group-store", () => {
     await addGroupMember(local.db, { groupId, characterId: "char-b", position: 1, now: NOW });
     await addGroupMember(local.db, { groupId, characterId: "char-c", position: 2, now: NOW });
   };
+
+  it("scene なしで作ると空、lead は auto", async () => {
+    expect(await readGroupSetting(local.db, groupId)).toEqual({
+      scene: "",
+      userRole: "",
+      lead: "auto",
+    });
+  });
+
+  it("場面・立場・主導は作った時のまま読める", async () => {
+    const setting = { scene: "金曜の夜、部屋", userRole: "先輩", lead: "member" } as const;
+    const id = await createGroup(local.db, {
+      userId: "u-group-test",
+      title: "設定のある場",
+      ...setting,
+      promptVersion: "test",
+      now: NOW,
+    });
+    expect(await readGroupSetting(local.db, id)).toEqual(setting);
+  });
 
   it("メンバーは position 順で返る", async () => {
     await addThree();

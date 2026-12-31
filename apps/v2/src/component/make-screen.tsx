@@ -3,6 +3,7 @@
 import { Link } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { shortCharacterName } from "../lib/character-name";
 
 import "./make-screen.css";
 
@@ -126,7 +127,8 @@ export const Face = ({
   const src = avatarUrl(id, avatar);
   return (
     <span className={`v2-make-face tone-${initialTone(id)}`} aria-hidden="true">
-      {name.slice(0, 1)}
+      {/* 板の頭文字の札は下の名前の 1 文字目（橘 夜々は「夜」） */}
+      {shortCharacterName(name).slice(0, 1)}
       {src && <img src={src} alt="" loading="lazy" onError={(e) => e.currentTarget.remove()} />}
     </span>
   );
@@ -273,11 +275,15 @@ export const Sheet = ({
   closeLabel = "閉じる",
   onClose,
   children,
+  dialogRef,
+  onKeyDown,
 }: {
   closeLabel?: string;
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  dialogRef?: React.Ref<HTMLDivElement>;
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
 }) => (
   <div className="v2-make-scrim" onClick={onClose}>
     <div
@@ -285,7 +291,11 @@ export const Sheet = ({
       aria-modal="true"
       aria-label={title}
       className="v2-make-sheet"
+      ref={dialogRef}
+      // フォーカスを受ける側を渡さない画面は、今の振る舞いのままにする
+      tabIndex={dialogRef ? -1 : undefined}
       onClick={(event) => event.stopPropagation()}
+      onKeyDown={onKeyDown}
     >
       <div className="v2-make-sheet-grabber" aria-hidden="true" />
       <div className="v2-make-sheet-head">

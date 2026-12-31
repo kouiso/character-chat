@@ -46,6 +46,12 @@
   stroke-linejoin: round;
 }
 
+/* シートの絵は 20px だが、字数の注意の絵は板どおり 16px。読み込み順で大きさが変わらないようにする */
+.v2-pref-sheet .v2-char-count svg {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
 .v2-pref-icon-button {
   flex: none;
   display: flex;

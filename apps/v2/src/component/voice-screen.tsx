@@ -9,6 +9,8 @@ import {
   type VoiceEditor,
 } from "../hook/use-voice-editor";
 import { VOICE_TYPE_LABELS, VOICE_TYPES, type VoiceChoice } from "../lib/voice";
+import { RefreshIcon } from "./screen-state";
+import { NoticeCard, RowSkeleton } from "./setting-state";
 import { TalkIcon } from "./talk-icon";
 
 import "./voice-screen.css";
@@ -33,6 +35,15 @@ const SLIDERS: Array<{ key: StepKey; label: string; steps: readonly string[] }> 
   },
 ];
 
+// 読み込みの骨組みの棒の幅（板 Voice）。
+const SKELETON_ROWS = [
+  [88, 20],
+  [104, 20],
+  [72, 20],
+  [56, 20],
+  [88, 20],
+] as const;
+
 const CheckIcon = () => (
   <svg
     width="20"
@@ -54,7 +65,7 @@ const VoiceTypeList = ({
   disabled,
   onChange,
 }: {
-  value: VoiceChoice["voiceType"];
+  value: VoiceChoice["voiceType"] | null;
   disabled: boolean;
   onChange: (next: VoiceChoice["voiceType"]) => void;
 }) => (
@@ -137,48 +148,81 @@ const Header = ({ name, onBack }: { name: string; onBack: () => void }) => (
 const Notice = ({ preview, save }: { preview: PreviewState; save: SaveState }) => {
   if (save === "offline" || preview === "offline") {
     return (
-      <p className="v2-voice-notice" role="alert">
-        オフラインです。 入れた内容は残っています。
-        <br />
-        つながったら、もう一度保存できます。
-      </p>
+      <div className="v2-voice-alert">
+        <NoticeCard
+          title="オフラインです。"
+          note={
+            <>
+              入れた内容は残っています。
+              <br />
+              つながったら、もう一度保存できます。
+            </>
+          }
+        />
+      </div>
     );
   }
   if (save === "failed") {
     return (
-      <p className="v2-voice-notice" role="alert">
-        声を保存できませんでした。 入れた内容は残っています。
-      </p>
+      <div className="v2-voice-alert">
+        <NoticeCard title="声を保存できませんでした。" note="入れた内容は残っています。" />
+      </div>
     );
   }
   if (preview === "failed") {
     return (
-      <p className="v2-voice-notice" role="alert">
-        声を出せませんでした。
-      </p>
+      <div className="v2-voice-alert">
+        <NoticeCard title="声を出せませんでした。" />
+      </div>
     );
   }
   if (preview === "idle") return null;
   // ここへ来る preview は待つ・鳴っているの 3 つ。
   return (
-    <p className="v2-voice-notice" role="status">
-      {preview === "playing" ? "いまの設定で読み上げています" : "声を用意しています"}
-      {preview === "slow" && <span className="v2-voice-notice-sub">少し時間がかかっています</span>}
-    </p>
+    <div className="v2-voice-notice" role="status">
+      {preview === "playing" ? (
+        <span className="v2-voice-notice-icon">
+          <TalkIcon name="speaker" />
+        </span>
+      ) : (
+        <span className="v2-voice-dots" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+      )}
+      <span className="v2-voice-notice-text">
+        <span>{preview === "playing" ? "いまの設定で読み上げています" : "声を用意しています"}</span>
+        {preview === "slow" && (
+          <span className="v2-voice-notice-sub">少し時間がかかっています</span>
+        )}
+      </span>
+    </div>
   );
 };
 
-const LoadingOrError = ({ editor }: { editor: VoiceEditor }) =>
-  editor.load === "error" ? (
-    <div className="v2-voice-load-error" role="alert">
-      <p>声の設定を読み込めませんでした。</p>
-      <button type="button" className="v2-voice-button" onClick={editor.reload}>
-        もう一度
-      </button>
-    </div>
-  ) : (
-    <div className="v2-voice-skeleton" aria-label="読み込んでいます" role="status" />
-  );
+const LoadingOrError = ({ editor }: { editor: VoiceEditor }) => (
+  <div className="v2-voice-load">
+    {editor.load === "error" ? (
+      <NoticeCard title="声の設定を読み込めませんでした。" onRetry={editor.reload} />
+    ) : (
+      <RowSkeleton rows={SKELETON_ROWS} />
+    )}
+  </div>
+);
+
+const StopIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="7" y="7" width="10" height="10" rx="2" />
+  </svg>
+);
 
 const PreviewButton = ({ editor }: { editor: VoiceEditor }) => {
   const previewing =
@@ -186,19 +230,15 @@ const PreviewButton = ({ editor }: { editor: VoiceEditor }) => {
   if (previewing) {
     return (
       <button type="button" className="v2-voice-button" onClick={editor.stopPreview}>
+        <StopIcon />
         止める
       </button>
     );
   }
   const failed = editor.preview === "failed";
   return (
-    <button
-      type="button"
-      className="v2-voice-button"
-      disabled={editor.save === "saving"}
-      onClick={editor.startPreview}
-    >
-      {!failed && <TalkIcon name="speaker" />}
+    <button type="button" className="v2-voice-button" onClick={editor.startPreview}>
+      {failed ? <RefreshIcon /> : <TalkIcon name="speaker" />}
       {failed ? "もう一度" : "試し聞き"}
     </button>
   );
@@ -215,7 +255,7 @@ const Actions = ({ editor }: { editor: VoiceEditor }) => (
   <>
     <Notice preview={editor.preview} save={editor.save} />
     <div className="v2-voice-actions">
-      <PreviewButton editor={editor} />
+      {editor.save !== "saving" && <PreviewButton editor={editor} />}
       <button
         type="button"
         className="v2-voice-save"
@@ -241,9 +281,9 @@ const Editor = ({ editor, choice }: { editor: VoiceEditor; choice: VoiceChoice }
     <h2 className="v2-voice-section">声の種類</h2>
     {/* 保存の間は選び直せない（保存が終わった時に、間に動かした値が消えるため）。 */}
     <VoiceTypeList
-      value={choice.voiceType}
+      value={editor.markedType}
       disabled={editor.save === "saving"}
-      onChange={(voiceType) => editor.setChoice({ ...choice, voiceType })}
+      onChange={editor.pickType}
     />
     <h2 className="v2-voice-section">話し方</h2>
     <div className="v2-voice-sliders">
@@ -262,6 +302,15 @@ const Editor = ({ editor, choice }: { editor: VoiceEditor; choice: VoiceChoice }
     <Actions editor={editor} />
   </div>
 );
+
+// 下に出る知らせの分の場所。そこまで送って、知らせが保存のボタンに重ならないようにする。
+const ToastRoom = () => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView?.({ block: "end" });
+  }, []);
+  return <div ref={ref} className="v2-voice-toast-room" aria-hidden="true" />;
+};
 
 // 保存せずに戻る時の確かめ。開いている間は下の画面を操作の対象から外し、手元を「編集に戻る」へ
 // 移す。Escape は「編集に戻る」と同じ（消す方を目立たせない決まりに合わせる）。
@@ -384,12 +433,13 @@ export const VoiceScreen = ({
       <Header name={characterName} onBack={() => void back()} />
       {editor.choice === null ? (
         <>
-          <h2 className="v2-voice-section">声の種類</h2>
+          {editor.load !== "error" && <h2 className="v2-voice-section">声の種類</h2>}
           <LoadingOrError editor={editor} />
         </>
       ) : (
         <Editor editor={editor} choice={editor.choice} />
       )}
+      {editor.undo !== null && <ToastRoom />}
       {editor.undo !== null && (
         <div className="v2-voice-toast" role="status">
           <span>声を保存しました</span>

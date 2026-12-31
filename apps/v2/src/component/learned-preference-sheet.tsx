@@ -113,7 +113,7 @@ const FieldInput = ({
   return (
     <>
       {kind === "line" ? <input type="text" {...props} /> : <textarea rows={4} {...props} />}
-      <CharCount label={name} count={count} max={max} multiline={kind === "multiline"} describe />
+      <CharCount label={name} count={count} max={max} multiline={kind === "multiline"} />
     </>
   );
 };

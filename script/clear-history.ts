@@ -78,6 +78,7 @@ export const PROTECTED_TABLES = [
   "v2_character_publish",
   "v2_character_voice",
   "v2_character_keep",
+  "v2_character_preference",
   "v2_character_document",
   "v2_character_document_chunk",
   "v2_lore_entry",

@@ -10,6 +10,8 @@ import {
 } from "@v2/db";
 import { z } from "zod";
 
+import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
+
 import { startTurn } from "./engine";
 import { LOCAL_USER_ID } from "./identity";
 import { getPlatform } from "./platform";
@@ -86,7 +88,7 @@ const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("rewrite"),
     conversationId: z.string().min(1).max(120),
     turn: z.number().int().min(0),
-    content: z.string().min(1).max(8000),
+    content: z.string().min(1).max(MAX_MESSAGE_LENGTH),
   }),
   z.object({
     action: z.literal("regenerate"),
