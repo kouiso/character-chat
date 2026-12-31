@@ -166,6 +166,9 @@ const versionLookSchema = storedCharacterContentSchema.pick({
 const versionLook = (raw: string | null): LookFields | undefined =>
   raw ? versionLookSchema.parse(JSON.parse(raw)) : undefined;
 
+const composeLook = (look: LookFields | undefined, appearance: string | undefined): string =>
+  look ? composeVisualPrompt(look, appearance) : "";
+
 const toCharacterVisual = (row: CharacterVisualRow | null): CharacterVisual => {
   const {
     visual_prompt = null,
@@ -177,10 +180,9 @@ const toCharacterVisual = (row: CharacterVisualRow | null): CharacterVisual => {
   } = row ?? {};
   const imageMeta = parseImageMeta(image_meta);
   const editedLook = versionLook(version_content);
-  const composed = editedLook ? composeVisualPrompt(editedLook, imageMeta?.appearance) : "";
   return {
     editedLook,
-    visualPrompt: composed || visual_prompt,
+    visualPrompt: composeLook(editedLook, imageMeta?.appearance) || visual_prompt,
     imageMeta,
     loraModel: lora_model,
     loraWeight: lora_weight,
@@ -246,6 +248,15 @@ const resolveLoraGate = (
   };
 };
 
+const importedAppearance = ({ imageMeta, editedLook }: CharacterVisual): string | undefined =>
+  imageMeta?.appearance && editedLook
+    ? withoutEditedLook(imageMeta.appearance, editedLook)
+    : imageMeta?.appearance;
+
+// LoRA の指示は見た目の欄を使わんので、取り込んだ服もそのまま。
+const importedOutfit = (visual: CharacterVisual, lora: boolean): string | undefined =>
+  !lora && visual.editedLook?.lookOutfit ? undefined : visual.imageMeta?.outfit;
+
 // 身元ブロック（anchor or LoRA trigger）の解決。身元タグが 1 つも無いまま生成すると
 // 「プロフと別人の匿名女性」が返るので、出所が全経路空なら null を返して呼び出し側の
 // 422 ゲートへ乗せる（LoRA trigger も出所の 1 つ）。
@@ -253,13 +264,8 @@ const resolvePromptAnchor = (
   visual: CharacterVisual,
   phase: ImagePhase,
 ): { anchor: string; lora: ReturnType<typeof resolveLoraGate> } | null => {
-  const meta = visual.imageMeta;
   const lora = resolveLoraGate(visual);
-  const appearance =
-    meta?.appearance && visual.editedLook
-      ? withoutEditedLook(meta.appearance, visual.editedLook)
-      : meta?.appearance;
-  const anchorSource = [appearance, visual.visualPrompt]
+  const anchorSource = [importedAppearance(visual), visual.visualPrompt]
     .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
     .join(", ");
   if (!lora && !hasUsableIdentityAnchor(anchorSource)) return null;
@@ -387,8 +393,7 @@ export const buildImagePrompt = (
       subjectTagsForPhase(effectivePhase),
       guardrail.positiveHint,
       meta?.artStyle,
-      // LoRA の指示は見た目の欄を使わんので、取り込んだ服もそのまま
-      !lora && visual.editedLook?.lookOutfit ? "" : meta?.outfit,
+      importedOutfit(visual, lora !== null),
       sceneTags,
       phaseExpressionForPhase(effectivePhase, turn),
       QUALITY_TAIL,

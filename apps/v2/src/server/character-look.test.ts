@@ -204,7 +204,11 @@ describe("編集した項目は、取り込んだ値（image_meta）より欄を
       .bind(JSON.stringify({ ...meta, artStyle: "anime" }), created.id)
       .run();
     const visual = await readCharacterVisual(local.d1, created.id);
-    return { id: created.id, visual, prompt: buildImagePrompt(visual, [], "conversation", 1).prompt };
+    return {
+      id: created.id,
+      visual,
+      prompt: buildImagePrompt(visual, [], "conversation", 1).prompt,
+    };
   };
 
   it.each([

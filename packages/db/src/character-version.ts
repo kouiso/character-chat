@@ -142,7 +142,10 @@ export const characterContentHash = async (content: CharacterContent): Promise<s
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-export type LookFields = Pick<CharacterContent, "lookHair" | "lookEyes" | "lookBody" | "lookOutfit">;
+export type LookFields = Pick<
+  CharacterContent,
+  "lookHair" | "lookEyes" | "lookBody" | "lookOutfit"
+>;
 
 // 肌色と体型は英語の SD タグが要る（REVIEW.md IMG-3）。v1 の functions/api/lib/route-context.ts の
 // 表を元に語を足した。あちらはサーバ全体を抱える module なので、読み込まずにここで持つ。
@@ -313,9 +316,7 @@ export const withoutEditedLook = (appearance: string, look: LookFields): string 
     {
       edited: BUILD_MENTIONED(lookBody),
       mentions: (text: string) =>
-        scanWords(BODY_WORDS, text).mentioned ||
-        BODY_MENTION.test(text) ||
-        BUILD_PHRASE.test(text),
+        scanWords(BODY_WORDS, text).mentioned || BODY_MENTION.test(text) || BUILD_PHRASE.test(text),
     },
     { edited: Boolean(look.lookOutfit), mentions: (text: string) => OUTFIT_PHRASE.test(text) },
   ];
