@@ -43,6 +43,8 @@ const historySchema = z.object({
   storedTurn: storedTurnSchema.nullable().optional(),
   hasMore: z.boolean().optional(),
   nextBeforeTurn: z.number().int().positive().nullable().optional(),
+  // 「ここから戻る」で戻した位置。
+  rewoundFrom: z.number().int().nullable().optional(),
 });
 const rejectionSchema = z.object({ code: z.string().optional() });
 export type PendingTurn = z.infer<typeof pendingSchema>;
@@ -67,6 +69,9 @@ export class ChatRequestRejectedError extends Error {
     this.name = "ChatRequestRejectedError";
   }
 }
+
+// 会話そのものが無い時は、読み直しても直らないのでホームへ案内する。
+export class ChatConversationMissingError extends ChatRequestRejectedError {}
 
 const isDefinitiveRejection = async (response: Response): Promise<boolean> => {
   if ([400, 404, 422].includes(response.status)) return true;
@@ -278,6 +283,7 @@ export const loadChatHistory = async (
   storedTurn?: StoredTurn | null;
   hasMore: boolean;
   nextBeforeTurn: number | null;
+  rewoundFrom: number | null;
 }> => {
   const historyQuery = normalizeHistoryQuery(requestIdOrQuery);
   const query = writeHistoryQuery({ conversationId, ...historyQuery });
@@ -287,7 +293,8 @@ export const loadChatHistory = async (
   // 会話やキャラが無い・設定が壊れとる時は、何度読んでも同じ。送信と同じく確定的な拒否として返す。
   if (historyQuery.requestId !== undefined && response.status === 409)
     throw new ChatTurnActiveError();
-  if (response.status === 404 || response.status === 422) throw new ChatRequestRejectedError();
+  if (response.status === 404) throw new ChatConversationMissingError();
+  if (response.status === 422) throw new ChatRequestRejectedError();
   if (!response.ok) throw new Error("会話履歴を読み込めませんでした。再試行してください。");
   const history = historySchema.parse(await response.json());
   return {
@@ -303,6 +310,7 @@ export const loadChatHistory = async (
     storedTurn: history.storedTurn,
     hasMore: history.hasMore ?? false,
     nextBeforeTurn: history.nextBeforeTurn ?? null,
+    rewoundFrom: history.rewoundFrom ?? null,
   };
 };
 

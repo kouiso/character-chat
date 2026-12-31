@@ -3,7 +3,7 @@
 // のを防ぐため）。張り替えは 1 batch でやるので途中で2本 active にはならん。
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { invalidateSummariesFromStatement } from "./summary-store";
-import { v2LedgerTable, v2MessageTable } from "./v2-schema";
+import { v2ConversationTable, v2LedgerTable, v2MessageTable } from "./v2-schema";
 import type { V2Db } from "./client";
 
 export type MessageRole = "user" | "assistant";
@@ -79,6 +79,17 @@ export const activateBranch = async (db: V2Db, messageId: string): Promise<"ok" 
   return "ok";
 };
 
+// 戻した位置は会話の行に持つ。画面だけが覚えると、開き直した後に二度と進められない。
+const setRewoundFrom = (db: V2Db, conversationId: string, fromTurn: number | null) =>
+  db
+    .update(v2ConversationTable)
+    .set({ rewoundFrom: fromTurn })
+    .where(eq(v2ConversationTable.id, conversationId));
+
+export const clearRewoundFrom = async (db: V2Db, conversationId: string): Promise<void> => {
+  await setRewoundFrom(db, conversationId, null);
+};
+
 // turn 以降の表示メッセージを全部眠らせる（戻る＝以降を削除）。行は残すので
 // 進む（restoreFromTurn）で最新枝を起こせる。
 export const truncateFromTurn = async (
@@ -97,6 +108,7 @@ export const truncateFromTurn = async (
         ),
       ),
     invalidateSummariesFromStatement(db, conversationId, fromTurn),
+    setRewoundFrom(db, conversationId, fromTurn),
   ]);
 };
 
@@ -139,10 +151,14 @@ export const restoreFromTurn = async (
     }),
   );
   const targets = ids.filter((id): id is string => id !== undefined);
-  if (targets.length === 0) return;
+  if (targets.length === 0) {
+    await clearRewoundFrom(db, conversationId);
+    return;
+  }
   await db.batch([
     db.update(v2MessageTable).set({ active: 1 }).where(inArray(v2MessageTable.id, targets)),
     invalidateSummariesFromStatement(db, conversationId, fromTurn),
+    setRewoundFrom(db, conversationId, null),
   ]);
 };
 

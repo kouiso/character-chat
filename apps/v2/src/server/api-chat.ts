@@ -1,4 +1,10 @@
-import { ConversationAccessError, createDb, describeError, truncateAssistantReply } from "@v2/db";
+import {
+  clearRewoundFrom,
+  ConversationAccessError,
+  createDb,
+  describeError,
+  truncateAssistantReply,
+} from "@v2/db";
 import { ContextBudgetConfigError, contextBudgetFromEnv } from "@v2/engine";
 import { PROMPT_VERSION } from "@v2/prompt";
 import { z } from "zod";
@@ -219,6 +225,17 @@ const dailyLimitResponse = async (
   });
 };
 
+const onNewTurn = async (
+  env: Cloudflare.Env,
+  characterId: string,
+  conversationId: string,
+): Promise<void> => {
+  // 新しい発言が入ったら、戻す前の会話へはもう進めない。再接続（created=false）では呼ばない。
+  await clearRewoundFrom(createDb(env.DB), conversationId);
+  // 話しかけの空き時間は最後の発言から数える。新しい受付の時だけ裏で記録する。
+  void recordProactiveActivity(characterId).catch(() => {});
+};
+
 export const handleChatRequest = async (id: string, request: Request): Promise<Response> => {
   let payload: unknown;
   try {
@@ -265,8 +282,7 @@ export const handleChatRequest = async (id: string, request: Request): Promise<R
     if (receipt.status !== "accepted") {
       return rejectedReceiptResponse(room, receipt);
     }
-    // 話しかけの空き時間は最後の発言から数える。新しい受付の時だけ裏で記録する。
-    if (receipt.created) void recordProactiveActivity(id).catch(() => {});
+    if (receipt.created) await onNewTurn(env, id, parsed.data.conversationId);
     return new Response(toSseStream(storedEvents(room, receipt.requestId, after)), {
       status: 200,
       headers: SSE_HEADERS,

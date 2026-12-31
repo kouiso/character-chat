@@ -729,18 +729,55 @@
   color: var(--color-peach);
 }
 
-.v2-branch-controls[data-embedded="true"] > .v2-branch-close {
-  display: none;
+.v2-talk-action-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-1) var(--space-4);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
 }
 
-.v2-chat .v2-branch-controls[data-embedded="true"] {
+.v2-talk-feedback {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) 0 0 var(--space-1);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+}
+
+.v2-talk-feedback > span {
+  flex: 1;
+}
+
+.v2-talk-feedback button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+}
+
+.v2-talk-feedback button[aria-pressed="true"] {
+  color: var(--color-peach);
+}
+
+.v2-chat .v2-branch-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
+}
+
+.v2-chat .v2-branch-label {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  margin-right: var(--space-1);
 }
 
 .v2-chat .v2-branch-nav {
@@ -772,7 +809,6 @@
 }
 
 .v2-chat .v2-message-actions > button,
-.v2-chat .v2-branch-toggle,
 .v2-chat .v2-branch-controls button {
   min-height: 44px;
   min-width: 44px;
@@ -1286,4 +1322,9 @@
 /* 札の「ホームへ」は印が無いので左右を同じにする */
 .v2-scene a.v2-surface-btn {
   padding: 0 var(--space-4);
+}
+
+/* 「声を止める」は鳴らしている返事だけ色を変える。 */
+.v2-talk-listen[aria-pressed="true"] {
+  color: var(--color-peach);
 }

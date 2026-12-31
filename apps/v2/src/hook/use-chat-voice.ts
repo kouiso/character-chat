@@ -116,12 +116,24 @@ export const useChatVoice = ({
   // 失敗の札を出す吹き出しの位置（無ければ -1）。失敗した返事が保存済みの吹き出しで見えていれば
   // そこだけに出す。いちばん新しい返事として鳴らした物は、小出しの途中で行の id が無いので、
   // いちばん新しい返事の吹き出しに出す。
-  const failedCardIndex = (replyKeys: Array<string | null>, latestIndex: number): number => {
-    if (state.status !== "failed") return -1;
-    const shown = replyKeys.indexOf(state.failedReplyKey);
+  const indexOfReply = (
+    replyKey: string,
+    replyKeys: Array<string | null>,
+    latestIndex: number,
+  ): number => {
+    const shown = replyKeys.indexOf(replyKey);
     if (shown >= 0) return shown;
-    return state.failedReplyKey === latestReply.current ? latestIndex : -1;
+    return replyKey === latestReply.current ? latestIndex : -1;
   };
+  const failedCardIndex = (replyKeys: Array<string | null>, latestIndex: number): number =>
+    state.status === "failed" ? indexOfReply(state.failedReplyKey, replyKeys, latestIndex) : -1;
+  const isSpeaking = (replyKey: string): boolean =>
+    (state.status === "preparing" || state.status === "playing") && state.replyKey === replyKey;
+  // 声を用意している・鳴らしている返事の位置（無ければ -1）。
+  const speakingIndex = (replyKeys: Array<string | null>, latestIndex: number): number =>
+    state.status === "preparing" || state.status === "playing"
+      ? indexOfReply(state.replyKey, replyKeys, latestIndex)
+      : -1;
 
   return {
     state,
@@ -131,5 +143,7 @@ export const useChatVoice = ({
     retry,
     stop,
     failedCardIndex,
+    speakingIndex,
+    isSpeaking,
   };
 };

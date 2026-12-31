@@ -1,4 +1,5 @@
 // はじまりの受付（板 TalkFirst 3〜5）と、読み込み・待ちの出し分け。chat-view の分岐を増やさんために置く。
+import { ChatConversationMissingError } from "../lib/chat-session";
 import type { PendingTurn } from "../lib/chat-session";
 import { isWaitingPhase, markerText, type TurnPhase } from "../lib/turn-phase";
 
@@ -29,7 +30,10 @@ export const failureViewFor = (
 export const initialLoadPhase = (conversationId: string | undefined): TalkLoadPhase =>
   conversationId ? "loading" : "idle";
 
-export const failedLoadPhase = (): TalkLoadPhase => (navigator.onLine ? "failed" : "offline");
+export const failedLoadPhase = (cause: unknown): TalkLoadPhase => {
+  if (cause instanceof ChatConversationMissingError) return "missing";
+  return navigator.onLine ? "failed" : "offline";
+};
 
 export const isSendBlocked = ({
   text,

@@ -23,12 +23,15 @@ const loadHistory = vi.hoisted(() =>
 );
 const loadTurnState = vi.hoisted(() => vi.fn(async () => ({ exists: true, turn: 1 })));
 
+const clearRewound = vi.hoisted(() => vi.fn(async () => undefined));
+
 vi.mock("./platform", () => ({ getPlatform: async () => platform }));
 vi.mock("./usage-limit", () => ({ checkDailyTurnLimit: usageLimit }));
 vi.mock("./memory-reset", () => ({ deleteMemoryVectors: deleteVectors }));
 vi.mock("@v2/db", async (importOriginal) => ({
   ...(await importOriginal<typeof V2Db>()),
   createDb: () => ({}),
+  clearRewoundFrom: clearRewound,
   truncateAssistantReply: truncate,
 }));
 vi.mock("./engine", async (importOriginal) => ({
@@ -68,6 +71,7 @@ beforeEach(() => {
   roomWake.mockClear();
   truncate.mockReset();
   deleteVectors.mockClear();
+  clearRewound.mockClear();
   loadHistory.mockClear();
   loadHistory.mockResolvedValue({ conversationId: "conv", turn: 1, history: [] });
   loadTurnState.mockClear();
@@ -315,6 +319,20 @@ describe("送信文の上限", () => {
     platform.env = envWith({});
     const response = await post({ text: "あ".repeat(length) });
     expect(response.status).toBe(status);
+  });
+});
+
+describe("戻した位置と次の送信（#311）", () => {
+  it.each([
+    ["新しい受付は戻した位置を消す", { status: "accepted", created: true }, 1],
+    ["再接続は消さない", { status: "accepted", created: false }, 0],
+    ["受け付けられない送信は消さない", { status: "busy", created: false }, 0],
+  ])("%s", async (_name, receipt, calls) => {
+    submit.mockResolvedValue({ requestId: "r1", ...receipt });
+    roomWaitEvents.mockResolvedValue({ events: [], status: "succeeded", hasMore: false });
+    platform.env = envWith({});
+    await post();
+    expect(clearRewound).toHaveBeenCalledTimes(calls);
   });
 });
 

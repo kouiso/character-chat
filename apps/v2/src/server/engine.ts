@@ -455,6 +455,7 @@ export type ConversationHistory = {
   })[];
   hasMore: boolean;
   nextBeforeTurn: number | null;
+  rewoundFrom: number | null;
 };
 
 // GET /api/chat/:id/history と ChatRoom の job.turn の両方がここを読む。履歴と次の番号は
@@ -495,6 +496,7 @@ export const loadHistory = async (input: {
     })),
     hasMore: display.hasMore,
     nextBeforeTurn: display.nextBeforeTurn,
+    rewoundFrom: display.rewoundFrom,
   };
 };
 

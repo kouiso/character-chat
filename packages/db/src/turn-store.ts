@@ -588,6 +588,8 @@ export type DisplayHistoryPage = {
   history: DisplayHistoryRow[];
   hasMore: boolean;
   nextBeforeTurn: number | null;
+  // 「ここから戻る」で戻した位置。戻していなければ null。
+  rewoundFrom: number | null;
 };
 
 export type DisplayHistoryQuery = {
@@ -726,6 +728,11 @@ export const readDisplayHistoryPage = async (
 ): Promise<DisplayHistoryPage> => {
   await assertConversationOwner(db, opts, conversationId);
   const nextTurn = await readDisplayNextTurn(db, conversationId);
+  const [conversation] = await db
+    .select({ rewoundFrom: v2ConversationTable.rewoundFrom })
+    .from(v2ConversationTable)
+    .where(eq(v2ConversationTable.id, conversationId));
+  const rewoundFrom = conversation?.rewoundFrom ?? null;
   if (query.fromTurn !== undefined) {
     const rows = await readDisplayRows(
       db,
@@ -739,6 +746,7 @@ export const readDisplayHistoryPage = async (
     });
     return {
       turn: nextTurn,
+      rewoundFrom,
       history: live,
       hasMore: olderTurns.length > 0,
       nextBeforeTurn: olderTurns.length > 0 ? query.fromTurn : null,
@@ -751,12 +759,13 @@ export const readDisplayHistoryPage = async (
   });
   const pageTurns = liveTurns.slice(0, DISPLAY_HISTORY_PAGE_TURNS);
   if (pageTurns.length === 0) {
-    return { turn: nextTurn, history: [], hasMore: false, nextBeforeTurn: null };
+    return { turn: nextTurn, history: [], hasMore: false, nextBeforeTurn: null, rewoundFrom };
   }
   const rows = await readDisplayRows(db, conversationId, inArray(v2MessageTable.turn, pageTurns));
   const oldestPageTurn = pageTurns.at(-1)!;
   return {
     turn: nextTurn,
+    rewoundFrom,
     history: rows,
     hasMore: liveTurns.length > pageTurns.length,
     nextBeforeTurn: liveTurns.length > pageTurns.length ? oldestPageTurn : null,

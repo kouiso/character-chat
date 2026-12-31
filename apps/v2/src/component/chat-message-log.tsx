@@ -16,6 +16,7 @@ export type ChatMessageLogProps = {
 
 export type ChatMessageLogHandle = {
   suspendFollowLatest: () => void;
+  resumeFollowLatest: () => void;
 };
 
 export const ChatMessageLog = forwardRef<ChatMessageLogHandle, ChatMessageLogProps>(
@@ -41,7 +42,14 @@ export const ChatMessageLog = forwardRef<ChatMessageLogHandle, ChatMessageLogPro
       if (!log || log.scrollHeight <= log.clientHeight) return;
       followLatestRef.current = false;
     }, []);
-    useImperativeHandle(ref, () => ({ suspendFollowLatest }), [suspendFollowLatest]);
+    const resumeFollowLatest = useCallback(() => {
+      followLatestRef.current = true;
+      syncPosition();
+    }, [syncPosition]);
+    useImperativeHandle(ref, () => ({ suspendFollowLatest, resumeFollowLatest }), [
+      suspendFollowLatest,
+      resumeFollowLatest,
+    ]);
 
     useLayoutEffect(syncPosition, [children, syncPosition]);
 

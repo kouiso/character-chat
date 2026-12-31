@@ -119,10 +119,6 @@ const patchedLedger = (fetchMock: ReturnType<typeof stubApi>): unknown =>
 // シートの後ろに見えるトークの文のうち、今の画面にまだ無い物。
 // 持ち主の Task が入れたら、ここから外す。
 const BEHIND_SHEET = [
-  // 返事の版の切り替え（Task 19）
-  "前の返事",
-  "別の返事",
-  "次の返事",
   // 画像の全画面表示（Task 22）
   "霜月 鈴の画像を全画面で見る",
 ];
