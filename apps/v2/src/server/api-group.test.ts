@@ -92,6 +92,24 @@ describe("loadGroupView", () => {
     expect(view?.messages.map((m) => m.speakerName)).toContain("削除された子");
   });
 
+  it("削除した子は顔ぶれに出さず、id を名前にしない", async () => {
+    const { groupId } = await setup(local);
+    await saveGroupMessage(local.db, {
+      groupId,
+      speakerCharacterId: "char-a",
+      content: "またね",
+      now: 2,
+    });
+    const some = await loadGroupView(local.db, groupId, async (id) =>
+      id === "char-b" ? "小娘" : null,
+    );
+    expect(some?.members).toEqual([{ characterId: "char-b", name: "小娘" }]);
+    expect(some?.messages.map((m) => m.speakerName)).toEqual(["削除された子"]);
+    const none = await loadGroupView(local.db, groupId, async () => null);
+    expect(none?.members).toEqual([]);
+    expect(none?.messages).toHaveLength(1);
+  });
+
   it("存在しない場は null", async () => {
     expect(await loadGroupView(local.db, "nope", async () => null)).toBeNull();
   });

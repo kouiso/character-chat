@@ -99,14 +99,13 @@ export const loadGroupView = async (
   if (members.length === 0) return null;
   const names = new Map<string, string>();
   for (const member of members) {
-    names.set(member.characterId, (await loadName(member.characterId)) ?? member.characterId);
+    const name = await loadName(member.characterId);
+    if (name !== null) names.set(member.characterId, name);
   }
   const history = await listGroupHistory(db, groupId);
   return {
-    members: members.map((m) => ({
-      characterId: m.characterId,
-      name: names.get(m.characterId) ?? m.characterId,
-    })),
+    // 削除した子は顔ぶれから外す（WORDING 10'）。内部の id を名前として画面に出さない。
+    members: [...names].map(([characterId, name]) => ({ characterId, name })),
     messages: history.map((row) => ({
       ...row,
       // null はユーザーの発言。居なくなった子の発言をユーザーに化けさせない
