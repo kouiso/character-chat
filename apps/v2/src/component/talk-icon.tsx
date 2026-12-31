@@ -48,6 +48,14 @@ const paths = {
       <path d="M20 5v6h-6" />
     </>
   ),
+  // 失敗の「!」の印（KIT の字数の超過・板 TalkError）。
+  alert: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5v5.5" />
+      <path d="M12 16v.5" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export const TalkIcon = ({ name }: { name: keyof typeof paths }) => (
