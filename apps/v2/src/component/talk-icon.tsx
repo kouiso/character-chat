@@ -4,7 +4,7 @@ const paths = {
   back: <path d="M15 5l-7 7 7 7" />,
   next: <path d="m9 5 7 7-7 7" />,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
-  plus: <path d="M12 4v16M4 12h16" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   close: <path d="m6 6 12 12M6 18 18 6" />,
   send: <path d="M12 20V4m-7 7 7-7 7 7" />,
   more: (
@@ -24,8 +24,8 @@ const paths = {
   phone: <path d="m7 3 3 5-3 3c1 3 3 5 6 6l3-3 5 3-1 4C10 23 1 14 3 4Z" />,
   pin: (
     <>
-      <path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" />
-      <circle cx="12" cy="10" r="2" />
+      <path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z" />
+      <circle cx="12" cy="10.5" r="2.2" />
     </>
   ),
   bookmark: <path d="M6 3h12v18l-6-4-6 4Z" />,
@@ -35,6 +35,7 @@ const paths = {
       <path d="M8 10 12 3c3 0 2 5 2 6h5c3 0 1 7-1 11H8ZM3 10h5v10H3Z" />
     </>
   ),
+  edit: <path d="M4 20l1-4L16 5l3 3L8 19l-4 1zM14 7l3 3" />,
   down: <path d="m6 9 6 6 6-6" />,
   speaker: (
     <>
@@ -46,6 +47,14 @@ const paths = {
     <>
       <path d="M20 11a8 8 0 1 0-2.3 6.3" />
       <path d="M20 5v6h-6" />
+    </>
+  ),
+  // 失敗の「!」の印（KIT の字数の超過・板 TalkError）。
+  alert: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5v5.5" />
+      <path d="M12 16v.5" />
     </>
   ),
 } satisfies Record<string, ReactNode>;

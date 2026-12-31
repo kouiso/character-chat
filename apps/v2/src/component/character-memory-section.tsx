@@ -1,5 +1,9 @@
 import { useId, useState } from "react";
 
+import { CHARACTER_LIMIT } from "../lib/character-limit";
+
+import { CharCount } from "./char-count";
+
 import "./character-memory-section.css";
 
 // 版（character_version.content_json）に入る記憶の方針そのもの。
@@ -28,11 +32,14 @@ export const memoryKindsSummary = (kinds: readonly ("fact" | "preference")[]): s
 export const CharacterMemorySection = ({
   value,
   onChange,
+  defaultOpen = false,
 }: {
+  // 直さんと保存できん値を持つ子は、開いた状態で出す
+  defaultOpen?: boolean;
   value: CharacterMemoryPolicy;
   onChange: (next: CharacterMemoryPolicy) => void;
 }) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const instructionId = useId();
   const toggleKind = (kind: "fact" | "preference") => {
     onChange({
@@ -81,9 +88,14 @@ export const CharacterMemorySection = ({
             <textarea
               id={instructionId}
               rows={3}
-              maxLength={2000}
               value={value.memoryInstruction}
               onChange={(event) => onChange({ ...value, memoryInstruction: event.target.value })}
+            />
+            <CharCount
+              label="何を覚えるか"
+              count={value.memoryInstruction.length}
+              max={CHARACTER_LIMIT.memoryInstruction}
+              multiline
             />
           </div>
           <div role="group" aria-label="覚える種類" className="v2-memory-kinds">
@@ -107,7 +119,7 @@ export const CharacterMemorySection = ({
           <p className="v2-memory-note">
             覚えた事は、会話ごとに見られます。
             <br />
-            トークの「≡」→「記憶」にあります。
+            トークのメニューの「記憶」にあります。
           </p>
         </div>
       )}

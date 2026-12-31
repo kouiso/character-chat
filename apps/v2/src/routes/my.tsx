@@ -8,17 +8,18 @@ import {
   type MyCharacter,
 } from "../component/my-screen";
 import { listCharacters, listSavedConversations } from "../server/characters";
+import { getNotifyEnabled } from "../server/notifications";
 
 const routeApi = getRouteApi("/my");
 
 const MyPage = () => {
-  const { characters, conversations } = routeApi.useLoaderData();
+  const { characters, conversations, notifyEnabled } = routeApi.useLoaderData();
   const lastTalked = lastTalkedMap(conversations);
   const rows: MyCharacter[] = characters.map((character) => ({
     ...character,
     lastTalkedAt: lastTalked.get(character.id) ?? null,
   }));
-  return <MyScreen characters={rows} />;
+  return <MyScreen characters={rows} notifyEnabled={notifyEnabled} />;
 };
 
 const MyPending = () => <MyLoadingState />;
@@ -38,11 +39,13 @@ export const Route = createFileRoute("/my")({
   pendingComponent: MyPending,
   errorComponent: MyError,
   loader: async ({ abortController }) => {
-    const [characters, conversations] = await Promise.all([
+    const [characters, conversations, notifyEnabled] = await Promise.all([
       listCharacters({ signal: abortController.signal }),
       listSavedConversations({ signal: abortController.signal }),
+      // 通知の値が読めなくても、つくった子の一覧は出す
+      getNotifyEnabled({ signal: abortController.signal }).catch(() => undefined),
     ]);
-    return { characters, conversations };
+    return { characters, conversations, notifyEnabled };
   },
   component: MyPage,
 });

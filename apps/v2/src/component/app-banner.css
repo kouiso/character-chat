@@ -58,10 +58,11 @@
 
 .v2-install-notice {
   flex: none;
+  margin-top: var(--space-4);
   min-height: 52px;
   box-sizing: border-box;
   padding: 4px 4px 4px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-install-notice);
   background: var(--gradient-press);
   box-shadow: var(--shadow-press);
   color: var(--color-text);

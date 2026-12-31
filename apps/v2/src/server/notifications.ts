@@ -47,3 +47,11 @@ export const getNotificationSettings = createServerFn({ method: "GET" }).handler
     };
   },
 );
+
+// マイの行は大元の切り替えだけを出すので、子の一覧（DO）まで取りに行かない。
+export const getNotifyEnabled = createServerFn({ method: "GET" }).handler(
+  async (): Promise<boolean> => {
+    const { env } = await getPlatform();
+    return (await readNotificationSettings(env.DB, LOCAL_USER_ID)).enabled;
+  },
+);

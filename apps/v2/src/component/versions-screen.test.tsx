@@ -12,6 +12,7 @@ import { characterContentSchema } from "@v2/db/character-version";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { characterDraftKey } from "../lib/character-draft";
+import { clearOpeningsCache, sharedOpenings } from "../lib/openings";
 import { VersionsScreen, type VersionsRow } from "./versions-screen";
 
 import type { AnyRootRoute } from "@tanstack/react-router";
@@ -51,7 +52,7 @@ const renderWithRouter = async (node: React.ReactNode) => {
     }),
     createRoute({
       getParentRoute: (): AnyRootRoute => root,
-      path: "/characters/$id",
+      path: "/characters/$id/edit",
       component: () => <p>edit</p>,
     }),
     createRoute({
@@ -115,6 +116,7 @@ afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  clearOpeningsCache();
 });
 
 describe("VersionsScreen", () => {
@@ -177,6 +179,29 @@ describe("VersionsScreen", () => {
     expect(screen.getByText("いまの設定です。戻す必要はありません。")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "この設定に戻す" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "新しい会話を始める" })).toBeInTheDocument();
+  });
+
+  it("戻せたら、画面に覚えていた始まり方を捨てて読み直す", async () => {
+    let scene = "図書館の窓ぎわで";
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      // 手で足した始まり方は、鍵の無い答えで返る
+      if (url.endsWith("/openings")) {
+        return Response.json({ openings: [{ scene, relation: "" }] });
+      }
+      if (url.endsWith("/restore")) {
+        scene = "公園の並木道で";
+        return Response.json({ id: "char-1", versionId: V1.id, revision: 6 });
+      }
+      return Response.json({ id: V1.id, version: 1, createdAt: V1.createdAt, content });
+    });
+    const scenes = async () => (await sharedOpenings("char-1")).map((opening) => opening.scene);
+    expect(await scenes()).toEqual(["図書館の窓ぎわで"]);
+    await renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "この設定に戻す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "戻す" }));
+    await waitFor(async () => expect(await scenes()).toEqual(["公園の並木道で"]));
   });
 
   it("戻せなかった時は全面の失敗形になり「もう一度」で同じ戻しをやり直す", async () => {

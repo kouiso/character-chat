@@ -7,12 +7,22 @@ import { CharacterAvatarPicker } from "./character-avatar-picker";
 const album = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock("../lib/avatar-album", () => ({ listAvatarCandidates: album.list }));
 
-const Harness = ({ characterId = "c1" }: { characterId?: string | null }) => {
+const Harness = ({
+  characterId = "c1",
+  hair = "",
+}: {
+  characterId?: string | null;
+  hair?: string;
+}) => {
   const [ref, setRef] = useState<string | null>(null);
   return (
     <>
       <CharacterAvatarPicker
         characterId={characterId ?? undefined}
+        name="案内役"
+        tagline=""
+        look={{ hair, eyes: "", body: "", outfit: "" }}
+        onNeedLook={() => {}}
         savedAvatarRef={null}
         avatarRef={ref}
         onChange={setRef}
@@ -91,6 +101,20 @@ describe("CharacterAvatarPicker", () => {
     expect(screen.getByLabelText("参照")).toHaveTextContent("なし");
   });
 
+  it.each([
+    [422, "未成年を思わせる表現が含まれているため生成できません"],
+    [502, "いまの顔は残っています。"],
+  ])("描き直しが %i の時に出す文", async (status, shown) => {
+    vi.stubGlobal(
+      "fetch",
+      reply(status, { message: "未成年を思わせる表現が含まれているため生成できません" }),
+    );
+    render(<Harness hair="brown" />);
+    openMenu();
+    fireEvent.click(screen.getByRole("button", { name: "描き直す" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(shown));
+  });
+
   it("アルバムの画像を選んでこれにすると、参照が入る", async () => {
     album.list.mockResolvedValue([{ messageId: "m1", imageUrl: "/api/media/m1" }]);
     const fetchMock = reply(200, { avatarRef: "local/b.png" });
@@ -98,7 +122,7 @@ describe("CharacterAvatarPicker", () => {
     render(<Harness />);
     openMenu();
     fireEvent.click(screen.getByRole("button", { name: "アルバムから選ぶ" }));
-    fireEvent.click(await screen.findByRole("button", { name: "この画像を選ぶ" }));
+    fireEvent.click(await screen.findByRole("button", { name: "案内役の画像" }));
     fireEvent.click(screen.getByRole("button", { name: "これにする" }));
     await waitFor(() => expect(screen.getByLabelText("参照")).toHaveTextContent("local/b.png"));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ messageId: "m1" });

@@ -23,7 +23,25 @@ export const TalkSheet = ({
     return () => dialog?.close();
   }, [open]);
   return (
-    <dialog ref={ref} className="v2-talk-sheet" aria-label={title} onCancel={onClose}>
+    <dialog
+      ref={ref}
+      className="v2-talk-sheet"
+      aria-label={title}
+      onCancel={(event) => {
+        // 閉じるかは呼ぶ側が決める。止めないと、確かめを出している間にシートだけ消える。
+        event.preventDefault();
+        onClose();
+      }}
+      onClose={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const dialog = ref.current;
+        // close の知らせは後から届くので、外した後や開き直した後の分は聞き流す
+        if (!open || !dialog?.isConnected || dialog.open) return;
+        // Esc の連打は cancel を止めても閉じる事がある。開き直して呼ぶ側に決めさせる
+        dialog.showModal();
+        onClose();
+      }}
+    >
       <div className="v2-talk-sheet-content">
         <div className="v2-talk-handle" aria-hidden="true" />
         <header>

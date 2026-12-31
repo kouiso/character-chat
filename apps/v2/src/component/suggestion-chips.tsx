@@ -23,6 +23,8 @@ export type SuggestionChipsProps = {
   ) => Promise<string[]>;
   failureText?: string;
   closeLabel?: string;
+  // 候補の並び全体の名前（板の group の名前）。
+  listLabel?: string;
   // 分かれ道が出ている間だけ通常の候補チップを隠すため、親へ占有状態を返す。
   onActiveChange?: (active: boolean) => void;
   // 返事ごとの取得を1回へ限る必要がある物だけ、端末へ結果と閉じた印を残す。
@@ -109,8 +111,12 @@ const visibleItems = (
 const FailedLine = ({ failureText, onRetry }: { failureText: string; onRetry: () => void }) => (
   // 板 TalkError「返事の候補を出せなかった時」。失敗は流れの中の静かな 1 行。
   <div className="v2-suggestions v2-suggestions-failed">
-    <span>{failureText}</span>
+    <span className="v2-suggestions-failed-mark">
+      <TalkIcon name="alert" />
+    </span>
+    <span className="v2-suggestions-failed-text">{failureText}</span>
     <button type="button" onClick={onRetry}>
+      <TalkIcon name="retry" />
       もう一度
     </button>
   </div>
@@ -120,6 +126,7 @@ const OptionButtons = ({
   items,
   disabled,
   closeLabel,
+  listLabel = "返事の候補",
   version,
   onPick,
   onClose,
@@ -127,11 +134,12 @@ const OptionButtons = ({
   items: string[];
   disabled: boolean;
   closeLabel: string;
+  listLabel?: string;
   version: string;
   onPick: (text: string) => void;
   onClose: (version: string) => void;
 }) => (
-  <div className="v2-suggestions">
+  <div className="v2-suggestions" role="group" aria-label={listLabel}>
     {items.map((text, index) => (
       <button
         key={index}
@@ -167,6 +175,7 @@ export const SuggestionChips = ({
   fetchItems = fetchSuggestions,
   failureText = "候補を出せませんでした",
   closeLabel = "候補を閉じる",
+  listLabel,
   onActiveChange,
   persistenceKey,
 }: SuggestionChipsProps) => {
@@ -264,6 +273,7 @@ export const SuggestionChips = ({
       items={visible}
       disabled={disabled}
       closeLabel={closeLabel}
+      listLabel={listLabel}
       version={version}
       onPick={onPick}
       onClose={(closedVersion) => {

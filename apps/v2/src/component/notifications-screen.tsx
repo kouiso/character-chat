@@ -7,9 +7,11 @@ import { Link } from "@tanstack/react-router";
 
 import { subscribeToPush } from "../lib/push";
 import { avatarUrl } from "../lib/avatar-url";
+import { characterInitial } from "../lib/character-name";
 
 import { HowToSheet, needsInstall } from "./app-banner";
 
+import "./screen-state.css";
 import "./notifications-screen.css";
 
 export type NotifySettings = {
@@ -70,6 +72,41 @@ const BackIcon = () => (
     aria-hidden="true"
   >
     <path d="M15 5l-7 7 7 7" />
+  </svg>
+);
+
+const ArrowIcon = () => (
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M5 12h14" />
+    <path d="M13 6l6 6-6 6" />
+  </svg>
+);
+
+const LampIcon = () => (
+  <svg
+    width="24"
+    height="24"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M9 17h6" />
+    <path d="M10 20h4" />
+    <path d="M8.5 14a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2v1h-5v-1c0-.8-.4-1.5-1-2z" />
   </svg>
 );
 
@@ -179,12 +216,16 @@ const GateNote = ({
     return <p className="v2-notify-note">下で選んだものだけが届きます。</p>;
   if (permission === "denied")
     return (
-      <div className="v2-notify-gate">
-        <p className="v2-notify-note">
-          通知が止められています。
-          <br />
-          スマホの設定で許可すると、届きます。
-        </p>
+      <div className="v2-notify-error-card v2-notify-gate">
+        <div className="v2-notify-error-line">
+          <span className="v2-notify-error-icon">
+            <AlertIcon />
+          </span>
+          <p className="v2-notify-error-text">
+            <span>通知が止められています。</span>
+            <span className="v2-notify-gate-sub">スマホの設定で許可すると、届きます。</span>
+          </p>
+        </div>
         <button type="button" className="v2-notify-retry" onClick={onRetry}>
           <RetryIcon />
           <span>もう一度</span>
@@ -193,10 +234,11 @@ const GateNote = ({
     );
   if (permission === "unsupported")
     return (
-      <div className="v2-notify-gate">
-        <p className="v2-notify-note">ホーム画面に追加すると、受け取れます。</p>
-        <button type="button" className="v2-notify-retry" onClick={onHowTo}>
+      <div className="v2-notify-error-card v2-notify-gate">
+        <p className="v2-notify-error-text">ホーム画面に追加すると、受け取れます。</p>
+        <button type="button" className="v2-notify-retry v2-notify-howto" onClick={onHowTo}>
           <span>追加のしかた</span>
+          <ArrowIcon />
         </button>
       </div>
     );
@@ -410,19 +452,25 @@ export const NotificationsScreen = ({
               {failures.hideText && <FailureBlock failure={failures.hideText} />}
               <p className="v2-notify-note">名前とセリフを出さず、1 行だけにします。</p>
             </div>
-            <div className="v2-notify-gap-8" aria-hidden="true" />
-            <p className="v2-notify-caption">ロック画面にはこう出ます</p>
-            <LockPreview hideText={values.hideText} firstName={characters[0]?.name} />
-            <div className="v2-notify-gap-24" aria-hidden="true" />
+            <div className="v2-notify-gap-16" aria-hidden="true" />
+            <div className="v2-notify-example">
+              <p className="v2-notify-caption">ロック画面にはこう出ます</p>
+              <LockPreview hideText={values.hideText} firstName={characters[0]?.name} />
+            </div>
+            <div className="v2-notify-gap-16" aria-hidden="true" />
 
             <section aria-label="話しかけてくる子" className="v2-notify-section">
               <h2 className="v2-notify-section-title">話しかけてくる子</h2>
               {characters.length === 0 ? (
-                <div className="v2-notify-card v2-notify-empty">
+                <div className="v2-notify-empty">
+                  <span className="v2-notify-empty-icon" aria-hidden="true">
+                    <LampIcon />
+                  </span>
                   <p className="v2-notify-empty-title">まだ、話した子はいません</p>
                   <p className="v2-notify-empty-sub">話した子が、ここに並びます。</p>
-                  <Link to="/catalog" className="v2-notify-empty-link">
+                  <Link to="/catalog" className="v2-fill-btn v2-notify-empty-link">
                     出会うへ
+                    <ArrowIcon />
                   </Link>
                 </div>
               ) : (
@@ -434,7 +482,7 @@ export const NotificationsScreen = ({
                           className={`v2-notify-child-face plate-${(index % 4) + 1}`}
                           aria-hidden="true"
                         >
-                          {!child.avatar && child.name.slice(0, 1)}
+                          {!child.avatar && characterInitial(child.name)}
                           {child.avatar && (
                             <img
                               src={avatarUrl(child.id, child.avatar) ?? undefined}
@@ -492,13 +540,12 @@ export const NotificationsLoadingState = () => (
     <div className="v2-notify-skeleton" role="status" aria-label="読み込んでいます">
       <span className="v2-notify-skeleton-card" />
       <div className="v2-notify-skeleton-label-wrap">
-        <span className="v2-notify-skeleton-label" style={{ width: 80 }} />
+        <span className="v2-notify-skeleton-label" style={{ width: 168 }} />
       </div>
-      <span className="v2-notify-skeleton-card" />
-      <span className="v2-notify-skeleton-card" />
       <div className="v2-notify-skeleton-label-wrap is-next">
-        <span className="v2-notify-skeleton-label" style={{ width: 128 }} />
+        <span className="v2-notify-skeleton-label" style={{ width: 72 }} />
       </div>
+      <span className="v2-notify-skeleton-card is-tall" />
       <span className="v2-notify-skeleton-card" />
     </div>
   </div>

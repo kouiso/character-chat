@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { characterInitial } from "../lib/character-name";
 import { jstDateKey } from "../server/jst-date";
 import type { CharacterListItem } from "../server/characters";
 
@@ -154,7 +155,7 @@ const CharRow = ({
       className="v2-my-char-link"
     >
       <span className={`v2-my-char-face plate-${(index % 4) + 1}`} aria-hidden="true">
-        {!character.avatar && character.name.slice(0, 1)}
+        {!character.avatar && characterInitial(character.name)}
         {character.avatar && (
           <img
             src={avatarUrl(character.id, character.avatar) ?? undefined}
@@ -204,6 +205,8 @@ const NavRow = ({
   value?: string;
   to?: "/history" | "/catalog" | "/settings" | "/notifications";
 }) => {
+  // 値は行の中の別の文字なので、読み上げでは今の値だと分かる名前にする
+  const accessibleName = value ? `${label} いまは${value}` : undefined;
   // まだ行き先の画面が無い項目は、見た目だけ揃えて押せないまま置く
   const inner = (
     <>
@@ -222,7 +225,7 @@ const NavRow = ({
     );
   }
   return (
-    <Link to={to} className="v2-my-nav-row">
+    <Link to={to} className="v2-my-nav-row" aria-label={accessibleName}>
       {inner}
     </Link>
   );
@@ -282,7 +285,19 @@ const SortSheet = ({
   </div>
 );
 
-export const MyScreen = ({ characters }: { characters: MyCharacter[] }) => {
+const notifyValue = (enabled: boolean | undefined) => {
+  if (enabled === undefined) return undefined;
+  return enabled ? "オン" : "オフ";
+};
+
+export const MyScreen = ({
+  characters,
+  notifyEnabled,
+}: {
+  characters: MyCharacter[];
+  // 読めていない時は渡さず、行に値を出さない
+  notifyEnabled?: boolean;
+}) => {
   const [sort, setSort] = useState<SortKey>("talked");
   const [expanded, setExpanded] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
@@ -375,7 +390,7 @@ export const MyScreen = ({ characters }: { characters: MyCharacter[] }) => {
           <div className="v2-my-card">
             <NavRow label="AI がおぼえた好み" />
             <NavRow label="設定" to="/settings" />
-            <NavRow label="通知の設定" to="/notifications" />
+            <NavRow label="通知の設定" value={notifyValue(notifyEnabled)} to="/notifications" />
           </div>
         </nav>
 

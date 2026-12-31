@@ -114,7 +114,7 @@ const openMyWithUpdate = async (postMessage: () => void = () => {}) => {
   Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: container });
   await open(
     <>
-      <MyScreen characters={myCharacters} />
+      <MyScreen characters={myCharacters} notifyEnabled />
       <AppTabBar />
       <AppBanner reload={() => {}} />
     </>,

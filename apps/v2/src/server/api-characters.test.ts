@@ -117,6 +117,22 @@ describe("character REST handlers", () => {
     expect(mocks.cleanupUnreferencedAvatarObjects).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [40, 201, 1],
+    [41, 422, 0],
+  ])("名前が %i 文字の作成は %i を返す", async (length, status, calls) => {
+    mocks.createCharacterWithVersion.mockResolvedValue({
+      id: "character-1",
+      revision: 1,
+      versionId: "version-1",
+    });
+    const response = await handleCharactersRequest(
+      jsonRequest("POST", validContent("あ".repeat(length))),
+    );
+    expect(response.status).toBe(status);
+    expect(mocks.createCharacterWithVersion).toHaveBeenCalledTimes(calls);
+  });
+
   it("rejects cross-site and non-JSON mutations", async () => {
     const crossOrigin = new Request("https://example.test/api/characters", {
       method: "POST",
