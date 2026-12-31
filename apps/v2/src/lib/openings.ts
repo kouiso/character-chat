@@ -11,11 +11,12 @@ const unchangedSchema = z.object({ unchanged: z.literal(true) });
 export type Opening = z.infer<typeof openingSchema>;
 
 // openings が null なら、その鍵の生成は失敗した。鍵が null なら、返事が届かず鍵も分からない。
-// pending は送ってから結果を残すまでの印。鍵と答えは消さずに持つ
+// pending は送ってから結果を残すまでの印。handmade は今は手で足した分が正という印。どちらも鍵と答えは消さずに持つ
 const storedSchema = z.object({
   key: z.string().nullable(),
   openings: z.array(openingSchema).nullable(),
   pending: z.boolean().optional(),
+  handmade: z.boolean().optional(),
 });
 type Stored = z.infer<typeof storedSchema>;
 
@@ -71,7 +72,7 @@ const request = async (characterId: string, stored: Stored | null): Promise<Resp
 };
 
 const reuse = (stored: Stored | null): Opening[] => {
-  if (stored?.openings) return stored.openings;
+  if (stored?.openings && !stored.handmade) return stored.openings;
   throw new OpeningsLoadError();
 };
 
@@ -113,7 +114,9 @@ const accept = async (
     throw new OpeningsLoadError();
   }
   // 鍵が無いのは編集で足した始まり方で、残さない。前に作った分は残し、同じ資料へ戻っても作り直さない
-  writeStored(characterId, key ? { key, openings: parsed.data.openings } : saved);
+  // その間に前の分を出すと、手で直す前の場面に戻って見える
+  const kept = saved && { ...saved, handmade: true };
+  writeStored(characterId, key ? { key, openings: parsed.data.openings } : kept);
   if (!key) keptInMemory.add(characterId);
   return parsed.data.openings;
 };
