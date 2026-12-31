@@ -93,7 +93,6 @@ const create = async (content: CharacterContent) => {
     schemaVersion: 1,
     expectedRevision: 0,
     content,
-    tagsText: "",
   };
   localStorage.setItem(characterDraftKey("local"), JSON.stringify(draft));
   stubApi([]);
