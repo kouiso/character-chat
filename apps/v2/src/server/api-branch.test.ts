@@ -143,6 +143,25 @@ describe("POST /api/chat/:id/branch", () => {
     expect(missing.status).toBe(404);
   });
 
+  it("rewrite の本文は 20,000 字まで通り、20,001 字は 422", async () => {
+    mocks.rewriteUserMessage.mockResolvedValue("new-id");
+    const rewrite = (length: number) =>
+      handleBranchAction(
+        "char",
+        post({ action: "rewrite", conversationId: "c", turn: 2, content: "あ".repeat(length) }),
+      );
+    expect((await rewrite(20_000)).status).toBe(200);
+    expect(mocks.rewriteUserMessage).toHaveBeenCalledWith(
+      expect.anything(),
+      "c",
+      2,
+      "あ".repeat(20_000),
+    );
+    mocks.rewriteUserMessage.mockClear();
+    expect((await rewrite(20_001)).status).toBe(422);
+    expect(mocks.rewriteUserMessage).not.toHaveBeenCalled();
+  });
+
   it("regenerate は user 発話が無いターンで 404、startTurn は呼ばれない", async () => {
     mocks.userTextRow.value = null;
     const response = await handleBranchAction(
