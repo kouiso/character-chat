@@ -20,7 +20,9 @@ const COOKIE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const isIos = Capacitor.getPlatform() === "ios";
 
-const screens: Record<LauncherView, { message: string; action: string }> = {
+// 本番の画面へ移る途中（entering）は起動の絵と同じ印だけを見せる。ログイン済みなのに
+// ログインの文やボタンが一瞬見えるのを防ぐため。
+const screens: Record<LauncherView, { message: string; action: string } | undefined> = {
   waiting: {
     message: "ブラウザでログインして「アプリにログインする」を押すと、ここへ戻ってきます。",
     action: "ブラウザを開き直す",
@@ -29,8 +31,9 @@ const screens: Record<LauncherView, { message: string; action: string }> = {
     message: "ログインを受け取れませんでした。もう一度お試しください。",
     action: "ログインする",
   },
-  entering: {
-    message: "開いています…",
+  entering: undefined,
+  stuck: {
+    message: "時間がかかっています。開かない時は、ログインし直してください。",
     action: "ログインし直す",
   },
 };
@@ -69,12 +72,14 @@ const launcher = createLauncher({
   },
   // 戻る操作でこの画面へ戻らんよう、履歴を置き換えて進む。
   enterApp: () => window.location.replace(APP_ORIGIN),
+  after: (ms, task) => void setTimeout(task, ms),
   show: (view) => {
     currentView = view;
-    if (status) status.textContent = screens[view].message;
+    const screen = screens[view];
+    if (status) status.textContent = screen?.message ?? "";
     if (retry) {
-      retry.textContent = screens[view].action;
-      retry.hidden = false;
+      retry.textContent = screen?.action ?? "";
+      retry.hidden = !screen;
     }
   },
 });
@@ -92,4 +97,6 @@ retry?.addEventListener("click", () => {
 // アプリが動いている間に戻ってきた時はこちら、畳まれた後に戻ってきた時は getLaunchUrl で受ける。
 // 同じ戻りが両方から届いても、launcher が一度だけ受け取る。
 void App.addListener("appUrlOpen", ({ url }) => void launcher.receive(url));
+void App.addListener("pause", launcher.movedToBackground);
+void App.addListener("resume", launcher.returnedToForeground);
 void App.getLaunchUrl().then((launch) => launcher.start(launch?.url));

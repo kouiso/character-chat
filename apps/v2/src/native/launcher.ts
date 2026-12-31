@@ -12,9 +12,14 @@ import type { PendingHandoffStore } from "./pending-handoff-store";
 // 依頼は 10 分で捨てる。古い依頼の秘密鍵を持ち続ける理由が無いため。
 const PENDING_LIFETIME_MS = 10 * 60 * 1000;
 
-// entering は本番の画面へ移る途中。Access が印を受け付けずに移れんかった時も、この画面に残って
-// やり直せるよう、ボタンを出したままにする。
-export type LauncherView = "waiting" | "failed" | "entering";
+// 本番の画面へ移り始めてからこの長さが過ぎても残っていたら、移れんかったとみなす。
+// iOS は通信が無い時も知らせずにこの画面へ残るので、やり直せる口を必ず出すため。
+// 移れた時はこの画面ごと無くなるので、ログイン済みの起動をこの長さだけ待たせることは無い。
+const ENTER_LIMIT_MS = 10 * 1000;
+
+// entering は本番の画面へ移る途中。ログイン済みの起動は毎回ここを通るので、ログインの文やボタンは出さん。
+// stuck は移り始めたのにこの画面へ残った時（Access が印を受け付けない・通信が無い）。ここで初めてやり直しを出す。
+export type LauncherView = "waiting" | "failed" | "entering" | "stuck";
 
 export type LauncherDeps = {
   origin: string;
@@ -27,6 +32,7 @@ export type LauncherDeps = {
   closeBrowser: () => Promise<void>;
   setAccessCookie: (token: string, expiresAt: number) => Promise<void>;
   enterApp: () => void;
+  after: (ms: number, task: () => void) => void;
   show: (view: LauncherView) => void;
 };
 
@@ -41,11 +47,18 @@ export const createLauncher = (deps: LauncherDeps) => {
   const handledUrls = new Set<string>();
   // 戻りのイベントが起動の処理より先に届くこともある。入った後の起動の処理で二度移らんようにする。
   let entered = false;
+  // 本番の画面へ移る途中の間だけ持つ。left は、その間にアプリが裏へ回ったか。
+  let entering: { left: boolean } | undefined;
+
+  const show = (view: LauncherView) => {
+    if (view !== "entering") entering = undefined;
+    deps.show(view);
+  };
 
   const serially = <T>(task: () => Promise<T>, fallback: T): Promise<T> => {
     const result = queue.then(task).catch(() => {
       // 保存先や暗号の失敗で、読み込み中のまま止まらんよう、やり直せる画面へ戻す。
-      deps.show("failed");
+      show("failed");
       return fallback;
     });
     queue = result;
@@ -54,8 +67,23 @@ export const createLauncher = (deps: LauncherDeps) => {
 
   const enter = () => {
     entered = true;
-    deps.show("entering");
+    const attempt = { left: false };
+    entering = attempt;
+    show("entering");
     deps.enterApp();
+    deps.after(ENTER_LIMIT_MS, () => {
+      if (entering === attempt) show("stuck");
+    });
+  };
+
+  // Access が印を受け付けんと、本番の画面の代わりに外のブラウザが開いてアプリは裏へ回る。
+  // 戻ってきてもまだ移る途中なら、待たせずにやり直しを出す。ログインの受け渡しから戻った時の
+  // 「表に出た」は、移り始める前に裏へ回った分なので数えん。
+  const movedToBackground = () => {
+    if (entering) entering.left = true;
+  };
+  const returnedToForeground = () => {
+    if (entering?.left) show("stuck");
   };
 
   const freshPending = async () => {
@@ -66,11 +94,11 @@ export const createLauncher = (deps: LauncherDeps) => {
   };
 
   const openPending = async (url: string) => {
-    deps.show("waiting");
+    show("waiting");
     try {
       await deps.openBrowser(url);
     } catch {
-      deps.show("failed");
+      show("failed");
     }
   };
 
@@ -94,7 +122,7 @@ export const createLauncher = (deps: LauncherDeps) => {
     if (!token || !expiresAt || expiresAt - EXPIRY_MARGIN_MS <= deps.now()) {
       // iOS の外のブラウザは自分では閉じんので、失敗の画面が隠れんよう閉じる。
       await deps.closeBrowser().catch(() => undefined);
-      deps.show("failed");
+      show("failed");
       return "failed";
     }
     await deps.setAccessCookie(token, expiresAt);
@@ -111,7 +139,7 @@ export const createLauncher = (deps: LauncherDeps) => {
     // ブラウザでログインしている途中にアプリが作り直された時は、新しい依頼で上書きせず戻りを待つ。
     // 覚えている期限より先に見るのは、やり直しの途中なら前の印は通らんと分かっているため。
     if (await freshPending()) {
-      deps.show("waiting");
+      show("waiting");
       return;
     }
     const expiresAt = deps.readSessionExpiry();
@@ -133,6 +161,8 @@ export const createLauncher = (deps: LauncherDeps) => {
     start: (launchUrl: string | undefined) => serially(() => startNow(launchUrl), undefined),
     begin: () => serially(beginNow, undefined),
     resume: () => serially(resumeNow, undefined),
+    movedToBackground,
+    returnedToForeground,
     receive: (rawUrl: string) => serially<ReceiveResult>(() => receiveNow(rawUrl), "failed"),
   };
 };
