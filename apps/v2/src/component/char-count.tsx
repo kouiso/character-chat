@@ -6,6 +6,9 @@ import "./char-count.css";
 
 const format = (value: number) => value.toLocaleString("ja-JP");
 
+const countClass = (over: boolean, stacked: boolean) =>
+  ["v2-char-count", over && "over", stacked && "stacked"].filter(Boolean).join(" ");
+
 export const CharCount = ({
   label,
   count,
