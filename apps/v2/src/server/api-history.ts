@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { conversationDisplayTitle } from "../lib/conversation-meta";
 import { HISTORY_QUERY_MAX } from "../lib/history-limit";
+import { presentMembers } from "../lib/group-face";
 import { messageLayers, RESPONSE_TAGS } from "../lib/message-layers";
 
 import { crossSiteError } from "./cross-origin";
@@ -87,7 +88,7 @@ const listItems = async (d1: D1Database): Promise<HistoryItem[]> => {
     };
   });
   const rooms = groups.map((row): HistoryItem => {
-    const members = row.memberIds.flatMap((id) => faces.get(id) ?? []);
+    const members = presentMembers(row.memberIds, faces);
     return {
       kind: "group",
       id: row.id,

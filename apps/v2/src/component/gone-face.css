@@ -1,0 +1,15 @@
+.v2-gone-face {
+  background: var(--gradient-surface);
+  color: var(--color-text-sub);
+}
+
+.v2-gone-face svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

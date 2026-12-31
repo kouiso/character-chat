@@ -31,6 +31,7 @@ import {
   type ModelCompareRow,
   type StoppedAfterTurn,
 } from "./memory-bench/report";
+import { fetchOpenRouterPrices } from "./openrouter-price";
 import {
   resolveCharacter,
   runCharacter,
@@ -100,7 +101,7 @@ export type RecallRunOutcome = RecallRunOk | RecallRunFailed;
 
 export type ModelCompareDeps = {
   env: Record<string, string | undefined>;
-  fetchPrices: (apiKey: string) => Promise<PriceTable>;
+  fetchPrices: (env: Record<string, string | undefined>) => Promise<PriceTable>;
   runRecall: (spec: ModelSpec) => Promise<RecallRunOutcome>;
   runScript: (
     ctx: RunContext,
@@ -610,7 +611,7 @@ export const runModelCompare = async (
   for (const key of missing) deps.err(`missing: ${key}`);
   if (missing.length > 0) return { code: 4, report: null };
 
-  const prices = await deps.fetchPrices(deps.env.OPENROUTER_API_KEY ?? "");
+  const prices = await deps.fetchPrices(deps.env);
   const totalUsd = printEstimate(deps, options, prices);
   if (options.dryRun) return { code: 0, report: null };
   if (totalUsd !== null && totalUsd > options.usdCap) {
@@ -724,30 +725,6 @@ const realRecallRunner =
       rmSync(outDir, { recursive: true, force: true });
     }
   };
-
-// OpenRouter の価格表（USD/token）。取れん時は空（見込みは「不明」で進める）。
-const fetchOpenRouterPrices = async (apiKey: string): Promise<PriceTable> => {
-  try {
-    const response = await fetch("https://openrouter.ai/api/v1/models", {
-      headers: { Authorization: `Bearer ${apiKey}` },
-    });
-    if (!response.ok) return {};
-    const json = (await response.json()) as {
-      data?: { id?: string; pricing?: { prompt?: string; completion?: string } }[];
-    };
-    const table: PriceTable = {};
-    for (const entry of json.data ?? []) {
-      if (!entry.id) continue;
-      table[entry.id] = {
-        inputUsd: Number(entry.pricing?.prompt ?? 0),
-        outputUsd: Number(entry.pricing?.completion ?? 0),
-      };
-    }
-    return table;
-  } catch {
-    return {};
-  }
-};
 
 const realDeps = (deadlineMs: number): ModelCompareDeps => ({
   env: process.env,

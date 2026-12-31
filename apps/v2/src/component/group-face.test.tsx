@@ -1,4 +1,5 @@
-// グループの顔の字。メンバーが居ればその子の呼び名、全員削除されていれば題の先頭の字を出す。
+// グループの顔。どの画面でも、残っている最初の子の頭文字を出し、全員削除なら人の図像と
+// 「みんな削除されました」を出す（WORDING 10'）。
 import {
   createMemoryHistory,
   createRootRoute,
@@ -11,46 +12,70 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Route as CreateRoute } from "../routes/create";
 import { Route as GroupsRoute } from "../routes/groups/index";
+import { Route as HomeRoute } from "../routes/index";
+import { HistoryRow } from "./history-row";
 
 import type { AnyRootRoute } from "@tanstack/react-router";
 
-vi.mock("../server/characters", () => ({ listCharacters: vi.fn() }));
-vi.mock("../server/groups", () => ({ listUserGroups: vi.fn() }));
+vi.mock("../server/characters", () => ({
+  listCharacters: vi.fn(),
+  listSavedConversations: vi.fn(),
+}));
+vi.mock("../server/groups", () => ({ listUserGroups: vi.fn(), listSavedGroups: vi.fn() }));
 vi.mock("../server/clips", () => ({ listClips: vi.fn() }));
 vi.mock("../server/stories", () => ({ listStories: vi.fn() }));
 vi.mock("../server/character-editor-identity", () => ({ readCharacterEditorIdentity: vi.fn() }));
 
 const characters = [{ id: "rei", name: "氷室 玲", avatar: null, tags: [] }];
+const group = (id: string, title: string, memberIds: string[]) => ({
+  id,
+  title,
+  memberIds,
+  createdAt: 0,
+  updatedAt: 0,
+  lastMessage: "また来たよ",
+  speakerCharacterId: null,
+});
 const groups = [
-  { id: "gone", title: "放課後の 作戦会議", memberIds: ["deleted"], createdAt: 0 },
-  { id: "alive", title: "夜更かし の会", memberIds: ["rei"], createdAt: 0 },
+  group("gone", "放課後の 作戦会議", ["deleted"]),
+  group("alive", "夜更かし の会", ["rei"]),
+  group("first-gone", "朝の 集まり", ["deleted", "rei"]),
 ];
 
+const listLink = (title: string) => `グループ ${title} を開く`;
 const screens = [
   {
     screen: "グループの一覧",
     path: "/groups/",
     component: GroupsRoute.options.component,
     data: { characters, groups },
+    label: listLink,
+    goneLabel: listLink("放課後の 作戦会議"),
+    face: ".v2-make-face",
   },
   {
     screen: "つくる",
     path: "/create",
     component: CreateRoute.options.component,
     data: { ownerUserId: "owner", characters, stories: [], clips: [], groups },
+    label: listLink,
+    goneLabel: listLink("放課後の 作戦会議"),
+    face: ".v2-make-face",
+  },
+  {
+    screen: "ホーム",
+    path: "/",
+    component: HomeRoute.options.component,
+    data: { characters, conversations: [], groups },
+    label: (title: string) => `${title}との会話をつづきから話す`,
+    goneLabel: "みんな削除されました「放課後の 作戦会議」を読み返す",
+    face: ".v2-home-continuation-face",
   },
 ];
 
-const faceOf = async (title: string) => {
-  const link = await screen.findByRole("link", { name: `グループ ${title} を開く` });
-  return link.querySelector(".v2-make-face");
-};
-
-describe("グループの顔の字", () => {
-  afterEach(cleanup);
-
-  it.each(screens)("$screen", async ({ path, component, data }) => {
-    const root = createRootRoute();
+const mount = (path: string, component: React.ComponentType) => {
+  const root = createRootRoute();
+  return (data: object) => {
     const route = createRoute({
       getParentRoute: (): AnyRootRoute => root,
       path,
@@ -62,8 +87,62 @@ describe("グループの顔の字", () => {
       history: createMemoryHistory({ initialEntries: [path] }),
     });
     render(<RouterProvider router={router} />);
+  };
+};
 
-    expect(await faceOf("放課後の 作戦会議")).toHaveTextContent(/^放$/);
-    expect(await faceOf("夜更かし の会")).toHaveTextContent(/^玲$/);
+const expectGone = (link: HTMLElement, face: string) => {
+  const circle = link.querySelector(face);
+  expect(circle).toHaveClass("v2-gone-face");
+  expect(circle?.querySelector("svg")).not.toBeNull();
+  expect(circle).toHaveTextContent(/^$/);
+  expect(link).toHaveTextContent("みんな削除されました");
+  expect(link).toHaveAttribute("href", "/groups/gone");
+};
+
+describe("グループの顔", () => {
+  afterEach(cleanup);
+
+  // 「つくる」はグループを先頭の 2 件だけ出すので、全員削除の 1 件ともう 1 件ずつ描く
+  const cases = screens.flatMap((target) =>
+    groups.slice(1).map((other) => ({ ...target, other, title: other.title })),
+  );
+
+  it.each(cases)(
+    "$screen: $title",
+    async ({ path, component, data, label, goneLabel, face, other }) => {
+      mount(path, component as React.ComponentType)({ ...data, groups: [groups[0], other] });
+      const linkOf = (name: string) => screen.findByRole("link", { name });
+
+      expectGone(await linkOf(goneLabel), face);
+      const link = await linkOf(label(other.title));
+      expect(link.querySelector(face)).toHaveTextContent(/^玲$/);
+      expect(link).not.toHaveTextContent("みんな削除されました");
+    },
+  );
+
+  it("履歴", async () => {
+    mount("/history", () => (
+      <HistoryRow
+        item={{
+          kind: "group",
+          id: "gone",
+          characterId: null,
+          faces: [],
+          names: "",
+          title: "放課後の 作戦会議",
+          storedTitle: "放課後の 作戦会議",
+          updatedAt: 0,
+          lastMessage: null,
+        }}
+        when="0:00"
+        onMenu={() => {}}
+      />
+    ))({});
+    expectGone(
+      await screen.findByRole("link", {
+        name: "みんな削除されました「放課後の 作戦会議」を読み返す",
+      }),
+      ".v2-history-face",
+    );
   });
 });
