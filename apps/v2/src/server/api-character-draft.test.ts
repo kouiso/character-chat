@@ -489,6 +489,10 @@ describe("POST /api/characters/draft の直しと少しずつの返し", () => {
     "カロリー",
     "十歳年上",
     "しようじゃないか",
+    // 欄の頭と尻の擬態語。欄の区切りを引用符のまま見ると誤る
+    "とろりとした目で見つめる",
+    "蜜がどろり",
+    "のろり",
   ])("1 字ずつ流しても断らない: %s", async (phrase) => {
     const { json, got } = await readAll(phrase);
     expect(got.at(-1)?.type).toBe("done");

@@ -37,14 +37,16 @@ const decode = (raw: string): Decoded => {
     if (!read) break;
     const { char, next } = read;
     const escaped = raw.charAt(at) === "\\";
-    chars.push(char);
-    ends.push(next);
     at = next;
     // 最初の { より前は前置きで、引用符の対を数えない
     started ||= char === "{";
+    const quote = started && !escaped && char === '"';
+    // 欄の区切りの引用符は画面に出ない。返った下書きの確認（欄を改行でつなぐ）と同じに見る
+    chars.push(quote ? "\n" : char);
+    ends.push(next);
     if (!started || escaped) continue;
-    if (char === '"') inString = !inString;
-    if (char === '"' || (!inString && "{}[],:".includes(char))) settled = chars.length;
+    if (quote) inString = !inString;
+    if (quote || (!inString && "{}[],:".includes(char))) settled = chars.length;
   }
   return { text: chars.join(""), ends, settled };
 };
