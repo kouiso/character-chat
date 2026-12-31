@@ -14,6 +14,7 @@ import {
   CharacterRequestError,
   requestCharacter,
 } from "../lib/character-editor";
+import { forgetOpenings } from "../lib/openings";
 
 import "./versions-screen.css";
 
@@ -656,6 +657,8 @@ const useRestore = ({
   };
 
   const finishRestore = async (saved: z.infer<typeof restoredSchema>) => {
+    // 手で設定した始まり方は画面が覚えているので、捨てないと前の版の場面が残る
+    forgetOpenings(character.id);
     setServerPointer({ revision: saved.revision, currentVersionId: saved.versionId });
     clearDraft();
     // 失敗 → もう一度 → 成功、で失敗形が残らんよう成功側でも戻す。

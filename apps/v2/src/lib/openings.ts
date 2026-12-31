@@ -93,6 +93,7 @@ const refused = (
 
 const accept = async (
   characterId: string,
+  saved: Stored | null,
   stored: Stored | null,
   response: Response,
 ): Promise<Opening[]> => {
@@ -111,8 +112,8 @@ const accept = async (
     if (key) writeStored(characterId, { key, openings: null });
     throw new OpeningsLoadError();
   }
-  // 鍵が無いのは編集で足した始まり方。model を呼ばない物なので残さない
-  writeStored(characterId, key ? { key, openings: parsed.data.openings } : null);
+  // 鍵が無いのは編集で足した始まり方で、残さない。前に作った分は残し、同じ資料へ戻っても作り直さない
+  writeStored(characterId, key ? { key, openings: parsed.data.openings } : saved);
   if (!key) keptInMemory.add(characterId);
   return parsed.data.openings;
 };
@@ -138,7 +139,7 @@ const load = async (characterId: string, retry: boolean): Promise<Opening[]> => 
     return reuse(stored);
   }
   return response.ok
-    ? accept(characterId, stored, response)
+    ? accept(characterId, saved, stored, response)
     : refused(characterId, saved, stored, response);
 };
 

@@ -9,6 +9,7 @@ import { clearOpeningsCache, forgetOpenings, sharedOpenings, StartSheet } from "
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   background: "夜勤明けの朝に駅前で会う",
+  openingScenes: new Array<string>(),
 }));
 
 vi.mock("../server/platform", () => ({
@@ -40,6 +41,7 @@ vi.mock("@v2/db", async (importOriginal) => ({
       background: mocks.background,
       worldSetting: "",
       userRelationship: "",
+      openingScenes: mocks.openingScenes,
     },
   }),
 }));
@@ -52,6 +54,7 @@ let drop = false;
 beforeEach(() => {
   drop = false;
   mocks.background = "夜勤明けの朝に駅前で会う";
+  mocks.openingScenes = [];
   mocks.invoke.mockReset().mockResolvedValue({ content: made });
   vi.stubGlobal(
     "fetch",
@@ -93,6 +96,17 @@ describe("始まり方の使い回し", () => {
     reload();
     await scenes();
     expect(mocks.invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it("手で足した始まり方を挟んで同じ資料へ戻っても、model は 1 回", async () => {
+    await scenes();
+    reload();
+    mocks.openingScenes = ["図書館の窓ぎわで"];
+    expect(await scenes()).toEqual(["図書館の窓ぎわで"]);
+    reload();
+    mocks.openingScenes = [];
+    expect(await scenes()).toEqual(["雨の駅前で"]);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
   });
 
   it("2 つのタブで同時に開いても 1 回", async () => {
