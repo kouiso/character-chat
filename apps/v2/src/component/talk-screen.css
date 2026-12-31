@@ -678,8 +678,8 @@
 }
 .v2-talk-scene-pill .v2-ledger-toggle svg {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
   stroke-width: 1.75;
   color: var(--color-text-sub);
 }
@@ -982,6 +982,8 @@
 }
 
 .v2-scene {
+  /* 一覧の見出しの列。読み込み中の骨組みもそろえる */
+  --scene-label-width: 56px;
   display: flex;
   flex-direction: column;
   font-size: var(--text-body-size);
@@ -1039,7 +1041,7 @@
 /* シート共通の button の指定に負けるので、場面の中の行ボタンは字間を当て直す */
 .v2-talk-sheet .v2-scene .v2-surface-btn,
 .v2-talk-sheet .v2-scene .v2-scene-add {
-  gap: 6px;
+  gap: var(--space-icon-label);
   letter-spacing: var(--text-tracking-strong);
 }
 
@@ -1065,7 +1067,7 @@
 
 .v2-scene-row dt {
   flex: none;
-  width: 56px;
+  width: var(--scene-label-width);
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
 }
@@ -1142,9 +1144,11 @@
   padding: 0 var(--space-1);
 }
 
-/* 見出しの棒は、一覧の見出しと同じ 56px の列に置く */
-.v2-scene-loading > * > :first-child {
-  margin-right: calc(56px - 40px);
+/* 見出しの棒は、一覧の見出しと同じ幅の列に置く */
+.v2-scene-loading-label {
+  display: flex;
+  flex: none;
+  width: var(--scene-label-width);
 }
 
 .v2-scene-blank {
@@ -1279,8 +1283,8 @@
 }
 
 .v2-talk-sheet .v2-scene-add svg {
-  width: 18px;
-  height: 18px;
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
   stroke-width: 2;
   color: var(--color-text-sub);
 }
@@ -1332,10 +1336,6 @@
 
 .v2-scene-count.over .v2-scene-count-num {
   color: var(--color-danger);
-}
-
-.v2-scene .v2-scene-count svg {
-  stroke-width: 2;
 }
 
 .v2-scene .v2-scene-count-num svg {

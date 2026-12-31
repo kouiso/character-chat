@@ -17,7 +17,7 @@ const Row = ({ label, children }: { label: string; children: ReactNode }) => (
 const Pairs = ({ record }: { record: Record<string, string> }) => {
   const entries = Object.entries(record);
   if (entries.length === 0) return none;
-  // 板は 2 件までは 1 行に並べ、それより多い時は積む
+  // 2 件までは 1 行、3 件からは積む。板の例（2・3・5 件）からの推定
   const className = entries.length > 2 ? "v2-scene-pair v2-scene-pair-stacked" : "v2-scene-pair";
   return entries.map(([what, detail]) => (
     <span key={what} className={className}>

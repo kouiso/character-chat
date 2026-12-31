@@ -1,8 +1,7 @@
 // 「いまの場面」の中で、中身の代わりや下に出す札（板 Scene・SceneEdit）。
 import type { ReactNode } from "react";
 
-import { AlertIcon } from "./screen-state";
-import { TalkIcon } from "./talk-icon";
+import { AlertIcon, LampIcon } from "./screen-state";
 import "./talk-load-state.css";
 
 export const LedgerAlert = ({
@@ -36,7 +35,7 @@ export const LedgerAlert = ({
 export const LedgerBlank = ({ title, lines }: { title: string; lines: readonly string[] }) => (
   <div className="v2-scene-blank">
     <span className="v2-scene-blank-icon">
-      <TalkIcon name="lamp" />
+      <LampIcon />
     </span>
     <p className="v2-scene-blank-title">{title}</p>
     <p>
