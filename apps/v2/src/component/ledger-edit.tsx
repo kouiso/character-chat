@@ -141,6 +141,7 @@ const EventField = ({
       <textarea
         ref={ref}
         rows={1}
+        className={value.length > ONE_LINE_LENGTH ? "long" : undefined}
         aria-label={name}
         aria-invalid={over || undefined}
         placeholder="なにがあったか"
@@ -166,7 +167,10 @@ const EventField = ({
             role="img"
             aria-label={`${count} 文字。上限は ${max} 文字${over ? "。超えています" : ""}`}
           >
-            {count} / {max}
+            {over && <AlertIcon />}
+            <span>
+              {count} / {max}
+            </span>
           </span>
         </div>
       )}
