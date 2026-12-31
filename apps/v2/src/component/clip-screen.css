@@ -10,6 +10,16 @@
   gap: 24px;
 }
 
+/* まとまりの間は板の状態ごとに違う。できあがりは 12、つくっている間・止めた時は上の 16 のまま */
+.v2-clip-body.done {
+  gap: var(--space-3);
+}
+
+/* 空の時は本文の上が 56（板 Clips）。共有の .v2-make-empty が持つ 24 との差をここで足す */
+.v2-clip-body.empty {
+  padding-top: var(--space-8);
+}
+
 .v2-clip-lead {
   margin: 0;
   color: var(--color-text-sub);
@@ -138,7 +148,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .v2-clip-image {
@@ -172,13 +182,13 @@
   position: absolute;
   inset: 0;
   border-radius: var(--radius-control);
-  box-shadow: inset 0 0 0 2px var(--color-peach);
+  box-shadow: var(--edge-clip-ring);
 }
 
 .v2-clip-image-check {
   position: absolute;
-  right: 6px;
-  top: 6px;
+  right: var(--space-clip-check);
+  top: var(--space-clip-check);
   width: 28px;
   height: 28px;
   border-radius: var(--radius-pill);
@@ -191,7 +201,7 @@
 }
 
 .v2-clip-image-day {
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
@@ -200,7 +210,7 @@
 .v2-clip-none {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .v2-clip-none p {
@@ -210,10 +220,10 @@
 
 /* 6.22 入力欄 */
 .v2-clip-input {
-  height: 48px;
+  height: var(--height-input);
   margin: 0;
   box-sizing: border-box;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   outline: none;
   border-radius: var(--radius-control);
   background: var(--color-well);
@@ -221,7 +231,7 @@
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-body-size);
-  line-height: 24px;
+  line-height: var(--text-input-line);
   font-weight: 500;
   letter-spacing: var(--text-tracking);
 }
@@ -262,22 +272,22 @@
 }
 
 .v2-clip-subject-row {
-  height: 64px;
+  height: var(--height-row);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .v2-clip-progress-block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .v2-clip-progress-card {
   display: flex;
   flex-direction: column;
-  padding: 4px 4px 16px 16px;
+  padding: var(--space-1) var(--space-1) var(--space-4) var(--space-4);
   border-radius: var(--radius-card);
   background: var(--gradient-surface);
   box-shadow: var(--shadow-surface);
@@ -287,7 +297,7 @@
 .v2-clip-stopped {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--color-text);
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
@@ -304,7 +314,7 @@
 .v2-clip-close {
   flex: none;
   height: var(--height-touch);
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   border: 0;
   background: transparent;
   color: var(--color-text);
@@ -318,12 +328,18 @@
 }
 
 .v2-clip-close {
+  padding: 0 var(--space-1) 0 var(--space-3);
   font-weight: 500;
   letter-spacing: var(--text-tracking);
 }
 
+/* 「一覧へ」の面のボタンは左右とも 20（板 ClipCreate）。共有の面のボタンは左が 16 */
+.v2-clip-body .v2-clip-to-list {
+  padding: 0 var(--space-5);
+}
+
 .v2-clip-stopped {
-  padding: 12px 4px 12px 16px;
+  padding: var(--space-3) var(--space-1) var(--space-3) var(--space-4);
   border-radius: var(--radius-card);
   background: var(--gradient-surface);
   box-shadow: var(--shadow-surface);
@@ -334,14 +350,14 @@
 }
 
 .v2-clip-progress-note {
-  padding: 8px 12px 0 0;
+  padding: var(--space-2) var(--space-3) 0 0;
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
 }
 
 .v2-clip-progress {
-  margin-right: 12px;
+  margin-right: var(--space-3);
   height: 4px;
   border-radius: var(--radius-pill);
   background: var(--color-well);
@@ -366,15 +382,15 @@
 .v2-clip-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .v2-clip-quiet {
   flex: none;
-  height: 56px;
+  height: var(--height-fill-button);
   margin: 0;
   border: 0;
-  padding: 0 20px 0 4px;
+  padding: 0 var(--space-5) 0 var(--space-1);
   background: transparent;
   color: var(--color-text);
   font: inherit;
@@ -391,7 +407,12 @@
 
 /* 一覧（板 Clips）。1 本ずつ大きく、間は 24 */
 .v2-clip-body.list {
-  gap: 24px;
+  gap: var(--space-6);
+}
+
+/* 最初の 1 本をつくっている間だけは 16（板 Clips） */
+.v2-clip-body.list.first {
+  gap: var(--space-4);
 }
 
 .v2-clip-feed {
@@ -400,11 +421,11 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--space-6);
 }
 
 .v2-clip-empty-go {
-  padding: 0 28px;
+  padding: 0 var(--space-clip-empty-go);
 }
 
 /* 再生面。位置の棒は見るだけ（板 Clips） */
@@ -424,8 +445,8 @@
 
 .v2-clip-play {
   position: absolute;
-  left: 12px;
-  bottom: 12px;
+  left: var(--space-3);
+  bottom: var(--space-3);
   width: var(--height-fill-button);
   height: var(--height-fill-button);
   padding: 0;
@@ -443,8 +464,8 @@
 .v2-clip-controls {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 0 0;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 0;
 }
 
 .v2-clip-controls button {
@@ -477,7 +498,7 @@
   overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--color-well);
-  box-shadow: inset 0 0 0 1px var(--color-well-border);
+  box-shadow: var(--edge-clip-track);
 }
 
 .v2-clip-track div {
@@ -522,7 +543,7 @@
 .v2-clip-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .v2-clip-skeleton-stage {
@@ -535,7 +556,7 @@
   height: var(--height-row);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .v2-clip-skeleton-face {
@@ -549,13 +570,13 @@
 .v2-clip-skeleton-faces {
   display: flex;
   justify-content: space-between;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
 }
 
 .v2-clip-skeleton-lines {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-clip-skel);
 }
 
 .v2-clip-skeleton-line {
@@ -579,5 +600,8 @@
 
 /* 知らせは下の帯（余白 12 + ボタン 56 + 余白 16）の上に出す */
 body:has(.v2-clip-body.list) .v2-toast {
-  bottom: calc(84px + var(--space-3) + var(--safe-bottom));
+  bottom: calc(
+    var(--space-3) + var(--height-fill-button) + var(--space-4) + var(--space-3) +
+      var(--safe-bottom)
+  );
 }
