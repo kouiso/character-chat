@@ -27,9 +27,7 @@ export const CharCount = ({
   const over = count > max;
   if (!multiline && !over && count <= max * 0.8) return null;
   return (
-    <div
-      className={["v2-char-count", over && "over", stacked && "stacked"].filter(Boolean).join(" ")}
-    >
+    <div className={countClass(over, stacked)}>
       <span className="v2-char-count-text">
         {over && (
           <>

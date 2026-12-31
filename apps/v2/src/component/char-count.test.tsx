@@ -49,7 +49,9 @@ describe("CharCount", () => {
     const style = document.createElement("style");
     style.textContent = readFileSync(path.join(import.meta.dirname, "char-count.css"), "utf8");
     document.head.appendChild(style);
-    onTestFinished(() => style.remove());
+    onTestFinished(() => {
+      style.remove();
+    });
     const { container, rerender } = render(
       <CharCount label="こだわり" count={1001} max={1000} stacked />,
     );
