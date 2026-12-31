@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 
 import { subscribeToPush } from "../lib/push";
 import { avatarUrl } from "../lib/avatar-url";
+import { characterInitial } from "../lib/character-name";
 
 import { HowToSheet, needsInstall } from "./app-banner";
 
@@ -434,7 +435,7 @@ export const NotificationsScreen = ({
                           className={`v2-notify-child-face plate-${(index % 4) + 1}`}
                           aria-hidden="true"
                         >
-                          {!child.avatar && child.name.slice(0, 1)}
+                          {!child.avatar && characterInitial(child.name)}
                           {child.avatar && (
                             <img
                               src={avatarUrl(child.id, child.avatar) ?? undefined}

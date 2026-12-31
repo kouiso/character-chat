@@ -26,13 +26,13 @@ const character = (over: Partial<MyCharacter> = {}): MyCharacter => ({
   ...over,
 });
 
-const renderScreen = async (characters: MyCharacter[]) => {
+const renderScreen = async (characters: MyCharacter[], notifyEnabled?: boolean) => {
   const root = createRootRoute({ component: () => <Outlet /> });
   const children = [
     createRoute({
       getParentRoute: (): AnyRootRoute => root,
       path: "/",
-      component: () => <MyScreen characters={characters} />,
+      component: () => <MyScreen characters={characters} notifyEnabled={notifyEnabled} />,
     }),
     createRoute({
       getParentRoute: (): AnyRootRoute => root,
@@ -110,5 +110,19 @@ describe("MyScreen の解除", () => {
     const readonly = character({ name: "よその子", canEdit: false });
     await renderScreen([readonly]);
     expect(screen.queryByText("解除")).toBeNull();
+  });
+});
+
+describe("MyScreen の通知の行", () => {
+  afterEach(cleanup);
+
+  it.each([
+    [true, "通知の設定 いまはオン"],
+    [false, "通知の設定 いまはオフ"],
+    // 読めなかった時は値を出さず、行だけ残す
+    [undefined, "通知の設定"],
+  ])("通知が %s の時は「%s」", async (enabled, name) => {
+    await renderScreen([character()], enabled);
+    expect(screen.getByRole("link", { name })).toBeInTheDocument();
   });
 });
