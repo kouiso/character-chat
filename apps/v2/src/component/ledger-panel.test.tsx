@@ -31,7 +31,8 @@ describe("台帳パネル", () => {
 
     expect(await screen.findByText("台所")).toBeInTheDocument();
     expect(screen.getByText("深夜")).toBeInTheDocument();
-    expect(screen.getByText("スマホ:彼のポケット")).toBeInTheDocument();
+    expect(screen.getByText("スマホ")).toBeInTheDocument();
+    expect(screen.getByText("彼のポケット")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/chat/char/ledger?conversationId=conv"),
       expect.anything(),
@@ -47,7 +48,7 @@ describe("台帳パネル", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "いまの場面" }));
 
-    expect(await screen.findByText(/まだ台帳がありません/)).toBeInTheDocument();
+    expect(await screen.findByText("まだ、場面の記録はありません")).toBeInTheDocument();
   });
 
   it("直して保存すると PATCH で最新台帳を送る", async () => {
@@ -63,10 +64,12 @@ describe("台帳パネル", () => {
 
     const locationInput = screen.getByLabelText("場所");
     fireEvent.change(locationInput, { target: { value: "屋上" } });
-    fireEvent.change(screen.getByLabelText(/持ち物/), {
-      target: { value: "スマホ:彼のポケット\n鍵:さくらの鞄" },
+    fireEvent.click(screen.getByRole("button", { name: "持ち物を足す" }));
+    fireEvent.change(screen.getByLabelText("持ち物 2つめ なにを"), { target: { value: "鍵" } });
+    fireEvent.change(screen.getByLabelText("持ち物 2つめ どこに"), {
+      target: { value: "さくらの鞄" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "保存する" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => {
       const patchCall = fetchMock.mock.calls.find(([, init]) => init?.method === "PATCH");
@@ -77,7 +80,7 @@ describe("台帳パネル", () => {
       expect(body.ledger.items).toEqual({ スマホ: "彼のポケット", 鍵: "さくらの鞄" });
       expect(body.ledger.phase).toBe("intimate");
     });
-    expect(await screen.findByText(/ターン3/)).toBeInTheDocument();
+    expect(await screen.findByText(/次の返事から反映されます/)).toBeInTheDocument();
   });
 
   it("conversationId が無ければ会話未開始として扱う（fetch しない）", async () => {
@@ -87,7 +90,7 @@ describe("台帳パネル", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "いまの場面" }));
 
-    expect(await screen.findByText(/まだ台帳がありません/)).toBeInTheDocument();
+    expect(await screen.findByText("まだ、場面の記録はありません")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
