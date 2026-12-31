@@ -3,6 +3,8 @@
 // 会話は character_version_id で版を固定し、後からの編集が過去会話の人格を変えんようにする。
 import { z } from "zod";
 
+import { BODY_TAG } from "../../../functions/api/lib/identity-prompt-builder";
+
 export const CHARACTER_CONTENT_SCHEMA_VERSION = 1;
 
 // API 入力の上限（PBI追記の自社初期上限）。storedCharacterContentSchema 側は旧データの長い
@@ -142,16 +144,67 @@ export const characterContentHash = async (content: CharacterContent): Promise<s
 
 type LookFields = Pick<CharacterContent, "lookHair" | "lookEyes" | "lookBody" | "lookOutfit">;
 
+// 肌色と体型は英語の SD タグが要る（REVIEW.md IMG-3）。語の対応は v1 の
+// functions/api/lib/route-context.ts（normalizeBodyAnchors と extractVisualAnchorsFromNaturalText）と
+// 同じ。あちらはサーバ全体を抱える module なので、読み込まずに写す。
+const SKIN_WORDS: [RegExp, string[]][] = [
+  [/色白|白い肌|pale skin/gi, ["pale skin"]],
+  [/褐色|日焼け|dark skin/gi, ["dark skin", "tanned"]],
+  [/fair skin/gi, ["fair skin"]],
+];
+const BODY_WORDS: [RegExp, string[]][] = [
+  [/スレンダー|細身|華奢|slender|slim/gi, ["slender"]],
+  [/グラマー|むっちり|curvy/gi, ["curvy"]],
+  [/小柄|petite/gi, ["petite"]],
+  [/長身|すらり|tall/gi, ["tall"]],
+  [/引き締ま|athletic/gi, ["athletic"]],
+  [/豊満|voluptuous/gi, ["voluptuous"]],
+  [/巨乳|大きな胸|豊かな胸/g, ["large breasts"]],
+];
+// 対応する語を除いてこれだけが残る区切りは、元の語を残さんでも意味が落ちん。
+const BODY_FILLER = /とした|した|った|体型|体つき|肌|[のでなと\s]/g;
+// 既定値は v1 の見た目の既定（src/lib/character-visual-meta.ts の fair / average）と同じ。
+const DEFAULT_SKIN_TAG = "fair skin";
+const DEFAULT_BODY_TAG = BODY_TAG.average;
+
+const matchedTags = (words: [RegExp, string[]][], text: string): string[] =>
+  words.flatMap(([pattern, tags]) => (text.search(pattern) >= 0 ? tags : []));
+
+// 対応表に無い語を含む区切りは、元の語も残す。
+const hasUnknownWord = (segment: string): boolean =>
+  [...SKIN_WORDS, ...BODY_WORDS]
+    .reduce((rest, [pattern]) => rest.replace(pattern, ""), segment)
+    .replace(BODY_FILLER, "") !== "";
+
+const bodyTags = (lookBody: string): string[] => {
+  const kept = lookBody
+    .split(/[,、，/／・]+/)
+    .map((segment) => segment.trim())
+    .filter((segment) => segment !== "" && hasUnknownWord(segment))
+    .map((segment) => `${segment} body`);
+  const build = matchedTags(BODY_WORDS, lookBody);
+  const skin = matchedTags(SKIN_WORDS, lookBody);
+  return [
+    ...kept,
+    ...(build.length > 0 ? build : [DEFAULT_BODY_TAG]),
+    ...(skin.length > 0 ? skin : [DEFAULT_SKIN_TAG]),
+  ];
+};
+
 // 画像のプロンプトはタグの並びなので、何の値かが残るように英語の名詞を添える。
-export const composeVisualPrompt = (content: LookFields): string =>
-  [
-    content.lookHair && `${content.lookHair} hair`,
-    content.lookEyes && `${content.lookEyes} eyes`,
-    content.lookBody && `${content.lookBody} body`,
-    content.lookOutfit && `wearing ${content.lookOutfit}`,
+// 4 欄がすべて空なら空文字（呼ぶ側は取り込み済みの値を使う）。
+export const composeVisualPrompt = (content: LookFields): string => {
+  const { lookHair, lookEyes, lookBody, lookOutfit } = content;
+  if (!lookHair && !lookEyes && !lookBody && !lookOutfit) return "";
+  return [
+    lookHair && `${lookHair} hair`,
+    lookEyes && `${lookEyes} eyes`,
+    ...bodyTags(lookBody ?? ""),
+    lookOutfit && `wearing ${lookOutfit}`,
   ]
     .filter(Boolean)
     .join(", ");
+};
 
 // 「あなたの設定」は会話履歴の直前に別枠で入るので、食い違う時にキャラ側を勝たせる一文を節の中に持たせる。
 // 「」は judge の extractVoice が語尾として拾うので『』を使う。judge は同じ書式でこの名前を読む。

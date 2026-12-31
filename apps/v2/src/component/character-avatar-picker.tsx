@@ -288,6 +288,12 @@ const SendStatus = ({ sending, error }: { sending: boolean; error: SendError | n
   </>
 );
 
+const SEND_FAILED = "顔を送れませんでした。";
+
+// サーバ側の失敗（5xx）は板の 1 文だけを出す。断られた理由と届かなかった時の文はそのまま出す。
+const sendFailure = (cause: unknown): string =>
+  cause instanceof AvatarRequestError && (cause.status ?? 0) < 500 ? cause.message : SEND_FAILED;
+
 // 顔の「描き直す」。止めた後や画面を離れた後に返った絵は使わない。
 const useAvatarDraw = (
   characterId: string | undefined,
@@ -412,7 +418,7 @@ export const CharacterAvatarPicker = ({
     } catch (cause) {
       if (revocable) URL.revokeObjectURL(url);
       setError({
-        message: cause instanceof AvatarRequestError ? cause.message : "顔を送れませんでした。",
+        message: sendFailure(cause),
         retry: () => void send(task, shown, revocable),
       });
     } finally {

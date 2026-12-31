@@ -1,6 +1,7 @@
 // @vitest-environment node
 // 注記 1: 編集画面でつくった子の見た目が、画像の指示まで届く。
 import {
+  assertAdultOnly,
   createCharacterWithVersion,
   createDb,
   ensureLocalUser,
@@ -8,7 +9,7 @@ import {
   restoreCharacterVersion,
   updateCharacterWithVersion,
 } from "@v2/db";
-import { characterContentSchema } from "@v2/db/character-version";
+import { composeVisualPrompt, characterContentSchema } from "@v2/db/character-version";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
@@ -31,6 +32,22 @@ beforeAll(async () => {
 }, 180_000);
 afterAll(async () => {
   await local?.dispose();
+});
+
+describe("肌色と体型の英語タグ（IMG-3）", () => {
+  it.each([
+    ["表の語", "褐色で小柄", "brown hair, petite, dark skin, tanned"],
+    ["表に無い語", "がっしり", "brown hair, がっしり body, average body, fair skin"],
+    ["空", "", "brown hair, average body, fair skin"],
+  ])("%s でも英語のタグが入り、18歳未満の確認を通る", (_, lookBody, expected) => {
+    const prompt = composeVisualPrompt({ ...content, lookBody });
+    expect(prompt).toBe(expected);
+    expect(() => assertAdultOnly([prompt])).not.toThrow();
+  });
+
+  it("4 欄がすべて空なら何も足さない", () => {
+    expect(composeVisualPrompt({ ...content, lookHair: "" })).toBe("");
+  });
 });
 
 describe("「絵の見た目」", () => {
@@ -76,7 +93,9 @@ describe("「絵の見た目」", () => {
       content: { ...before.content, lookHair: "brown" },
     });
     if (!saved) throw new Error("保存できていない");
-    expect((await readCharacterVisual(local.d1, id)).visualPrompt).toBe("brown hair");
+    expect((await readCharacterVisual(local.d1, id)).visualPrompt).toBe(
+      "brown hair, average body, fair skin",
+    );
 
     if (way === "clear") {
       await updateCharacterWithVersion(db, {
