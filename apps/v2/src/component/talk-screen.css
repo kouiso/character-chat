@@ -431,8 +431,8 @@
   letter-spacing: var(--text-tracking-strong);
 }
 .v2-suggestions.v2-suggestions-failed button svg {
-  width: 18px;
-  height: 18px;
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
 }
 
 .v2-talk-tray {
@@ -763,6 +763,7 @@
 
 .v2-turn-row.user > .v2-talk-bubble-controls {
   order: -1;
+  margin-right: var(--space-1);
 }
 
 .v2-chat .v2-message-actions {
