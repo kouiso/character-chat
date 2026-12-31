@@ -542,7 +542,9 @@ const TalkCounter = ({ count }: { count: number }) => {
     <div className={overLimit ? "v2-talk-counter over" : "v2-talk-counter"}>
       {overLimit && (
         <span className="v2-talk-counter-text">
-          <span aria-hidden="true">!</span>
+          <span className="v2-talk-counter-mark">
+            <TalkIcon name="alert" />
+          </span>
           <span>
             <span>メッセージは {max} 文字までです。</span>
             <span>いま {current} 文字です。</span>
@@ -555,6 +557,7 @@ const TalkCounter = ({ count }: { count: number }) => {
           ? { role: "img", "aria-label": `${current} 文字。上限は ${max} 文字。超えています` }
           : {})}
       >
+        {overLimit && <TalkIcon name="alert" />}
         {current} / {max}
       </span>
     </div>
