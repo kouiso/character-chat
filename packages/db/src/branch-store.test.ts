@@ -232,7 +232,6 @@ describe("戻した位置", () => {
       kind: "fact",
       content: "本文",
       createdAt: Date.now(),
-      updatedAt: Date.now(),
     });
     await local.db
       .insert(v2MemorySourceTable)
