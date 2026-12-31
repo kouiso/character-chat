@@ -1,6 +1,7 @@
 /* 履歴（板 History）。値は design-token.css の変数だけ使う。 */
 .v2-history {
   padding-bottom: var(--safe-bottom);
+  font-variant-numeric: tabular-nums;
 }
 
 .v2-history .v2-back-header h1 {
@@ -22,6 +23,10 @@
   stroke-linejoin: round;
 }
 
+.v2-history .v2-back-header button:first-child svg {
+  stroke-width: var(--icon-stroke-strong);
+}
+
 .v2-history .v2-back-header button:last-child svg,
 .v2-history-more svg {
   width: 22px;
@@ -39,6 +44,11 @@
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-1) var(--space-gutter) 0;
+}
+
+/* 消すボタンがある時は、板は右の詰めを狭くして欄を広く取る */
+.v2-history-search:has(> button) {
+  padding-right: var(--space-2);
 }
 
 .v2-history-search > div {
@@ -90,12 +100,13 @@
 }
 
 .v2-history-search > button {
-  color: var(--color-text);
+  color: var(--color-text-sub);
 }
 
 .v2-history-search > button svg {
   width: 20px;
   height: 20px;
+  stroke-width: var(--icon-stroke-strong);
 }
 
 .v2-history-list {
@@ -157,10 +168,15 @@
 .v2-history-face {
   width: 44px;
   height: 44px;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  letter-spacing: 0;
+  box-shadow: var(--edge-top-press);
 }
 
 .v2-history-face--gone {
-  background: var(--gradient-surface);
+  background: var(--color-face-none);
+  box-shadow: none;
   color: var(--color-text-sub);
 }
 
@@ -182,6 +198,9 @@
   width: 28px;
   height: 28px;
   font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  letter-spacing: 0;
+  box-shadow: var(--edge-top-press);
 }
 
 .v2-history-faces-back {
@@ -192,7 +211,9 @@
 .v2-history-faces-front {
   right: 0;
   bottom: 0;
-  box-shadow: 0 0 0 2px var(--color-ground-mid);
+  box-shadow:
+    var(--edge-top-press),
+    0 0 0 2px var(--color-ground-mid);
 }
 
 .v2-history-face img,
@@ -217,6 +238,11 @@
   min-width: 0;
 }
 
+/* 板は名前と時刻の下端を文字の並びで揃えるので、この行だけ 1px 高くなる（行は 85px） */
+.v2-history-head {
+  align-items: baseline;
+}
+
 .v2-history-name,
 .v2-history-title,
 .v2-history-last {
@@ -238,8 +264,10 @@
   color: var(--color-text-sub);
 }
 
+/* 字間は文字の大きさごとに取り直す。親の 16px で計算した値を引き継ぐと板より広がる */
 .v2-history-title {
   min-width: 0;
+  letter-spacing: var(--text-tracking);
 }
 
 .v2-history-when,
@@ -249,6 +277,7 @@
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
+  letter-spacing: var(--text-tracking);
 }
 
 .v2-history-when {
@@ -276,6 +305,7 @@
   overflow-wrap: anywhere;
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
+  letter-spacing: var(--text-tracking);
 }
 
 .v2-history-hit-text mark {
@@ -287,8 +317,9 @@
 .v2-history-hit-skel {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: var(--space-3);
-  padding: var(--space-4) 0;
+  height: 72px;
   box-shadow: var(--edge-top);
 }
 
@@ -315,16 +346,29 @@
   padding-top: calc(var(--space-8) + var(--space-6));
 }
 
+.v2-history .v2-screen-block h1 {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) 0 0;
+}
+
 .v2-history .v2-screen-block svg {
   width: 24px;
   height: 24px;
 }
 
 .v2-history .v2-fill-btn svg,
-.v2-history .v2-surface-btn svg,
 .v2-history .v2-route-error-icon svg {
   width: 20px;
   height: 20px;
+}
+
+.v2-history .v2-fill-btn svg {
+  stroke-width: var(--icon-stroke-strong);
+}
+
+.v2-history .v2-surface-btn svg {
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
 }
 
 .v2-history-load-failed {
@@ -336,15 +380,19 @@
   margin: 0;
 }
 
+.v2-history-loading {
+  padding-top: var(--space-4);
+}
+
 .v2-history-skel-day {
-  padding: var(--space-2) 0 var(--space-3);
+  padding: var(--space-1) 0 var(--space-3);
 }
 
 .v2-history-skel-row {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) 0;
+  height: 84px;
   box-shadow: var(--edge-top);
 }
 
@@ -363,5 +411,36 @@
 /* 共通のシートの「札の中の行」用の角丸と詰めを、2 行が 1 枚に見える板の形へ戻す */
 .v2-talk-sheet .v2-history-menu > .v2-talk-menu-item {
   gap: var(--space-3);
+  padding: 0 var(--space-4);
   border-radius: 0;
+}
+
+/* ここから下は板 History のシートだけの値。板 TalkMenu などと違うので共通の部品は変えない */
+.v2-talk-sheet .v2-history-menu {
+  margin-bottom: 0;
+}
+
+.v2-talk-sheet .v2-history-menu svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: var(--icon-stroke);
+}
+
+.v2-history .v2-talk-sheet h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.v2-history .v2-talk-sheet .v2-talk-form input,
+.v2-history .v2-talk-form-failure {
+  margin-right: var(--space-1);
+  margin-left: var(--space-1);
+}
+
+.v2-history .v2-talk-sheet .v2-talk-form-save:disabled {
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
 }

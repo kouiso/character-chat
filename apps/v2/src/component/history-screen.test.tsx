@@ -209,6 +209,10 @@ describe("履歴", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(await screen.findByText("名前を保存できませんでした。")).toBeInTheDocument();
     expect(screen.getByText("入れた内容は残っています。")).toBeInTheDocument();
+    // 欄の下の案内は、失敗の札に席を譲る
+    expect(
+      screen.queryByText("空にして保存すると「無題の会話」になります。"),
+    ).not.toBeInTheDocument();
     expect(input).toHaveValue("雨の夜のカフェで");
     expectAddedCopy("名前を保存できなかった時");
     write = { body: {} };
