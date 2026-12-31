@@ -1,11 +1,16 @@
 // 場面台帳の表示・手直しパネル（RIT-118）。
 // 直した値は PATCH /api/chat/:id/ledger で最新台帳行を上書きし、次のターンの指示文へ入る。
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { ledgerSchema, loadLedger, saveLedger, type LedgerData } from "../lib/ledger";
+import { LedgerError, loadLedger, saveLedger, type LedgerData } from "../lib/ledger";
+import { TOAST_MS } from "../lib/toast";
+import { HomeLink, LedgerAlert, LedgerBlank } from "./ledger-card";
+import { fromDraft, toDraft, type LedgerDraft } from "./ledger-draft";
+import { LedgerEdit, type SaveFailure } from "./ledger-edit";
+import { LedgerView } from "./ledger-view";
+import { RetrySurfaceButton, Skel } from "./screen-state";
 import { TalkSheet } from "./talk-sheet";
-
-const PHASES = ["conversation", "intimate", "erotic", "climax", "afterglow"] as const;
+import { UnsavedConfirmSheet } from "./confirm-sheet";
 
 export const formatMap = (map: Record<string, string>): string =>
   Object.entries(map)
@@ -26,153 +31,78 @@ export const parseMapText = (text: string): Record<string, string> =>
       .filter(([key]) => key.length > 0),
   );
 
-const splitList = (text: string): string[] =>
-  text
-    .split(/[、,\n]/)
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
+type Loaded =
+  | { kind: "loading" | "empty" | "failed" | "offline" | "missing" }
+  | { kind: "ready"; ledger: LedgerData };
 
-const describe = (ledger: LedgerData): [string, string][] => [
-  ["段", ledger.phase],
-  ["場所", ledger.location ?? "-"],
-  ["時刻", ledger.time ?? "-"],
-  ["居る人", ledger.present.join("、") || "-"],
-  ["服", formatMap(ledger.clothing).replaceAll("\n", "、") || "-"],
-  ["持ち物", formatMap(ledger.items).replaceAll("\n", "、") || "-"],
-  ["体位", ledger.position ?? "-"],
-  ["直前の行為", ledger.lastEvents.at(-1) ?? "-"],
-];
-
-type LedgerFields = { present: string; clothing: string; items: string; lastEvents: string };
-
-type LedgerFormProps = {
-  draft: LedgerData;
-  fields: LedgerFields;
+type Editing = {
+  draft: LedgerDraft;
+  initial: LedgerDraft;
+  phase: LedgerData["phase"];
   saving: boolean;
-  setDraft: (draft: LedgerData) => void;
-  setField: (key: keyof LedgerFields) => (value: string) => void;
-  onSave: () => void;
-  onCancel: () => void;
+  // none は「直す台帳がもう無い」
+  problem: SaveFailure | "none" | "missing" | null;
 };
 
-const LedgerForm = ({
-  draft,
-  fields,
-  saving,
-  setDraft,
-  setField,
-  onSave,
-  onCancel,
-}: LedgerFormProps) => (
-  <div className="v2-ledger-form">
-    <label>
-      段
-      <select
-        value={draft.phase}
-        onChange={(event) =>
-          setDraft({
-            ...draft,
-            phase: event.target.value as LedgerData["phase"],
-          })
-        }
-      >
-        {PHASES.map((phase) => (
-          <option key={phase} value={phase}>
-            {phase}
-          </option>
-        ))}
-      </select>
-    </label>
-    <label>
-      場所
-      <input
-        value={draft.location ?? ""}
-        onChange={(event) => setDraft({ ...draft, location: event.target.value || null })}
-      />
-    </label>
-    <label>
-      時刻
-      <input
-        value={draft.time ?? ""}
-        onChange={(event) => setDraft({ ...draft, time: event.target.value || null })}
-      />
-    </label>
-    <label>
-      居る人（「、」区切り）
-      <input value={fields.present} onChange={(event) => setField("present")(event.target.value)} />
-    </label>
-    <label>
-      服（1行に「名前:状態」）
-      <textarea
-        value={fields.clothing}
-        onChange={(event) => setField("clothing")(event.target.value)}
-        rows={3}
-      />
-    </label>
-    <label>
-      持ち物（1行に「物:所在」）
-      <textarea
-        value={fields.items}
-        onChange={(event) => setField("items")(event.target.value)}
-        rows={3}
-      />
-    </label>
-    <label>
-      体位
-      <input
-        value={draft.position ?? ""}
-        onChange={(event) => setDraft({ ...draft, position: event.target.value || null })}
-      />
-    </label>
-    <label>
-      出来事（1行1件、新しい順は末尾）
-      <textarea
-        value={fields.lastEvents}
-        onChange={(event) => setField("lastEvents")(event.target.value)}
-        rows={3}
-      />
-    </label>
-    <div className="v2-ledger-actions">
-      <button type="button" onClick={onSave} disabled={saving}>
-        {saving ? "保存中…" : "保存する"}
-      </button>
-      <button type="button" onClick={onCancel} disabled={saving}>
-        やめる
-      </button>
-    </div>
-  </div>
+const isOffline = (error: unknown) => !navigator.onLine || error instanceof TypeError;
+const isMissing = (error: unknown) => error instanceof LedgerError && error.kind === "missing";
+
+const failureOf = (error: unknown): "missing" | "offline" | "failed" => {
+  if (isMissing(error)) return "missing";
+  return isOffline(error) ? "offline" : "failed";
+};
+
+const SKELETON_WIDTHS = [64, 72, 64, 120, 184, 64, 168];
+
+const MissingCard = () => (
+  <LedgerAlert title="この会話が見つかりませんでした。">
+    <HomeLink />
+  </LedgerAlert>
 );
 
-type LedgerBodyProps = {
-  ledger: LedgerData | null | undefined;
-  hasError: boolean;
-  editing: boolean;
-  onStartEdit: () => void;
-  form: ReactNode;
-};
-
-// 読込中・台帳なし・表示・手直しのどれか一つだけを出す。
-const LedgerBody = ({ ledger, hasError, editing, onStartEdit, form }: LedgerBodyProps) => {
-  if (ledger === undefined) return <p>読み込み中…</p>;
-  if (ledger === null) {
-    return hasError ? null : <p>まだ台帳がありません。最初の返信が届くと記録が始まります。</p>;
+// 読み込みの結果ごとの中身（板 Scene の 4〜8）。
+const LoadedBody = ({
+  view,
+  onEdit,
+  onRetry,
+}: {
+  view: Loaded;
+  onEdit: () => void;
+  onRetry: () => void;
+}) => {
+  switch (view.kind) {
+    case "ready":
+      return <LedgerView ledger={view.ledger} onEdit={onEdit} />;
+    case "loading":
+      return (
+        <div role="status" aria-label="読み込んでいます" className="v2-scene-loading">
+          {SKELETON_WIDTHS.map((width, index) => (
+            <div key={index} aria-hidden="true">
+              <Skel width={40} height={12} hi />
+              <Skel width={width} height={12} hi />
+            </div>
+          ))}
+        </div>
+      );
+    case "empty":
+      return (
+        <LedgerBlank
+          title="まだ、場面の記録はありません"
+          lines={["最初の返事が届くと、", "ここに記録が始まります。"]}
+        />
+      );
+    case "missing":
+      return <MissingCard />;
+    default:
+      return (
+        <LedgerAlert
+          title={view.kind === "offline" ? "オフラインです。" : "場面を読み込めませんでした。"}
+          notes={view.kind === "offline" ? ["つながったら、もう一度読み込めます。"] : []}
+        >
+          <RetrySurfaceButton onRetry={onRetry} />
+        </LedgerAlert>
+      );
   }
-  if (editing) return form;
-  return (
-    <>
-      <dl className="v2-ledger-list">
-        {describe(ledger).map(([label, value]) => (
-          <div key={label} className="v2-ledger-row">
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <button type="button" onClick={onStartEdit}>
-        直す
-      </button>
-    </>
-  );
 };
 
 type LedgerPanelProps = {
@@ -181,6 +111,8 @@ type LedgerPanelProps = {
   trigger?: ReactNode;
   // 場面帯のように中身だけでは何の操作か分からん時の読み上げ（板の文）。
   triggerLabel?: string;
+  // 直した値を、パネルの外の表示（場面帯など）へ読み直させる。
+  onSaved?: () => void;
 };
 
 export const LedgerPanel = ({
@@ -188,94 +120,129 @@ export const LedgerPanel = ({
   getConversationId,
   trigger,
   triggerLabel,
+  onSaved,
 }: LedgerPanelProps) => {
   const [open, setOpen] = useState(false);
-  const [ledger, setLedger] = useState<LedgerData | null | undefined>(undefined);
-  const [draft, setDraft] = useState<LedgerData | null>(null);
-  const [fields, setFields] = useState<LedgerFields>({
-    present: "",
-    clothing: "",
-    items: "",
-    lastEvents: "",
-  });
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [view, setView] = useState<Loaded>({ kind: "loading" });
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [saved, setSaved] = useState(false);
+  // 閉じた後や読み直した後に届いた古い返事を捨てる番号
+  const request = useRef(0);
 
-  const openPanel = async () => {
-    if (open) {
-      setOpen(false);
-      return;
-    }
-    setOpen(true);
-    setEditing(false);
-    setError(null);
-    setNotice(null);
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(false), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [saved]);
+
+  const load = async () => {
+    const id = ++request.current;
     const conversationId = getConversationId();
     if (!conversationId) {
-      setLedger(null);
+      setView({ kind: "empty" });
       return;
     }
+    setView({ kind: "loading" });
     try {
-      const loaded = await loadLedger(characterId, conversationId, new AbortController().signal);
-      setLedger(loaded);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "台帳を読み込めませんでした。");
+      const ledger = await loadLedger(characterId, conversationId, new AbortController().signal);
+      if (id !== request.current) return;
+      setView(ledger ? { kind: "ready", ledger } : { kind: "empty" });
+    } catch (error) {
+      if (id === request.current) setView({ kind: failureOf(error) });
     }
   };
 
+  const close = () => {
+    request.current += 1;
+    setOpen(false);
+    setEditing(null);
+    setConfirming(false);
+    setSaved(false);
+  };
+
+  const openPanel = () => {
+    if (open) {
+      close();
+      return;
+    }
+    setOpen(true);
+    void load();
+  };
+
   const startEdit = () => {
-    if (!ledger) return;
-    setDraft({ ...ledger });
-    setFields({
-      present: ledger.present.join("、"),
-      clothing: formatMap(ledger.clothing),
-      items: formatMap(ledger.items),
-      lastEvents: ledger.lastEvents.join("\n"),
+    if (view.kind !== "ready") return;
+    const draft = toDraft(view.ledger);
+    setSaved(false);
+    setEditing({
+      draft,
+      initial: draft,
+      phase: view.ledger.phase,
+      saving: false,
+      problem: null,
     });
-    setEditing(true);
-    setNotice(null);
+  };
+
+  const leaveEdit = () => {
+    if (!editing) {
+      close();
+      return;
+    }
+    // 保存の返事を待つ間は閉じない。結果が出る前に入れた内容を手放さないため。
+    if (editing.saving) return;
+    // 直す相手が無くなった時は、古い一覧へ戻さずに閉じる
+    if (editing.problem === "none" || editing.problem === "missing") {
+      close();
+      return;
+    }
+    if (JSON.stringify(editing.draft) === JSON.stringify(editing.initial)) setEditing(null);
+    else setConfirming(true);
   };
 
   const save = async () => {
     const conversationId = getConversationId();
-    if (!conversationId || !draft) return;
-    const next: LedgerData = {
-      ...draft,
-      present: splitList(fields.present),
-      clothing: parseMapText(fields.clothing),
-      items: parseMapText(fields.items),
-      lastEvents: fields.lastEvents
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0),
-    };
-    const parsed = ledgerSchema.safeParse(next);
-    if (!parsed.success) {
-      setError("台帳の形が正しくありません。");
-      return;
-    }
-    setSaving(true);
-    setError(null);
+    if (!conversationId || !editing || editing.saving) return;
+    const id = ++request.current;
+    const next = fromDraft(editing.draft, editing.phase);
+    setEditing({ ...editing, saving: true, problem: null });
+    const fail = (problem: Editing["problem"]) =>
+      setEditing((current) => current && { ...current, saving: false, problem });
     try {
-      const turn = await saveLedger(characterId, conversationId, parsed.data);
+      const turn = await saveLedger(characterId, conversationId, next);
+      if (id !== request.current) return;
       if (turn === null) {
-        setError("まだ保存された台帳がありません。");
+        fail("none");
         return;
       }
-      setLedger(parsed.data);
-      setEditing(false);
-      setNotice(`保存しました（ターン${turn}）。次の返信からこの値が指示文に入ります。`);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "台帳を保存できませんでした。");
-    } finally {
-      setSaving(false);
+      setView({ kind: "ready", ledger: next });
+      setEditing(null);
+      setSaved(true);
+      onSaved?.();
+    } catch (error) {
+      if (id === request.current) fail(failureOf(error));
     }
   };
 
-  const setField = (key: keyof typeof fields) => (value: string) =>
-    setFields((previous) => ({ ...previous, [key]: value }));
+  const editBody = (current: Editing) => {
+    if (current.problem === "missing") return <MissingCard />;
+    if (current.problem === "none") {
+      return (
+        <LedgerBlank
+          title="まだ、直せる場面はありません"
+          lines={["最初の返事が届いてから直せます。"]}
+        />
+      );
+    }
+    return (
+      <LedgerEdit
+        draft={current.draft}
+        saving={current.saving}
+        failure={current.problem}
+        onChange={(draft) => setEditing({ ...current, draft })}
+        onSave={() => void save()}
+      />
+    );
+  };
 
   return (
     <div className="v2-ledger">
@@ -283,39 +250,37 @@ export const LedgerPanel = ({
         type="button"
         className="v2-ledger-toggle"
         aria-label={triggerLabel}
-        onClick={() => void openPanel()}
+        onClick={openPanel}
       >
         {trigger ?? "いまの場面"}
       </button>
       {open && (
-        <TalkSheet title="いまの場面" onClose={() => setOpen(false)}>
-          <div className="v2-talk-scene-panel">
-            {error && (
-              <div className="v2-error" role="alert">
-                {error}
-              </div>
+        <TalkSheet
+          title={editing ? "いまの場面を直す" : "いまの場面"}
+          closeLabel={editing ? "直すのをやめる" : "いまの場面を閉じる"}
+          onClose={leaveEdit}
+        >
+          <div className="v2-scene">
+            {editing ? (
+              editBody(editing)
+            ) : (
+              <LoadedBody view={view} onEdit={startEdit} onRetry={() => void load()} />
             )}
-            {notice && <div className="v2-ledger-notice">{notice}</div>}
-            <LedgerBody
-              ledger={ledger}
-              hasError={error !== null}
-              editing={editing}
-              onStartEdit={startEdit}
-              form={
-                draft && (
-                  <LedgerForm
-                    draft={draft}
-                    fields={fields}
-                    saving={saving}
-                    setDraft={setDraft}
-                    setField={setField}
-                    onSave={() => void save()}
-                    onCancel={() => setEditing(false)}
-                  />
-                )
-              }
-            />
+            {saved && (
+              <p role="status" className="v2-scene-saved">
+                保存しました　次の返事から反映されます
+              </p>
+            )}
           </div>
+          {confirming && (
+            <UnsavedConfirmSheet
+              onKeep={() => setConfirming(false)}
+              onDiscard={() => {
+                setConfirming(false);
+                setEditing(null);
+              }}
+            />
+          )}
         </TalkSheet>
       )}
     </div>

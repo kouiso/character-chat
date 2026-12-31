@@ -35,6 +35,7 @@ const paths = {
       <path d="M8 10 12 3c3 0 2 5 2 6h5c3 0 1 7-1 11H8ZM3 10h5v10H3Z" />
     </>
   ),
+  edit: <path d="M4 20l1-4L16 5l3 3L8 19l-4 1zM14 7l3 3" />,
   down: <path d="m6 9 6 6 6-6" />,
   speaker: (
     <>

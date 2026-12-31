@@ -2719,6 +2719,7 @@ const ChatViewInner = ({
                 <LedgerPanel
                   characterId={characterId}
                   getConversationId={() => conversationId.current}
+                  onSaved={() => setSceneReload((count) => count + 1)}
                   trigger={
                     <>
                       <span>いまの場面</span>

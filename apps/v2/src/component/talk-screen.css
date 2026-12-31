@@ -881,3 +881,320 @@
   width: 20px;
   height: 20px;
 }
+
+/* いまの場面（板 Scene・SceneEdit）。 */
+.v2-talk-sheet:has(.v2-scene) {
+  max-height: calc(100dvh - var(--height-header));
+}
+
+.v2-scene {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  text-align: left;
+}
+
+.v2-scene p,
+.v2-scene dl,
+.v2-scene dd {
+  margin: 0;
+}
+
+.v2-talk-sheet .v2-scene-lead,
+.v2-scene-hint {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-talk-sheet .v2-scene-lead {
+  padding: 0 var(--space-1) var(--space-3);
+}
+
+.v2-scene-list {
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-scene-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--height-setting-row);
+  padding: var(--space-3) var(--space-4);
+}
+
+.v2-scene-row + .v2-scene-row,
+.v2-scene-loading > * + * {
+  box-shadow: var(--edge-top);
+}
+
+.v2-scene-row dt {
+  flex: none;
+  width: 56px;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+}
+
+.v2-scene-row dd {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: auto-phrase;
+}
+
+.v2-scene-row-block {
+  flex-direction: column;
+  gap: 0;
+}
+
+.v2-scene-row-block dt {
+  width: auto;
+  line-height: var(--text-note-line);
+}
+
+.v2-scene-pair {
+  display: block;
+}
+
+.v2-scene-pair > span + span {
+  padding-left: var(--space-3);
+  color: var(--color-text-sub);
+}
+
+.v2-scene-none {
+  color: var(--color-text-sub);
+}
+
+.v2-talk-sheet .v2-scene .v2-scene-wide {
+  justify-content: center;
+  min-height: var(--height-fill-button);
+  margin-top: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+}
+
+.v2-talk-sheet .v2-scene-saved {
+  display: flex;
+  align-items: center;
+  min-height: var(--height-setting-row);
+  margin-top: var(--space-3);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  box-shadow: var(--shadow-plate);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-scene-loading > * {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--height-setting-row);
+  padding: 0 var(--space-1);
+}
+
+.v2-scene-blank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) 0;
+  text-align: center;
+}
+
+.v2-scene-blank > p:last-child {
+  display: flex;
+  flex-direction: column;
+  color: var(--color-text-sub);
+}
+
+.v2-scene-blank-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--height-fill-button);
+  height: var(--height-fill-button);
+  border-radius: var(--radius-pill);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  color: var(--color-peach);
+}
+
+.v2-talk-sheet .v2-scene-blank-title {
+  padding-top: var(--space-2);
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-scene-form,
+.v2-scene-form fieldset,
+.v2-scene-group,
+.v2-scene-field,
+.v2-scene-group-row {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.v2-scene-form {
+  gap: var(--space-4);
+  padding: var(--space-1) var(--space-1) 0;
+}
+
+.v2-scene-form fieldset {
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.v2-scene-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.v2-scene-field label,
+.v2-scene-group-title {
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-talk-sheet .v2-scene-form input,
+.v2-talk-sheet .v2-scene-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--height-input);
+  /* 枠 1px を含めて 48px にする */
+  padding: 11px var(--space-4);
+  border: 1px solid var(--color-well-border);
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--text-body-size);
+  line-height: var(--text-input-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+  text-overflow: ellipsis;
+}
+
+.v2-talk-sheet .v2-scene-form textarea {
+  overflow: hidden;
+  resize: none;
+}
+
+.v2-talk-sheet .v2-scene-form [aria-invalid="true"] {
+  border-color: var(--color-error-border);
+}
+
+.v2-talk-sheet .v2-scene-add {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: var(--height-touch);
+  padding: 0 var(--space-3) 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+}
+
+.v2-talk-sheet .v2-scene-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--color-danger);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-scene-error svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.v2-scene-error > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-scene-count {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-scene-count .v2-scene-error {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-scene-count-num {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.v2-scene-count.over .v2-scene-count-num {
+  color: var(--color-danger);
+}
+
+.v2-scene-submit {
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-talk-sheet .v2-scene-submit .v2-scene-hint {
+  padding: 0 var(--space-1) var(--space-3);
+}
+
+.v2-talk-sheet .v2-scene-save {
+  min-height: var(--height-fill-button);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-peach);
+  box-shadow: var(--shadow-peach);
+  color: var(--color-on-peach);
+  font-size: var(--text-body-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-talk-sheet .v2-scene-save[aria-disabled="true"] {
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text-sub);
+}
+
+.v2-talk-sheet .v2-scene-save:disabled {
+  background: var(--color-well);
+  box-shadow: var(--edge-well);
+}
+
+/* 札の「ホームへ」は印が無いので左右を同じにする */
+.v2-scene a.v2-surface-btn {
+  padding: 0 var(--space-4);
+}
