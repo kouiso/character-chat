@@ -155,7 +155,7 @@
   width: 52px;
   height: 32px;
   box-sizing: border-box;
-  padding: 3px;
+  padding: var(--space-notify-knob);
   border-radius: var(--radius-pill);
   background: var(--color-well);
   border: 1px solid var(--color-well-border);
@@ -206,7 +206,7 @@
   color: var(--color-text);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-icon-label);
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
   font-weight: 700;
@@ -231,7 +231,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-notify-preview);
   padding: 12px 16px;
   border-radius: var(--radius-card);
   background: var(--gradient-surface);
@@ -280,7 +280,7 @@
 
 .v2-notify-child-row {
   height: 64px;
-  padding: 0 12px 0 10px;
+  padding: 0 12px 0 var(--space-notify-child-face);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -401,7 +401,7 @@
 .v2-notify-failure-line {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: var(--space-icon-label);
   color: var(--color-danger);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
