@@ -41,7 +41,7 @@ const GroupChatPage = () => {
         ...prev,
         { speakerName: null, content },
         ...replies.map((r) => ({
-          speakerName: names.get(r.speakerCharacterId) ?? r.speakerCharacterId,
+          speakerName: names.get(r.speakerCharacterId) ?? "削除された子",
           content: r.text,
         })),
       ]);

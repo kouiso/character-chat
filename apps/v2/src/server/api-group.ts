@@ -3,6 +3,7 @@ import {
   createDb,
   createGroup,
   listGroupHistory,
+  findGroup,
   listGroupMembers,
   listGroups,
   readSafeMode,
@@ -15,7 +16,7 @@ import { waitUntil } from "cloudflare:workers";
 import { z } from "zod";
 
 import { readCharacter } from "./character-data.server";
-import { postUserToGroup, runGroupTurn } from "./group-turn";
+import { listPresentMembers, postUserToGroup, runGroupTurn } from "./group-turn";
 import { LOCAL_USER_ID } from "./identity";
 import { createProviderLookup, retryProviderLookup } from "./openrouter-lookup";
 import { getPlatform } from "./platform";
@@ -93,10 +94,11 @@ export type GroupView = {
 export const loadGroupView = async (
   db: V2Db,
   groupId: string,
+  userId: string,
   loadName: (characterId: string) => Promise<string | null>,
 ): Promise<GroupView | null> => {
+  if (!(await findGroup(db, groupId, userId))) return null;
   const members = await listGroupMembers(db, groupId);
-  if (members.length === 0) return null;
   const names = new Map<string, string>();
   for (const member of members) {
     const name = await loadName(member.characterId);
@@ -132,15 +134,12 @@ export const handleListGroups = async (): Promise<Response> => {
 export const handleGroupMessages = async (request: Request, groupId: string): Promise<Response> => {
   const { env } = await getPlatform();
   const db = createDb(env.DB);
-  const members = await listGroupMembers(db, groupId);
-  if (members.length === 0) {
-    return Response.json({ message: "場が見つかりません。" }, { status: 404 });
-  }
-
+  const notFound = () => Response.json({ message: "場が見つかりません。" }, { status: 404 });
   if (request.method === "GET") {
-    const view = await loadGroupView(db, groupId, loadCharacterName);
-    return Response.json(view ?? { members: [], messages: [] });
+    const view = await loadGroupView(db, groupId, LOCAL_USER_ID, loadCharacterName);
+    return view ? Response.json(view) : notFound();
   }
+  if (!(await findGroup(db, groupId, LOCAL_USER_ID))) return notFound();
 
   const parsed = PostMessageBody.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -156,7 +155,8 @@ export const handleGroupMessages = async (request: Request, groupId: string): Pr
     loadCharacter: loadGroupCharacter,
     providerLookup: createProviderLookup(env),
   };
-  const replyCount = Math.min(parsed.data.replyCount ?? members.length, members.length);
+  const present = await listPresentMembers(deps, groupId);
+  const replyCount = Math.min(parsed.data.replyCount ?? present.length, present.length);
   const replies = [];
   for (let i = 0; i < replyCount; i++) {
     const result = await runGroupTurn(deps, { groupId });

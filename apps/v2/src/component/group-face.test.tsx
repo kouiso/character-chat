@@ -166,3 +166,32 @@ describe("グループの顔", () => {
     );
   });
 });
+
+describe("削除した子の作品の行", () => {
+  afterEach(cleanup);
+
+  it("つくるのストーリーの行は、人の図像を出す", async () => {
+    const story = {
+      id: "s1",
+      characterId: "deleted",
+      characterName: null,
+      title: "帰り道の缶コーヒー",
+      chapterCount: 2,
+      updatedAt: 0,
+    };
+    mount(
+      "/create",
+      CreateRoute.options.component as RouteComponent,
+    )({
+      ownerUserId: "owner",
+      characters,
+      stories: [story],
+      clips: [],
+      groups: [],
+    });
+    const link = await screen.findByRole("link", { name: `ストーリー ${story.title} を開く` });
+    const circle = link.querySelector(".v2-make-face");
+    expect(circle).toHaveClass("v2-gone-face");
+    expect(circle).toHaveTextContent(/^$/);
+  });
+});
