@@ -334,6 +334,14 @@ describe("戻した位置と次の送信（#311）", () => {
     await post();
     expect(clearRewound).toHaveBeenCalledTimes(calls);
   });
+
+  it("受け付けた後で消去に失敗しても、返事は流す", async () => {
+    submit.mockResolvedValue({ requestId: "r1", status: "accepted", created: true });
+    roomWaitEvents.mockResolvedValue({ events: [], status: "succeeded", hasMore: false });
+    clearRewound.mockRejectedValueOnce(new Error("D1_ERROR"));
+    platform.env = envWith({});
+    expect((await post()).status).toBe(200);
+  });
 });
 
 describe("使いすぎ止め", () => {

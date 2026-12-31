@@ -33,7 +33,7 @@ export class MemoryScopeError extends Error {
   }
 }
 
-// 枝の条件（FR-2）。抜き出した記憶は出どころの発言が眠っていたら（active = 0）読まん。
+// 枝の条件（FR-2）。抜き出した記憶は出どころの発言が眠っていたら（active が 1 以外）読まん。
 // 手で足した記憶も出どころ行を持つが、利用者がはっきり足した物は枝に関係なく残す
 // （未決 2）ので、origin = 'manual' は眠った出どころを持っていても通す。
 export const sourceOnActiveBranch: SQL = sql`(
@@ -41,7 +41,7 @@ export const sourceOnActiveBranch: SQL = sql`(
   or not exists (
     select 1 from v2_memory_source s
     join v2_message m on m.id = s.source_message_id
-    where s.memory_id = ${v2MemoryTable.id} and m.active = 0
+    where s.memory_id = ${v2MemoryTable.id} and m.active <> 1
   )
 )`;
 

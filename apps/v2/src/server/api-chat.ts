@@ -231,7 +231,16 @@ const onNewTurn = async (
   conversationId: string,
 ): Promise<void> => {
   // 新しい発言が入ったら、戻す前の会話へはもう進めない。再接続（created=false）では呼ばない。
-  await clearRewoundFrom(createDb(env.DB), conversationId);
+  // 受付は部屋に積み終えているので、ここで落ちても要求は失敗にしない。
+  // 消し損ねた分は、返事を保存する書き込みが消す。
+  await clearRewoundFrom(createDb(env.DB), conversationId).catch((error) => {
+    reportFailure(env, {
+      event: "chat_rewound_clear_failed",
+      level: "error",
+      conversationId,
+      reason: describeError(error),
+    });
+  });
   // 話しかけの空き時間は最後の発言から数える。新しい受付の時だけ裏で記録する。
   void recordProactiveActivity(characterId).catch(() => {});
 };

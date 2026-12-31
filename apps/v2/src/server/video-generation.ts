@@ -308,13 +308,15 @@ const finishVideo = async (input: {
   try {
     await env.DB.batch([
       env.DB.prepare(
-        "INSERT INTO v2_message (id, conversation_id, turn, role, content, image_key, created_at) " +
-          "VALUES (?,?,?,?,?,?,?)",
+        "INSERT INTO v2_message (id, conversation_id, turn, role, content, image_key, created_at, branch_no) " +
+          // 戻して眠った行が同じ番号に居ても一意索引に当たらんよう、次の枝番号で入れる。
+          "VALUES (?1,?2,?3,'assistant',?4,?5,?6," +
+          "(SELECT COALESCE(MAX(branch_no), -1) + 1 FROM v2_message " +
+          "WHERE conversation_id = ?2 AND turn = ?3 AND role = 'assistant'))",
       ).bind(
         messageId,
         row.conversationId,
         display.turn,
-        "assistant",
         "（動画を生成した）",
         videoKey,
         Date.now(),

@@ -173,7 +173,7 @@ export const handleBranchAction = async (
   if (!(await ownerGuard(env.DB, input.conversationId))) return notFound();
   switch (input.action) {
     case "activate":
-      return (await activateBranch(db, input.messageId)) === "ok"
+      return (await activateBranch(db, input.conversationId, input.messageId)) === "ok"
         ? json(200, { ok: true })
         : notFound();
     case "truncate":

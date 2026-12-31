@@ -6,6 +6,7 @@ export type LogEventName =
   | "worker_request_failed"
   | "chat_turn_failed"
   | "chat_stop_truncate_failed"
+  | "chat_rewound_clear_failed"
   | "legacy_migration_failed"
   | "context_budget_config_invalid"
   | "memory_queue_publish_failed"

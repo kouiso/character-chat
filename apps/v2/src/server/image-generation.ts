@@ -14,6 +14,7 @@ import {
   readSafeMode,
   v2ImageGenerationTable,
   v2MessageTable,
+  nextBranchNoSql,
 } from "@v2/db";
 import { stripToneTags } from "@v2/judge";
 import { PROMPT_VERSION } from "@v2/prompt";
@@ -664,6 +665,7 @@ const persistSuccess = async (input: {
         role: "assistant",
         content: input.content ?? "（画像を生成した）",
         imageKey,
+        branchNo: nextBranchNoSql(input.base.conversationId, input.turn, "assistant"),
         createdAt: Date.now(),
       }),
       input.db.insert(v2ImageGenerationTable).values({

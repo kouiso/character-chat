@@ -218,6 +218,28 @@ describe("generateConversationImage", () => {
     expect(Number(reservation?.n ?? 0)).toBe(0);
   });
 
+  it("戻して眠った返事と同じ番号でも、次の枝番号で画像を保存する", async () => {
+    await local.d1
+      .prepare(
+        "INSERT INTO v2_message (id, conversation_id, turn, role, content, branch_no, active, created_at) " +
+          "VALUES ('rit182-rewound', 'rit182-conv', 2, 'assistant', '本文', 0, 2, ?)",
+      )
+      .bind(NOW)
+      .run();
+    try {
+      const result = await generateConversationImage({
+        env: env(bucketOf()),
+        characterId: charId,
+        conversationId: "rit182-conv",
+        fetchImpl: novitaFetch("TASK_STATUS_SUCCEED"),
+      });
+      expect(result.ok).toBe(true);
+      expect((await imageMessages()).results.map((row) => row.turn)).toEqual([2]);
+    } finally {
+      await local.d1.prepare("DELETE FROM v2_message WHERE id = 'rit182-rewound'").run();
+    }
+  });
+
   it("削除と並走した時は DB 保存に失敗した画像を R2 へ残さない", async () => {
     await local.d1
       .prepare("INSERT OR IGNORE INTO v2_conversation_tombstone (id, created_at) VALUES (?, ?)")

@@ -17,6 +17,7 @@ import { deadTurnExclusionSql, JS_TRIM_CODEPOINTS } from "./turn-dead-sql";
 import {
   v2ChunkTable,
   v2ConversationTable,
+  v2ConversationTombstoneTable,
   v2ForeshadowTable,
   v2ForeshadowUnlockTable,
   v2GenerationTable,
@@ -28,6 +29,7 @@ import {
   v2MessageTable,
   v2StoryTable,
 } from "./v2-schema";
+import { dropRewoundMarks } from "./branch-store";
 
 import type { V2Db } from "./client";
 import type { JudgeResult } from "@v2/judge";
@@ -304,6 +306,14 @@ const assertConversationOwner = async (db: V2Db, opts: D1TurnStoreOptions, id: s
   if (row && (row.userId !== opts.userId || row.characterId !== opts.characterId)) {
     throw new ConversationAccessError();
   }
+};
+
+const assertConversationNotDeleted = async (db: V2Db, id: string) => {
+  const [tombstone] = await db
+    .select({ id: v2ConversationTombstoneTable.id })
+    .from(v2ConversationTombstoneTable)
+    .where(eq(v2ConversationTombstoneTable.id, id));
+  if (tombstone) throw new ConversationAccessError();
 };
 
 // 移行済み会話には挨拶や連続するassistant発言があるため、配列位置でターンを推測しない。
@@ -732,6 +742,8 @@ export const readDisplayHistoryPage = async (
     .select({ rewoundFrom: v2ConversationTable.rewoundFrom })
     .from(v2ConversationTable)
     .where(eq(v2ConversationTable.id, conversationId));
+  // 行が無いのは「まだ話していない」か「消した」かのどちらか。消した会話は空で返さん。
+  if (!conversation) await assertConversationNotDeleted(db, conversationId);
   const rewoundFrom = conversation?.rewoundFrom ?? null;
   if (query.fromTurn !== undefined) {
     const rows = await readDisplayRows(
@@ -1138,8 +1150,10 @@ const saveTurnMainLine = async (args: {
       })
       .onConflictDoUpdate({
         target: v2ConversationTable.id,
-        set: { updatedAt: now, threadId },
+        // 受付時の消去が落ちても、発言が保存される時には必ず戻した位置を消す。
+        set: { updatedAt: now, threadId, rewoundFrom: null },
       }),
+    dropRewoundMarks(db, input.conversationId),
     db.delete(v2MemoryTable).where(
       inArray(
         v2MemoryTable.id,

@@ -93,8 +93,21 @@ export const useRewrite = ({
   const rowId = (turn: number, role: "user" | "assistant") =>
     bubbles.current.find((bubble) => bubble.turn === turn && bubble.role === role)?.id ?? null;
 
-  const start = (turn: number, text: string) =>
+  // 前の書き直しの失敗の札を残すと、その「もう一度」が今開いている発言を送ってしまう。
+  const clearFailures = () => {
+    clear("fork");
+    clear("rewrite");
+  };
+
+  const start = (turn: number, text: string) => {
+    clearFailures();
     setEdit({ turn, draft: text, stage: "editing", fork: false, empty: false });
+  };
+
+  const cancel = () => {
+    clearFailures();
+    setEdit(null);
+  };
 
   const submit = () => {
     const current = editRef.current;
@@ -111,8 +124,7 @@ export const useRewrite = ({
     const content = current.draft.trim();
     if (!sendable(content)) return;
     const kind = fork ? "fork" : "rewrite";
-    clear("fork");
-    clear("rewrite");
+    clearFailures();
     patch({ stage: "posting", fork });
     let next: Flow | null;
     try {
@@ -127,7 +139,9 @@ export const useRewrite = ({
       });
     } catch {
       patch({ stage: "editing" });
-      report(kind, () => void commit(fork));
+      report(kind, () => {
+        if (editRef.current?.turn === turn) void commit(fork);
+      });
       return;
     }
     setEdit(null);
@@ -191,7 +205,7 @@ export const useRewrite = ({
     flow,
     start,
     change: (draft: string) => patch({ draft, empty: false }),
-    cancel: () => setEdit(null),
+    cancel,
     submit,
     back: () => patch({ stage: "editing" }),
     commit,
