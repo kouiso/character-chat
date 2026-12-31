@@ -60,8 +60,8 @@
 
 .v2-history-search > div > svg {
   position: absolute;
-  top: 14px;
-  left: 14px;
+  top: var(--space-history-search-icon);
+  left: var(--space-history-search-icon);
   width: 20px;
   height: 20px;
   color: var(--color-text-sub);
@@ -72,7 +72,7 @@
   min-width: 0;
   box-sizing: border-box;
   height: var(--height-input);
-  padding: 0 var(--space-4) 0 44px;
+  padding: 0 var(--space-4) 0 var(--space-history-search-lead);
   border: 1px solid var(--color-well-border);
   border-radius: var(--radius-control);
   background: var(--color-well);
@@ -112,7 +112,13 @@
 .v2-history-list {
   display: flex;
   flex-direction: column;
-  padding: var(--space-2) var(--space-gutter) var(--space-8);
+  padding: var(--space-2) var(--space-gutter) var(--space-6);
+}
+
+/* 板は、検索の結果と読み込み中だけ下を広く空ける */
+.v2-history-results,
+.v2-history-loading {
+  padding-bottom: var(--space-8);
 }
 
 .v2-history-list h2 {
@@ -319,12 +325,13 @@
   flex-direction: column;
   justify-content: center;
   gap: var(--space-3);
-  height: 72px;
+  height: var(--height-history-hit-skel);
   box-shadow: var(--edge-top);
 }
 
 .v2-history-note {
   margin: 0;
+  color: var(--color-text-sub);
 }
 
 .v2-history-note span {
@@ -352,8 +359,8 @@
 }
 
 .v2-history .v2-screen-block svg {
-  width: 24px;
-  height: 24px;
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
 
 .v2-history .v2-fill-btn svg,
@@ -392,14 +399,14 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  height: 84px;
+  height: var(--height-history-skel-row);
   box-shadow: var(--edge-top);
 }
 
 .v2-history-skel-row > span:last-child {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-history-skel);
 }
 
 /* シートの中の「会話を削除」は消す色の文字とごみ箱（板 History） */
@@ -438,9 +445,4 @@
 .v2-history .v2-talk-form-failure {
   margin-right: var(--space-1);
   margin-left: var(--space-1);
-}
-
-.v2-history .v2-talk-sheet .v2-talk-form-save:disabled {
-  background: var(--gradient-press);
-  box-shadow: var(--shadow-press);
 }

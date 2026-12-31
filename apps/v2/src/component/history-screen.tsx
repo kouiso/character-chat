@@ -93,8 +93,7 @@ export const HistoryScreen = ({ now }: { now?: number }) => {
     <div className="v2-screen v2-history">
       <ScreenBackHeader>
         <h1>履歴</h1>
-        {/* グループはすべて削除では消えないので、1 対 1 の会話がある時だけ出す */}
-        {items?.some((item) => item.kind === "chat") && (
+        {items !== null && items.length > 0 && (
           <button
             type="button"
             aria-label="もっと（履歴をすべて削除）"

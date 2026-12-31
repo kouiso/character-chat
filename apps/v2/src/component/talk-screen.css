@@ -745,6 +745,23 @@
   color: var(--color-peach);
 }
 
+/* 発言の「…」の中身は、札の行や枝の操作向けの指定に負けて 44px の角丸が重なるので、
+   板 TalkMore・TalkRewrite の行へ戻す */
+.v2-message-actions .v2-talk-sheet .v2-talk-action-list button {
+  gap: var(--space-2);
+  min-height: var(--height-setting-row);
+  padding: 0 var(--space-4);
+  border-radius: 0;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+}
+
+.v2-message-actions .v2-talk-sheet .v2-talk-action-list button:not([aria-pressed="true"]) {
+  color: var(--color-text);
+}
+
 .v2-branch-controls[data-embedded="true"] > .v2-branch-close {
   display: none;
 }

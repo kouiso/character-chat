@@ -213,6 +213,13 @@
   --space-story-center: 96px;
   --space-story-read: 6px;
   --space-story-skel: 10px;
+
+  /* 履歴（板 History） */
+  --space-history-search-icon: 14px;
+  --space-history-search-lead: 44px;
+  --space-history-skel: 10px;
+  --height-history-hit-skel: 72px;
+  --height-history-skel-row: 84px;
   --size-story-error-icon: 14px;
   --height-story-skel-line: 12px;
   --height-story-skel-title: 16px;

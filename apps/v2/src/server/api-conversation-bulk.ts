@@ -1,9 +1,10 @@
 // #309: 会話をまとめて消す口（この子との会話をすべて・履歴をすべて）。
-// 1 件ずつ既存の墓標の手順を通し、消せなかった会話の id を返す。グループは消さない。
+// 1 件ずつ既存の削除の手順を通し、消せなかった id を返す。グループは履歴の全消しだけが消す。
 import { describeError } from "@v2/db";
 import { z } from "zod";
 
 import { deleteOneConversation } from "./api-conversation-delete";
+import { deleteOwnedGroup } from "./api-group-delete";
 import { listCharacterConversations } from "./conversation-list";
 import { crossOriginError, crossSiteError } from "./cross-origin";
 import { LOCAL_USER_ID } from "./identity";
@@ -26,7 +27,8 @@ export type BulkDeleteResult = { deleted: number; failed: string[]; pending: num
 const privateJson = (body: unknown, status = 200): Response =>
   Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 
-type Target = { conversationId: string; characterId: string };
+// characterId が null の物はグループで、conversationId はグループの id
+type Target = { conversationId: string; characterId: string | null };
 
 const listTargets = async (db: D1Database, characterId: string | null): Promise<Target[]> => {
   const { results } = await db
@@ -36,7 +38,15 @@ const listTargets = async (db: D1Database, characterId: string | null): Promise<
     )
     .bind(LOCAL_USER_ID, characterId)
     .all<Target>();
-  return results ?? [];
+  if (characterId !== null) return results ?? [];
+  const groups = await db
+    .prepare(
+      "SELECT id AS conversationId, NULL AS characterId FROM v2_group " +
+        "WHERE user_id = ? ORDER BY updated_at DESC",
+    )
+    .bind(LOCAL_USER_ID)
+    .all<Target>();
+  return [...(results ?? []), ...(groups.results ?? [])];
 };
 
 // 行は消えたが部屋の後片付けが残った会話。墓標の持ち主が合う物だけ拾う
@@ -55,7 +65,15 @@ const orphanTarget = async (
 
 const deleteTarget = async (env: Cloudflare.Env, target: Target): Promise<boolean> => {
   try {
-    const result = await deleteOneConversation(env, target);
+    if (target.characterId === null) {
+      // 持ち主の行が無ければ、別の操作が先に消した物
+      await deleteOwnedGroup(env.DB, target.conversationId);
+      return true;
+    }
+    const result = await deleteOneConversation(env, {
+      conversationId: target.conversationId,
+      characterId: target.characterId,
+    });
     // 404 は別の操作が先に消した物
     return !(result instanceof Response) || result.status === 404;
   } catch (error) {

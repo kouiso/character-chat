@@ -39,7 +39,7 @@ export const useHistoryList = () => {
   const removeDeleted = useCallback((deleted: HistoryDeletion) => {
     setItems((current) => {
       if (current === null) return current;
-      if (deleted.kind === "all") return current.filter((item) => item.kind !== "chat");
+      if (deleted.kind === "all") return [];
       return current.filter(
         (item) => !(item.kind === deleted.item.kind && item.id === deleted.item.id),
       );
