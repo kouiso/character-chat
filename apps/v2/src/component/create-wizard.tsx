@@ -7,6 +7,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { characterDraftKey, EMPTY_CHARACTER_CONTENT } from "../lib/character-draft";
 
+import { CharCount } from "./char-count";
 import { useWizardFaceUpload } from "./create-wizard-face-upload";
 
 const DETAIL_MAX = 1000;
@@ -323,15 +324,9 @@ const StageTwo = ({
         onChange={(event) => patch({ detail: event.target.value })}
       />
       <p className="v2-make-note">書かなくても大丈夫です。</p>
-      <p
-        className={overLimit ? "v2-make-note v2-wizard-over" : "v2-make-note"}
-        role={overLimit ? "alert" : undefined}
-      >
-        {overLimit
-          ? `こだわりは 1,000 文字までです。いま ${detailLength.toLocaleString()} 文字です。`
-          : ""}
-        <span className="v2-wizard-count">{detailLength.toLocaleString()} / 1,000</span>
-      </p>
+      <div role={overLimit ? "alert" : undefined}>
+        <CharCount label="こだわり" count={detailLength} max={DETAIL_MAX} multiline />
+      </div>
       <span className="v2-make-label">顔</span>
       <div role="group" aria-label="顔" className="v2-make-template">
         <button

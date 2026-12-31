@@ -32,6 +32,17 @@ describe("CreateCharacterStory（物語からつくる）", () => {
     expect(screen.getByRole("button", { name: /つくる/ })).toBeTruthy();
   });
 
+  it("長すぎる時は上限と今の数の文を 2 行で出し、つくるを押せない", () => {
+    render(<CreateCharacterStory ownerUserId="u" />);
+    fireEvent.change(screen.getByLabelText("物語や設定を貼り付け"), {
+      target: { value: "あ".repeat(1001) },
+    });
+    const text = screen.getByText(/物語や設定は 1,000 文字までです/);
+    expect(text.querySelector("br")).not.toBeNull();
+    expect(text.textContent).toBe("物語や設定は 1,000 文字までです。いま 1,001 文字です。");
+    expect(screen.getByRole("button", { name: /つくる/ })).toBeDisabled();
+  });
+
   it("空のまま「つくる」を押すと案内が出て、送らない", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

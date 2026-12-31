@@ -7,6 +7,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { characterDraftKey, writeGeneratedCharacterDraft } from "../lib/character-draft";
 import { requestCharacterDraft } from "../lib/character-draft-request";
 
+import { CharCount } from "./char-count";
 import { ArrowIcon } from "./make-screen";
 
 const STORY_MAX = 1000;
@@ -261,14 +262,9 @@ const InputView = ({
       disabled={busy}
       onChange={(event) => onChange(event.target.value)}
     />
-    {overLimit && (
-      <p className="v2-make-note" role="alert">
-        物語や設定は 1,000 文字までです。いま {story.length.toLocaleString()} 文字です。
-      </p>
-    )}
-    <p className="v2-make-note">
-      <span className="v2-wizard-count">{story.length.toLocaleString()} / 1,000</span>
-    </p>
+    <div role={overLimit ? "alert" : undefined}>
+      <CharCount label="物語や設定" count={story.length} max={STORY_MAX} multiline />
+    </div>
     {reading && <ReadingNote slow={slow} onStop={onStop} />}
     {failed && <FailedNote onRetry={onSubmit} onOmakase={onOmakase} />}
     {!reading && !failed && (
