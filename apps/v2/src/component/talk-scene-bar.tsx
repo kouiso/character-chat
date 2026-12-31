@@ -45,6 +45,11 @@ export const TalkSceneBar = ({
         <LedgerPanel
           characterId={characterId}
           getConversationId={() => conversationId}
+          onSaved={() => {
+            // 帯の時刻と場所を、直した値へ読み直す。
+            setReloadKey((count) => count + 1);
+            onMoodChanged?.();
+          }}
           triggerLabel={scene ? `いまの場面を開く ${scene}` : "いまの場面を開く"}
           trigger={
             <>
