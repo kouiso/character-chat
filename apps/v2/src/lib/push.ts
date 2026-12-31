@@ -86,16 +86,3 @@ export const subscribeToPush = async (): Promise<PushSubscribeResult> => {
   if (publicKey === null) return "unavailable";
   return registerAndSubscribe(publicKey);
 };
-
-export const unsubscribeFromPush = async (): Promise<void> => {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-  const registration = await navigator.serviceWorker.getRegistration(SW_PATH).catch(() => null);
-  const subscription = await registration?.pushManager.getSubscription();
-  if (!subscription) return;
-  await fetch("/api/push/subscriptions", {
-    method: "DELETE",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ endpoint: subscription.endpoint }),
-  }).catch(() => {});
-  await subscription.unsubscribe().catch(() => {});
-};
