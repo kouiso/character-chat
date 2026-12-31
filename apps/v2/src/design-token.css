@@ -250,6 +250,17 @@
   /* キャラの編集の画面（#323）。札の文の頭。図像の幅 20px と間 8px の和 */
   --space-edit-card-indent: 28px;
 
+  /* 出会う（#306。板 MeetList・MeetEmpty・Meet） */
+  --space-meet-hair: 2px;
+  --space-meet-title-top: 7px;
+  --space-meet-10: 10px;
+  --space-meet-empty-top: 48px;
+  --space-meet-state-bottom: 64px;
+  --space-meet-head: 72px;
+  --space-meet-stamp-top: 88px;
+  --height-meet-tile: 188px;
+  --height-meet-band: 52px;
+
   /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
   --icon-size: 24px;
   --icon-stroke: 1.75;
