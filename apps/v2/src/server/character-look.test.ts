@@ -246,6 +246,65 @@ describe("編集した項目は、取り込んだ値（image_meta）より欄を
     expect(prompt).toContain("眠そうな目");
   });
 
+  it.each([
+    [
+      "下線つきのタグ",
+      { lookHair: "brown", lookEyes: "green", lookOutfit: "red coat" },
+      "silver_hair, blue_eyes, dark_skin, white_dress",
+      ["dark_skin"],
+      ["silver_hair", "blue_eyes", "white_dress", "fair skin"],
+    ],
+    ["で でつないだ髪と目", { lookHair: "black" }, "銀髪で青い目", ["青い目"], ["銀髪"]],
+    [
+      "wearing の前の髪",
+      { lookHair: "brown" },
+      "silver hair wearing a white dress",
+      ["white dress"],
+      ["silver hair"],
+    ],
+    [
+      "wearing の後の服",
+      { lookOutfit: "red coat" },
+      "silver hair wearing a white dress",
+      ["silver hair"],
+      ["white dress"],
+    ],
+    [
+      "表で読める体型と混ざった髪",
+      { lookHair: "brown" },
+      "silver-haired slender woman",
+      ["slender"],
+      ["silver-haired"],
+    ],
+    ["体型と混ざった肌", { lookBody: "色白" }, "褐色で小柄", ["pale skin", "petite"], ["褐色"]],
+    ["年齢と混ざった髪", { lookHair: "brown" }, "25歳の銀髪の女性", ["25歳"], ["銀髪"]],
+  ])("%sでも、編集した項目の値は残さない", async (_, look, imported, kept, removed) => {
+    const { prompt } = await build(look, { appearance: imported });
+    for (const tag of kept) expect(prompt).toContain(tag);
+    for (const tag of removed) expect(prompt).not.toContain(tag);
+  });
+
+  it("前の版へ戻すと、取り込んだ値で組んだ元の指示に戻る", async () => {
+    const before = await build({});
+    const db = createDb(local.d1);
+    const first = await readCharacterDetail(db, before.id, "local");
+    if (!first?.currentVersionId) throw new Error("版が無い");
+    await updateCharacterWithVersion(db, {
+      id: before.id,
+      userId: "local",
+      expectedRevision: first.revision,
+      content: { ...content, ...empty, lookHair: "brown", lookOutfit: "red coat" },
+    });
+    await restoreCharacterVersion(db, {
+      id: before.id,
+      userId: "local",
+      versionId: first.currentVersionId,
+      expectedRevision: first.revision + 1,
+    });
+    const visual = await readCharacterVisual(local.d1, before.id);
+    expect(buildImagePrompt(visual, [], "conversation", 1).prompt).toBe(before.prompt);
+  });
+
   it("欄を空に戻すと、取り込んだ値で組んだ元の指示に戻る", async () => {
     const before = await build({});
     const { id } = before;

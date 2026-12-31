@@ -205,7 +205,7 @@ const ReloadSheet = ({
         {/* 読み直しは届いた時に入力を置き換えるので、待つ間は打ちに戻らせない */}
         <button
           type="button"
-          className="v2-confirm-keep"
+          className="v2-confirm-keep v2-edit-reload-back"
           onClick={onCancel}
           disabled={state === "reading"}
         >

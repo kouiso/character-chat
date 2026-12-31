@@ -454,3 +454,9 @@
   aspect-ratio: 1;
   object-fit: cover;
 }
+
+/* 読み直している間は、塗りを外して沈めた面にする（板 Versions「読み直している間」） */
+.v2-confirm-actions .v2-edit-reload-back:disabled {
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+}
