@@ -51,6 +51,7 @@ describe("shouldNotifyFailure", () => {
     { event: "chat_turn_failed", terminal: false, want: false },
     { event: "memory_extraction_failed", terminal: true, want: true },
     { event: "memory_extraction_failed", terminal: false, want: false },
+    { event: "preference_learn_failed", want: true },
     { event: "image_generation_error", status: 500, want: true },
     { event: "image_generation_error", status: 502, want: false },
   ] as const)("%event terminal/status 条件は %want", ({ event, terminal, status, want }) => {

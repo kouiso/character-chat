@@ -38,6 +38,7 @@ export const shouldNotifyFailure = (entry: LogEntry): boolean => {
     case "context_budget_config_invalid":
     case "binding_unavailable":
     case "failure_drill":
+    case "preference_learn_failed":
       return true;
     case "chat_turn_failed":
     case "memory_extraction_failed":

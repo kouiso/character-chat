@@ -44,11 +44,13 @@ const TagChips = ({
   label,
   initial,
   value,
+  disabled,
   onChange,
 }: {
   label: string;
   initial: string;
   value: string;
+  disabled: boolean;
   onChange: (value: string) => void;
 }) => {
   // 覚えた札が選択肢の外にあっても外せるようにする
@@ -63,6 +65,7 @@ const TagChips = ({
             key={chip}
             type="button"
             aria-pressed={on}
+            disabled={disabled}
             className="v2-pref-chip"
             onClick={() =>
               onChange(
@@ -99,7 +102,15 @@ const FieldInput = ({
   const name = PREFERENCE_NAMES[field];
   const { kind } = FIELDS[field];
   if (kind === "chips") {
-    return <TagChips label={name} initial={initial} value={value} onChange={onChange} />;
+    return (
+      <TagChips
+        label={name}
+        initial={initial}
+        value={value}
+        disabled={readOnly}
+        onChange={onChange}
+      />
+    );
   }
   const count = [...value.trim()].length;
   const max = learnedMaxChars(field);
@@ -160,6 +171,7 @@ const useSave = (field: LearnedKey, onDone: (value: string) => void) => {
     if (running.current) return;
     running.current = true;
     setSaving(true);
+    setFailure(null);
     try {
       await patchPreference(field, value);
       onDone(value);

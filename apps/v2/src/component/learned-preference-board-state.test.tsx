@@ -191,3 +191,88 @@ describe("書き換えのシート", () => {
     await waitFor(() => expect(dialog).toHaveAttribute("open"));
   });
 });
+
+describe("やり直しと取り消し", () => {
+  const sent = (fetchMock: ReturnType<typeof stubApi>, method: string) =>
+    fetchMock.mock.calls.filter(([, init]) => init?.method === method);
+  const failOnce = (body: unknown) => {
+    let calls = 0;
+    return () => {
+      calls += 1;
+      return calls === 1 ? Response.json({}, { status: 500 }) : Response.json(body);
+    };
+  };
+  const openWith = async (routes: Routes) => {
+    const fetchMock = stubApi(routes);
+    await renderAt(
+      <>
+        <LearnedPreferenceScreen />
+        <ToastHost />
+      </>,
+      "/preferences",
+      ["/settings", "/my"],
+    );
+    return fetchMock;
+  };
+  const saveAndUndo = async (patch: unknown) => {
+    const fetchMock = await openWith([
+      ["PATCH /api/preferences", patch],
+      ["GET /api/preferences", PREFS],
+    ]);
+    await screen.findByRole("button", { name: "もっと（最初に戻す）" });
+    click("呼ばれ方を書き換える");
+    type("呼ばれ方", "ユウ");
+    click("保存");
+    fireEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
+    return fetchMock;
+  };
+
+  it("読み込みは「もう一度」で読み直す", async () => {
+    await openWith([["GET /api/preferences", failOnce(PREFS)]]);
+    fireEvent.click(await screen.findByRole("button", { name: "もう一度" }));
+    expect(await screen.findByText("あなた")).toBeInTheDocument();
+  });
+
+  it("保存の「もう一度」は前の失敗を消して送り直す", async () => {
+    let calls = 0;
+    await openCallName([
+      [
+        "PATCH /api/preferences",
+        () => (++calls === 1 ? Response.json({}, { status: 500 }) : pending()),
+      ],
+    ]);
+    type("呼ばれ方", "ユウ");
+    click("保存");
+    await screen.findByRole("alert");
+    click("もう一度");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(calls).toBe(2);
+  });
+
+  it("最初に戻すの「もう一度」は送り直して一覧を空にする", async () => {
+    await askReset([["DELETE /api/preferences", failOnce(NONE)]]);
+    click("最初に戻す");
+    fireEvent.click(await screen.findByRole("button", { name: "もう一度" }));
+    await screen.findByText("最初に戻しました");
+    expect(screen.queryByText("あなた")).toBeNull();
+  });
+
+  it("「元に戻す」は前の値を送って一覧を戻す", async () => {
+    const fetchMock = await saveAndUndo({});
+    expect(await screen.findByText("あなた")).toBeInTheDocument();
+    expect(JSON.parse(String(sent(fetchMock, "PATCH")[1][1]?.body))).toEqual({
+      key: "callName",
+      value: "あなた",
+      source: "talk",
+      updatedAt: yesterday,
+    });
+  });
+
+  it("保存している間は札を変えられない", async () => {
+    await ready([["PATCH /api/preferences", pending]]);
+    click("よく選ぶ札を書き換える");
+    click("職場");
+    click("保存");
+    expect(screen.getByRole("button", { name: "年上" })).toBeDisabled();
+  });
+});
