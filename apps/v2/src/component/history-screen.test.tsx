@@ -388,6 +388,7 @@ describe("履歴", () => {
     const link = await screen.findByRole("link", { name: `${names}「${title}」のつづきを話す` });
     expect(within(link).getByText(title)).toHaveClass("v2-history-title");
     expect(within(link).getByText(names)).toHaveClass("v2-history-name");
+    expect(within(link).getByText(names)).not.toHaveClass("v2-history-name--gone");
   });
 
   it("グループの子が削除された時: 抜けた子は出さず、全員なら読み返すだけにする", async () => {
@@ -400,7 +401,7 @@ describe("履歴", () => {
       },
     };
     mount();
-    expect(await screen.findByText("みんな削除されました")).toBeInTheDocument();
+    expect(await screen.findByText("みんな削除されました")).toHaveClass("v2-history-name--gone");
     expect(
       screen.getByRole("link", { name: "みんな削除されました「終電のあとのベンチ」を読み返す" }),
     ).toHaveAttribute("href", "/groups/gone");
