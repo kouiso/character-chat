@@ -31,10 +31,18 @@ export const RewriteEditor = ({
   useEffect(() => {
     root.current?.scrollIntoView?.({ block: "nearest" });
   }, [empty]);
+  const over = draft.length > MAX_MESSAGE_LENGTH;
   return (
     <div className="v2-rewrite" ref={root}>
       <label htmlFor={id}>発言を書き直す</label>
-      <textarea id={id} rows={4} value={draft} onChange={(event) => onChange(event.target.value)} />
+      <textarea
+        id={id}
+        rows={4}
+        value={draft}
+        aria-invalid={empty || over || undefined}
+        data-over={over || undefined}
+        onChange={(event) => onChange(event.target.value)}
+      />
       <CharCount
         label="書き直す発言"
         count={draft.length}
@@ -49,7 +57,7 @@ export const RewriteEditor = ({
         <button
           type="button"
           className="v2-rewrite-submit"
-          disabled={disabled || draft.length > MAX_MESSAGE_LENGTH}
+          disabled={disabled || over}
           onClick={onSubmit}
         >
           書き直す
@@ -98,11 +106,11 @@ const ConfirmBody = ({ posting, fork, onCommit, onCancel }: ConfirmProps) => (
         <span role="status">流れを分けています</span>
       ) : (
         <>
-          <span className="v2-rewrite-fork-title">
-            流れを分けて再生成
-            <TalkIcon name="next" />
+          <span className="v2-rewrite-fork-text">
+            <span>流れを分けて再生成</span>
+            <span className="v2-rewrite-fork-note">元の流れも、そのまま残ります</span>
           </span>
-          <span className="v2-rewrite-fork-note">元の流れも、そのまま残ります</span>
+          <TalkIcon name="next" />
         </>
       )}
     </button>

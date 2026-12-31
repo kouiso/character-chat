@@ -323,3 +323,19 @@ describe("ChatMessage の心の声の開閉", () => {
     expect(css).toContain('.v2-chat[data-hide-inner="true"] .v2-message-layer--inner');
   });
 });
+
+describe("返事の操作の置き場", () => {
+  it("渡した操作は最後の台詞の吹き出しの中に置く", () => {
+    render(
+      <ChatMessage
+        role="assistant"
+        characterName="案内役"
+        text="<dialogue>「一つ目」</dialogue><dialogue>「二つ目」</dialogue><action>手を振る。</action>"
+        trailing={<button type="button">声</button>}
+      />,
+    );
+    const [first, last] = screen.getAllByRole("group", { name: "台詞" });
+    expect(last).toContainElement(screen.getByRole("button", { name: "声" }));
+    expect(first).not.toContainElement(screen.getByRole("button", { name: "声" }));
+  });
+});

@@ -70,17 +70,42 @@
   box-shadow: var(--shadow-surface);
 }
 
+/* 心の声は面を持たない細い枠と見出し（KIT 6.15）。 */
 .v2-message-layer--inner {
   border: 1px solid var(--color-heart-voice-border);
-  color: var(--color-text-sub);
+  border-radius: var(--radius-card);
+  padding: 8px 16px 12px;
+  background: none;
+  box-shadow: none;
+  color: var(--color-text);
 }
 
-.v2-message-layer--inner::before {
-  content: "心の声";
-  display: block;
-  margin-bottom: 4px;
+.v2-inner-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-peach);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
+}
+
+/* 見出しの字は本文の文字数と読み取りに混ぜない。 */
+.v2-inner-label::after {
+  content: "心の声";
+}
+
+.v2-inner-label svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 操作のボタンを並べる時は、吹き出しを縮めてボタンを横に残す。 */
+.v2-message-layer--dialogue:has(> button, > .v2-message-actions) {
+  flex-wrap: nowrap;
+}
+
+.v2-message-layer--dialogue > .v2-message-text {
+  min-width: 0;
 }
 
 .v2-chat > .v2-chat-header {

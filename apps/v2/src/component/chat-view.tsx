@@ -975,11 +975,13 @@ const BubbleBody = ({
   characterName,
   rewrite,
   disabled,
+  trailing,
 }: {
   bubble: ChatBubble;
   characterName: string;
   rewrite: ReturnType<typeof useRewrite>;
   disabled: boolean;
+  trailing?: React.ReactNode;
 }) => {
   const edit = bubble.role === "user" && bubble.turn === rewrite.edit?.turn ? rewrite.edit : null;
   if (edit?.stage === "editing") {
@@ -1000,8 +1002,57 @@ const BubbleBody = ({
       text={edit?.draft ?? bubble.text}
       characterName={characterName}
       streaming={bubble.pending}
+      trailing={trailing}
     />
   );
+};
+
+// 台詞のある返事は、声と操作を吹き出しの右隣に置く。台詞が無ければ下の行に残す。
+const hasDialogueBubble = (bubble: ChatBubble) =>
+  bubble.role === "assistant" &&
+  messageLayers(bubble.text, bubble.pending === true).some((layer) => layer.kind === "dialogue");
+
+// 最新の返事の「もっと」は「再生成」の行に残し、それ以外は声の隣に並べる。
+const placeControls = (
+  bubble: ChatBubble,
+  {
+    listen,
+    actions,
+    branch,
+  }: { listen: React.ReactNode; actions: React.ReactNode; branch: React.ReactNode },
+): { row: React.ReactNode; trailing: React.ReactNode } => {
+  if (!hasDialogueBubble(bubble)) {
+    return {
+      row: (
+        <>
+          {listen}
+          {branch}
+          {actions}
+        </>
+      ),
+      trailing: null,
+    };
+  }
+  if (branch) {
+    return {
+      row: (
+        <>
+          {branch}
+          {actions}
+        </>
+      ),
+      trailing: listen,
+    };
+  }
+  return {
+    row: null,
+    trailing: (
+      <>
+        {listen}
+        {actions}
+      </>
+    ),
+  };
 };
 
 // 戻した直後は、続けるかどうかが先。返事の候補の場所に出す。
@@ -1051,14 +1102,20 @@ const GreetingRow = ({
         {avatar && <img src={avatar} alt="" onError={(e) => e.currentTarget.remove()} />}
       </span>
       <div className="v2-bubble v2-message-turn assistant">
-        <ChatMessage role={GREETING_ROLE} text={text} characterName={name} />
-      </div>
-      <div className="v2-talk-bubble-controls">
-        <ListenButton
-          onStop={onStop}
-          onListen={hasSpokenLine(text) ? () => onListen(text) : undefined}
+        <ChatMessage
+          role={GREETING_ROLE}
+          text={text}
+          characterName={name}
+          trailing={
+            <>
+              <ListenButton
+                onStop={onStop}
+                onListen={hasSpokenLine(text) ? () => onListen(text) : undefined}
+              />
+              <MessageActions role="assistant" text={text} marks={[]} onToggle={() => {}} />
+            </>
+          }
         />
-        <MessageActions role="assistant" text={text} marks={[]} onToggle={() => {}} />
       </div>
       {voiceCard}
     </div>
@@ -1851,7 +1908,7 @@ const ChatViewInner = ({
     const targetConversationId = conversationId.current;
     const { id, turn, role } = bubble;
     if (id === undefined || turn === undefined || bubble.pending || !targetConversationId)
-      return null;
+      return { row: null, trailing: null };
     const { inRow, muted } = replyActionState(
       latestAssistant,
       pending,
@@ -1866,36 +1923,37 @@ const ChatViewInner = ({
       },
       onRewind: () => void rewindFrom(turn),
     });
-    return (
-      <>
-        <ListenButton
-          onStop={whenTrue(speaking, voice.stop)}
-          onListen={muted ? undefined : listenFor(bubble, targetConversationId)}
-        />
-        {inRow && role === "assistant" && (
-          <BranchControls
-            characterId={characterId}
-            conversationId={targetConversationId}
-            turn={turn}
-            busy={locked}
-            version={historyNonce}
-            include={rewrite.replyFilter(turn)}
-            onActivate={(messageId) => void activateReply(messageId)}
-            onRegenerate={() => void regenerateReply(turn)}
-          />
-        )}
-        <MessageActions
-          inRow={inRow}
-          messageId={id}
-          role={role}
-          text={bubble.text}
-          marks={marks}
-          onToggle={(kind, value, onFailed) => toggleMessage(id, kind, value, onFailed)}
-          onCopyFailed={reportCopyFailure}
-          {...own}
-        />
-      </>
+    const listen = (
+      <ListenButton
+        onStop={whenTrue(speaking, voice.stop)}
+        onListen={muted ? undefined : listenFor(bubble, targetConversationId)}
+      />
     );
+    const actions = (
+      <MessageActions
+        inRow={inRow}
+        messageId={id}
+        role={role}
+        text={bubble.text}
+        marks={marks}
+        onToggle={(kind, value, onFailed) => toggleMessage(id, kind, value, onFailed)}
+        onCopyFailed={reportCopyFailure}
+        {...own}
+      />
+    );
+    const branch = inRow && role === "assistant" && (
+      <BranchControls
+        characterId={characterId}
+        conversationId={targetConversationId}
+        turn={turn}
+        busy={locked}
+        version={historyNonce}
+        include={rewrite.replyFilter(turn)}
+        onActivate={(messageId) => void activateReply(messageId)}
+        onRegenerate={() => void regenerateReply(turn)}
+      />
+    );
+    return placeControls(bubble, { listen, actions, branch });
   };
 
   const restoreRewound = async () => {
@@ -2711,63 +2769,73 @@ const ChatViewInner = ({
           onStop={whenTrue(greetingSpeaking, voice.stop)}
           voiceCard={greetingVoiceCard()}
         />
-        {visibleBubbles.map((bubble, index) => (
-          <Fragment key={keys[index]}>
-            <FlowMarker
-              flow={rewrite.flow}
-              bubble={bubble}
-              disabled={isTurnLocked(busy, pending, regeneration.running)}
-              onSwitch={() => void rewrite.switchFlow()}
-            />
-            {/* LINE 型の見た目に寄せるため、相手の発言はアイコン付きの行にする（本人専用の顔出し）。 */}
-            <div className={`v2-turn-row ${bubble.role}`}>
-              {bubble.role === "assistant" && (
-                <AssistantAvatar name={characterName} avatar={characterAvatar} />
-              )}
-              {index === actionBubbleIndex && hasMessageAction(phase) && (
-                // 部品 C: 発言の左の操作ボタン。押すと「入力に戻す」と同じ動き。
-                <TurnMessageAction onWithdraw={withdrawPending} />
-              )}
-              <div
-                className={`v2-bubble v2-message-turn ${bubble.role} ${bubble.pending ? "pending" : ""}`}
-                {...bubbleDataAttrs(bubble)}
-              >
-                <BubbleMedia bubble={bubble} />
-                <I2iSlot
-                  bubble={bubble}
-                  open={i2iTarget}
-                  instruction={i2iInstruction}
-                  disabled={i2iDisabled}
-                  onOpen={setI2iTarget}
-                  onInstruction={setI2iInstruction}
-                  onSubmit={requestI2i}
-                />
-                <BubbleBody
-                  bubble={bubble}
-                  characterName={characterName}
-                  rewrite={rewrite}
-                  disabled={isTurnLocked(busy, pending, regeneration.running)}
-                />
-                <RevealDots bubble={bubble} visible={currentReplyVisible} />
-                {learnedLinkFor(bubble, index)}
-                {/* 板は「ここで止めました」を「再生成」の行より上、止めた返事の下に置く。 */}
-                <ShowWhen when={index === stopped.markerIndex}>
-                  <StoppedMarker />
+        {visibleBubbles.map((bubble, index) => {
+          const controls = bubbleControls(
+            bubble,
+            index === lastAssistantIndex,
+            index === speakingIndex,
+          );
+          return (
+            <Fragment key={keys[index]}>
+              <FlowMarker
+                flow={rewrite.flow}
+                bubble={bubble}
+                disabled={isTurnLocked(busy, pending, regeneration.running)}
+                onSwitch={() => void rewrite.switchFlow()}
+              />
+              {/* LINE 型の見た目に寄せるため、相手の発言はアイコン付きの行にする（本人専用の顔出し）。 */}
+              <div className={`v2-turn-row ${bubble.role}`}>
+                {bubble.role === "assistant" && (
+                  <AssistantAvatar name={characterName} avatar={characterAvatar} />
+                )}
+                {index === actionBubbleIndex && hasMessageAction(phase) && (
+                  // 部品 C: 発言の左の操作ボタン。押すと「入力に戻す」と同じ動き。
+                  <TurnMessageAction onWithdraw={withdrawPending} />
+                )}
+                <div
+                  className={`v2-bubble v2-message-turn ${bubble.role} ${bubble.pending ? "pending" : ""}`}
+                  {...bubbleDataAttrs(bubble)}
+                >
+                  <BubbleMedia bubble={bubble} />
+                  <I2iSlot
+                    bubble={bubble}
+                    open={i2iTarget}
+                    instruction={i2iInstruction}
+                    disabled={i2iDisabled}
+                    onOpen={setI2iTarget}
+                    onInstruction={setI2iInstruction}
+                    onSubmit={requestI2i}
+                  />
+                  <BubbleBody
+                    bubble={bubble}
+                    characterName={characterName}
+                    rewrite={rewrite}
+                    disabled={isTurnLocked(busy, pending, regeneration.running)}
+                    trailing={controls.trailing}
+                  />
+                  <RevealDots bubble={bubble} visible={currentReplyVisible} />
+                  {learnedLinkFor(bubble, index)}
+                  {/* 板は「ここで止めました」を「再生成」の行より上、止めた返事の下に置く。 */}
+                  <ShowWhen when={index === stopped.markerIndex}>
+                    <StoppedMarker />
+                  </ShowWhen>
+                </div>
+                <ShowWhen when={showInner && index === lastAssistantIndex && hasInnerVoice(bubble)}>
+                  <InnerVoiceErrorCard />
                 </ShowWhen>
+                <div className="v2-talk-bubble-controls">
+                  {controls.row}
+                  <ShowWhen
+                    when={index === actionBubbleIndex && hasUnsavedMenu(phase) && !bubble.id}
+                  >
+                    <UnsavedMessageActions text={bubble.text} onRewrite={withdrawPending} />
+                  </ShowWhen>
+                </div>
+                {voiceCardWhen(index === failedCardIndex)}
               </div>
-              <ShowWhen when={showInner && index === lastAssistantIndex && hasInnerVoice(bubble)}>
-                <InnerVoiceErrorCard />
-              </ShowWhen>
-              <div className="v2-talk-bubble-controls">
-                {bubbleControls(bubble, index === lastAssistantIndex, index === speakingIndex)}
-                <ShowWhen when={index === actionBubbleIndex && hasUnsavedMenu(phase) && !bubble.id}>
-                  <UnsavedMessageActions text={bubble.text} onRewrite={withdrawPending} />
-                </ShowWhen>
-              </div>
-              {voiceCardWhen(index === failedCardIndex)}
-            </div>
-          </Fragment>
-        ))}
+            </Fragment>
+          );
+        })}
         <ShowWhen when={marker !== null}>
           <TurnMarker text={marker ?? ""} icon={phase !== "resending"} />
         </ShowWhen>

@@ -25,8 +25,8 @@
 }
 
 .v2-talk-notice-icon svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
 .v2-talk-notice-text {
@@ -34,12 +34,28 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  letter-spacing: var(--text-tracking);
 }
 
 .v2-talk-notice-note {
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
+}
+
+.v2-talk-notice .v2-surface-btn {
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-talk-notice .v2-surface-btn svg {
+  stroke-width: 1.75;
+}
+
+/* 印の無い「ホームへ」は左右の余白をそろえる */
+.v2-talk-notice a.v2-surface-btn {
+  padding: 0 var(--space-4);
 }
 
 .v2-talk-load-skeleton {

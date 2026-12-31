@@ -9,9 +9,9 @@ const paths = {
   send: <path d="M12 20V4m-7 7 7-7 7 7" />,
   more: (
     <>
-      <circle cx="5" cy="12" r="1" />
-      <circle cx="12" cy="12" r="1" />
-      <circle cx="19" cy="12" r="1" />
+      <circle cx="6" cy="12" r="1.1" />
+      <circle cx="12" cy="12" r="1.1" />
+      <circle cx="18" cy="12" r="1.1" />
     </>
   ),
   image: (
@@ -29,7 +29,9 @@ const paths = {
     </>
   ),
   bookmark: <path d="M6 3h12v18l-6-4-6 4Z" />,
-  heart: <path d="M20 5c-3-3-6-1-8 1-2-2-5-4-8-1-5 5 8 15 8 15S25 10 20 5Z" />,
+  heart: (
+    <path d="M12 20s-7-4.4-7-9.6A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.4C19 15.6 12 20 12 20z" />
+  ),
   thumb: (
     <>
       <path d="M8 10 12 3c3 0 2 5 2 6h5c3 0 1 7-1 11H8ZM3 10h5v10H3Z" />
@@ -39,11 +41,11 @@ const paths = {
   down: <path d="m6 9 6 6 6-6" />,
   speaker: (
     <>
-      <path d="M11 4 5 9H2v6h3l6 5ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" />
+      <path d="M4 10v4h3l5 4V6L7 10H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" />
     </>
   ),
-  check: <path d="m5 12.5 4.5 4.5L19 7" />,
-  stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  stop: <rect x="5" y="5" width="14" height="14" rx="3" />,
   retry: (
     <>
       <path d="M20 11a8 8 0 1 0-2.3 6.3" />
@@ -67,7 +69,8 @@ export const TalkIcon = ({ name }: { name: keyof typeof paths }) => (
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth="1.8"
+    // 「…」は点が細くならないように板の太さにする。
+    strokeWidth={name === "more" ? "2.2" : "1.8"}
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"

@@ -39,26 +39,28 @@ export const VoiceStatusBar = ({
   const preparing = state.status === "preparing";
 
   return (
-    <div className="v2-voice-bar" role="status">
-      <span className="v2-voice-bar-text">
-        <span>{preparing ? `${name}の声を用意しています` : `${name}の声で聞いています`}</span>
+    <div className="v2-voice-status" role="status">
+      <div className="v2-voice-bar">
+        <span className="v2-voice-bar-text">
+          {preparing ? `${name}の声を用意しています` : `${name}の声で聞いています`}
+        </span>
         {slow && (
           <>
             {" "}
-            <span>少し時間がかかっています</span>
+            <span className="v2-voice-bar-slow">少し時間がかかっています</span>
           </>
         )}
-      </span>
-      {onStop && (
-        <button
-          type="button"
-          className="v2-voice-bar-stop"
-          aria-label={preparing ? "声で聞くのを止める" : "声を止める"}
-          onClick={onStop}
-        >
-          止める
-        </button>
-      )}
+        {onStop && (
+          <button
+            type="button"
+            className="v2-voice-bar-stop"
+            aria-label={preparing ? "声で聞くのを止める" : "声を止める"}
+            onClick={onStop}
+          >
+            止める
+          </button>
+        )}
+      </div>
     </div>
   );
 };
