@@ -220,11 +220,16 @@ export const deleteForeshadow = async (
   return false;
 };
 
-// turn 0 は会話が始まる前の手での解放で、本文の行が無いまま効く。
+// 行が 1 つも無い番号は効かせたままにする。会話が始まる前の解放（turn 0）や、
+// 画像の番号へ手で解放した後に画像を消した場合で、戻して眠った番号には行が残る。
 export const shownUnlockSql = (conversationId: string) =>
   sql`(${or(
-    eq(v2ForeshadowUnlockTable.unlockedTurn, 0),
     shownTurnSql(conversationId, v2ForeshadowUnlockTable.unlockedTurn),
+    sql`not exists (
+      select 1 from v2_message any_scope
+      where any_scope.conversation_id = ${conversationId}
+        and any_scope.turn = ${v2ForeshadowUnlockTable.unlockedTurn}
+    )`,
   )})`;
 
 const readOwnedConversationStory = async (

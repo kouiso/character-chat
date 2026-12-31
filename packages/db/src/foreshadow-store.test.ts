@@ -655,6 +655,17 @@ describe("foreshadow store (local D1)", () => {
     });
     expect(after.revealed.map((row) => row.id)).toEqual([foreshadow.id, opener.id]);
 
+    // 手での解放は画像の番号に付くことがある。画像を消しても解放は外れん。
+    await local.db
+      .delete(v2MessageTable)
+      .where(eq(v2MessageTable.id, `fs-image-picture-${suffix}`));
+    const afterDelete = await readForeshadowPromptContext(local.db, {
+      userId: owner,
+      conversationId,
+      beforeTurn: 6,
+    });
+    expect(afterDelete.revealed.map((row) => row.id)).toEqual([foreshadow.id, opener.id]);
+
     await local.db.delete(v2MessageTable).where(eq(v2MessageTable.conversationId, conversationId));
     await local.db.delete(v2ConversationTable).where(eq(v2ConversationTable.id, conversationId));
     await local.db.delete(v2ForeshadowTable).where(eq(v2ForeshadowTable.storyId, storyId));
