@@ -324,7 +324,9 @@ describe("ホームを囲む画面まるごとの状態（板 HomeStates「ほ�
 
   // 子の経路は自分の pendingComponent が無いと root の物を使わないので、router の既定が要る
   it.each([
-    ["/characters/synthetic-character/voice", true],
+    ["/my", true],
+    // 声の画面は自分の戻るを持ち、下タブを出さない
+    ["/characters/synthetic-character/voice", false],
     // プロフィールは下タブを出さないので、帯は画面の下端に置く
     ["/characters/synthetic-character", false],
     ["/stories", false],
