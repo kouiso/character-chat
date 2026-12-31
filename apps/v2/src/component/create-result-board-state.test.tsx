@@ -462,3 +462,278 @@ describe("できあがりの操作", () => {
     expect(button(talk)).toBeDisabled();
   });
 });
+
+const OTHER = "別のタブの下書き";
+const draftKey = () => characterDraftKey("local");
+const bodyOf = (call: unknown[] | undefined) =>
+  String((call?.[1] as RequestInit | undefined)?.body);
+const signalOf = (call: unknown[] | undefined) => (call?.[1] as RequestInit | undefined)?.signal;
+const deferred = () => {
+  let resolve: (response: Response) => void = () => {};
+  const promise = new Promise<Response>((next) => (resolve = next));
+  return { reply: () => promise, resolve: (response: Response) => resolve(response) };
+};
+const pickFile = () =>
+  fireEvent.change(screen.getByLabelText("顔にする画像のファイル"), {
+    target: { files: [new File([new Uint8Array([1])], "a.png", { type: "image/png" })] },
+  });
+const redo = () => {
+  press(/^もっと/);
+  press("ぜんぶやり直す");
+  press("やり直す");
+};
+
+describe("できあがりの崩れやすい所", () => {
+  it("空の必須の欄は持ち越さず、つづきから中身を出す", async () => {
+    let attempt = 0;
+    const { fetchMock } = await open({
+      first: () => {
+        attempt += 1;
+        return attempt === 1
+          ? ndjson([delta('{"name":"さくら","personality":"","tags":[""],')])
+          : done()();
+      },
+    });
+    await screen.findByText("途中で止まりました。");
+    press("つづきをつくる");
+    await screen.findByRole("button", { name: talk });
+    const body = bodyOf(calls(fetchMock, "/api/characters/draft")[1]);
+    expect(body).not.toContain('"personality"');
+    expect(body).not.toContain('"tags"');
+  });
+
+  it("中身にならない下書きは、つくれなかったと出す", async () => {
+    await open({ first: done({ ...DRAFT, name: "" }) });
+    expect(await screen.findByText("キャラをつくれませんでした。")).toBeTruthy();
+  });
+
+  it("残した欄は、文も顔も次の下書きより優先する", async () => {
+    let attempt = 0;
+    const { fetchMock } = await open({
+      first: () => {
+        attempt += 1;
+        return attempt === 1
+          ? ndjson(partialJson.map(delta))
+          : ndjson([delta('{"name":"別の名前","lookHair":"金","personality":"別の性格"')], true);
+      },
+      face: pending,
+    });
+    await screen.findByText("途中で止まりました。");
+    press("つづきをつくる");
+    await waitFor(() => expect(calls(fetchMock, "/api/characters/new/avatar")).toHaveLength(2));
+    expect(screen.getByText("さくら")).toBeTruthy();
+    expect(screen.queryByText("別の名前")).toBeNull();
+    expect(bodyOf(calls(fetchMock, "/api/characters/new/avatar")[1])).toContain("茶色");
+  });
+
+  it("候補が替わったら、古い顔の要求を止めて描き直す", async () => {
+    const second = '{"name":"ハル","lookHair":"金","personality":"静か",';
+    const { fetchMock } = await open({
+      first: () =>
+        ndjson(
+          [...partialJson.map(delta), line({ type: "reset" }), delta("{"), delta(second.slice(1))],
+          true,
+        ),
+      face: pending,
+    });
+    await waitFor(() => expect(calls(fetchMock, "/api/characters/new/avatar")).toHaveLength(2));
+    const faces = calls(fetchMock, "/api/characters/new/avatar");
+    expect(signalOf(faces[0])?.aborted).toBe(true);
+    expect(bodyOf(faces[1])).toContain("金");
+  });
+
+  it("候補が替わった後のできあがりに、前の子の顔を出さない", async () => {
+    let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
+    let drawn = 0;
+    await open({
+      first: () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              stream = controller;
+            },
+          }),
+        ),
+      face: () => {
+        drawn += 1;
+        return drawn === 1 ? Response.json({ avatarRef: FACE }) : new Promise<Response>(() => {});
+      },
+    });
+    const send = (text: string) => act(async () => stream?.enqueue(new TextEncoder().encode(text)));
+    await send(partialJson.map(delta).join(""));
+    await waitFor(() => expect(drawn).toBe(1));
+    await send(line({ type: "reset" }) + delta("{"));
+    await send(line({ type: "done", draft: { ...DRAFT, name: "ハル" } }));
+    await screen.findByRole("heading", { name: "ハル" });
+    expect(screen.queryByRole("img", { name: "ハル" })).toBeNull();
+  });
+
+  it("止めるは、下書きと顔の要求を中断して戻る", async () => {
+    const onBack = vi.fn();
+    const { fetchMock } = await open(
+      { first: () => ndjson(partialJson.map(delta), true), face: pending },
+      { onBack },
+    );
+    await waitFor(() => expect(calls(fetchMock, "/api/characters/new/avatar")).toHaveLength(1));
+    press("止める");
+    expect(signalOf(calls(fetchMock, "/api/characters/draft")[0])?.aborted).toBe(true);
+    expect(signalOf(calls(fetchMock, "/api/characters/new/avatar")[0])?.aborted).toBe(true);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("ぜんぶやり直すが通ると、中身と顔が替わる", async () => {
+    let drawn = 0;
+    const { fetchMock } = await ready({
+      revise: () => Response.json({ draft: { ...DRAFT, name: "ハル", lookHair: "金" } }),
+      face: () => {
+        drawn += 1;
+        return drawn === 1 ? Response.json({ avatarRef: FACE }) : new Promise<Response>(() => {});
+      },
+    });
+    await screen.findByRole("img", { name: "さくら" });
+    redo();
+    expect(await screen.findByRole("heading", { name: "ハル" })).toBeTruthy();
+    // 前の子の顔は残さない
+    expect(screen.queryByRole("img", { name: "ハル" })).toBeNull();
+    await waitFor(() => expect(calls(fetchMock, "/api/characters/new/avatar")).toHaveLength(2));
+    expect(bodyOf(calls(fetchMock, "/api/characters/new/avatar")[1])).toContain("金");
+  });
+
+  it("保存できた後に移れなくても、もう一度で 2 人目をつくらない", async () => {
+    const { fetchMock, router } = await ready();
+    vi.spyOn(router, "navigate").mockRejectedValueOnce(new Error("移れない"));
+    press(talk);
+    await screen.findByText("キャラを保存できませんでした。");
+    press("もう一度");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat/c1"));
+    expect(calls(fetchMock, "/api/characters")).toHaveLength(1);
+  });
+
+  it("保存を待つ間に別の画面へ移ったら、会話へ連れ戻さない", async () => {
+    const save = deferred();
+    const onFinished = vi.fn();
+    const { router, unmount } = await open({ save: save.reply }, { onFinished });
+    await screen.findByRole("button", { name: "描き直す" });
+    press(talk);
+    const navigate = vi.spyOn(router, "navigate");
+    unmount();
+    await act(async () => save.resolve(Response.json({ id: "c1", revision: 1 }, { status: 201 })));
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("ことばで直している間は、やり直しの「もう一度」を押せない", async () => {
+    let attempt = 0;
+    const { fetchMock } = await ready({
+      revise: () => {
+        attempt += 1;
+        return attempt === 1 ? Response.json({}, { status: 500 }) : new Promise<Response>(() => {});
+      },
+    });
+    redo();
+    await screen.findByText("キャラをつくり直せませんでした。");
+    type(FEEDBACK);
+    press("送信");
+    expect(button("もう一度")).toBeDisabled();
+    press("もう一度");
+    expect(calls(fetchMock, "/api/characters/draft")).toHaveLength(3);
+  });
+
+  it("やり直している間は、直しの「もう一度」を押せない", async () => {
+    let attempt = 0;
+    await ready({
+      revise: () => {
+        attempt += 1;
+        return attempt === 1 ? Response.json({}, { status: 500 }) : new Promise<Response>(() => {});
+      },
+    });
+    type(FEEDBACK);
+    press("送信");
+    await screen.findByText("キャラを直せませんでした。");
+    redo();
+    expect(button("もう一度")).toBeDisabled();
+  });
+
+  it("保存している間は、顔の「もう一度」を押せない", async () => {
+    await open({ face: failed(500), save: pending });
+    await screen.findByText("顔を描けませんでした。");
+    press(talk);
+    expect(button("もう一度")).toBeDisabled();
+  });
+
+  it("顔を送っている間は「…」を押せない", async () => {
+    let uploads = 0;
+    await ready({
+      face: () => {
+        uploads += 1;
+        return uploads === 1 ? Response.json({ avatarRef: FACE }) : new Promise<Response>(() => {});
+      },
+    });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x" }));
+    pickFile();
+    await screen.findByText("顔を送っています");
+    expect(button(/^もっと/)).toBeDisabled();
+  });
+
+  it("別のタブが書いた下書きは、直しの後も削除でも触らない", async () => {
+    const onDiscard = vi.fn();
+    const fetched = stubApi(
+      routes({ revise: () => Response.json({ draft: { ...DRAFT, tagline: "花屋の店員" } }) }),
+    );
+    await renderAt(
+      <CreateResultFlow
+        ownerUserId="local"
+        input={{ keywords: "" }}
+        onBack={vi.fn()}
+        onDiscard={onDiscard}
+      />,
+      "/characters/wizard",
+      ["/characters/new"],
+    );
+    await screen.findByRole("button", { name: "描き直す" });
+    localStorage.setItem(draftKey(), OTHER);
+    type(FEEDBACK);
+    press("送信");
+    await screen.findByText("別のところでつくりかけができています。");
+    expect(localStorage.getItem(draftKey())).toBe(OTHER);
+    press(/^もっと/);
+    press("つくりかけを削除");
+    press("削除する");
+    expect(localStorage.getItem(draftKey())).toBe(OTHER);
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    expect(fetched).toBeTruthy();
+  });
+
+  it("別のタブの下書きは、細かく編集で書き換えず、置き換えを選ぶと書く", async () => {
+    const onFinished = vi.fn();
+    const { router } = await open({}, { onFinished });
+    await screen.findByRole("button", { name: "描き直す" });
+    localStorage.setItem(draftKey(), OTHER);
+    press(/^もっと/);
+    press("細かく編集");
+    await screen.findByText("別のところでつくりかけができています。");
+    expect(localStorage.getItem(draftKey())).toBe(OTHER);
+    expect(router.state.location.pathname).toBe("/characters/wizard");
+    expect(onFinished).not.toHaveBeenCalled();
+    press("この子で置き換える");
+    expect(readCharacterDraft(draftKey())?.content.name).toBe("さくら");
+  });
+
+  it("別のタブの下書きは、保存しても消さない", async () => {
+    const { router } = await ready();
+    localStorage.setItem(draftKey(), OTHER);
+    press(talk);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat/c1"));
+    expect(localStorage.getItem(draftKey())).toBe(OTHER);
+  });
+
+  it("細かく編集へ移る時は、入力を片付ける知らせを出す", async () => {
+    const onFinished = vi.fn();
+    const { router } = await open({}, { onFinished });
+    await screen.findByRole("button", { name: "描き直す" });
+    press(/^もっと/);
+    press("細かく編集");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/characters/new"));
+    expect(onFinished).toHaveBeenCalledTimes(1);
+  });
+});

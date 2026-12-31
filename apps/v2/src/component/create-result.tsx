@@ -43,12 +43,14 @@ export const ResultCard = ({
 
 export const RetryButton = ({
   label = "もう一度",
+  disabled,
   onClick,
 }: {
   label?: string;
+  disabled?: boolean;
   onClick(): void;
 }) => (
-  <button type="button" className="v2-result-press" onClick={onClick}>
+  <button type="button" className="v2-result-press" disabled={disabled} onClick={onClick}>
     <RefreshIcon />
     <span>{label}</span>
   </button>
@@ -198,7 +200,7 @@ const ReviseForm = ({
           title="キャラを直せませんでした。"
           note={reason ?? "入れた内容は残っています。"}
         >
-          <RetryButton onClick={onRetry} />
+          <RetryButton disabled={disabled} onClick={onRetry} />
         </ResultCard>
       )}
       <div className="v2-result-revise-row">
@@ -227,10 +229,12 @@ type Action = ReturnType<typeof useAction>;
 
 const FaceStatus = ({
   state,
+  saving,
   onStop,
   onRetry,
 }: {
   state: FaceState;
+  saving: boolean;
   onStop?(): void;
   onRetry?(): void;
 }) => {
@@ -253,7 +257,7 @@ const FaceStatus = ({
         />
       ) : (
         <ResultCard title="顔を描けませんでした。">
-          <RetryButton onClick={() => onRetry?.()} />
+          <RetryButton disabled={saving} onClick={() => onRetry?.()} />
         </ResultCard>
       )}
     </div>
@@ -303,12 +307,12 @@ const FaceArea = ({
         type="button"
         aria-label="もっと（自分の画像を使う・細かく編集・ぜんぶやり直す）"
         onClick={onMore}
-        disabled={saving || changing}
+        disabled={saving || changing || uploading}
       >
         …
       </button>
     </div>
-    <FaceStatus state={state} onStop={onStop} onRetry={onDraw} />
+    <FaceStatus state={state} saving={saving} onStop={onStop} onRetry={onDraw} />
   </div>
 );
 
@@ -317,13 +321,17 @@ const Notices = ({
   redo,
   faceState,
   storageFailed,
+  redoBlocked,
   onRedo,
+  onReplaceDraft,
 }: {
   upload: Action;
   redo: Action;
   faceState: FaceState;
   storageFailed: boolean;
+  redoBlocked: boolean;
   onRedo(): void;
+  onReplaceDraft?(): void;
 }) => (
   <>
     {faceState === "failed" && (
@@ -334,13 +342,20 @@ const Notices = ({
     {storageFailed && (
       <ResultCard title="つくりかけを残せません。" note="このまま最後まで進めてください。" />
     )}
+    {onReplaceDraft && (
+      <ResultCard title="つくりかけを残せません。" note="別のところでつくりかけができています。">
+        <button type="button" className="v2-result-press" onClick={onReplaceDraft}>
+          この子で置き換える
+        </button>
+      </ResultCard>
+    )}
     {redo.state === "busy" && <ProgressCard title="つくっています" />}
     {redo.state === "failed" && (
       <ResultCard
         title="キャラをつくり直せませんでした。"
         note={redo.reason ?? "いまのできあがりは残っています。"}
       >
-        <RetryButton onClick={onRedo} />
+        <RetryButton disabled={redoBlocked} onClick={onRedo} />
       </ResultCard>
     )}
   </>
@@ -620,6 +635,7 @@ export const CreateResult = ({
   onRedo,
   faceState = "idle",
   storageFailed = false,
+  onReplaceDraft,
   onBack,
   onStopFace,
   onDrawFace,
@@ -635,6 +651,8 @@ export const CreateResult = ({
   faceState?: FaceState;
   // つくりかけを端末へ書けなかった
   storageFailed?: boolean;
+  // ある時は、別のところのつくりかけがあって残せていない
+  onReplaceDraft?(): void;
   onBack?(): void;
   onStopFace?(): void;
   onDrawFace?(): void;
@@ -652,7 +670,11 @@ export const CreateResult = ({
   const revise = useRevise(onRevise, saving || redo.state === "busy");
   // 直し・やり直しの途中で保存すると、どちらの中身が残ったか分からなくなる
   const changing = revise.state === "busy" || redo.state === "busy";
-  const redraw = () => void redo.run(onRedo);
+  // 保存や直しと重ねて下書きを要求すると、どちらの中身が残るか分からない
+  const redoBlocked = [save.state, revise.state, upload.state].includes("busy");
+  const redraw = () => {
+    if (!redoBlocked) void redo.run(onRedo);
+  };
 
   return (
     <main className="v2-make v2-result">
@@ -676,7 +698,9 @@ export const CreateResult = ({
           redo={redo}
           faceState={faceState}
           storageFailed={storageFailed}
+          redoBlocked={redoBlocked}
           onRedo={redraw}
+          onReplaceDraft={onReplaceDraft}
         />
         <Details draft={draft} />
         <ReviseForm

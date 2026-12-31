@@ -1,6 +1,6 @@
 // できあがりの画面までの通信。文の下書き（少しずつ受け取る）と顔は別の要求にして、
 // 顔の失敗で文を消さない。できた物は端末の下書きに残し、保存の失敗でも失わない。
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useNavigate } from "@tanstack/react-router";
 import { characterContentSchema, type CharacterContent } from "@v2/db/character-version";
@@ -78,10 +78,16 @@ const fits = (key: string, value: string | string[]): boolean =>
       value.every((tag) => tag.length <= CHARACTER_LIMIT.tag)
     : value.length <= (LIMIT_OF[key] ?? 0);
 
+// 空の欄は持ち越さない。必須の欄が空のまま残ると、次の下書きを上書きして中身にできなくなる
+const filled = (value: string | string[]): boolean =>
+  Array.isArray(value) ? value.every((tag) => tag.trim() !== "") : value.trim() !== "";
+
 // 上限を超えた欄は残さない。残すと、次の正しい下書きを上書きして保存できなくなる
 const completed = ({ fields, done }: PartialDraft): Partial<CharacterDraftFields> =>
   Object.fromEntries(
-    Object.entries(fields).filter(([key, value]) => done.has(key) && fits(key, value)),
+    Object.entries(fields).filter(
+      ([key, value]) => done.has(key) && filled(value) && fits(key, value),
+    ),
   );
 
 // 直しに渡すのは下書きの欄だけ。顔の参照などは送らない
@@ -105,14 +111,62 @@ const draftFieldsOf = (content: CharacterContent): Partial<CharacterDraftFields>
 const toContent = (fields: Partial<CharacterDraftFields>, avatarRef: string | null) =>
   characterContentSchema.parse({ ...fields, avatarRef });
 
-const writeDraft = (key: string, content: CharacterContent): boolean => {
-  const draft: CharacterDraft = { schemaVersion: 1, expectedRevision: 0, content, tagsText: "" };
+const readStored = (key: string): string | null => {
   try {
-    localStorage.setItem(key, JSON.stringify(draft));
-    return true;
+    return localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
   }
+};
+
+type DraftState = "kept" | "failed" | "other";
+
+// 端末のつくりかけは 1 つだけなので、この画面が見た物と違う時（別のタブが書いた）は触らない
+const useStoredDraft = (key: string) => {
+  const [state, setState] = useState<DraftState>("kept");
+  const [initial] = useState(() => readStored(key));
+  const seen = useRef(initial);
+  const owns = useCallback(() => {
+    const stored = readStored(key);
+    return stored === null || stored === seen.current;
+  }, [key]);
+  const keep = useCallback(
+    (content: CharacterContent): boolean => {
+      const write = (): DraftState => {
+        if (!owns()) return "other";
+        const draft: CharacterDraft = {
+          schemaVersion: 1,
+          expectedRevision: 0,
+          content,
+          tagsText: "",
+        };
+        const text = JSON.stringify(draft);
+        try {
+          localStorage.setItem(key, text);
+        } catch {
+          return "failed";
+        }
+        seen.current = text;
+        return "kept";
+      };
+      const next = write();
+      setState(next);
+      return next === "kept";
+    },
+    [key, owns],
+  );
+  return {
+    state,
+    keep,
+    replace: (content: CharacterContent) => {
+      seen.current = readStored(key);
+      keep(content);
+    },
+    // 別のタブの下書きは消さない。消せなかった時は投げる
+    remove: () => {
+      if (owns()) localStorage.removeItem(key);
+    },
+  };
 };
 
 const useFace = (uploaded: string | null) => {
@@ -165,9 +219,10 @@ const faceOnce = (face: ReturnType<typeof useFace>, uploaded: string | null) => 
     drawing = true;
     void face.draw(lookOf(fields));
   };
-  const follow = ({ fields, done }: PartialDraft) => {
+  // arriving は今の候補から届いた名前。残した欄を重ねた後の名前では、書き直しが分からない
+  const follow = ({ fields, done }: PartialDraft, arriving: string | undefined) => {
     // 候補が替わって名前から書き直しになったら、顔も描き直す
-    if (drawing && !fields.name) {
+    if (drawing && !arriving) {
       face.reset();
       drawing = false;
     }
@@ -197,19 +252,26 @@ const useGeneration = (
     setPhase({ kind: "generating" });
     setPartial(NOTHING);
     const show = (next: PartialDraft): PartialDraft => {
-      const shown = { fields: { ...kept.current, ...next.fields }, done: next.done };
+      const shown = { fields: { ...next.fields, ...kept.current }, done: next.done };
       setPartial(shown);
       return shown;
     };
     const onPartial = (next: PartialDraft) => {
-      if (!current.signal.aborted) drawer.follow(show(next));
+      if (!current.signal.aborted) drawer.follow(show(next), next.fields.name);
     };
     const settle = (result: CharacterDraftStreamResult) => {
       if (current.signal.aborted) return;
       if (result.kind === "done") {
         const fields = { ...input.base, ...result.draft, ...kept.current };
+        // 中身にならない下書きで「つくっています」のまま固まらないようにする
+        const content = characterContentSchema.safeParse({ ...fields, avatarRef: uploaded });
+        if (!content.success) {
+          face.reset();
+          setPhase({ kind: "failed" });
+          return;
+        }
         drawer.draw(fields);
-        setPhase({ kind: "result", content: toContent(fields, uploaded) });
+        setPhase({ kind: "result", content: content.data });
         return;
       }
       face.reset();
@@ -404,7 +466,7 @@ export const CreateResultFlow = ({
   avatarRef?: string | null;
   // 入力の画面へ戻る
   onBack(): void;
-  // 保存できた
+  // 保存できた、または編集の画面へ引き継いだ
   onFinished?(): void;
   // つくりかけを削除した。入れた内容も消して入力の画面へ戻る
   onDiscard(): void;
@@ -412,20 +474,27 @@ export const CreateResultFlow = ({
   const navigate = useNavigate();
   const face = useFace(avatarRef);
   const generation = useGeneration(input, avatarRef, face);
-  const [storageFailed, setStorageFailed] = useState(false);
   const savedId = useRef<string | null>(null);
   const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      request.current?.abort();
+    };
+  }, []);
 
-  const draftKey = characterDraftKey(ownerUserId);
+  const stored = useStoredDraft(characterDraftKey(ownerUserId));
+  const { keep } = stored;
   const { phase } = generation;
   const content = useMemo(
     () => (phase.kind === "result" ? { ...phase.content, avatarRef: face.ref } : null),
     [phase, face.ref],
   );
   useEffect(() => {
-    if (content && !savedId.current) setStorageFailed(!writeDraft(draftKey, content));
-  }, [draftKey, content]);
+    if (content && !savedId.current) keep(content);
+  }, [keep, content]);
 
   if (phase.kind === "generating") {
     return (
@@ -476,12 +545,14 @@ export const CreateResultFlow = ({
       }
       face.stop();
       try {
-        localStorage.removeItem(draftKey);
+        stored.remove();
       } catch {
         // 消せなくても次につくる時に上書きされる
       }
       onFinished?.();
     }
+    // 保存を待つ間に別の画面へ移っていたら、会話へ連れ戻さない
+    if (!mounted.current) return;
     await navigate({
       to: "/chat/$id",
       params: { id: savedId.current },
@@ -495,7 +566,8 @@ export const CreateResultFlow = ({
       draft={content}
       face={unsavedAvatarUrl(undefined, content.avatarRef)}
       faceState={face.state}
-      storageFailed={storageFailed}
+      storageFailed={stored.state === "failed"}
+      onReplaceDraft={stored.state === "other" ? () => stored.replace(content) : undefined}
       onSave={save}
       onRevise={async (feedback) => {
         const base = draftFieldsOf(content);
@@ -515,12 +587,14 @@ export const CreateResultFlow = ({
       onPickFace={face.pick}
       onEdit={() => {
         // 書けない時に移ると中身が失われるので、この画面に残る
-        if (writeDraft(draftKey, content)) void navigate({ to: "/characters/new" });
-        else setStorageFailed(true);
+        if (!stored.keep(content)) return;
+        // 中身は編集の画面へ引き継いだので、入力は残さない
+        onFinished?.();
+        void navigate({ to: "/characters/new" });
       }}
       onDelete={() => {
         try {
-          localStorage.removeItem(draftKey);
+          stored.remove();
         } catch {
           return false;
         }
