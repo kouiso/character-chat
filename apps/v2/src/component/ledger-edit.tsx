@@ -14,7 +14,7 @@ import { TalkIcon } from "./talk-icon";
 
 export type SaveFailure = "failed" | "offline";
 
-// これより長いできごとは 1 行に収まらないので、字数の数えを出す
+// これより長いできごとには、字数の数えを出す
 const ONE_LINE_LENGTH = 24;
 const EMPTY_HINT = "空のままの欄は、保存の時に消えます。";
 
@@ -131,7 +131,10 @@ const EventField = ({
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
+    // 折り返す字数は画面の幅で変わるので、1 行の行送りで測った高さで判定する
+    element.classList.remove("long");
     element.style.height = "auto";
+    element.classList.toggle("long", element.scrollHeight > element.clientHeight);
     const border = element.offsetHeight - element.clientHeight;
     if (element.scrollHeight > 0) element.style.height = `${element.scrollHeight + border}px`;
   }, [value]);
@@ -166,7 +169,10 @@ const EventField = ({
             role="img"
             aria-label={`${count} 文字。上限は ${max} 文字${over ? "。超えています" : ""}`}
           >
-            {count} / {max}
+            {over && <AlertIcon />}
+            <span>
+              {count} / {max}
+            </span>
           </span>
         </div>
       )}
