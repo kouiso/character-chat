@@ -294,6 +294,29 @@ describe("いまの場面の操作", () => {
     }
   });
 
+  it.each([
+    { lines: 1, long: false },
+    { lines: 2, long: true },
+  ])("できごとが $lines 行の時の行送り", async ({ lines, long }) => {
+    // jsdom は組版しないので、欄の高さを行数から与える
+    const spy = [
+      vi.spyOn(HTMLTextAreaElement.prototype, "clientHeight", "get").mockReturnValue(46),
+      vi
+        .spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get")
+        .mockReturnValue(22 + 24 * lines),
+    ];
+    await edit();
+    expect(screen.getByLabelText("できごと 1つめ").classList.contains("long")).toBe(long);
+    for (const item of spy) item.mockRestore();
+  });
+
+  it("服と持ち物は、2 件までは 1 行に並べ、3 件からは積む", async () => {
+    await view({ ...LEDGER, items: MANY.items });
+    const row = (what: string) => screen.getByText(what).parentElement;
+    expect(row("黒いジャケット")).not.toHaveClass("v2-scene-pair-stacked");
+    expect(row("黒い傘")).toHaveClass("v2-scene-pair-stacked");
+  });
+
   it("読み込めなかった時の「もう一度」で読み直す", async () => {
     let count = 0;
     open(() => {
