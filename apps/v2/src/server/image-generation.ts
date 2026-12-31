@@ -118,6 +118,7 @@ export type ImageEnv = {
   BUCKET: R2Bucket;
   NOVITA_API_KEY?: string;
   RUNWARE_API_KEY?: string;
+  RUNWARE_API_BASE?: string;
   MOCK_API_BASE?: string;
 };
 
@@ -772,6 +773,7 @@ const runGeneration = async (deps: {
   // Novita が残高不足・障害で init に落ちた時の逃げ道（同じ固定モデルを Runware で）。
   const runware = createRunwareClient({
     apiKey: env.RUNWARE_API_KEY,
+    apiBase: env.RUNWARE_API_BASE,
     fetchImpl: deps.fetchImpl,
   });
 

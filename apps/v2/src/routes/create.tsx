@@ -246,7 +246,7 @@ const MadeThings = ({ characters, stories, clips, groups }: MadeLists) => {
                   >
                     <Face
                       id={lead?.id ?? group.id}
-                      name={lead?.name ?? group.title}
+                      name={lead?.name ?? group.title.slice(0, 1)}
                       avatar={lead?.avatar}
                     />
                     <span className="v2-make-row-text">

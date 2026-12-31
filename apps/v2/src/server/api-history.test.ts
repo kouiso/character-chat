@@ -141,6 +141,26 @@ describe("GET /api/history", () => {
     expect(list[4]).toMatchObject({ names: "", faces: [] });
   });
 
+  // UTC では前日になる時刻を使い、日付が日本時間の開始日で決まることを見る
+  it("名付けていない会話の名前は、キャラクター名と日本時間の開始日にする", async () => {
+    const startedAt = Date.UTC(2026, 10, 30, 15);
+    await run(
+      "INSERT INTO v2_conversation (id, user_id, character_id, title, thread_id, prompt_version, created_at, updated_at) VALUES ('unnamed', 'local', 'history-a', '', 'unnamed', 'test', ?, 1)",
+      startedAt,
+    );
+    // 発言の無い会話は一覧に出ないので、1 件だけ入れる
+    await message("unnamed-1", "unnamed", 1, "こんばんは");
+    try {
+      expect((await items()).find((item) => item.id === "unnamed")).toMatchObject({
+        title: "さくら 12月1日",
+        storedTitle: "",
+      });
+    } finally {
+      await run("DELETE FROM v2_message WHERE conversation_id = 'unnamed'");
+      await run("DELETE FROM v2_conversation WHERE id = 'unnamed'");
+    }
+  });
+
   it("本文の中を探し、札を外した抜き書きを自分の分だけ返す", async () => {
     const found = await hits("カフェ");
     expect(found.map((hit) => hit.item.id)).toEqual(["cafe"]);

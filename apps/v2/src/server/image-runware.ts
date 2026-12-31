@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import type { NovitaImg2ImgInput, NovitaTaskResult, NovitaTxt2ImgInput } from "./image-novita";
 
-const RUNWARE_API_DEFAULT_URL = "https://api.runware.ai/v1";
+const RUNWARE_API_DEFAULT_BASE = "https://api.runware.ai";
 const RUNWARE_INIT_TIMEOUT_MS = 15_000;
 const RUNWARE_POLL_TIMEOUT_MS = 10_000;
 // deliveryMethod: async でキュー投入し、getResponse は呼び出し側の poll ループに任せる
@@ -79,7 +79,8 @@ export const createRunwareClient = (options: {
   apiBase?: string;
   fetchImpl?: typeof fetch;
 }) => {
-  const base = options.apiBase ?? RUNWARE_API_DEFAULT_URL;
+  // 動画（video-generation.ts）と同じ指定を同じ形で読む。指定に /v1 は含めない。
+  const base = `${(options.apiBase || RUNWARE_API_DEFAULT_BASE).replace(/\/$/u, "")}/v1`;
   const fetchImpl = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
 
   const requireKey = (): string => {
