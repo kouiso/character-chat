@@ -285,6 +285,21 @@ describe("保存に失敗した後の操作", () => {
     expect(stepButton("増やす")).toBeNull();
   });
 
+  it.each([/^1 日に話しかける回数/, /^話してから待つ時間/])(
+    "保存が 500 で知らせが出た後も、%s の行を押すと開く",
+    async (row) => {
+      await open({ put: failed(500) });
+      const pressRow = async () =>
+        fireEvent.click(await screen.findByRole("button", { name: row }));
+      await pressRow();
+      pressStep("増やす");
+      await screen.findByText(SAVE_FAILED);
+      expect(stepButton("増やす")).toBeNull();
+      await pressRow();
+      expect(stepButton("増やす")).not.toBeNull();
+    },
+  );
+
   it("2 つの欄が続けて失敗したら、知らせは両方に残る", async () => {
     await open({ put: failed(500) });
     await toggle();
@@ -349,6 +364,35 @@ describe("通知の許可を聞く時機", () => {
     await settle();
     expect(count).toBe(2);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("通知を許可済みの時の購読", () => {
+  const turnOn = async (put: unknown) => {
+    stubPush("granted");
+    const fetchMock = await open({
+      proactive: { settings: { ...settings, enabled: false }, nextAt: null },
+      put,
+    });
+    // 切→入と操作する。読み込み時は切なので、ここまで購読は送らない。
+    await toggle();
+    await settle();
+    return fetchMock;
+  };
+  const subscriptionPosts = (fetchMock: ReturnType<typeof stubApi>) =>
+    fetchMock.mock.calls.filter(
+      ([url, init]) => String(url).includes("/push/subscriptions") && init?.method === "POST",
+    );
+
+  it("話しかけを入れた保存が成功したら、購読を送る", async () => {
+    const fetchMock = await turnOn({ ok: true });
+    await waitFor(() => expect(subscriptionPosts(fetchMock)).toHaveLength(1));
+  });
+
+  it("話しかけを入れた保存が失敗したら、購読を送らない", async () => {
+    const fetchMock = await turnOn(failed(500));
+    await screen.findByText(SAVE_FAILED);
+    expect(subscriptionPosts(fetchMock)).toEqual([]);
   });
 });
 
