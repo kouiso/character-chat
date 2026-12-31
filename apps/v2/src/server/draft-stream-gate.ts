@@ -32,21 +32,23 @@ const decode = (raw: string): Decoded => {
   let settled = 0;
   let started = false;
   let inString = false;
+  // 画面に出る字を 1 つ足し、そこで判定が固まるかを見る
+  const take = (char: string, escaped: boolean) => {
+    // 最初の { より前は前置きで、引用符の対を数えない
+    started ||= char === "{";
+    const bare = started && !escaped;
+    const quote = bare && char === '"';
+    // 欄の区切りの引用符は画面に出ない。返った下書きの確認（欄を改行でつなぐ）と同じに見る
+    chars.push(quote ? "\n" : char);
+    if (quote) inString = !inString;
+    if (quote || (bare && !inString && "{}[],:".includes(char))) settled = chars.length;
+  };
   for (let at = 0; at < raw.length;) {
     const read = readChar(raw, at);
     if (!read) break;
-    const { char, next } = read;
-    const escaped = raw.charAt(at) === "\\";
-    at = next;
-    // 最初の { より前は前置きで、引用符の対を数えない
-    started ||= char === "{";
-    const quote = started && !escaped && char === '"';
-    // 欄の区切りの引用符は画面に出ない。返った下書きの確認（欄を改行でつなぐ）と同じに見る
-    chars.push(quote ? "\n" : char);
-    ends.push(next);
-    if (!started || escaped) continue;
-    if (quote) inString = !inString;
-    if (quote || (!inString && "{}[],:".includes(char))) settled = chars.length;
+    take(read.char, raw.charAt(at) === "\\");
+    ends.push(read.next);
+    at = read.next;
   }
   return { text: chars.join(""), ends, settled };
 };
