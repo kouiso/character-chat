@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { AIMessageChunk } from "@langchain/core/messages";
 import { FakeListChatModel } from "@langchain/core/utils/testing";
-import { addGroupMember, createGroup, listGroupHistory, listGroupMemories } from "@v2/db";
+import {
+  addGroupMember,
+  createGroup,
+  listGroupHistory,
+  listGroupMemories,
+  saveGroupMessage,
+} from "@v2/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -196,5 +202,47 @@ describe("runGroupTurn", () => {
       expect(row.content).not.toContain("tone");
       expect(row.content).not.toContain("whisper");
     }
+  });
+});
+
+describe("削除した子がいる場", () => {
+  let local: LocalD1;
+
+  beforeEach(async () => {
+    local = await openLocalD1();
+  }, FRESH_LOCAL_D1_TIMEOUT_MS);
+
+  afterEach(async () => {
+    await local.dispose();
+  });
+
+  // メンバーの行だけが残っていても、居る子で回し、内部の id を指示文へ入れない
+  it("消えた子を話し手に選ばず、過去の発言は「削除された子」として渡す", async () => {
+    const groupId = await setup(local);
+    await saveGroupMessage(local.db, {
+      groupId,
+      speakerCharacterId: "char-a",
+      content: "またね",
+      now: 2,
+    });
+    let received = "";
+    const model = new (class extends FakeListChatModel {
+      override async invoke(input: { role: string; content: string }[]) {
+        received = input[0]?.content ?? "";
+        return new AIMessageChunk("うん");
+      }
+    })({ responses: ["unused"] });
+    const loadCharacter = async (id: string) => (id === "char-a" ? null : (CHARACTERS[id] ?? null));
+
+    const speakers = [];
+    for (let i = 0; i < 3; i++) {
+      const result = await runGroupTurn({ db: local.db, model, loadCharacter }, { groupId });
+      speakers.push(result?.speakerCharacterId);
+    }
+
+    expect(speakers).toEqual(["char-b", "char-c", "char-b"]);
+    expect(received).toContain("削除された子: またね");
+    expect(received).toContain("同じ場のメンバー: 小娘、無口\n");
+    expect(received).not.toContain("char-a");
   });
 });
