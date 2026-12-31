@@ -2,15 +2,7 @@
 // 渡し、出来た mp4 を R2 へ保存して v2_message + v2_video_generation に記録する。
 // 動画は数分掛かるので POST は依頼の登録だけを済ませ、GET で getResponse を逐次ポーリングして
 // 完了・失敗へ終端化する。失敗行は理由を残す。
-import {
-  createDb,
-  describeError,
-  loadCharacter,
-  logEvent,
-  readDisplayHistory,
-  v2VideoGenerationTable,
-} from "@v2/db";
-import { PROMPT_VERSION } from "@v2/prompt";
+import { createDb, describeError, loadCharacter, logEvent, v2VideoGenerationTable } from "@v2/db";
 
 import { listOwnerIds } from "./identity";
 import { ImageGenerationError } from "./image-generation";
@@ -264,13 +256,12 @@ export const startVideoGeneration = async (input: {
 // 完了時: mp4 を取得して R2 へ置き、動画メッセージと生成行の更新を1バッチで書く。
 const finishVideo = async (input: {
   env: VideoEnv;
-  db: ReturnType<typeof createDb>;
   row: GenerationRow;
   videoUrl: string;
   costUsd: number | null;
   fetchImpl: typeof fetch;
 }): Promise<void> => {
-  const { env, db, row } = input;
+  const { env, row } = input;
   const response = await input.fetchImpl(input.videoUrl);
   if (!response.ok) throw new ImageGenerationError("動画の取得に失敗しました。", 502);
   const bytes = await response.arrayBuffer();
@@ -299,28 +290,15 @@ const finishVideo = async (input: {
     }
     throw error;
   }
-  const display = await readDisplayHistory(
-    db,
-    { userId: "local", characterId: row.characterId, promptVersion: PROMPT_VERSION },
-    row.conversationId,
-  );
   const messageId = crypto.randomUUID();
   try {
     await env.DB.batch([
       env.DB.prepare(
-        "INSERT INTO v2_message (id, conversation_id, turn, role, content, image_key, created_at, branch_no) " +
-          // 戻して眠った行が同じ番号に居ても一意索引に当たらんよう、次の枝番号で入れる。
-          "VALUES (?1,?2,?3,'assistant',?4,?5,?6," +
-          "(SELECT COALESCE(MAX(branch_no), -1) + 1 FROM v2_message " +
-          "WHERE conversation_id = ?2 AND turn = ?3 AND role = 'assistant'))",
-      ).bind(
-        messageId,
-        row.conversationId,
-        display.turn,
-        "（動画を生成した）",
-        videoKey,
-        Date.now(),
-      ),
+        "INSERT INTO v2_message (id, conversation_id, turn, role, content, image_key, created_at) " +
+          // 戻して眠った行の番号に重ねると、続けた時にどちらかが表示から消える。
+          "VALUES (?1,?2,(SELECT COALESCE(MAX(turn), 0) + 1 FROM v2_message " +
+          "WHERE conversation_id = ?2),'assistant',?3,?4,?5)",
+      ).bind(messageId, row.conversationId, "（動画を生成した）", videoKey, Date.now()),
       env.DB.prepare(
         "UPDATE v2_video_generation SET status = 'ok', message_id = ?, video_key = ?, " +
           "cost_usd = ?, finished_at = ? WHERE id = ?",
@@ -394,7 +372,6 @@ const terminalResult = (row: GenerationRow): PollResult | null => {
 // 完了応答を保存面へ落とす。失敗したら理由つきの行にして failed を返す。
 const completePoll = async (input: {
   env: VideoEnv;
-  db: ReturnType<typeof createDb>;
   row: GenerationRow;
   videoUrl: string;
   costUsd: number | null;
@@ -404,7 +381,6 @@ const completePoll = async (input: {
   try {
     await finishVideo({
       env,
-      db: input.db,
       row,
       videoUrl: input.videoUrl,
       costUsd: input.costUsd,
@@ -431,7 +407,6 @@ const completePoll = async (input: {
 // 上流へ問い合わせて、完了なら R2 保存＋メッセージ作成まで済ませる。
 const settlePoll = async (input: {
   env: VideoEnv;
-  db: ReturnType<typeof createDb>;
   row: GenerationRow;
   fetchImpl: typeof fetch;
 }): Promise<PollResult> => {
@@ -461,7 +436,6 @@ export const pollVideoGeneration = async (input: {
   fetchImpl?: typeof fetch;
 }): Promise<PollResult> => {
   const { env } = input;
-  const db = createDb(env.DB);
   const row = await env.DB.prepare(
     "SELECT id, status, task_id AS taskId, message_id AS messageId, failure_reason AS failureReason, " +
       "conversation_id AS conversationId, character_id AS characterId " +
@@ -472,5 +446,5 @@ export const pollVideoGeneration = async (input: {
   if (!row) throw new ImageGenerationError("動画生成が見つかりません。", 404);
   const terminal = terminalResult(row);
   if (terminal) return terminal;
-  return settlePoll({ env, db, row, fetchImpl: input.fetchImpl ?? fetch });
+  return settlePoll({ env, row, fetchImpl: input.fetchImpl ?? fetch });
 };

@@ -136,6 +136,7 @@ export const v2MessageTable = sqliteTable(
     // RIT-202: 枝分かれ。同じ (conversation, turn, role) の代替系列は branch_no で
     // 区別し、表示対象は active=1 の1本だけ。戻る/進むは active の張り替えでやる
     // （消すと記憶の出処 cascade が消えるので行は残す）。
+    // active の 2 = 戻した時の印。読み手は = 1 か <> 1 で見る。
     branchNo: integer("branch_no").notNull().default(0),
     active: integer("active").notNull().default(1),
     createdAt: integer("created_at").notNull(),

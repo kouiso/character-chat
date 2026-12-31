@@ -2,7 +2,13 @@
 // 依頼登録→ポーリング完了→R2 mp4・動画メッセージ・生成記録が揃うこと、
 // 起動失敗・ポーリング失敗で理由つき行が残ることを見る。
 // @vitest-environment node
-import { v2ConversationTable, v2MessageTable } from "@v2/db";
+import {
+  createDb,
+  restoreFromTurn,
+  truncateFromTurn,
+  v2ConversationTable,
+  v2MessageTable,
+} from "@v2/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
@@ -286,15 +292,18 @@ describe("画像→動画変換", () => {
     expect(Number(reservation?.n ?? 0)).toBe(0);
   });
 
-  it("戻して眠った返事と同じ番号でも、次の枝番号で動画を保存する", async () => {
-    await local.d1
-      .prepare(
-        "INSERT INTO v2_message (id, conversation_id, turn, role, content, branch_no, active, created_at) " +
-          "VALUES ('rit190-rewound', 'rit190-conv', 3, 'assistant', '本文', 0, 2, ?)",
-      )
-      .bind(NOW)
-      .run();
+  it("戻して動画を作り、さらに手前へ戻して続けると、元の返事と動画の両方が出る", async () => {
+    const db = createDb(local.d1);
+    await local.db.insert(v2MessageTable).values({
+      id: "rit190-turn-3",
+      conversationId: "rit190-conv",
+      turn: 3,
+      role: "assistant",
+      content: "返事3",
+      createdAt: NOW + 3,
+    });
     try {
+      await truncateFromTurn(db, "rit190-conv", 3);
       const bucket = bucketOf();
       const started = await startVideoGeneration({
         env: env(bucket),
@@ -310,9 +319,20 @@ describe("画像→動画変換", () => {
         fetchImpl: runwareFetch("succeed"),
       });
       expect(finished.status).toBe("ok");
-      expect((await videoMessages()).results.map((row) => row.turn)).toEqual([3]);
+      await truncateFromTurn(db, "rit190-conv", 2);
+      await restoreFromTurn(db, "rit190-conv", 2);
+      const shown = await local.d1
+        .prepare(
+          "SELECT turn, content FROM v2_message WHERE conversation_id = 'rit190-conv' AND active = 1 ORDER BY turn",
+        )
+        .all<{ turn: number; content: string }>();
+      expect(shown.results.map((row) => [row.turn, row.content])).toEqual([
+        [2, "（画像を生成した）"],
+        [3, "返事3"],
+        [4, "（動画を生成した）"],
+      ]);
     } finally {
-      await local.d1.prepare("DELETE FROM v2_message WHERE id = 'rit190-rewound'").run();
+      await local.d1.prepare("DELETE FROM v2_message WHERE id = 'rit190-turn-3'").run();
     }
   });
 

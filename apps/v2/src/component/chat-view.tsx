@@ -1094,8 +1094,23 @@ const GreetingRow = ({
   onListen: (text: string) => void;
   onStop?: () => void;
   voiceCard: React.ReactNode;
-}) =>
-  !text ? null : (
+}) => {
+  if (!text) return null;
+  // 地の文だけの挨拶は台詞の吹き出しが無いので、返事と同じ置き場所の判定を通す。
+  const controls = placeControls(
+    { role: GREETING_ROLE, text },
+    {
+      listen: (
+        <ListenButton
+          onStop={onStop}
+          onListen={hasSpokenLine(text) ? () => onListen(text) : undefined}
+        />
+      ),
+      actions: <MessageActions role="assistant" text={text} marks={[]} onToggle={() => {}} />,
+      branch: null,
+    },
+  );
+  return (
     <div className="v2-turn-row assistant">
       <span className="v2-avatar" aria-hidden>
         {name.slice(0, 1)}
@@ -1106,20 +1121,14 @@ const GreetingRow = ({
           role={GREETING_ROLE}
           text={text}
           characterName={name}
-          trailing={
-            <>
-              <ListenButton
-                onStop={onStop}
-                onListen={hasSpokenLine(text) ? () => onListen(text) : undefined}
-              />
-              <MessageActions role="assistant" text={text} marks={[]} onToggle={() => {}} />
-            </>
-          }
+          trailing={controls.trailing}
         />
       </div>
+      <div className="v2-talk-bubble-controls">{controls.row}</div>
       {voiceCard}
     </div>
   );
+};
 
 // 相手の発言の左の顔。画像が無い・404 の時は外して頭文字へ戻す
 //（公式キャラは /avatars/ で配信）。

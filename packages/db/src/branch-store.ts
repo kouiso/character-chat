@@ -169,11 +169,15 @@ export const restoreFromTurn = async (
   ]);
 };
 
-// 挿入の文の中で次の枝番号を採る。戻して眠った行が同じ (turn, role) に居る時に、
-// 既定の 0 で入れると一意索引に当たる。
-export const nextBranchNoSql = (conversationId: string, turn: number, role: MessageRole) =>
-  sql<number>`(select coalesce(max(g.branch_no), -1) + 1 from v2_message g
-    where g.conversation_id = ${conversationId} and g.turn = ${turn} and g.role = ${role})`;
+// 画像など返事だけの行を置く turn。戻して眠った行の番号に重ねると、
+// 続けた時にどちらかが表示から消えるので、眠った行も数える。
+export const nextFreeTurn = async (db: V2Db, conversationId: string): Promise<number> => {
+  const [row] = await db
+    .select({ maxTurn: sql<number>`coalesce(max(${v2MessageTable.turn}), 0)` })
+    .from(v2MessageTable)
+    .where(eq(v2MessageTable.conversationId, conversationId));
+  return (row?.maxTurn ?? 0) + 1;
+};
 
 // 次の branch_no を出す。新しい代替系列は常に末尾へ足す。
 const nextBranchNo = async (

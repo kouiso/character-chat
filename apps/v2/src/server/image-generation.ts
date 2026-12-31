@@ -14,7 +14,7 @@ import {
   readSafeMode,
   v2ImageGenerationTable,
   v2MessageTable,
-  nextBranchNoSql,
+  nextFreeTurn,
 } from "@v2/db";
 import { stripToneTags } from "@v2/judge";
 import { PROMPT_VERSION } from "@v2/prompt";
@@ -665,7 +665,6 @@ const persistSuccess = async (input: {
         role: "assistant",
         content: input.content ?? "（画像を生成した）",
         imageKey,
-        branchNo: nextBranchNoSql(input.base.conversationId, input.turn, "assistant"),
         createdAt: Date.now(),
       }),
       input.db.insert(v2ImageGenerationTable).values({
@@ -917,7 +916,7 @@ export const generateConversationImage = async (input: {
     db,
     base,
     i2i,
-    turn: display.turn,
+    turn: await nextFreeTurn(db, input.conversationId),
     fetchImpl: input.fetchImpl,
   });
 };
@@ -1049,6 +1048,7 @@ export const generateConversationComic = async (input: {
     throw new ImageGenerationError("キャラクターの外見設定がないため画像を生成できません。", 422);
   }
 
+  const firstTurn = await nextFreeTurn(db, input.conversationId);
   const groupId = input.groupId ?? crypto.randomUUID();
   if (input.groupId !== undefined) {
     await assertComicGroupRetryable(env.DB, input.conversationId, input.groupId, input.panelIndex);
@@ -1070,13 +1070,13 @@ export const generateConversationComic = async (input: {
       try {
         // 画像メッセージのユニーク制約（会話×ターン×役割）に当たらんよう、一括生成はコマごとに
         // ターンをずらす。コマ単位の再生成は1行だけなので次の空きターンそのものを使う
-        // （display.turn + panelIndex だと、後続の4コマが使う枠へ潜り込んで衝突し得る）。
+        // （firstTurn + panelIndex だと、後続の4コマが使う枠へ潜り込んで衝突し得る）。
         const result = await runGeneration({
           env,
           db,
           base,
           i2i: null,
-          turn: input.panelIndex !== undefined ? display.turn : display.turn + job.panelIndex,
+          turn: input.panelIndex !== undefined ? firstTurn : firstTurn + job.panelIndex,
           content: `（4コマ ${job.panelIndex + 1}/${COMIC_PANEL_COUNT}）`,
           fetchImpl: input.fetchImpl,
         });

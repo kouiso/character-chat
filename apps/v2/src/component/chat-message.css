@@ -139,10 +139,6 @@
   content: "▸";
 }
 
-.v2-message-layer--inner[data-open="false"]::before {
-  margin-bottom: 0;
-}
-
 .v2-inner-label svg {
   stroke-width: 1.75;
 }
