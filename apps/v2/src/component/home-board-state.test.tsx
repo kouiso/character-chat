@@ -19,14 +19,13 @@ import { SLOW_STATE_MS } from "./screen-state";
 
 import type { AnyRootRoute } from "@tanstack/react-router";
 
-const { listCharacters, listSavedConversations, listSavedGroups, getPinnedCharacterId } = vi.hoisted(
-  () => ({
+const { listCharacters, listSavedConversations, listSavedGroups, getPinnedCharacterId } =
+  vi.hoisted(() => ({
     listCharacters: vi.fn(),
     listSavedConversations: vi.fn(),
     listSavedGroups: vi.fn(),
     getPinnedCharacterId: vi.fn(),
-  }),
-);
+  }));
 vi.mock("../server/characters", () => ({
   listCharacters,
   listSavedConversations,
