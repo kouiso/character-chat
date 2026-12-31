@@ -87,7 +87,8 @@ const ClipCard = ({
         <button
           type="button"
           className="v2-clip-more-button"
-          aria-label={`${name}のクリップの操作`}
+          // 消した子は話す先が無く、できる操作は削除だけ
+          aria-label={`${name}のクリップの操作（${clip.characterDeleted ? "削除" : "もっと"}）`}
           onClick={onMore}
         >
           <MoreIcon />
