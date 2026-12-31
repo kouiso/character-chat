@@ -178,6 +178,9 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
+  /* ボタンや 1 行の知らせの、図像と文字の間（板 TalkError） */
+  --space-icon-label: 6px;
+  --size-button-icon: 18px;
 
   /* 寸法。Sizes: 360x740 は上24・下16、430x932 は上59・下34 */
   --space-gutter: 20px;
