@@ -321,6 +321,63 @@ const FaceArea = ({
   </div>
 );
 
+// 置き換えると別の画面で書いた物が消えるので、消える子の名前を見せて 1 回確かめる
+const ReplaceSheet = ({
+  name,
+  onCancel,
+  onConfirm,
+}: {
+  name: string;
+  onCancel(): void;
+  onConfirm(): void;
+}) => (
+  <ConfirmSheet
+    title="この子で置き換えますか？"
+    onDismiss={onCancel}
+    actions={
+      <>
+        <button type="button" className="v2-confirm-discard" onClick={onCancel}>
+          やめる
+        </button>
+        <button type="button" className="v2-confirm-keep" onClick={onConfirm}>
+          置き換える
+        </button>
+      </>
+    }
+  >
+    <p className="v2-confirm-body">
+      {name ? `「${name}」のつくりかけは消えます。` : "前のつくりかけは消えます。"}
+    </p>
+  </ConfirmSheet>
+);
+
+const OtherDraftCard = ({ otherDraft }: { otherDraft: OtherDraft }) => {
+  const [asking, setAsking] = useState<ReturnType<OtherDraft["read"]> | null>(null);
+  return (
+    <>
+      <ResultCard title="つくりかけを残せません。" note="別の画面に、つくりかけがあります。">
+        <button
+          type="button"
+          className="v2-result-press"
+          onClick={() => setAsking(otherDraft.read())}
+        >
+          この子で置き換える
+        </button>
+      </ResultCard>
+      {asking && (
+        <ReplaceSheet
+          name={asking.name}
+          onCancel={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null);
+            otherDraft.replace(asking.raw);
+          }}
+        />
+      )}
+    </>
+  );
+};
+
 const Notices = ({
   upload,
   redo,
@@ -328,7 +385,7 @@ const Notices = ({
   storageFailed,
   redoBlocked,
   onRedo,
-  onReplaceDraft,
+  otherDraft,
 }: {
   upload: Action;
   redo: Action;
@@ -336,7 +393,7 @@ const Notices = ({
   storageFailed: boolean;
   redoBlocked: boolean;
   onRedo(): void;
-  onReplaceDraft?(): void;
+  otherDraft?: OtherDraft;
 }) => (
   <>
     {faceState === "failed" && (
@@ -347,13 +404,7 @@ const Notices = ({
     {storageFailed && (
       <ResultCard title="つくりかけを残せません。" note="このまま最後まで進めてください。" />
     )}
-    {onReplaceDraft && (
-      <ResultCard title="つくりかけを残せません。" note="別の画面に、つくりかけがあります。">
-        <button type="button" className="v2-result-press" onClick={onReplaceDraft}>
-          この子で置き換える
-        </button>
-      </ResultCard>
-    )}
+    {otherDraft && <OtherDraftCard otherDraft={otherDraft} />}
     {redo.state === "busy" && <ProgressCard title="つくっています" />}
     {redo.state === "failed" && (
       <ResultCard
@@ -516,36 +567,6 @@ const RedoSheet = ({ onCancel, onConfirm }: { onCancel(): void; onConfirm(): voi
   </ConfirmSheet>
 );
 
-// 置き換えると別の画面で書いた物が消えるので、消える子の名前を見せて 1 回確かめる
-const ReplaceSheet = ({
-  name,
-  onCancel,
-  onConfirm,
-}: {
-  name: string;
-  onCancel(): void;
-  onConfirm(): void;
-}) => (
-  <ConfirmSheet
-    title="この子で置き換えますか？"
-    onDismiss={onCancel}
-    actions={
-      <>
-        <button type="button" className="v2-confirm-discard" onClick={onCancel}>
-          やめる
-        </button>
-        <button type="button" className="v2-confirm-keep" onClick={onConfirm}>
-          置き換える
-        </button>
-      </>
-    }
-  >
-    <p className="v2-confirm-body">
-      {name ? `「${name}」のつくりかけは消えます。` : "前のつくりかけは消えます。"}
-    </p>
-  </ConfirmSheet>
-);
-
 const DeleteSheet = ({ onCancel, onDelete }: { onCancel(): void; onDelete?(): boolean }) => {
   const [failed, setFailed] = useState(false);
   return (
@@ -697,7 +718,6 @@ export const CreateResult = ({
   onDelete?(): boolean;
 }) => {
   const [sheet, setSheet] = useState<Sheet>("closed");
-  const [replacing, setReplacing] = useState<ReturnType<OtherDraft["read"]> | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const save = useAction();
   const redo = useAction();
@@ -736,7 +756,7 @@ export const CreateResult = ({
           storageFailed={storageFailed}
           redoBlocked={redoBlocked}
           onRedo={redraw}
-          onReplaceDraft={otherDraft && (() => setReplacing(otherDraft.read()))}
+          otherDraft={otherDraft}
         />
         <Details draft={draft} />
         <ReviseForm
@@ -766,16 +786,6 @@ export const CreateResult = ({
         onRedo={redraw}
         onDelete={onDelete}
       />
-      {replacing && otherDraft && (
-        <ReplaceSheet
-          name={replacing.name}
-          onCancel={() => setReplacing(null)}
-          onConfirm={() => {
-            setReplacing(null);
-            otherDraft.replace(replacing.raw);
-          }}
-        />
-      )}
     </main>
   );
 };
