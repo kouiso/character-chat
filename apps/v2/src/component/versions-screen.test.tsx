@@ -204,6 +204,40 @@ describe("VersionsScreen", () => {
     await waitFor(async () => expect(await scenes()).toEqual(["公園の並木道で"]));
   });
 
+  // 戻しはサーバで済んでいるかもしれないので、失敗の時も覚えた場面を持ち続けない
+  it.each([
+    ["409 が返った", () => Response.json({ message: "conflict" }, { status: 409 })],
+    [
+      "応答が届かない",
+      (): Response => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+  ])("戻しで%s時も、画面に覚えていた始まり方を捨てて読み直す", async (_name, answer) => {
+    let scene = "図書館の窓ぎわで";
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/openings")) {
+        return Response.json({ openings: [{ scene, relation: "" }] });
+      }
+      if (url.endsWith("/restore")) {
+        scene = "公園の並木道で";
+        return answer();
+      }
+      if (url === "/api/characters/char-1") {
+        return Response.json({ id: "char-1", revision: 6, currentVersionId: "v3", content });
+      }
+      return Response.json({ id: V1.id, version: 1, createdAt: V1.createdAt, content });
+    });
+    const scenes = async () => (await sharedOpenings("char-1")).map((opening) => opening.scene);
+    expect(await scenes()).toEqual(["図書館の窓ぎわで"]);
+    await renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "この設定に戻す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "戻す" }));
+    await waitFor(async () => expect(await scenes()).toEqual(["公園の並木道で"]));
+  });
+
   it("戻せなかった時は全面の失敗形になり「もう一度」で同じ戻しをやり直す", async () => {
     stubDetail();
     await renderScreen();

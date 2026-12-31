@@ -684,6 +684,8 @@ const useRestore = ({
       );
       await finishRestore(saved);
     } catch (cause) {
+      // 応答が届かなくても、409 でも、サーバの版は変わっているかもしれない
+      forgetOpenings(character.id);
       if (!(cause instanceof CharacterRequestError) || cause.status !== 409) {
         setRestoreFailed(true);
       } else {
