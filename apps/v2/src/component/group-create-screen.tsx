@@ -185,7 +185,7 @@ const SceneField = ({ scene, onChange }: { scene: string; onChange: (value: stri
       value={scene}
       onChange={(event) => onChange(event.target.value)}
     />
-    <CharCount label="場面" count={scene.length} max={GROUP_SCENE_MAX} multiline spoken />
+    <CharCount label="場面" count={scene.length} max={GROUP_SCENE_MAX} multiline />
   </div>
 );
 

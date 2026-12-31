@@ -60,3 +60,33 @@ export const writeSafeModeCache = (value: boolean): void => {
   shared = { fetchImpl: fetch, promise: Promise.resolve(value) };
   for (const listener of listeners) listener(value);
 };
+
+// 読み取りに失敗すると心の声は黙って消えるので、失敗を画面へ出してやり直せるようにする（板 TalkError）。
+export const useSafeModeFailure = () => {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    // useSafeMode と同じで、切替の後に届いた古い失敗は当てない。
+    let notified = false;
+    void readSafeMode().then((value) => {
+      if (alive && !notified) setFailed(value === undefined);
+    });
+    const listener = () => {
+      notified = true;
+      setFailed(false);
+    };
+    listeners.add(listener);
+    return () => {
+      alive = false;
+      listeners.delete(listener);
+    };
+  }, []);
+  const retry = () => {
+    const reading = readSafeMode();
+    void reading.then((value) => {
+      // 読んでいる間に切り替えると分け合いが差し替わる。古い応答で上書きしない。
+      if (value !== undefined && shared?.promise === reading) writeSafeModeCache(value);
+    });
+  };
+  return { failed, retry };
+};

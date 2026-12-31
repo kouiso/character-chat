@@ -98,4 +98,24 @@ describe("POST /api/chat/:id/suggest", () => {
     expect(human.content).toContain("ユーザー: こんばんは");
     expect(human.content).toContain("キャラ: …来てくれたんだ");
   });
+
+  it("履歴は1件ごとに 4,000 字で切ってモデルへ渡す", async () => {
+    mocks.env.V2_FAKE_MODEL = "0";
+    mocks.invoke.mockResolvedValue({ content: "外へ出て夜道を歩く" });
+    mocks.loadHistory.mockResolvedValue({
+      conversationId: "conv",
+      turn: 3,
+      history: [
+        { role: "user", content: "あ".repeat(4_000) },
+        { role: "assistant", content: "い".repeat(4_001) },
+        { role: "user", content: "またね" },
+      ],
+    });
+    await handleSuggestRequest("char", post({ conversationId: "conv" }));
+    const human: string = mocks.invoke.mock.calls[0][0][1].content;
+    expect(human).toContain(
+      `ユーザー: ${"あ".repeat(4_000)}\nキャラ: ${"い".repeat(4_000)}\nユーザー: またね`,
+    );
+    expect(human).not.toContain("い".repeat(4_001));
+  });
 });
