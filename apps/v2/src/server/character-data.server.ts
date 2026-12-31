@@ -34,33 +34,37 @@ export const readPinnedId = async (): Promise<string | null> => {
   return readPinnedCharacterId(env.DB, LOCAL_USER_ID);
 };
 
-// プロフィールの「紹介」。版が無い子・壊れた版は紹介なしで出す
-const readIntro = async (db: D1Database, characterId: string): Promise<string> => {
+// プロフィールの「ひとこと」と「紹介」。版が無い子・壊れた版は両方なしで出す
+const readProfileText = async (
+  db: D1Database,
+  characterId: string,
+): Promise<{ tagline: string; intro: string }> => {
   const row = await db
     .prepare(
-      "SELECT json_extract(v.content_json, '$.bio') AS bio FROM character c " +
+      "SELECT json_extract(v.content_json, '$.tagline') AS tagline, " +
+        "json_extract(v.content_json, '$.bio') AS bio FROM character c " +
         "JOIN character_version v ON v.id = c.current_version_id " +
         "WHERE c.id = ? AND json_valid(v.content_json)",
     )
     .bind(characterId)
-    .first<{ bio: string | null }>();
-  return row?.bio ?? "";
+    .first<{ tagline: string | null; bio: string | null }>();
+  return { tagline: row?.tagline ?? "", intro: row?.bio ?? "" };
 };
 
 export const readProfileData = async (id: string): Promise<ProfileData | null> => {
   const { ok } = await readCharacter(id);
   if (!ok) return null;
   const { env } = await getPlatform();
-  const [intro, conversations, pinnedId, kept] = await Promise.all([
-    readIntro(env.DB, id),
+  const [text, conversations, pinnedId, kept] = await Promise.all([
+    readProfileText(env.DB, id),
     listCharacterConversations(env.DB, id, LOCAL_USER_ID),
     readPinnedCharacterId(env.DB, LOCAL_USER_ID),
     env.DB.prepare("SELECT 1 AS x FROM v2_character_keep WHERE character_id = ? AND user_id = ?")
       .bind(id, LOCAL_USER_ID)
       .first(),
   ]);
-  // 1 つ目の札は名前の下の「ひとこと」（ホーム・マイの副の行と同じ読み方）
-  const [headline = "", ...tags] = ok.tags;
+  // 編集で入れた「ひとこと」が無い子は、1 つ目の札を名前の下に出す（ホーム・マイの副の行と同じ読み方）
+  const [headline = "", ...tags] = text.tagline ? [text.tagline, ...ok.tags] : ok.tags;
   return {
     character: {
       id: ok.id,
@@ -68,7 +72,7 @@ export const readProfileData = async (id: string): Promise<ProfileData | null> =
       avatar: ok.avatar,
       greeting: ok.greeting,
       headline,
-      intro,
+      intro: text.intro,
       tags,
       official: ok.isOfficial,
     },

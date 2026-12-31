@@ -24,12 +24,21 @@ export const CharCount = ({
         {over && (
           <>
             <span aria-hidden="true">! </span>
-            {label}は {format(max)} 文字までです。いま {format(count)} 文字です。
+            {label}は {format(max)} 文字までです。
+            {/* 板は 2 文を行で分ける */}
+            <br />
+            いま {format(count)} 文字です。
           </>
         )}
       </span>
-      <span className="v2-char-count-num">
-        {format(count)} / {format(max)}
+      <span
+        className="v2-char-count-num"
+        role="img"
+        aria-label={`${format(count)} 文字。上限は ${format(max)} 文字${over ? "。超えています" : ""}`}
+      >
+        <span aria-hidden="true">
+          {format(count)} / {format(max)}
+        </span>
       </span>
     </div>
   );

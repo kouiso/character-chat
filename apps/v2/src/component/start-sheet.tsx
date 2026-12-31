@@ -51,6 +51,11 @@ export const sharedOpenings = (characterId: string): Promise<Opening[]> => {
   loading.catch(() => openingsCache.delete(characterId));
   return loading;
 };
+// 編集で始まり方を直した子は、次に開いた時に読み直す。
+export const forgetOpenings = (characterId: string): void => {
+  openingsCache.delete(characterId);
+};
+
 // 試験は子ごとに違う答えを返すので、前の試験で読めた物を持ち越さないよう捨てる口を出す。
 export const clearOpeningsCache = (): void => openingsCache.clear();
 
@@ -61,7 +66,10 @@ export const clearOpeningsCache = (): void => openingsCache.clear();
 export const composeStartText = (choice: StartChoice): string | null => {
   if (choice.kind === "plain") return null;
   if (choice.kind === "opening") {
-    return `（${choice.scene}。ふたりの関係は${choice.relation}）`;
+    // 編集で足した始まり方には、ふたりの関係が無い
+    return choice.relation
+      ? `（${choice.scene}。ふたりの関係は${choice.relation}）`
+      : `（${choice.scene}）`;
   }
   const parts: string[] = [];
   if (choice.position !== null) parts.push(`わたしの立場は${choice.position}`);
@@ -223,7 +231,9 @@ export const StartSheet = ({
                 }}
               >
                 <span className="v2-start-card-title">{opening.scene}</span>
-                <span className="v2-start-card-note">ふたりの関係　{opening.relation}</span>
+                {opening.relation && (
+                  <span className="v2-start-card-note">ふたりの関係　{opening.relation}</span>
+                )}
               </button>
             ))}
             <button

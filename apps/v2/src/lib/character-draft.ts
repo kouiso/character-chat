@@ -3,6 +3,12 @@ import { z } from "zod";
 // 未完成・上限超過の入力も、保存エラー後に端末から復元できるようにする。
 const draftContentSchema = z.object({
   name: z.string(),
+  tagline: z.string().default(""),
+  openingScenes: z.array(z.string()).default([]),
+  lookHair: z.string().default(""),
+  lookEyes: z.string().default(""),
+  lookBody: z.string().default(""),
+  lookOutfit: z.string().default(""),
   bio: z.string(),
   personality: z.string(),
   speechStyle: z.string(),
@@ -48,6 +54,12 @@ export const readCharacterDraft = (key: string): CharacterDraft | null => {
 // 新しい子の入力欄の初期値。おまかせの下書きもここへ重ねて、確認画面と同じ形で復元させる。
 export const EMPTY_CHARACTER_CONTENT: CharacterDraft["content"] = {
   name: "",
+  tagline: "",
+  openingScenes: [],
+  lookHair: "",
+  lookEyes: "",
+  lookBody: "",
+  lookOutfit: "",
   bio: "",
   personality: "",
   speechStyle: "",

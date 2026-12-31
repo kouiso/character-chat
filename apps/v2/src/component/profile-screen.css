@@ -127,10 +127,6 @@
   padding: 0 var(--space-gutter) calc(168px + var(--safe-bottom));
 }
 
-.v2-profile-sheet--edit {
-  padding-bottom: calc(var(--tab-bar-total) + var(--space-8));
-}
-
 .v2-profile-name {
   margin: 0;
   min-height: var(--height-touch);

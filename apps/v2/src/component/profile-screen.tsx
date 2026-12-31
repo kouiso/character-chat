@@ -484,8 +484,12 @@ const useProfileActions = (
       try {
         const created = await forkCatalogItem(character.id);
         setNotice(null);
-        showToast({ text: "自分用にコピーしました" });
-        await navigate({ to: "/characters/$id/edit", params: { id: created.id } });
+        // 「コピーしました」は着いた先の編集画面が出す
+        await navigate({
+          to: "/characters/$id/edit",
+          params: { id: created.id },
+          search: { copied: true },
+        });
       } catch {
         setNotice({ kind: "alert", text: "この子をコピーできませんでした", retry: copy });
       }
