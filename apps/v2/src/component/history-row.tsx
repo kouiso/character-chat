@@ -88,7 +88,9 @@ export const HistoryRow = ({
         <Faces item={item} />
         <span className="v2-history-body">
           <span className="v2-history-head">
-            <span className="v2-history-name">{names}</span>
+            <span className={`v2-history-name${item.names ? "" : " v2-history-name--gone"}`}>
+              {names}
+            </span>
             <span className="v2-history-when">{when}</span>
           </span>
           <span className="v2-history-subject">

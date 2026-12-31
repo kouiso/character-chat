@@ -63,7 +63,7 @@
   flex: none;
   align-items: center;
   height: 28px;
-  color: #ffa69a;
+  color: var(--color-danger);
 }
 
 .v2-voice-error-text {

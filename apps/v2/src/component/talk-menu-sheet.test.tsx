@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { currentToast, dismissToast } from "../lib/toast";
+import { expectBoardCopy } from "../test/board";
 import { TalkMenuSheet } from "./talk-menu-sheet";
 
 const META = { title: "朝の散歩", relation: "となりの部屋の住人", createdAt: 0, imageCount: 10 };
@@ -130,6 +131,8 @@ describe("TalkMenuSheet", () => {
     await openRow(/会話の名前/);
     expect(screen.getByRole("dialog", { name: "会話の名前を変える" })).toBeInTheDocument();
     expect(screen.getByText("空にして保存すると「無題の会話」になります。")).toBeInTheDocument();
+    // 「金曜の夜・鈴の部屋」は板の見本の名前
+    expectBoardCopy("TalkMenu", "「会話の名前」を押した時", ["金曜の夜・鈴の部屋"]);
     type(screen.getByRole("textbox", { name: "会話の名前" }), "");
     save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
