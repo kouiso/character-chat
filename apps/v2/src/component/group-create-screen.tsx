@@ -202,6 +202,8 @@ const RoleField = ({
   onLead: (value: GroupLead) => void;
 }) => {
   const [open, setOpen] = useState(false);
+  // シートは閉じると消えるので、開き直しても戻せるよう下書きはここで持つ
+  const [freeText, setFreeText] = useState("");
   const summary = [userRole, lead === "auto" ? "" : GROUP_LEAD_LABELS[lead]]
     .filter(Boolean)
     .join("・");
@@ -226,8 +228,10 @@ const RoleField = ({
       {open && (
         <GroupRoleSheet
           userRole={userRole}
+          freeText={freeText}
           lead={lead}
           onUserRole={onUserRole}
+          onFreeText={setFreeText}
           onLead={onLead}
           onClose={() => setOpen(false)}
         />
