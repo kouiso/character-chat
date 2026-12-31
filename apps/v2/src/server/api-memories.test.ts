@@ -14,6 +14,7 @@ import {
 } from "@v2/db";
 import { emptyLedger } from "@v2/prompt";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
@@ -239,7 +240,9 @@ describe("memories API", () => {
       content: "直す前",
       kind: "preference",
     });
-    const { memory } = (await created.json()) as { memory: { id: string; revision: number } };
+    const { memory } = z
+      .object({ memory: z.object({ id: z.string(), revision: z.number() }) })
+      .parse(await created.json());
 
     // expectedRevision が要る（無し・違う値は 422 / 409）
     expect((await call("PATCH", { memoryId: memory.id, content: "x" })).status).toBe(422);
@@ -588,5 +591,21 @@ describe("memories API", () => {
         )
       ).status,
     ).toBe(422);
+  });
+
+  it("18 歳未満を思わせる記憶は手で足すことも直すこともできない", async () => {
+    const conversationId = await talk();
+    const rejected = await call("POST", { conversationId, content: "17歳", kind: "fact" });
+    expect(rejected.status).toBe(422);
+    const created = await call("POST", { conversationId, content: "紅茶が好き", kind: "fact" });
+    const { memory } = (await created.json()) as { memory: { id: string; revision: number } };
+    const edited = await call("PATCH", {
+      memoryId: memory.id,
+      expectedRevision: memory.revision,
+      content: "17歳",
+    });
+    expect(edited.status).toBe(422);
+    const result = await list(conversationId);
+    expect(result.memories.map((row) => row.content)).toEqual(["紅茶が好き"]);
   });
 });

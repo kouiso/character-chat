@@ -38,10 +38,10 @@ const withTimeout = (timeoutMs: number): AbortController => {
   return controller;
 };
 
-const apiBase = (env: VideoEnv): string =>
-  `${(env.RUNWARE_API_BASE ?? "https://api.runware.ai").replace(/\/$/u, "")}/v1`;
+const apiBase = (env: Pick<VideoEnv, "RUNWARE_API_KEY" | "RUNWARE_API_BASE">): string =>
+  `${(env.RUNWARE_API_BASE || "https://api.runware.ai").replace(/\/$/u, "")}/v1`;
 
-const requireApiKey = (env: VideoEnv): string => {
+const requireApiKey = (env: Pick<VideoEnv, "RUNWARE_API_KEY" | "RUNWARE_API_BASE">): string => {
   if (env.RUNWARE_API_KEY) return env.RUNWARE_API_KEY;
   throw new ImageGenerationError("動画生成が設定されていません。", 503);
 };
@@ -60,7 +60,7 @@ const firstErrorMessage = (errors: unknown): string | undefined => {
 
 // Runware REST は認証タスクを並べた配列を POST する形（v1 runware-provider と同じ）。
 export const runwareCall = async (
-  env: VideoEnv,
+  env: Pick<VideoEnv, "RUNWARE_API_KEY" | "RUNWARE_API_BASE">,
   fetchImpl: typeof fetch,
   task: Record<string, unknown>,
 ): Promise<{ data: Record<string, unknown>[]; error?: string; taskError?: string }> => {
@@ -127,7 +127,7 @@ const buildVideoPrompt = async (
   db: D1Database,
   sourceMessageId: string,
   instruction?: string,
-): Promise<string> => {
+): Promise<{ sourcePrompt: string | undefined; prompt: string }> => {
   const row = await db
     .prepare(
       "SELECT prompt FROM v2_image_generation WHERE message_id = ? ORDER BY created_at DESC LIMIT 1",
@@ -135,7 +135,7 @@ const buildVideoPrompt = async (
     .bind(sourceMessageId)
     .first<{ prompt: string }>();
   const base = instruction?.trim() || row?.prompt || "";
-  return base ? `${base}, ${MOTION_HINT}` : MOTION_HINT;
+  return { sourcePrompt: row?.prompt, prompt: base ? `${base}, ${MOTION_HINT}` : MOTION_HINT };
 };
 
 type GenerationRow = {
@@ -202,8 +202,13 @@ export const startVideoGeneration = async (input: {
   if (!source?.imageKey) {
     throw new ImageGenerationError("元画像が見つかりません。", 404);
   }
-  const prompt = await buildVideoPrompt(env.DB, input.sourceMessageId, input.instruction);
-  assertAdultOnly([prompt]);
+  const { sourcePrompt, prompt } = await buildVideoPrompt(
+    env.DB,
+    input.sourceMessageId,
+    input.instruction,
+  );
+  // 動きの指定で指示文が差し替わっても、絵に写っている人物は元の指示文の人物
+  assertAdultOnly([sourcePrompt, prompt]);
   const generationId = crypto.randomUUID();
   const base = baseRow({
     generationId,

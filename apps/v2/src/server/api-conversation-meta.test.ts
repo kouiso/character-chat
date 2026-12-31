@@ -116,6 +116,8 @@ describe("/api/chat/:id/conversation の名前と関係", () => {
     const response = await patch({ title: input });
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ title: saved });
+    // 返事の値だけでは、保存されたかどうかは分からない
+    await expect((await read()).json()).resolves.toMatchObject({ title: saved });
   });
 
   it("null は名付ける前へ戻し、関係の空は「決めない」になる", async () => {
@@ -144,5 +146,12 @@ describe("/api/chat/:id/conversation の名前と関係", () => {
     expect((await patch({ title: "x" }, "conv-1", "char-other")).status).toBe(404);
     const rows = await local.db.select().from(v2ConversationTable);
     expect(rows.map((row) => row.title)).toEqual(["", ""]);
+  });
+
+  it("18 歳未満を思わせる関係は 422 で、保存しない", async () => {
+    const response = await patch({ relation: "17歳の後輩" });
+    expect(response.status).toBe(422);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    await expect((await read()).json()).resolves.toMatchObject({ relation: "" });
   });
 });

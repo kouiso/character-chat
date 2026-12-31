@@ -9,3 +9,8 @@ export const shortCharacterName = (name: string): string => {
   const parts = trimmed.split("・").filter(Boolean);
   return parts.length > 1 ? parts[0] : trimmed;
 };
+
+// 絵が無い子の丸と札の頭文字。板は「氷室 玲」に「玲」を出すので呼び名の 1 文字目にする。
+// 絵文字や異体字の前半だけが出ないように、コードポイントで切る。
+export const characterInitial = (name: string): string =>
+  Array.from(shortCharacterName(name))[0] ?? "";

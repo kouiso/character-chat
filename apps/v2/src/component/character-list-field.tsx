@@ -19,12 +19,26 @@ const CrossIcon = () => (
   </svg>
 );
 
+// 取り込んだ子が持ちうる、そのままでは保存できんタグ。黙って失敗させず文で出す。
+export const tagProblem = (tags: string[]): string | null => {
+  if (tags.length > CHARACTER_LIMIT.tagCount) {
+    return `タグは ${CHARACTER_LIMIT.tagCount} 個までです。札を押して外してください。`;
+  }
+  if (tags.some((tag) => !tag.trim())) return "空のタグがあります。札を押して外してください。";
+  if (tags.some((tag) => tag.trim().length > CHARACTER_LIMIT.tag)) {
+    return `${CHARACTER_LIMIT.tag} 文字を超えるタグがあります。札を押して外してください。`;
+  }
+  return null;
+};
+
 export const TagField = ({
+  problem,
   tags,
   pending,
   onPendingChange,
   onChange,
 }: {
+  problem: string | null;
   tags: string[];
   // 打ちかけの 1 つ。長すぎる間は保存も止めるので、値は呼ぶ側で持つ。
   pending: string;
@@ -55,6 +69,11 @@ export const TagField = ({
           </button>
         ))}
       </div>
+      {problem && (
+        <p className="v2-edit-note" role="alert">
+          {problem}
+        </p>
+      )}
       <div className="v2-edit-add">
         <input
           type="text"

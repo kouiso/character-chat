@@ -32,11 +32,14 @@ export const memoryKindsSummary = (kinds: readonly ("fact" | "preference")[]): s
 export const CharacterMemorySection = ({
   value,
   onChange,
+  defaultOpen = false,
 }: {
+  // 直さんと保存できん値を持つ子は、開いた状態で出す
+  defaultOpen?: boolean;
   value: CharacterMemoryPolicy;
   onChange: (next: CharacterMemoryPolicy) => void;
 }) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const instructionId = useId();
   const toggleKind = (kind: "fact" | "preference") => {
     onChange({

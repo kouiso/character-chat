@@ -103,7 +103,6 @@ describe("CharacterForm", () => {
           schemaVersion: 1,
           expectedRevision: 1,
           content: { ...content, avatarRef },
-          tagsText: "",
         }),
       );
       show(
@@ -142,7 +141,6 @@ describe("CharacterForm", () => {
         schemaVersion: 1,
         expectedRevision: 0,
         content: { ...content, name: "下書きの名前" },
-        tagsText: "",
       }),
     );
     show(
@@ -155,6 +153,54 @@ describe("CharacterForm", () => {
       />,
     );
     expect(screen.getByLabelText("名前")).toHaveValue("下書きの名前");
+  });
+
+  it.each([
+    ["直した", "旅行、地図", ["旅行", "地図"]],
+    ["全部消した", "", []],
+  ])("タグを 1 本の文字列で持つ前の下書きは、%sタグを戻す", async (_, tagsText, expected) => {
+    const save = vi.fn().mockResolvedValue(1);
+    const key = characterDraftKey("owner", "character");
+    const tagged = { ...content, tags: ["案内"] };
+    localStorage.setItem(
+      key,
+      JSON.stringify({ schemaVersion: 1, expectedRevision: 0, content: tagged, tagsText }),
+    );
+    show(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={tagged}
+        revision={0}
+        draftKey={key}
+        onSubmit={save}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: submitName }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ tags: expected }), 0);
+  });
+
+  it("札にした後の下書きは、足したタグを開き直しても戻す", async () => {
+    const save = vi.fn().mockResolvedValue(1);
+    const key = characterDraftKey("owner", "character");
+    const form = (
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={content}
+        revision={0}
+        draftKey={key}
+        onSubmit={save}
+      />
+    );
+    const first = show(form);
+    fireEvent.change(screen.getByLabelText("足すタグ"), { target: { value: "案内" } });
+    fireEvent.click(screen.getByRole("button", { name: "タグを足す" }));
+    await waitFor(() => expect(localStorage.getItem(key)).toContain("案内"));
+    first.unmount();
+    show(form);
+    fireEvent.click(screen.getByRole("button", { name: submitName }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ["案内"] }), 0);
   });
 
   it("保存失敗で入力を保持し、成功した時だけ下書きを消す", async () => {
@@ -217,6 +263,60 @@ describe("CharacterForm", () => {
     expect(screen.getByText("まだ保存できません。")).toBeInTheDocument();
     expect(save).not.toHaveBeenCalled();
     expect(screen.getByLabelText("名前")).toHaveValue("あ".repeat(41));
+  });
+
+  it("「何を覚えるか」が長すぎる子は、記憶の節を開いて理由を出す", () => {
+    render(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={{ ...content, memoryInstruction: "あ".repeat(1001) }}
+        revision={1}
+        draftKey="long-memory"
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("何を覚えるか")).toBeInTheDocument();
+    expect(screen.getByText(/何を覚えるかは 1,000 文字までです。/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: submitName })).toBeDisabled();
+  });
+
+  it.each([
+    ["あ".repeat(51), "50 文字を超えるタグがあります。札を押して外してください。"],
+    ["", "空のタグがあります。札を押して外してください。"],
+  ])("そのままでは保存できないタグは文で出す（%#）", (tag, reason) => {
+    render(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={{ ...content, tags: [tag] }}
+        revision={1}
+        draftKey="bad-tag"
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: submitName })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: `タグ「${tag}」を外す` }));
+    expect(screen.queryByText(reason)).toBeNull();
+    expect(screen.getByRole("button", { name: submitName })).toBeEnabled();
+  });
+
+  it("タグが 21 個以上の子は文で出し、20 個にすると保存できる", () => {
+    const tags = Array.from({ length: 21 }, (_, index) => `札${index + 1}`);
+    render(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={{ ...content, tags }}
+        revision={1}
+        draftKey="many-tags"
+        onSubmit={vi.fn()}
+      />,
+    );
+    const reason = "タグは 20 個までです。札を押して外してください。";
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: submitName })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "タグ「札21」を外す" }));
+    expect(screen.queryByText(reason)).toBeNull();
+    expect(screen.getByRole("button", { name: submitName })).toBeEnabled();
   });
 
   it("必須が空のまま保存すると、送らずに欄を示す", () => {

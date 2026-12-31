@@ -262,6 +262,49 @@ describe("generateConversationImage", () => {
     expect(bucket.stored.size).toBe(0);
   });
 
+  // 向き先の指定がある時は、予備経路も含めて本物の宛先へ 1 度も届かない（鍵と本文が外へ出る）。
+  it("向き先の指定があると、Runware への引き継ぎも指定先へ送る", async () => {
+    const urls: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      urls.push(url);
+      if (url.startsWith("http://novita.invalid/")) {
+        return Response.json({ reason: "NOT_ENOUGH_BALANCE" }, { status: 403 });
+      }
+      if (url === "http://runware.invalid/v1") {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>[];
+        const task = body.find((entry) => entry.taskType !== "authentication") ?? {};
+        return Response.json({
+          data: [
+            {
+              taskType: "imageInference",
+              taskUUID: task.taskUUID,
+              imageURL: "http://runware.invalid/rit182.png",
+              seed: 321,
+            },
+          ],
+        });
+      }
+      return new Response(PNG_HEAD, { headers: { "content-type": "image/png" } });
+    }) as unknown as typeof fetch;
+
+    const result = await generateConversationImage({
+      env: {
+        ...env(bucketOf()),
+        RUNWARE_API_KEY: "runware-test-key",
+        MOCK_API_BASE: "http://novita.invalid",
+        RUNWARE_API_BASE: "http://runware.invalid",
+      },
+      characterId: charId,
+      conversationId: "rit182-conv",
+      fetchImpl,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(urls).toContain("http://runware.invalid/v1");
+    expect(urls.filter((url) => !/^http:\/\/(novita|runware)\.invalid\//u.test(url))).toEqual([]);
+  });
+
   // Novita が残高不足等で init に落ちても、同じ固定モデルを Runware で引き継ぐ。
   it("フォールバック: Novita init 失敗時に Runware で成功する", async () => {
     const bucket = bucketOf();
@@ -1494,6 +1537,12 @@ describe("buildImagePrompt の 18 歳未満の確認", () => {
     ).toThrow(MinorContentError);
     expect(() =>
       buildImagePrompt(visual, [{ role: "assistant", content: "17歳の子" }], "conversation", 1),
+    ).toThrow(MinorContentError);
+  });
+
+  it("指示文に出ない絵の設定の欄でも違反なら組み立てない", () => {
+    expect(() =>
+      buildImagePrompt({ ...visual, loraTriggerPrompt: "17歳" }, [], "conversation", 1),
     ).toThrow(MinorContentError);
   });
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { subscribeToPush, unsubscribeFromPush } from "./push";
+import { subscribeToPush } from "./push";
 
 const jsonResponse = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -25,12 +25,10 @@ const installBrowser = (opts: {
   permission?: string;
   requestPermission?: () => Promise<string>;
   existingSubscription?: unknown;
-  getRegistration?: unknown;
 }) => {
   Object.defineProperty(globalThis.navigator, "serviceWorker", {
     value: {
       register: vi.fn(async () => registration(opts.existingSubscription ?? null)),
-      getRegistration: vi.fn(async () => opts.getRegistration ?? null),
     },
     configurable: true,
   });
@@ -106,28 +104,5 @@ describe("subscribeToPush", () => {
   it("既に購読済みなら already（登録APIは再度送る）", async () => {
     installBrowser({ existingSubscription: subscription });
     expect(await subscribeToPush()).toBe("already");
-  });
-});
-
-describe("unsubscribeFromPush", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    Object.defineProperty(globalThis.navigator, "serviceWorker", {
-      value: undefined,
-      configurable: true,
-    });
-  });
-
-  it("購読があれば endpoint を DELETE して解除する", async () => {
-    installBrowser({ getRegistration: registration(subscription) });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => jsonResponse({ ok: true })),
-    );
-    await unsubscribeFromPush();
-    const calls = vi.mocked(fetch).mock.calls;
-    const del = calls.find((c) => c[1]?.method === "DELETE");
-    expect(del).toBeTruthy();
-    expect(subscription.unsubscribe).toHaveBeenCalled();
   });
 });

@@ -144,7 +144,7 @@ describe("ChatView", () => {
     );
     render(<ChatView characterId="a" characterName="案内役" />);
     const box = screen.getByRole("textbox", { name: "メッセージ" });
-    fireEvent.change(box, { target: { value: "あ".repeat(4001) } });
+    fireEvent.change(box, { target: { value: "あ".repeat(20_001) } });
 
     fireEvent.keyDown(box, { key: "Enter" });
     await act(async () => Promise.resolve());
@@ -1791,14 +1791,15 @@ describe("ChatView", () => {
     const fetchMock = vi.fn(async () => Response.json({ turn: 1, history: [] }));
     vi.stubGlobal("fetch", fetchMock);
     render(<ChatView characterId="a" characterName="案内役" />);
-    const long = "あ".repeat(4001);
+    const long = "あ".repeat(20_001);
     fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
       target: { value: long },
     });
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
     // 上限超えはカウンタの行が文を出す（板 TalkError・WORDING「文字数の上限」）。
-    await screen.findByText(/メッセージは 4,000 文字までです。\s*いま 4,001 文字です。/);
-    expect(screen.getByText("4,001 / 4,000")).toBeInTheDocument();
+    await screen.findByText("メッセージは 20,000 文字までです。");
+    expect(screen.getByText("いま 20,001 文字です。")).toBeInTheDocument();
+    expect(screen.getByText("20,001 / 20,000")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(readChatSession("a").pending).toBeNull();
     expect(screen.getByRole("textbox", { name: "メッセージ" })).toHaveValue(long);
@@ -2326,7 +2327,12 @@ describe("ChatView", () => {
           turn: 2,
           history: [
             { id: "m1", turn: 1, role: "user", content: "途中で止める質問" },
-            { id: "m2", turn: 1, role: "assistant", content: "保存済みの返事" },
+            {
+              id: "m2",
+              turn: 1,
+              role: "assistant",
+              content: "一つ目の返事二つ目の返事三つ目の返事",
+            },
           ],
         });
       }),
@@ -2346,8 +2352,9 @@ describe("ChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: "返事を止める" }));
 
     // 届かんかったので、残りを全部出して入力へ戻る（作成中の「…」も消える）。
-    await screen.findByText("三つ目の返事");
-    expect(screen.getByText("二つ目の返事")).toBeInTheDocument();
+    // 出し切った返事は保存済みの 1 行になる。
+    await screen.findByText(/三つ目の返事/);
+    expect(screen.getByText(/二つ目の返事/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "送信" })).toBeInTheDocument();
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
   });
@@ -2359,17 +2366,17 @@ describe("ChatView", () => {
     );
     render(<ChatView characterId="a" characterName="案内役" />);
     const box = screen.getByRole("textbox", { name: "メッセージ" });
-    // 8 割（3,200）までは出さん。
-    fireEvent.change(box, { target: { value: "あ".repeat(3200) } });
-    expect(screen.queryByText(/\/ 4,000/)).not.toBeInTheDocument();
+    // 8 割（16,000）までは出さん。
+    fireEvent.change(box, { target: { value: "あ".repeat(16_000) } });
+    expect(screen.queryByText(/\/ 20,000/)).not.toBeInTheDocument();
     // 8 割超で数えだけ出る（失敗の文はまだ出さん）。
-    fireEvent.change(box, { target: { value: "あ".repeat(3201) } });
-    expect(screen.getByText("3,201 / 4,000")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "あ".repeat(16_001) } });
+    expect(screen.getByText("16,001 / 20,000")).toBeInTheDocument();
     expect(screen.queryByText(/メッセージは/)).not.toBeInTheDocument();
     // 超過で失敗の文と「!」の印を足す。送信ボタンは止まる。
-    fireEvent.change(box, { target: { value: "あ".repeat(4001) } });
-    expect(screen.getByText(/いま 4,001 文字です。/)).toBeInTheDocument();
-    expect(screen.getByText("4,001 / 4,000")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "あ".repeat(20_001) } });
+    expect(screen.getByText(/いま 20,001 文字です。/)).toBeInTheDocument();
+    expect(screen.getByText("20,001 / 20,000")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "送信" })).toBeDisabled();
   });
 
@@ -2637,6 +2644,7 @@ describe("ChatView", () => {
   });
 });
 
+// 出し切った後は保存済みの 1 行へ差し替わるので、塊の文は部分一致で探す。
 describe("ChatView 小出しの最中の送信（#196）", () => {
   afterEach(() => {
     clearOpeningsCache();
@@ -2745,7 +2753,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
 
     sendMessage("次の発言");
     // 返事が返る前の時点で、残りの塊は新しい発言より前に出し切られている。
-    await screen.findByText("前三");
+    await screen.findByText(/前三/);
     expectOrder(["前一", "前二", "前三", "次の発言"]);
     gate.release();
     await screen.findByText("次の返事");
@@ -2763,8 +2771,8 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "全部表示" }));
 
-    expect(screen.getByText("前二")).toBeInTheDocument();
-    expect(screen.getByText("前三")).toBeInTheDocument();
+    expect(screen.getByText(/前二/)).toBeInTheDocument();
+    expect(screen.getByText(/前三/)).toBeInTheDocument();
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "返事を止める" })).not.toBeInTheDocument();
   });
@@ -2780,7 +2788,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "全部表示" }));
 
-    expect(screen.getByText("前三")).toBeInTheDocument();
+    expect(screen.getByText(/前三/)).toBeInTheDocument();
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
   });
 
@@ -2820,7 +2828,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
     await screen.findByText("前一");
     sendMessage("発言2");
     // 2 回目の返事が返る前に、1 つ目の返信の残り（2 つ）が発言2 の前に出し切られている。
-    await screen.findByText("前三");
+    await screen.findByText(/前三/);
     expectOrder(["前一", "前二", "前三", "発言2"]);
     gate2.release();
     await screen.findByText("中一");
@@ -3145,8 +3153,8 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
       render(
         <ChatView characterId="a" characterName="案内役" initialConversationId="conversation-a" />,
       );
-      await waitFor(() => expect(screen.getByText("前三")).toBeInTheDocument(), { timeout: 1000 });
-      expect(screen.getByText("前二")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText(/前三/)).toBeInTheDocument(), { timeout: 1000 });
+      expect(screen.getByText(/前二/)).toBeInTheDocument();
     });
 
     it("保存の直後に配られた done なら、予定どおり後の塊は待たされる", async () => {
