@@ -90,8 +90,9 @@ describe("CreateWizard 2 段め", () => {
     fireEvent.change(detail, { target: { value: "あ".repeat(1001) } });
     expect(screen.getByText(/こだわりは 1,000 文字までです/).querySelector("br")).not.toBeNull();
     expect(
-      screen.getByRole("img", { name: "1,001 文字。上限は 1,000 文字。超えています" }),
-    ).toBeTruthy();
+      screen.getByRole("img", { name: "1,001 文字。上限は 1,000 文字。超えています" })
+        .parentElement,
+    ).toHaveClass("stacked");
     expect(screen.getByRole("button", { name: "つくる" })).toBeDisabled();
   });
 

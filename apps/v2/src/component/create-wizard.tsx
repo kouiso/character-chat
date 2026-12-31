@@ -325,7 +325,7 @@ const StageTwo = ({
       />
       <p className="v2-make-note">書かなくても大丈夫です。</p>
       <div role={overLimit ? "alert" : undefined}>
-        <CharCount label="こだわり" count={detailLength} max={DETAIL_MAX} multiline />
+        <CharCount label="こだわり" count={detailLength} max={DETAIL_MAX} multiline stacked />
       </div>
       <span className="v2-make-label">顔</span>
       <div role="group" aria-label="顔" className="v2-make-template">

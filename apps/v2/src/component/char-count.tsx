@@ -11,17 +11,22 @@ export const CharCount = ({
   count,
   max,
   multiline = false,
+  stacked = false,
 }: {
   // 長すぎる時の文の主語（例「こだわり」）
   label: string;
   count: number;
   max: number;
   multiline?: boolean;
+  // 文の下の右端に数えを置く（板 TalkError・CreateWizard・CreateCharacter）。章とストーリーの編集は横並び
+  stacked?: boolean;
 }) => {
   const over = count > max;
   if (!multiline && !over && count <= max * 0.8) return null;
   return (
-    <div className={over ? "v2-char-count over" : "v2-char-count"}>
+    <div
+      className={["v2-char-count", over && "over", stacked && "stacked"].filter(Boolean).join(" ")}
+    >
       <span className="v2-char-count-text">
         {over && (
           <>

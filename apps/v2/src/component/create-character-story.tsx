@@ -263,7 +263,7 @@ const InputView = ({
       onChange={(event) => onChange(event.target.value)}
     />
     <div role={overLimit ? "alert" : undefined}>
-      <CharCount label="物語や設定" count={story.length} max={STORY_MAX} multiline />
+      <CharCount label="物語や設定" count={story.length} max={STORY_MAX} multiline stacked />
     </div>
     {reading && <ReadingNote slow={slow} onStop={onStop} />}
     {failed && <FailedNote onRetry={onSubmit} onOmakase={onOmakase} />}

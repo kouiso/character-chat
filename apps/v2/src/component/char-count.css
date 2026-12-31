@@ -44,3 +44,18 @@
   width: var(--space-4);
   height: var(--space-4);
 }
+
+.v2-char-count.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
+/* 超えていない時は文が無いので、間の分も空けない */
+.v2-char-count.stacked .v2-char-count-text:empty {
+  display: none;
+}
+
+.v2-char-count.stacked .v2-char-count-num {
+  align-self: flex-end;
+}

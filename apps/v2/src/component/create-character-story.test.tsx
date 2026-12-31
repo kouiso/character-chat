@@ -41,6 +41,7 @@ describe("CreateCharacterStory（物語からつくる）", () => {
     expect(text.querySelector("br")).not.toBeNull();
     expect(text.textContent).toBe("物語や設定は 1,000 文字までです。いま 1,001 文字です。");
     expect(screen.getByRole("button", { name: /つくる/ })).toBeDisabled();
+    expect(screen.getByRole("img").parentElement).toHaveClass("stacked");
   });
 
   it("空のまま「つくる」を押すと案内が出て、送らない", () => {

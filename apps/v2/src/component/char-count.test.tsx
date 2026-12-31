@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 
 import { CharCount } from "./char-count";
 
@@ -40,5 +43,20 @@ describe("CharCount", () => {
     ).toBeInTheDocument();
     expect(container.querySelectorAll("svg")).toHaveLength(2);
     expect(container.textContent).not.toContain("!");
+  });
+
+  it("縦積みは文の下の右端に数えを置き、指定が無ければ横並びのまま", () => {
+    const style = document.createElement("style");
+    style.textContent = readFileSync(path.join(import.meta.dirname, "char-count.css"), "utf8");
+    document.head.appendChild(style);
+    onTestFinished(() => style.remove());
+    const { container, rerender } = render(
+      <CharCount label="こだわり" count={1001} max={1000} stacked />,
+    );
+    const root = () => getComputedStyle(container.firstElementChild as Element);
+    expect(root().flexDirection).toBe("column");
+    expect(getComputedStyle(screen.getByRole("img")).alignSelf).toBe("flex-end");
+    rerender(<CharCount label="こだわり" count={1001} max={1000} />);
+    expect(root().flexDirection).not.toBe("column");
   });
 });

@@ -2359,7 +2359,7 @@ describe("ChatView", () => {
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
   });
 
-  it("字数カウンタは上限の 8 割を超えた時だけ出て、超過で失敗の文と「!」を足す", () => {
+  it("字数カウンタは上限の 8 割を超えた時だけ出て、超過で失敗の文と注意の絵を足す", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json({ turn: 1, history: [] })),
@@ -2373,10 +2373,17 @@ describe("ChatView", () => {
     fireEvent.change(box, { target: { value: "あ".repeat(16_001) } });
     expect(screen.getByText("16,001 / 20,000")).toBeInTheDocument();
     expect(screen.queryByText(/メッセージは/)).not.toBeInTheDocument();
-    // 超過で失敗の文と「!」の印を足す。送信ボタンは止まる。
+    // 超過で失敗の文と注意の絵を足す。送信ボタンは止まる。
     fireEvent.change(box, { target: { value: "あ".repeat(20_001) } });
     expect(screen.getByText(/いま 20,001 文字です。/)).toBeInTheDocument();
     expect(screen.getByText("20,001 / 20,000")).toBeInTheDocument();
+    // 板 TalkError・TalkLeft: 「!」の字ではなく絵を、文と数えの前に置く。
+    const num = screen.getByRole("img", {
+      name: "20,001 文字。上限は 20,000 文字。超えています",
+    });
+    const counter = num.parentElement;
+    expect(counter?.querySelectorAll("svg")).toHaveLength(2);
+    expect(counter?.textContent).not.toContain("!");
     expect(screen.getByRole("button", { name: "送信" })).toBeDisabled();
   });
 
