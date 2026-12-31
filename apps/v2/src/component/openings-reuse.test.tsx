@@ -68,8 +68,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  clearOpeningsCache();
+  // 壊した端末の保存を戻してから消す。順が逆だと次の試験へ残る
   vi.unstubAllGlobals();
+  clearOpeningsCache();
 });
 
 const scenes = async () => (await sharedOpenings("c1")).map((opening) => opening.scene);
@@ -193,6 +194,117 @@ describe("始まり方の使い回し", () => {
     reload();
     drop = true;
     expect(await scenes()).toEqual(["雨の駅前で"]);
+  });
+
+  // 資料を変えた後の作り直しが、答えを残せずに終わる形
+  it.each([
+    ["通信が切れた", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["再読み込みやタブを閉じた", () => new Promise<Response>(() => {})],
+    ["鍵の無い 5xx が返った", () => Promise.resolve(new Response("{}", { status: 503 }))],
+  ])("読めた後の作り直しで%s時、「もう一度」まで呼び直さない", async (_name, after) => {
+    await scenes();
+    reload();
+    mocks.background = "港の喫茶店で働く";
+    const real = fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        await real(url, init);
+        return after();
+      }),
+    );
+    void sharedOpenings("c1").catch(() => {});
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledTimes(2));
+    vi.stubGlobal("fetch", real);
+    for (let count = 0; count < 3; count += 1) {
+      reload();
+      await expect(scenes()).rejects.toThrow();
+    }
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+    reload();
+    await sharedOpenings("c1", { retry: true });
+    expect(mocks.invoke).toHaveBeenCalledTimes(3);
+  });
+
+  it("返事が届かなくても、資料が同じなら前に読めた物を出し続ける", async () => {
+    await scenes();
+    reload();
+    drop = true;
+    await scenes();
+    drop = false;
+    reload();
+    expect(await scenes()).toEqual(["雨の駅前で"]);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("送った後に圏外になった時も、呼び直さない", async () => {
+    const real = fetch;
+    vi.stubGlobal("navigator", { onLine: true });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        await real(url, init);
+        vi.stubGlobal("navigator", { onLine: false });
+        throw new TypeError("Failed to fetch");
+      }),
+    );
+    await expect(scenes()).rejects.toThrow();
+    reload();
+    vi.stubGlobal("navigator", { onLine: true });
+    vi.stubGlobal("fetch", real);
+    await expect(scenes()).rejects.toThrow();
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("失敗の後に圏外で「もう一度」を押しても、次に開いただけでは呼ばない", async () => {
+    mocks.invoke.mockRejectedValueOnce(new Error("upstream down"));
+    await expect(scenes()).rejects.toThrow();
+    reload();
+    const real = fetch;
+    vi.stubGlobal("navigator", { onLine: false });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(sharedOpenings("c1", { retry: true })).rejects.toThrow();
+    reload();
+    vi.stubGlobal("navigator", { onLine: true });
+    vi.stubGlobal("fetch", real);
+    await expect(scenes()).rejects.toThrow();
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  const denied = () => {
+    throw new DOMException("denied", "QuotaExceededError");
+  };
+  // 置き換えるのは localStorage そのもの。使えない端末と満杯の端末を作る
+  const breakStorage = (broken: { getItem?: boolean; setItem?: boolean }) => {
+    const real = localStorage;
+    vi.stubGlobal("localStorage", {
+      getItem: broken.getItem ? denied : (key: string) => real.getItem(key),
+      setItem: broken.setItem ? denied : (key: string, value: string) => real.setItem(key, value),
+      removeItem: (key: string) => real.removeItem(key),
+    });
+  };
+
+  it.each([
+    ["読めない", { getItem: true }],
+    ["書けない", { setItem: true }],
+    ["読み書きできない", { getItem: true, setItem: true }],
+  ])("端末の保存が%s時も、開き直しは model 1 回", async (_name, broken) => {
+    breakStorage(broken);
+    await scenes();
+    reload();
+    expect(await scenes()).toEqual(["雨の駅前で"]);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("端末の保存が満杯で古い答えが残っていても、作り直しは 1 回", async () => {
+    await scenes();
+    reload();
+    breakStorage({ setItem: true });
+    mocks.background = "港の喫茶店で働く";
+    await scenes();
+    reload();
+    await scenes();
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
   });
 
   it("始まり方を選ぶシートは、「もう一度」を押した時だけ作り直す", async () => {
