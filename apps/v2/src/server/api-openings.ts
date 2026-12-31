@@ -1,11 +1,14 @@
 // 始まり方を選ぶ API（板 Start）。その子に合う始まり方を 2〜3 個、場面とふたりの関係の組で返す。
-// 編集で足した始まり方がある子は、それをそのまま返す。無い子は
-// 保存せず、開くたびにその子の今の内容から組み立てる（板の「始まり方を読み込んでいる時」）。用意できる物が無ければ空を返し、画面は「ふつうに話しかける」だけにする。
+// 編集で足した始まり方がある子は、それをそのまま返す。無い子はその子の今の内容から組み立てる
+// （板の「始まり方を読み込んでいる時」）。作った物は端末が持ち、指示文の鍵が同じなら作り直さない。
+// 用意できる物が無ければ空を返し、画面は「ふつうに話しかける」だけにする。
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { createModelChain } from "@v2/engine";
 import { z } from "zod";
 
 import { createDb, readCharacterDetail } from "@v2/db";
+
+import { OPENINGS_KEY_HEADER, OPENINGS_KNOWN_HEADER, OPENINGS_HOLD } from "../lib/openings-header";
 
 import { readCharacter } from "./character-data.server";
 import { LOCAL_USER_ID, resolveEditorUserId } from "./identity";
@@ -167,27 +170,18 @@ const askModel = async (
   return "failed";
 };
 
-// モデルを呼ばずに返せる答え。
-const readyOpenings = async (env: Cloudflare.Env, id: string): Promise<Response | null> => {
-  const saved = env.DB ? await savedOpenings(env.DB, id) : null;
-  if (saved) return saved;
-  // テストの固定経路（interview API と同じ守り）。
-  return env.APP_ENV === "test" && env.V2_FAKE_MODEL === "1" ? fakeOpenings() : null;
+const isFake = (env: Cloudflare.Env): boolean =>
+  env.APP_ENV === "test" && env.V2_FAKE_MODEL === "1";
+
+// キャラの設定が変わったかを見分ける鍵。model へ渡す資料が同じなら同じ値
+const openingsKey = async (prompt: string): Promise<string> => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(prompt));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-export const handleOpeningsRequest = async (id: string, request: Request): Promise<Response> => {
-  const rejected = requestError(request);
-  if (rejected) return rejected;
-  const { env } = await getPlatform();
-  const ready = await readyOpenings(env, id);
-  if (ready) return ready;
-
-  if (!env.DB) return json(502, { message: FAIL_MESSAGE });
-  const prompt = await openingsPromptFor(env.DB, id);
-  if (prompt === null) return json(404, { message: "キャラが見つかりませんでした。" });
-  const minor = rejectMinorInput([prompt], minorGenerationMessage);
-  if (minor) return minor;
-
+const generate = async (env: Cloudflare.Env, prompt: string): Promise<Response> => {
+  // テストの固定経路（interview API と同じ守り）。
+  if (isFake(env)) return fakeOpenings();
   const safeMode = await readSafeMode(env.DB, LOCAL_USER_ID);
   const chatMode = await readChatMode(env.DB, LOCAL_USER_ID);
   let candidates: ReturnType<typeof createModelChain>;
@@ -211,4 +205,26 @@ export const handleOpeningsRequest = async (id: string, request: Request): Promi
   const openings = await askModel(candidates, prompt);
   if (openings === "failed") return json(502, { message: FAIL_MESSAGE });
   return json(200, { openings });
+};
+
+export const handleOpeningsRequest = async (id: string, request: Request): Promise<Response> => {
+  const rejected = requestError(request);
+  if (rejected) return rejected;
+  const { env } = await getPlatform();
+  if (!env.DB) return isFake(env) ? fakeOpenings() : json(502, { message: FAIL_MESSAGE });
+  const saved = await savedOpenings(env.DB, id);
+  if (saved) return saved;
+  const prompt = await openingsPromptFor(env.DB, id);
+  if (prompt === null) return json(404, { message: "キャラが見つかりませんでした。" });
+  const minor = rejectMinorInput([prompt], minorGenerationMessage);
+  if (minor) return minor;
+
+  const key = await openingsKey(prompt);
+  const known = request.headers.get(OPENINGS_KNOWN_HEADER);
+  const response =
+    known === key || known === OPENINGS_HOLD
+      ? json(200, { unchanged: true })
+      : await generate(env, prompt);
+  response.headers.set(OPENINGS_KEY_HEADER, key);
+  return response;
 };

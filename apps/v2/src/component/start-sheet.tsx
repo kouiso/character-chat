@@ -5,11 +5,13 @@
 // 読み込んでいる時 / 読み込めなかった時 / 用意した始まり方が無い子の時 /
 // 話すを押したあと / 話し始められなかった時。
 import { useCallback, useEffect, useState } from "react";
-import { z } from "zod";
 
 import { shortCharacterName } from "../lib/character-name";
 import { CONVERSATION_RELATION_MAX } from "../lib/conversation-meta";
+import { sharedOpenings, type Opening } from "../lib/openings";
 import { TalkSheet } from "./talk-sheet";
+
+export { clearOpeningsCache, forgetOpenings, sharedOpenings } from "../lib/openings";
 
 export type StartChoice =
   | { kind: "plain" }
@@ -20,44 +22,6 @@ export type StartChoice =
       lead: "user" | "character" | null;
       attitude: string | null;
     };
-
-const openingsResponseSchema = z.object({
-  openings: z.array(z.object({ scene: z.string(), relation: z.string() })),
-});
-
-type Opening = z.infer<typeof openingsResponseSchema>["openings"][number];
-
-// 始まり方の生成はモデルを呼ぶ（課金）。同じ子のシートを開き直すたびに作り直さないよう、
-// 画面を開いている間は読めた物（読んでいる途中の物も）を使い回す。失敗した時だけ捨てて、
-// 「もう一度」で作り直せるようにする。
-const openingsCache = new Map<string, Promise<Opening[]>>();
-
-class OpeningsLoadError extends Error {}
-
-const loadOpenings = async (characterId: string): Promise<Opening[]> => {
-  const response = await fetch(`/api/characters/${characterId}/openings`, { method: "POST" });
-  if (!response.ok) throw new OpeningsLoadError();
-  // 形の崩れた答えは「読み込めなかった」に倒す（黙って空にすると、用意が無い子と見分けがつかない）。
-  const parsed = openingsResponseSchema.safeParse(await response.json());
-  if (!parsed.success) throw new OpeningsLoadError();
-  return parsed.data.openings;
-};
-
-export const sharedOpenings = (characterId: string): Promise<Opening[]> => {
-  const cached = openingsCache.get(characterId);
-  if (cached) return cached;
-  const loading = loadOpenings(characterId);
-  openingsCache.set(characterId, loading);
-  loading.catch(() => openingsCache.delete(characterId));
-  return loading;
-};
-// 編集で始まり方を直した子は、次に開いた時に読み直す。
-export const forgetOpenings = (characterId: string): void => {
-  openingsCache.delete(characterId);
-};
-
-// 試験は子ごとに違う答えを返すので、前の試験で読めた物を持ち越さないよう捨てる口を出す。
-export const clearOpeningsCache = (): void => openingsCache.clear();
 
 // 選んだ始まり方を、初手の生成へ渡す一文へ畳む。カッコ書きの場面書きは
 // キャラチャットの約束事で、履歴に残るので後のターンにも場面が効く。
@@ -145,14 +109,18 @@ export const StartSheet = ({
     if (first) setSelected({ kind: "opening", scene: first.scene, relation: first.relation });
   }, []);
 
-  const fetchOpenings = useCallback(async () => {
-    setLoad({ phase: "loading" });
-    try {
-      showOpenings(await sharedOpenings(characterId));
-    } catch {
-      setLoad({ phase: "error" });
-    }
-  }, [characterId, showOpenings]);
+  // retry は「もう一度」を押した時だけ。失敗した子を開き直しただけでは作り直さない
+  const fetchOpenings = useCallback(
+    async (retry = false) => {
+      setLoad({ phase: "loading" });
+      try {
+        showOpenings(await sharedOpenings(characterId, { retry }));
+      } catch {
+        setLoad({ phase: "error" });
+      }
+    },
+    [characterId, showOpenings],
+  );
 
   useEffect(() => {
     void fetchOpenings();
@@ -204,7 +172,7 @@ export const StartSheet = ({
       {load.phase === "error" && (
         <div role="alert">
           <p>始まり方を読み込めませんでした。</p>
-          <button type="button" onClick={() => void fetchOpenings()}>
+          <button type="button" onClick={() => void fetchOpenings(true)}>
             もう一度
           </button>
         </div>
