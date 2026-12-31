@@ -19,7 +19,7 @@ import { CharacterEditor } from "./character-editor";
 import { ProfileScreen } from "./profile-screen";
 import { clearOpeningsCache } from "./start-sheet";
 import { ToastHost } from "./toast";
-import { VersionsLoadingState } from "./versions-screen";
+import { VersionsLoadingState, VersionsNotFoundState } from "./versions-screen";
 
 import type { AnyRootRoute } from "@tanstack/react-router";
 
@@ -38,7 +38,7 @@ let gate: Promise<void> = Promise.resolve();
 // ブラウザの履歴は試験をまたいで残るので、使ったら毎回片づける
 let dispose = () => {};
 
-const setup = async ({ official = true, browser = false } = {}) => {
+const setup = async ({ official = true, browser = false, missing = false } = {}) => {
   stubApi([
     [
       "PATCH /api/characters/rin/pin",
@@ -118,7 +118,12 @@ const setup = async ({ official = true, browser = false } = {}) => {
   const versions = createRoute({
     getParentRoute: parent,
     path: "/characters/$id/versions",
-    component: () => <VersionsLoadingState characterId="rin" />,
+    component: () =>
+      missing ? (
+        <VersionsNotFoundState characterId="rin" />
+      ) : (
+        <VersionsLoadingState characterId="rin" />
+      ),
   });
   const router = createRouter({
     routeTree: root.addChildren([home, profile, chat, edit, versions]),
@@ -229,8 +234,8 @@ describe("保存した後に移って戻る", () => {
 });
 
 describe("編集から戻る", () => {
-  const toEditor = async ({ browser = false } = {}) => {
-    const router = await setup({ official: false, browser });
+  const toEditor = async (options: { browser?: boolean; missing?: boolean } = {}) => {
+    const router = await setup({ official: false, ...options });
     press("鈴のメニュー");
     follow("編集");
     await screen.findByRole("button", { name: /^きほん/ });
@@ -255,6 +260,17 @@ describe("編集から戻る", () => {
     follow("前の設定");
     await arrive(router, "/characters/rin/versions");
     follow("戻る");
+    await arrive(router, "/characters/rin/edit");
+    await screen.findByRole("button", { name: /^きほん/ });
+    await backTwice(router);
+  });
+
+  it("設定が見つからない画面の「編集に戻る」も、行き来にならない", async () => {
+    const router = await toEditor({ missing: true });
+    press(/^ほか/);
+    follow("前の設定");
+    await arrive(router, "/characters/rin/versions");
+    follow("編集に戻る");
     await arrive(router, "/characters/rin/edit");
     await screen.findByRole("button", { name: /^きほん/ });
     await backTwice(router);

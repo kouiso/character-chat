@@ -134,6 +134,60 @@ describe("始まり方の使い回し", () => {
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
   });
 
+  // 再読み込みやタブを閉じると、読み込みは答えも失敗も返さずに消える
+  it("作っている途中で再読み込みしても、呼び直さない", async () => {
+    const real = fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        await real(url, init);
+        return new Promise<Response>(() => {});
+      }),
+    );
+    void sharedOpenings("c1");
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledTimes(1));
+    reload();
+    vi.stubGlobal("fetch", real);
+    await expect(scenes()).rejects.toThrow();
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("本文が途中で切れた時も、呼び直さない", async () => {
+    const real = fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const response = await real(url, init);
+        return new Response("{", { status: response.status, headers: response.headers });
+      }),
+    );
+    await expect(scenes()).rejects.toThrow();
+    reload();
+    vi.stubGlobal("fetch", real);
+    await expect(scenes()).rejects.toThrow();
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["圏外", false, null],
+    ["見えない子", true, 404],
+  ])("%sで作っていない時は、次に開くと作る", async (_name, onLine, status) => {
+    const real = fetch;
+    vi.stubGlobal("navigator", { onLine });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        if (status === null) throw new TypeError("Failed to fetch");
+        return new Response("{}", { status });
+      }),
+    );
+    await expect(scenes()).rejects.toThrow();
+    reload();
+    vi.stubGlobal("navigator", { onLine: true });
+    vi.stubGlobal("fetch", real);
+    expect(await scenes()).toEqual(["雨の駅前で"]);
+  });
+
   it("確かめられない時は、前に読めた物を出す", async () => {
     await scenes();
     reload();

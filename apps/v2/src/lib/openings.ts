@@ -62,9 +62,7 @@ const reuse = (stored: Stored | null): Opening[] => {
 
 // 返事が届かなかった時。圏外なら届いていないので残さない。それ以外は作り始めたかもしれない
 const lost = (characterId: string, stored: Stored | null): Opening[] => {
-  if (!stored && navigator.onLine !== false) {
-    writeStored(characterId, { key: null, openings: null });
-  }
+  if (!stored && navigator.onLine === false) writeStored(characterId, null);
   return reuse(stored);
 };
 
@@ -75,7 +73,7 @@ const refused = (characterId: string, stored: Stored | null, response: Response)
   else if (response.status >= 500) {
     if (stored?.openings) return stored.openings;
     writeStored(characterId, { key: stored?.key ?? null, openings: null });
-  }
+  } else if (!stored) writeStored(characterId, null);
   throw new OpeningsLoadError();
 };
 
@@ -85,7 +83,8 @@ const accept = async (
   response: Response,
 ): Promise<Opening[]> => {
   const key = response.headers.get(OPENINGS_KEY_HEADER);
-  const body: unknown = await response.json();
+  // 途中で切れた本文も、形の崩れた答えと同じに扱う
+  const body: unknown = await response.json().catch(() => null);
   if (unchangedSchema.safeParse(body).success) {
     writeStored(characterId, { key, openings: stored?.openings ?? null });
     return reuse(stored);
@@ -106,6 +105,8 @@ const load = async (characterId: string, retry: boolean): Promise<Opening[]> => 
   const saved = readStored(characterId);
   // 「もう一度」は失敗だけを捨てる。ほかのタブで読めていればそれを使う
   const stored = retry && saved?.openings === null ? null : saved;
+  // 作っている途中で画面が消えると答えも失敗も届かないので、送る前に印を残す
+  if (!stored) writeStored(characterId, { key: null, openings: null });
   const response = await request(characterId, stored);
   if (!response) return lost(characterId, stored);
   return response.ok
