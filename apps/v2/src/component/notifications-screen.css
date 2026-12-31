@@ -55,7 +55,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  padding: 0 var(--space-gutter);
+  padding: var(--space-1) var(--space-gutter) 0;
 }
 
 .v2-notify-note {
@@ -66,7 +66,7 @@
   line-height: var(--text-note-line);
   font-weight: 500;
   letter-spacing: var(--text-tracking);
-  padding: 0 4px;
+  padding: var(--space-2) var(--space-1) 0;
 }
 
 .v2-notify-gap-8 {
@@ -90,24 +90,35 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
 .v2-notify-section-title {
   margin: 0;
   color: var(--color-text);
-  font-size: var(--text-row-size);
-  line-height: var(--text-row-line);
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
   font-weight: 700;
-  letter-spacing: var(--text-tracking-strong);
-  padding: 0 4px;
+  letter-spacing: var(--text-tracking-title);
+  padding: var(--space-notify-section-title) var(--space-1);
 }
 
 .v2-notify-group {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+}
+
+/* 行どうしの境い目 */
+.v2-notify-switch-row + .v2-notify-switch-row,
+.v2-notify-child-wrap + .v2-notify-child-wrap {
+  box-shadow: var(--edge-top);
+}
+
+.v2-notify-example {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 .v2-notify-card {
@@ -221,8 +232,8 @@
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
-  font-weight: 700;
-  letter-spacing: var(--text-tracking-strong);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
   padding: 0 4px;
 }
 
@@ -231,11 +242,10 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: var(--space-notify-preview);
   padding: 12px 16px;
   border-radius: var(--radius-card);
-  background: var(--gradient-surface);
-  box-shadow: var(--shadow-surface);
+  background: var(--color-plate);
+  box-shadow: var(--shadow-plate);
 }
 
 .v2-notify-preview-head {
@@ -280,7 +290,7 @@
 
 .v2-notify-child-row {
   height: 64px;
-  padding: 0 12px 0 var(--space-notify-child-face);
+  padding: 0 16px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -346,46 +356,71 @@
   cursor: pointer;
 }
 
-/* 「話しかけてくる子」がいない時（板: 文2行＋「出会うへ」） */
+/* 「話しかけてくる子」がいない時（板: 丸い図像＋文2行＋塗りのボタン。札は敷かない） */
 .v2-notify-empty {
-  align-items: flex-start;
-  gap: 4px;
-  padding: 16px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 0;
+  text-align: center;
+}
+
+.v2-notify-empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  color: var(--color-peach);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .v2-notify-empty-title {
   margin: 0;
-  font-size: var(--text-body-size);
-  line-height: var(--text-body-line);
+  padding-top: 8px;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
   font-weight: 700;
-  letter-spacing: var(--text-tracking-strong);
+  letter-spacing: var(--text-tracking-title);
 }
 
 .v2-notify-empty-sub {
   margin: 0;
   color: var(--color-text-sub);
-  font-size: var(--text-note-size);
-  line-height: var(--text-note-line);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
   font-weight: 500;
   letter-spacing: var(--text-tracking);
 }
 
 .v2-notify-empty-link {
+  align-self: stretch;
   margin-top: 8px;
-  align-self: flex-start;
-  height: 44px;
+}
+
+/* 通知を受け取れない時の札（板の状態 3・4） */
+.v2-notify-gate {
+  margin-top: 16px;
+  align-items: flex-start;
+}
+
+.v2-notify-gate .v2-notify-retry {
+  margin-top: 0;
+}
+
+.v2-notify-gate-sub {
+  display: block;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-notify-howto.v2-notify-retry {
   padding: 0 20px;
-  border-radius: var(--radius-pill);
-  background: var(--gradient-press);
-  box-shadow: var(--shadow-press);
-  color: var(--color-text);
-  display: flex;
-  align-items: center;
-  font-size: var(--text-row-size);
-  line-height: var(--text-row-line);
-  font-weight: 700;
-  letter-spacing: var(--text-tracking-strong);
-  text-decoration: none;
 }
 
 /* 失敗の形「項目の下」（板「切り替えを保存できなかった時」） */
@@ -395,6 +430,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+  margin-top: 8px;
   padding: 0 4px;
 }
 
@@ -422,18 +458,17 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 8px var(--space-gutter) 32px;
+  padding: 4px var(--space-gutter) 32px;
 }
 
 .v2-notify-skeleton-label-wrap {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 0 4px;
 }
 
 .v2-notify-skeleton-label-wrap.is-next {
-  padding: 8px 4px 0;
+  padding-top: var(--space-5);
 }
 
 .v2-notify-skeleton-label {
@@ -450,6 +485,10 @@
   border-radius: var(--radius-card);
   background: var(--color-skeleton-lo);
   display: block;
+}
+
+.v2-notify-skeleton-card.is-tall {
+  height: 208px;
 }
 
 /* 読み込みの失敗（板「通知の設定を読み込めなかった時」） */
@@ -486,6 +525,7 @@
 }
 
 .v2-notify-error-text {
+  margin: 0;
   flex: 1;
   min-width: 0;
   color: var(--color-text);

@@ -253,8 +253,7 @@
 
   /* 通知の設定と帯の画面（#334）。板にあって段に無い値 */
   --space-notify-knob: 3px;
-  --space-notify-preview: 2px;
-  --space-notify-child-face: 10px;
+  --space-notify-section-title: 10px;
   --radius-install-notice: 16px;
 
   /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
