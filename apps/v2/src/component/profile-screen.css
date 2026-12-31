@@ -322,7 +322,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: var(--space-profile-restart);
   color: var(--color-text);
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
@@ -439,7 +439,7 @@
 
 /* 知らせ（KIT 6.30）は下の帯の上に出す */
 body:has(.v2-profile-dock) .v2-toast {
-  bottom: calc(128px + var(--safe-bottom));
+  bottom: calc(var(--space-profile-toast) + var(--safe-bottom));
 }
 
 .v2-profile-skel {

@@ -238,6 +238,10 @@
   --size-chapter-action-icon: 18px;
   --height-chapter-skel-body: 304px;
 
+  /* プロフィールの画面（#308） */
+  --space-profile-restart: 2px;
+  --space-profile-toast: 128px;
+
   /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
   --icon-size: 24px;
   --icon-stroke: 1.75;
