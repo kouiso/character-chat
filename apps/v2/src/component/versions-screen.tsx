@@ -2,7 +2,7 @@
 // 版を選ぶとその時点の中身を読み、現行でなければ「この設定に戻す」で戻せる。
 // 戻すのは新しい版を積むのではなく「いま」の指し先をその版へ戻す
 // （restoreCharacterVersion が currentVersionId を差し替えるだけ。会話は始めた時の版のまま動く）。
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useRouter } from "@tanstack/react-router";
 import { z } from "zod";
 
@@ -14,6 +14,9 @@ import {
   CharacterRequestError,
   requestCharacter,
 } from "../lib/character-editor";
+
+import { ConfirmSheet } from "./confirm-sheet";
+import { forgetOpenings } from "./start-sheet";
 
 import "./versions-screen.css";
 
@@ -40,16 +43,24 @@ const restoredSchema = z.object({ id: z.string(), revision: z.number(), versionI
 // 「たくさんある時」は 5 行まで出して「もっと前を見る」で全展開（板の行数）。
 const COLLAPSED_ROWS = 5;
 
-const formatStamp = (time: number): string => {
-  const d = new Date(time);
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
+// サーバ描画（UTC）と端末で日付がずれんように、編集の画面と同じ日本時間で出す。
+const stampFormat = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  month: "long",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const dayFormat = new Intl.DateTimeFormat("ja-JP", {
+  timeZone: "Asia/Tokyo",
+  month: "long",
+  day: "numeric",
+});
 
+const formatStamp = (time: number): string => stampFormat.format(time);
 // 板では一覧行だけ時分つきで、見出し・確かめ文・顔の代替は日付だけ。
-const formatDay = (time: number): string => {
-  const d = new Date(time);
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
-};
+const formatDay = (time: number): string => dayFormat.format(time);
 
 const memoryKindsLabel = (kinds: CharacterContent["memoryKinds"]): string =>
   kinds.length === 0 ? "" : kinds.map((kind) => (kind === "fact" ? "事実" : "好み")).join("、");
@@ -83,6 +94,22 @@ const CheckIcon = () => (
     aria-hidden="true"
   >
     <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </svg>
+);
+
+const ChevronDownIcon = () => (
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M5 9l7 7 7-7" />
   </svg>
 );
 
@@ -126,41 +153,43 @@ const Note = () => (
   </p>
 );
 
-// 失敗の全面形（板: alert カード＋下の帯のボタン）。
+const AlertCard = ({
+  title,
+  sub,
+  children,
+}: {
+  title: React.ReactNode;
+  sub?: string;
+  children?: React.ReactNode;
+}) => (
+  <div role="alert" className="v2-versions-alert">
+    <div className="v2-versions-alert-row">
+      <span className="v2-versions-alert-icon">
+        <AlertIcon />
+      </span>
+      <span className="v2-versions-alert-text">
+        <span>{title}</span>
+        {sub && <span className="v2-versions-alert-sub">{sub}</span>}
+      </span>
+    </div>
+    {children}
+  </div>
+);
+
+// 画面まるごとの失敗形（板: ヘッダ＋alert カードの中のボタン）。
 const FailurePage = ({
   characterId,
   title,
-  sub,
-  action,
+  children,
 }: {
   characterId: string;
   title: string;
-  sub?: string;
-  action: { label: string; to?: string; onClick?: () => void };
+  children: React.ReactNode;
 }) => (
   <div className="v2-versions-page">
     <Header characterId={characterId} />
     <div className="v2-versions-body">
-      <div role="alert" className="v2-versions-alert">
-        <span className="v2-versions-alert-icon">
-          <AlertIcon />
-        </span>
-        <span className="v2-versions-alert-text">
-          <span>{title}</span>
-          {sub && <span className="v2-versions-alert-sub">{sub}</span>}
-        </span>
-      </div>
-    </div>
-    <div className="v2-versions-bar">
-      {action.to ? (
-        <Link to={action.to} params={{ id: characterId }} className="v2-versions-primary">
-          <span>{action.label}</span>
-        </Link>
-      ) : (
-        <button type="button" className="v2-versions-primary" onClick={action.onClick}>
-          <span>{action.label}</span>
-        </button>
-      )}
+      <AlertCard title={title}>{children}</AlertCard>
     </div>
   </div>
 );
@@ -170,14 +199,17 @@ export const VersionsLoadingState = ({ characterId }: { characterId: string }) =
     <Header characterId={characterId} />
     <div className="v2-versions-body" aria-busy="true">
       <Note />
-      <output aria-label="読み込んでいます">
-        <div className="v2-versions-skeleton-card" aria-hidden="true" />
-        <div className="v2-versions-skeleton-detail" aria-hidden="true">
-          {[0, 1, 2, 3].map((line) => (
-            <span key={line} className="v2-versions-skeleton-line" />
+      <div aria-hidden="true" className="v2-versions-gap-12" />
+      <output aria-label="読み込んでいます" className="v2-versions-skeleton">
+        <div className="v2-versions-list" aria-hidden="true">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="v2-versions-skeleton-row">
+              <span className="v2-versions-skeleton-bar" />
+            </div>
           ))}
         </div>
       </output>
+      <div aria-hidden="true" className="v2-versions-gap-24" />
     </div>
   </div>
 );
@@ -189,29 +221,51 @@ export const VersionsErrorState = ({
   characterId: string;
   onRetry: () => void;
 }) => (
-  <FailurePage
-    characterId={characterId}
-    title="前の設定を読み込めませんでした。"
-    action={{ label: "もう一度", onClick: onRetry }}
-  />
+  <FailurePage characterId={characterId} title="前の設定を読み込めませんでした。">
+    <button type="button" className="v2-versions-alert-action" onClick={onRetry}>
+      もう一度
+    </button>
+  </FailurePage>
 );
 
 export const VersionsNotFoundState = ({ characterId }: { characterId: string }) => (
-  <FailurePage
-    characterId={characterId}
-    title="この設定が見つかりませんでした。"
-    action={{ label: "編集に戻る", to: "/characters/$id/edit" }}
-  />
+  <FailurePage characterId={characterId} title="この設定が見つかりませんでした。">
+    <Link
+      to="/characters/$id/edit"
+      params={{ id: characterId }}
+      className="v2-versions-alert-action"
+    >
+      編集に戻る
+    </Link>
+  </FailurePage>
 );
 
-const Field = ({ label, children }: { label: string; children?: string | null }) => (
-  <div className="v2-versions-field">
-    <div className="v2-versions-field-label">{label}</div>
-    <div className={children ? "v2-versions-field-value" : "v2-versions-field-empty"}>
-      {children ? children : "入っていません"}
+const Field = ({ label, lines }: { label: string; lines: readonly string[] }) => {
+  const filled = lines.filter((line) => line !== "");
+  return (
+    <div className="v2-versions-field">
+      <div className="v2-versions-field-label">{label}</div>
+      {filled.length === 0 ? (
+        <div className="v2-versions-field-empty">入っていません</div>
+      ) : (
+        filled.map((line, index) => (
+          <div key={index} className="v2-versions-field-value">
+            {line}
+          </div>
+        ))
+      )}
     </div>
-  </div>
-);
+  );
+};
+
+// 絵の見た目は編集の画面と同じ呼び名で、入っている欄だけ出す。
+const lookLines = (content: CharacterContent): string[] =>
+  [
+    ["髪", content.lookHair],
+    ["目", content.lookEyes],
+    ["体型", content.lookBody],
+    ["いつもの服", content.lookOutfit],
+  ].flatMap(([label, value]) => (value ? [`${label}: ${value}`] : []));
 
 // 顔の失敗は React の状態で代替へ倒す。DOM を直接外すと、版を行き来した時に
 // React が既に無い img を消しに行って画面ごと止まることがある。
@@ -238,7 +292,7 @@ const VersionDetailView = ({
 }) => {
   const { content } = detail;
   return (
-    <section className="v2-versions-detail" aria-label={`${formatDay(detail.createdAt)}の設定`}>
+    <section className="v2-versions-detail" aria-label="選んだ設定の中身">
       <h2 className="v2-versions-detail-title">{formatDay(detail.createdAt)}の設定</h2>
       <div className="v2-versions-fields">
         <div className="v2-versions-field">
@@ -247,25 +301,23 @@ const VersionDetailView = ({
             <VersionAvatar key={detail.id} characterId={characterId} detail={detail} />
           </div>
         </div>
-        <Field label="名前">{content.name}</Field>
-        <Field label="ひとこと">{content.bio}</Field>
-        {/* 紹介・始まり方・絵の見た目は板にだけある欄で、いまの設定スキーマには無い。
-            欄だけ板どおりに残し「入っていません」と出す。 */}
-        <Field label="紹介">{null}</Field>
-        <Field label="性格">{content.personality}</Field>
-        <Field label="話し方">{content.speechStyle}</Field>
-        <Field label="はじまりのひとこと">{content.greeting}</Field>
-        <Field label="始まり方">{null}</Field>
-        <Field label="プロローグ">{content.prologue}</Field>
-        <Field label="外見">{content.appearance}</Field>
-        <Field label="絵の見た目">{null}</Field>
-        <Field label="背景">{content.background}</Field>
-        <Field label="世界設定">{content.worldSetting}</Field>
-        <Field label="秘めた面">{content.privateNotes}</Field>
-        <Field label="あなたの呼び方">{content.userCallName}</Field>
-        <Field label="あなたとの関係性">{content.userRelationship}</Field>
-        <Field label="何を覚えるか">{content.memoryInstruction}</Field>
-        <Field label="覚える種類">{memoryKindsLabel(content.memoryKinds)}</Field>
+        <Field label="名前" lines={[content.name]} />
+        <Field label="ひとこと" lines={[content.tagline]} />
+        <Field label="紹介" lines={[content.bio]} />
+        <Field label="性格" lines={[content.personality]} />
+        <Field label="話し方" lines={[content.speechStyle]} />
+        <Field label="はじまりのひとこと" lines={[content.greeting]} />
+        <Field label="始まり方" lines={content.openingScenes} />
+        <Field label="プロローグ" lines={[content.prologue]} />
+        <Field label="外見" lines={[content.appearance]} />
+        <Field label="絵の見た目" lines={lookLines(content)} />
+        <Field label="背景" lines={[content.background]} />
+        <Field label="世界設定" lines={[content.worldSetting]} />
+        <Field label="秘めた面" lines={[content.privateNotes]} />
+        <Field label="あなたの呼び方" lines={[content.userCallName]} />
+        <Field label="あなたとの関係性" lines={[content.userRelationship]} />
+        <Field label="何を覚えるか" lines={[content.memoryInstruction]} />
+        <Field label="覚える種類" lines={[memoryKindsLabel(content.memoryKinds)]} />
         <div className="v2-versions-field">
           <div className="v2-versions-field-label">タグ</div>
           {content.tags.length > 0 ? (
@@ -336,7 +388,8 @@ const VersionRowList = ({
       </div>
       {versions.length > COLLAPSED_ROWS && !expanded && (
         <button type="button" className="v2-versions-more" onClick={onExpand}>
-          もっと前を見る
+          <span>もっと前を見る</span>
+          <ChevronDownIcon />
         </button>
       )}
     </>
@@ -347,20 +400,36 @@ const FooterBar = ({
   hasOld,
   isCurrentPicked,
   ready,
+  failure,
+  restoring,
   onRestore,
+  onRetry,
 }: {
   hasOld: boolean;
   isCurrentPicked: boolean;
   ready: boolean;
+  failure: RestoreFailure | null;
+  restoring: boolean;
   onRestore: () => void;
+  onRetry: () => void;
 }) => (
   <div className="v2-versions-bar">
     {!hasOld ? (
       <div className="v2-versions-bar-note">前の設定は、まだありません。</div>
+    ) : failure && !failure.reason ? (
+      <button type="button" className="v2-versions-primary" disabled={restoring} onClick={onRetry}>
+        <span>{restoring ? "戻しています" : "もう一度"}</span>
+      </button>
     ) : isCurrentPicked ? (
       <div className="v2-versions-bar-note">いまの設定です。戻す必要はありません。</div>
     ) : (
-      <button type="button" className="v2-versions-primary" disabled={!ready} onClick={onRestore}>
+      <button
+        type="button"
+        className="v2-versions-primary"
+        // 断られた版は何度送っても同じなので、別の版を選ぶまで押せない
+        disabled={!ready || failure !== null}
+        onClick={onRestore}
+      >
         <span>この設定に戻す</span>
       </button>
     )}
@@ -378,6 +447,47 @@ const DetailSkeleton = () => (
     </output>
   </div>
 );
+
+// 選んだ版の中身の場所。読めなかった版は、一覧を残したままここで知らせる。
+const SelectedDetail = ({
+  characterId,
+  detail,
+  row,
+  failed,
+  onRetry,
+}: {
+  characterId: string;
+  detail: VersionDetail | undefined;
+  row: VersionsRow | undefined;
+  failed: boolean;
+  onRetry: () => void;
+}) => {
+  if (failed && row) {
+    return (
+      <div className="v2-versions-detail">
+        <h2 className="v2-versions-detail-title">{formatDay(row.createdAt)}の設定</h2>
+        <AlertCard
+          title={
+            <>
+              この設定の中身を
+              <br />
+              読み込めませんでした。
+            </>
+          }
+        >
+          <button type="button" className="v2-versions-alert-action" onClick={onRetry}>
+            もう一度
+          </button>
+        </AlertCard>
+      </div>
+    );
+  }
+  return detail ? (
+    <VersionDetailView characterId={characterId} detail={detail} />
+  ) : (
+    <DetailSkeleton />
+  );
+};
 
 const RestoredToast = ({
   characterId,
@@ -411,27 +521,6 @@ const RestoredToast = ({
   </output>
 );
 
-// シート内は二つのボタンだけ。端で折り返すことで、背景へ focus が抜けない。
-const trapRestoreSheetFocus = (event: KeyboardEvent<HTMLDialogElement>) => {
-  if (event.key !== "Tab") return;
-  const buttons = Array.from(
-    event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
-  );
-  const first = buttons[0];
-  const last = buttons.at(-1);
-  if (!first || !last) return;
-  const active = document.activeElement;
-  if (event.shiftKey && (active === first || !event.currentTarget.contains(active))) {
-    event.preventDefault();
-    last.focus();
-    return;
-  }
-  if (!event.shiftKey && (active === last || !event.currentTarget.contains(active))) {
-    event.preventDefault();
-    first.focus();
-  }
-};
-
 const RestoreSheet = ({
   detail,
   restoring,
@@ -444,78 +533,39 @@ const RestoreSheet = ({
   conflicted: boolean;
   onCancel: () => void;
   onConfirm: () => void;
-}) => {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (typeof dialog.showModal === "function") {
-      if (!dialog.open) dialog.showModal();
-    } else {
-      // jsdom は dialog の開閉を持たない。実ブラウザでは showModal が modal・inert・focus 復帰を担う。
-      dialog.open = true;
-    }
-    cancelRef.current?.focus();
-    return () => {
-      if (typeof dialog.close === "function" && dialog.open) dialog.close();
-      const previous = previousFocusRef.current;
-      if (previous?.isConnected) previous.focus();
-    };
-  }, []);
-
-  return (
-    <dialog
-      ref={dialogRef}
-      role="alertdialog"
-      aria-labelledby="v2-versions-confirm-title"
-      className="v2-versions-sheet"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!restoring) onCancel();
-      }}
-      onKeyDown={trapRestoreSheetFocus}
-    >
-      <div aria-hidden="true" className="v2-versions-sheet-grabber" />
-      <h2 id="v2-versions-confirm-title" className="v2-versions-sheet-title">
-        {formatDay(detail.createdAt)}の設定に戻しますか？
-      </h2>
-      <div className="v2-versions-sheet-text">
-        保存していない変更は消えます。
-        <br />
-        これまでの会話はそのままです。
-      </div>
-      {conflicted && (
-        <output className="v2-versions-sheet-warning">
-          別の画面で変更がありました。最新の内容を読み直しました。戻すかどうか、もう一度確かめてください。
-        </output>
-      )}
-      <div className="v2-versions-sheet-actions">
-        <button
-          ref={cancelRef}
-          type="button"
-          className="v2-versions-sheet-cancel"
-          disabled={restoring}
-          onClick={onCancel}
-        >
+}) => (
+  <ConfirmSheet
+    title={`${formatDay(detail.createdAt)}の設定に戻しますか？`}
+    busy={restoring}
+    onDismiss={onCancel}
+    actions={
+      <>
+        <button type="button" className="v2-confirm-cancel" disabled={restoring} onClick={onCancel}>
           やめる
         </button>
         <button
           type="button"
-          className="v2-versions-primary"
+          className="v2-confirm-keep v2-versions-sheet-confirm"
           disabled={restoring}
           onClick={onConfirm}
         >
-          <span>{restoring ? "戻しています" : "戻す"}</span>
+          {restoring ? "戻しています" : "戻す"}
         </button>
-      </div>
-    </dialog>
-  );
-};
+      </>
+    }
+  >
+    <p className="v2-confirm-body">
+      保存していない変更は消えます。
+      <br />
+      これまでの会話はそのままです。
+    </p>
+    {conflicted && (
+      <output className="v2-versions-sheet-warning">
+        別の画面で変更がありました。最新の内容を読み直しました。戻すかどうか、もう一度確かめてください。
+      </output>
+    )}
+  </ConfirmSheet>
+);
 
 // 選んだ版の中身を版ごとの口から読む。現行・未選択・読み済み・失敗済みは読まない。
 const useVersionDetail = (
@@ -574,6 +624,16 @@ const useVersionDetail = (
 
 type ServerPointer = { revision: number; currentVersionId: string | null };
 
+// reason があるのは、送り直しても通らない断られ方。
+type RestoreFailure = { reason?: string };
+
+// 顔の画像が無い時も 409 で返るので、版の食い違いとは code で見分ける。
+const rejectionReason = (cause: unknown): string | undefined =>
+  cause instanceof CharacterRequestError &&
+  (cause.status === 422 || cause.code === "avatar_missing")
+    ? cause.message
+    : undefined;
+
 // 「この設定に戻す」の実行。409 は接続失敗ではなく revision の衝突なので、
 // 最新の revision / 現行版を読み直してから同じ確かめシートでやり直させる。
 const useRestore = ({
@@ -582,16 +642,20 @@ const useRestore = ({
   serverPointer,
   setServerPointer,
   onRestored,
+  onFailed,
+  onConflict,
 }: {
   character: VersionsCharacter;
   detail: VersionDetail | undefined;
   serverPointer: ServerPointer | null;
   setServerPointer: (pointer: ServerPointer) => void;
   onRestored: (versionId: string) => void;
+  onFailed: () => void;
+  onConflict: () => void;
 }) => {
   const router = useRouter();
   const [restoring, setRestoring] = useState(false);
-  const [restoreFailed, setRestoreFailed] = useState(false);
+  const [failure, setFailure] = useState<RestoreFailure | null>(null);
   const [restored, setRestored] = useState(false);
   const [conflicted, setConflicted] = useState(false);
   const [draftRemovalFailed, setDraftRemovalFailed] = useState(false);
@@ -636,8 +700,10 @@ const useRestore = ({
   const finishRestore = async (saved: z.infer<typeof restoredSchema>) => {
     setServerPointer({ revision: saved.revision, currentVersionId: saved.versionId });
     clearDraft();
+    // 始まり方も版ごとに違うので、次に開いた時に読み直す。
+    forgetOpenings(character.id);
     // 失敗 → もう一度 → 成功、で失敗形が残らんよう成功側でも戻す。
-    setRestoreFailed(false);
+    setFailure(null);
     setRestored(true);
     // 板「戻したあと」は選びが新しい現行（いま）に移る。
     onRestored(saved.versionId);
@@ -648,6 +714,8 @@ const useRestore = ({
     if (!detail || restoring) return;
     setRestoring(true);
     setConflicted(false);
+    // 前に成功した知らせを残すと、今回の失敗の知らせと並んでしまう
+    setRestored(false);
     try {
       const saved = await requestCharacter(
         `${characterPath(character.id)}/restore`,
@@ -659,17 +727,21 @@ const useRestore = ({
       );
       await finishRestore(saved);
     } catch (cause) {
-      if (!(cause instanceof CharacterRequestError) || cause.status !== 409) {
-        setRestoreFailed(true);
+      const reason = rejectionReason(cause);
+      if (reason || !(cause instanceof CharacterRequestError) || cause.status !== 409) {
+        setFailure({ reason });
+        onFailed();
       } else {
         setConflicted(true);
         try {
           await refreshAfterConflict();
           // 失敗形からのやり直しが 409 へ変わった時は、最新値の確認へ戻せるようにする。
-          setRestoreFailed(false);
+          setFailure(null);
+          onConflict();
         } catch {
           setConflicted(false);
-          setRestoreFailed(true);
+          setFailure({});
+          onFailed();
         }
       }
     } finally {
@@ -680,7 +752,8 @@ const useRestore = ({
   return {
     restore,
     restoring,
-    restoreFailed,
+    failure,
+    clearFailure: () => setFailure(null),
     restored,
     conflicted,
     clearConflict: () => setConflicted(false),
@@ -717,7 +790,8 @@ export const VersionsScreen = ({
   const {
     restore,
     restoring,
-    restoreFailed,
+    failure,
+    clearFailure,
     restored,
     conflicted,
     clearConflict,
@@ -732,32 +806,14 @@ export const VersionsScreen = ({
       setConfirmOpen(false);
       setSelectedId(versionId);
     },
+    onFailed: () => setConfirmOpen(false),
+    onConflict: () => setConfirmOpen(true),
   });
   const hasOld = firstOld !== null;
 
-  if (restoreFailed) {
-    return (
-      <FailurePage
-        characterId={character.id}
-        title="前の設定に戻せませんでした。"
-        sub="いまの設定は残っています。"
-        action={{ label: "もう一度", onClick: () => void restore() }}
-      />
-    );
-  }
   if (detailFailure === "notfound") {
     return <VersionsNotFoundState characterId={character.id} />;
   }
-  if (detailFailure === "error") {
-    return (
-      <FailurePage
-        characterId={character.id}
-        title="この設定の中身を読み込めませんでした。"
-        action={{ label: "もう一度", onClick: retryDetail }}
-      />
-    );
-  }
-
   return (
     <VersionsBody
       character={character}
@@ -767,12 +823,21 @@ export const VersionsScreen = ({
       expanded={expanded}
       hasOld={hasOld}
       detail={detail}
+      detailFailed={detailFailure === "error"}
+      onRetryDetail={retryDetail}
+      failure={failure}
       restoring={restoring}
       restored={restored}
       conflicted={conflicted}
       draftRemovalFailed={draftRemovalFailed}
       confirmOpen={confirmOpen}
-      onSelect={setSelectedId}
+      onSelect={(id) => {
+        // 送り直しの間に選び替えると、後から出る「もう一度」が確かめ無しで別の版を戻してしまう
+        if (restoring) return;
+        // 失敗の表示を残したまま別の版を選ぶと、「もう一度」が違う版を戻してしまう
+        clearFailure();
+        setSelectedId(id);
+      }}
       onExpand={() => setExpanded(true)}
       onConfirmOpen={() => setConfirmOpen(true)}
       onConfirmClose={() => {
@@ -793,6 +858,9 @@ const VersionsBody = ({
   expanded,
   hasOld,
   detail,
+  detailFailed,
+  onRetryDetail,
+  failure,
   restoring,
   restored,
   conflicted,
@@ -812,6 +880,9 @@ const VersionsBody = ({
   expanded: boolean;
   hasOld: boolean;
   detail: VersionDetail | undefined;
+  detailFailed: boolean;
+  onRetryDetail: () => void;
+  failure: RestoreFailure | null;
   restoring: boolean;
   restored: boolean;
   conflicted: boolean;
@@ -839,14 +910,22 @@ const VersionsBody = ({
           onSelect={onSelect}
           onExpand={onExpand}
         />
+        {failure && (
+          <AlertCard
+            title="前の設定に戻せませんでした。"
+            sub={failure.reason ?? "いまの設定は残っています。"}
+          />
+        )}
         {showDetail && (
           <>
             <div aria-hidden="true" className="v2-versions-gap-24" />
-            {detail ? (
-              <VersionDetailView characterId={character.id} detail={detail} />
-            ) : (
-              <DetailSkeleton />
-            )}
+            <SelectedDetail
+              characterId={character.id}
+              detail={detail}
+              row={versions.find((item) => item.id === selectedId)}
+              failed={detailFailed}
+              onRetry={onRetryDetail}
+            />
           </>
         )}
         <div aria-hidden="true" className="v2-versions-gap-24" />
@@ -856,7 +935,10 @@ const VersionsBody = ({
         hasOld={hasOld}
         isCurrentPicked={!selectedId || selectedId === currentVersionId}
         ready={Boolean(detail)}
+        failure={failure}
+        restoring={restoring}
         onRestore={onConfirmOpen}
+        onRetry={onConfirm}
       />
 
       {restored && (
