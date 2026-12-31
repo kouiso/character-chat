@@ -6,6 +6,7 @@ import {
   deleteCharacterCascade,
   ensureLocalUser,
   listGroupContinuations,
+  listGroupHistory,
   listGroups,
   readGroupSetting,
   saveGroupMessage,
@@ -13,17 +14,32 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-const mocks = vi.hoisted((): { env: Record<string, unknown> } => ({ env: {} }));
+const mocks = vi.hoisted((): { env: Record<string, unknown>; deleted: Set<string> } => ({
+  env: {},
+  deleted: new Set(),
+}));
 
 vi.mock("cloudflare:workers", () => ({ waitUntil: () => undefined }));
 vi.mock("./platform", () => ({ getPlatform: async () => ({ env: mocks.env }) }));
 vi.mock("./character-data.server", () => ({
-  readCharacter: async (id: string) => ({ ok: { name: id, systemPrompt: "" } }),
+  readCharacter: async (id: string) =>
+    mocks.deleted.has(id) ? { ok: null } : { ok: { name: id, systemPrompt: "" } },
 }));
+vi.mock("./openrouter-lookup", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./openrouter-lookup")>()),
+  createProviderLookup: () => async () => null,
+}));
+vi.mock("@v2/engine", async (importOriginal) => {
+  const { FakeListChatModel } = await import("@langchain/core/utils/testing");
+  return {
+    ...(await importOriginal<typeof import("@v2/engine")>()),
+    createOpenRouterModel: () => new FakeListChatModel({ responses: ["はい"] }),
+  };
+});
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
-import { handleCreateGroup, loadGroupView } from "./api-group";
+import { handleCreateGroup, handleGroupMessages, loadGroupView } from "./api-group";
 
 const NAMES: Record<string, string> = { "char-a": "爺や", "char-b": "小娘" };
 
@@ -202,6 +218,53 @@ describe("子を削除した後の場", () => {
     expect(view?.messages.map((m) => m.content)).toEqual(["またね"]);
     expect(await memberIdsOf(groupId)).toEqual([[], []]);
     expect(await loadGroupView(local.db, groupId, "someone-else", loadName)).toBeNull();
+  });
+
+  const send = (groupId: string) =>
+    handleGroupMessages(
+      new Request("https://example.com/api", {
+        method: "POST",
+        body: JSON.stringify({ content: "また来たよ" }),
+      }),
+      groupId,
+    );
+  const countMessages = async (groupId: string) =>
+    (await listGroupHistory(local.db, groupId)).length;
+
+  it.each([
+    [2, 200, 2, 4],
+    [1, 200, 1, 3],
+    [0, 409, 0, 1],
+  ])("居る子が %i 人なら %i で返事は %i 件", async (remaining, status, replies, stored) => {
+    mocks.env = { DB: local.d1 };
+    const { groupId, ids } = await seed();
+    for (const id of ids.slice(remaining)) {
+      await deleteCharacterCascade(local.d1, id, "local");
+      mocks.deleted.add(id);
+    }
+
+    const response = await send(groupId);
+    expect(response.status).toBe(status);
+    const body = z
+      .object({ replies: z.array(z.unknown()).optional(), message: z.string().optional() })
+      .parse(await response.json());
+    expect(body.replies?.length ?? 0).toBe(replies);
+    // 始めの 1 件に、受け付けた時だけ自分の発言と返事が足される
+    expect(await countMessages(groupId)).toBe(stored);
+  });
+
+  it("他人のグループは読めず、送っても発言が増えない", async () => {
+    mocks.env = { DB: local.d1 };
+    const groupId = await createGroup(local.db, {
+      userId: "someone-else",
+      title: "よその場",
+      promptVersion: "test",
+      now: 1,
+    });
+    const got = await handleGroupMessages(new Request("https://example.com/api"), groupId);
+    expect(got.status).toBe(404);
+    expect((await send(groupId)).status).toBe(404);
+    expect(await countMessages(groupId)).toBe(0);
   });
 });
 

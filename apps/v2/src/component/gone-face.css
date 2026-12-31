@@ -3,6 +3,11 @@
   color: var(--color-text-sub);
 }
 
+/* 図像の丸には影を付けない（板 Stories・Create） */
+.v2-make-face.v2-gone-face {
+  box-shadow: none;
+}
+
 .v2-gone-face svg {
   flex: none;
   width: 20px;

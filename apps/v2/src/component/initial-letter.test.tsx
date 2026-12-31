@@ -5,7 +5,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CatalogListView } from "./catalog-list";
@@ -84,6 +84,21 @@ describe("頭文字の札", () => {
     vi.stubGlobal("fetch", async () => Response.json({ items: [item] }));
     mount(<CatalogListView />);
     expect(await plate(".v2-meet-tile-plate")).toHaveTextContent(/^玲$/);
+  });
+
+  it("会話の返事", async () => {
+    vi.stubGlobal("fetch", async (url: RequestInfo | URL) =>
+      String(url).includes("/history")
+        ? Response.json({
+            turn: 2,
+            history: [{ id: "a1", turn: 1, role: "assistant", content: "おかえり" }],
+          })
+        : Response.json({}, { status: 404 }),
+    );
+    mount(<ChatView characterId="rei" characterName="氷室 玲" initialConversationId="c1" />);
+    await screen.findByText("おかえり");
+    const faces = [...document.querySelectorAll(".v2-avatar")];
+    expect(faces.map((face) => face.textContent)).toEqual(["玲"]);
   });
 
   it("会話", async () => {

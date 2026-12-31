@@ -186,6 +186,11 @@ export const handleGroupMessages = async (request: Request, groupId: string): Pr
   if (!parsed.success) {
     return Response.json({ message: "発言の本文が要ります。" }, { status: 400 });
   }
+  // 居る子が 1 人も居ない場は読み返すだけ。発言を残すと返事の来ない行が増えるので、先に数える
+  const present = await listPresentMembers({ db, loadCharacter: loadGroupCharacter }, groupId);
+  if (present.length === 0) {
+    return Response.json({ message: "みんな削除されたグループです。" }, { status: 409 });
+  }
   await postUserToGroup(db, { groupId, content: parsed.data.content, now: Date.now() });
 
   const deps = {
@@ -196,7 +201,6 @@ export const handleGroupMessages = async (request: Request, groupId: string): Pr
     loadCharacter: loadGroupCharacter,
     providerLookup: createProviderLookup(env),
   };
-  const present = await listPresentMembers(deps, groupId);
   const replyCount = Math.min(parsed.data.replyCount ?? present.length, present.length);
   const replies = [];
   for (let i = 0; i < replyCount; i++) {
