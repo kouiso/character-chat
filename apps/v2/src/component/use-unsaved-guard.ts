@@ -3,7 +3,8 @@ import { useEffect, useRef } from "react";
 
 import { useBlocker } from "@tanstack/react-router";
 
-export const useUnsavedGuard = (dirty: boolean, saving: boolean) => {
+// saving を渡さない画面は、保存の間も今までどおりその場で確かめる
+export const useUnsavedGuard = (dirty: boolean, saving = false) => {
   const skipped = useRef(false);
   const latestDirty = useRef(dirty);
   const release = useRef<(() => void) | null>(null);
