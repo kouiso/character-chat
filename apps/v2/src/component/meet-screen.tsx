@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { characterInitial } from "../lib/character-name";
 import { CatalogListView } from "./catalog-list";
 import { MeetDeckFrame, type MeetToastState as Toast } from "./meet-deck-frame";
 import { MeetDeckEmpty, MeetListEmpty } from "./meet-empty";
@@ -55,7 +56,7 @@ const MeetCardHero = ({ item }: { item: MeetCharacter }) => (
       <img src={avatarUrl(item.id, item.avatar) ?? undefined} alt={item.name} draggable={false} />
     ) : (
       <span aria-hidden="true" className={`v2-meet-hero-plate plate-${plateTone(item.id)}`}>
-        {item.name.slice(0, 1)}
+        {characterInitial(item.name)}
       </span>
     )}
     <div className="v2-meet-hero-edge" aria-hidden="true" />
@@ -545,7 +546,7 @@ const MeetTile = ({ item }: { item: MeetCharacter }) => (
         <img src={avatarUrl(item.id, item.avatar) ?? undefined} alt="" loading="lazy" />
       ) : (
         <span aria-hidden="true" className={`v2-meet-tile-plate plate-${plateTone(item.id)}`}>
-          {item.name.slice(0, 1)}
+          {characterInitial(item.name)}
         </span>
       )}
       {item.own && <span className="v2-meet-badge top">つくった子</span>}
