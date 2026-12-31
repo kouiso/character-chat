@@ -26,13 +26,13 @@ vi.mock("./character-data.server", () => ({
     mocks.deleted.has(id) ? { ok: null } : { ok: { name: id, systemPrompt: "" } },
 }));
 vi.mock("./openrouter-lookup", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./openrouter-lookup")>()),
+  ...(await importOriginal<typeof OpenRouterLookup>()),
   createProviderLookup: () => async () => null,
 }));
 vi.mock("@v2/engine", async (importOriginal) => {
   const { FakeListChatModel } = await import("@langchain/core/utils/testing");
   return {
-    ...(await importOriginal<typeof import("@v2/engine")>()),
+    ...(await importOriginal<typeof Engine>()),
     createOpenRouterModel: () => new FakeListChatModel({ responses: ["はい"] }),
   };
 });
@@ -40,6 +40,9 @@ vi.mock("@v2/engine", async (importOriginal) => {
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
 import { handleCreateGroup, handleGroupMessages, loadGroupView } from "./api-group";
+
+import type * as OpenRouterLookup from "./openrouter-lookup";
+import type * as Engine from "@v2/engine";
 
 const NAMES: Record<string, string> = { "char-a": "爺や", "char-b": "小娘" };
 
