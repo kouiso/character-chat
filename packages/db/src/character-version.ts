@@ -155,7 +155,8 @@ const SKIN_WORDS: WordRule[] = [
   [/\bolive(?:[- ]skin(?:ned)?)?\b(?![- ](?:eyes?|green|drab|hair))/gi, "olive skin"],
   [/(?:褐色|小麦色)(?!の?(?:髪|瞳|目))|浅黒い?|日焼け(?!止め)/g, "tanned skin"],
   [/\btan(?:ned)?(?:[- ]skin)?\b|\bbrown[- ]skin(?:ned)?\b/gi, "tanned skin"],
-  [/黒い肌|\bdark[- ]skin(?:ned)?\b/gi, "dark skin"],
+  [/日に焼け(?:た|ている|てる)?/g, "tanned skin"],
+  [/黒い肌|色黒|ダークスキン|\bdark[- ]skin(?:ned)?\b/gi, "dark skin"],
 ];
 const BODY_WORDS: WordRule[] = [
   [/スレンダー|細身|華奢|\bslender\b|\bslim\b/gi, "slender"],
@@ -204,18 +205,20 @@ const scanWords = (rules: WordRule[], text: string) => {
   return { tags: [...tags], mentioned, rest };
 };
 
-// 指定の在る最初の出所のタグを使う。どこにも指定が無い時だけ既定を足す。
+// 指定の在る最初の出所のタグを使う。既定は、指定がどこにも無くて欄に読めん区切りも無い時だけ。
 const pickTags = (
   sources: { specified: boolean; tags: string[] }[],
+  hasUnread: boolean,
   unread: string,
   fallback: string,
 ): string[] => {
   const source = sources.find((item) => item.specified);
-  if (!source) return [fallback];
+  if (!source) return [hasUnread ? unread : fallback];
   return source.tags.length > 0 ? source.tags : [unread];
 };
 
-const SKIN_MENTION = /肌|skin/i;
+// skinny は肌の話でない
+const SKIN_MENTION = /肌|\bskin(?:ned)?\b/i;
 const BODY_MENTION = /体型|体つき|体格|\bbuild\b|\bbody\b/i;
 
 // 欄の指定が先、次に取り込んだ外見の指定。
@@ -236,15 +239,13 @@ const bodyTags = (lookBody: string, appearance: string): string[] => {
     ...unknown.map((segment) => `${segment} body`),
     ...pickTags(
       [
-        {
-          specified: build.mentioned || unknown.some((segment) => !SKIN_MENTION.test(segment)),
-          tags: build.tags,
-        },
+        { specified: build.mentioned, tags: build.tags },
         {
           specified: outerBuild.mentioned || BODY_MENTION.test(appearance),
           tags: outerBuild.tags,
         },
       ],
+      unknown.length > 0,
       UNREAD_BODY_TAG,
       DEFAULT_BODY_TAG,
     ),
@@ -253,6 +254,7 @@ const bodyTags = (lookBody: string, appearance: string): string[] => {
         { specified: skin.mentioned || SKIN_MENTION.test(lookBody), tags: skin.tags },
         { specified: outerSkin.mentioned || SKIN_MENTION.test(appearance), tags: outerSkin.tags },
       ],
+      unknown.length > 0,
       UNREAD_SKIN_TAG,
       DEFAULT_SKIN_TAG,
     ),

@@ -37,7 +37,11 @@ afterAll(async () => {
 describe("肌色と体型の英語タグ（IMG-3）", () => {
   it.each([
     ["表の語", "褐色で小柄", "brown hair, petite, tanned skin"],
-    ["表に無い語", "しなやか", "brown hair, しなやか body, natural body proportions, fair skin"],
+    [
+      "表に無い語",
+      "しなやか",
+      "brown hair, しなやか body, natural body proportions, natural skin tone",
+    ],
     ["空", "", "brown hair, average body, fair skin"],
   ])("%s でも英語のタグが入り、18歳未満の確認を通る", (_, lookBody, expected) => {
     const prompt = composeVisualPrompt({ ...content, lookBody });
@@ -71,6 +75,26 @@ describe("画像の指示の最後の文（IMG-3）", () => {
     ],
     ["色白の否定", "色白ではない", "a person", ["natural skin tone"], ["pale skin", "fair skin"]],
     ["単語の途中", "metallic", "a person", ["metallic body"], ["tall"]],
+    ["色黒", "色黒", "a person", ["dark skin"], ["fair skin"]],
+    ["日に焼けた", "日に焼けた肌", "a person", ["tanned skin"], ["fair skin"]],
+    ["ダークスキン", "ダークスキン", "a person", ["dark skin"], ["fair skin"]],
+    [
+      "欄の skinny",
+      "skinny",
+      "a person",
+      ["natural body proportions", "natural skin tone"],
+      ["fair skin", "average body"],
+    ],
+    ["外見の skinny は肌の指定でない", "", "skinny", ["fair skin"], ["natural skin tone"]],
+    [
+      "読めない区切り",
+      "もち肌で太め",
+      "a person",
+      // 肌のタグは重みの括弧の外に置く
+      ["), natural skin tone,", "natural body proportions"],
+      ["fair skin", "average body"],
+    ],
+    ["外見の色黒と髪だけ", "", "色黒の女性", ["dark skin"], ["fair skin"]],
   ])("%s", async (_, lookBody, appearance, included, excluded) => {
     const db = createDb(local.d1);
     const created = await createCharacterWithVersion(db, "local", { ...content, lookBody });
