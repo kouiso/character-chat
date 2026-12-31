@@ -41,6 +41,7 @@ describe("おぼえた好みの読み書き", () => {
       "v2_learned_preference",
       "v2_user_settings",
       "v2_memory",
+      "v2_message",
       "v2_conversation",
     ]) {
       await run(`DELETE FROM ${table}`);
@@ -111,6 +112,30 @@ describe("おぼえた好みの読み書き", () => {
     );
   });
 
+  // 指示文の人物像の層は本文 2,000 字まで。超えると毎ターンが予算超過で失敗する
+  it("人物像が上限いっぱいで呼ばれ方があっても、指示文へ渡すのは 2000 字まで", async () => {
+    const text = "あ".repeat(2000);
+    const name = "い".repeat(10);
+    await saveLearnedPreference(local.d1, "u1", "persona", text, "manual", 1);
+    await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBe(text);
+
+    await saveLearnedPreference(local.d1, "u1", "callName", name, "manual", 1);
+    const head = `呼ばれ方: ${name}\n`;
+    await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBe(
+      head + text.slice(0, 2000 - head.length),
+    );
+    await resetLearnedPreference(local.d1, "u1", 2);
+  });
+
+  it("切り口で絵文字を半分にしない", async () => {
+    const head = "呼ばれ方: ユウ\n";
+    const kept = "あ".repeat(2000 - head.length - 1);
+    await saveLearnedPreference(local.d1, "u1", "callName", "ユウ", "manual", 1);
+    await saveLearnedPreference(local.d1, "u1", "persona", `${kept}😀`, "manual", 1);
+    await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBe(head + kept);
+    await resetLearnedPreference(local.d1, "u1", 2);
+  });
+
   it("手で書いた行は自動で上書きしない", async () => {
     await saveLearnedPreference(local.d1, "u1", "callName", "ユウ", "manual", 1);
     await upsertLearnedPreference(local.d1, "u1", "callName", "ハル", "talk", 2);
@@ -163,6 +188,57 @@ describe("おぼえた好みの読み書き", () => {
 
     await run("UPDATE v2_memory SET deleted_at = 20 WHERE id = 'j1:0'");
     expect((await readLearnedPreference(local.d1, "u1")).persona).toBeNull();
+  });
+
+  const addSource = async (memoryId: string) => {
+    await run(
+      "INSERT OR IGNORE INTO v2_message (id, conversation_id, turn, role, content, created_at) " +
+        "VALUES ('m1', 'c1', 1, 'user', 'x', 1)",
+    );
+    await run(
+      "INSERT INTO v2_memory_source (memory_id, source_message_id, source_content_hash, " +
+        "importance) VALUES (?, 'm1', 'h', 3)",
+      memoryId,
+    );
+  };
+  const setPeriod = (from: string | null, until: string | null) =>
+    run("UPDATE v2_memory_source SET valid_from = ?, valid_until = ?", from, until);
+
+  it("期限の外の記憶は人物像にも指示文にも出さず、期間に入れば出る", async () => {
+    await addConversation();
+    await addMemory("j1:0", "会社員です");
+    await addSource("j1:0");
+    // 開始前に覚えた行も、開始日が来れば出せるように写しは残す
+    await setPeriod("2999-01-01", null);
+    await learn("j1", "会社員です", 10);
+    await expect(persona()).resolves.toBeUndefined();
+    await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBeUndefined();
+    await setPeriod("2000-01-01", "2999-01-01");
+    await expect(persona()).resolves.toBe("会社員です");
+    await setPeriod(null, "2000-01-01");
+    await expect(persona()).resolves.toBeUndefined();
+    await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBeUndefined();
+  });
+
+  it("最初に戻した後は、前の発言の抽出が遅れて終わっても覚え直さない", async () => {
+    await addConversation();
+    await addMemory("j1:0", "会社員です");
+    await addMemory("j1:1", "教室の話", "relation");
+    await resetLearnedPreference(local.d1, "u1", 100);
+    // よく選ぶ札の手直しで、区切りの時刻が動かないことも見る
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "職場", "manual", 200);
+
+    await learn("j1", "俺のことはユウって呼んで。会社員です", 50);
+    const before = await readLearnedPreference(local.d1, "u1");
+    expect([before.callName, before.persona, before.scenes]).toEqual([null, null, null]);
+
+    await learn("j1", "俺のことはユウって呼んで。会社員です", 150);
+    const after = await readLearnedPreference(local.d1, "u1");
+    expect([after.callName?.value, after.persona?.value, after.scenes?.value]).toEqual([
+      "ユウ",
+      "会社員です",
+      "教室の話",
+    ]);
   });
 
   it("話した子の札をよく選ぶ札にする", async () => {

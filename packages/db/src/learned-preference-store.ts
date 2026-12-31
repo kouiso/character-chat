@@ -9,7 +9,12 @@ import { createDb } from "./client";
 import { loadMemoryExtractionPolicy } from "./memory-extraction-store";
 import { isAboutUserOnly, userWideMemoryConditions } from "./memory-scope";
 import { findV2MinorViolation } from "./minor-wording";
-import { characterVersionTable, v2ConversationTable, v2MemoryTable } from "./v2-schema";
+import {
+  characterVersionTable,
+  v2ConversationTable,
+  v2MemorySourceTable,
+  v2MemoryTable,
+} from "./v2-schema";
 
 export const LEARNED_KEYS = [
   "callName",
@@ -31,6 +36,11 @@ export type LearnedPreference = Record<LearnedKey, LearnedEntry | null>;
 
 export const CALL_NAME_MAX_CHARS = 10;
 export const LEARNED_TEXT_MAX_CHARS = 500;
+// 指示文の人物像の層は見出し込み 2,011 字まで（engine の PROMPT_LAYER_BUDGET）。engine は db に
+// 依存するので向こうから読めず、本文の上限だけをここに持つ
+export const LEARNED_PROMPT_MAX_CHARS = 2_000;
+// 「最初に戻す」の時刻を残す行。よく選ぶ札の日時は手直しで進むので、区切りには使えん
+const RESET_KEY = "reset";
 // 出会うの札の集計に使う語。出会うの好みの札と、板にある「年上」
 const MEET_TAG_CHOICES = [
   "同棲",
@@ -90,6 +100,14 @@ const readTalkedNames = async (d1: D1Database, userId: string): Promise<string[]
 };
 
 type Line = { id: string; content: string };
+type DatedLine = Line & { validFrom: string | null; validUntil: string | null };
+
+// 期限は日本時間の日付で切る（記憶の検索と同じ判定）
+const todayKey = (): string => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const isExpired = (line: DatedLine, today: string): boolean =>
+  line.validUntil !== null && line.validUntil < today;
+const isInPeriod = (line: DatedLine, today: string): boolean =>
+  !isExpired(line, today) && (line.validFrom === null || line.validFrom <= today);
 
 // 子をまたいで出してよい行だけを返す。記憶は直すと中身も区分も変わるので、読むたびに確かめる。
 const readUserWideLines = async (
@@ -98,7 +116,7 @@ const readUserWideLines = async (
   by: "id" | "content",
   keys: string[],
   category: TalkCategory,
-): Promise<Line[]> => {
+): Promise<DatedLine[]> => {
   if (keys.length === 0) return [];
   const column = by === "id" ? v2MemoryTable.id : v2MemoryTable.content;
   const rows = await createDb(d1)
@@ -106,9 +124,13 @@ const readUserWideLines = async (
       id: v2MemoryTable.id,
       content: v2MemoryTable.content,
       versionJson: characterVersionTable.contentJson,
+      validFrom: v2MemorySourceTable.validFrom,
+      validUntil: v2MemorySourceTable.validUntil,
     })
     .from(v2MemoryTable)
     .innerJoin(v2ConversationTable, eq(v2ConversationTable.id, v2MemoryTable.conversationId))
+    // 手で足した記憶には出どころの行が無い事もある
+    .leftJoin(v2MemorySourceTable, eq(v2MemorySourceTable.memoryId, v2MemoryTable.id))
     .leftJoin(
       characterVersionTable,
       eq(characterVersionTable.id, v2ConversationTable.characterVersionId),
@@ -131,9 +153,14 @@ const readUserWideLines = async (
       (category !== "long" ||
         isAboutUserOnly(row.content, [...names, versionName(row.versionJson)])),
   );
+  const today = todayKey();
+  // 同じ文の記憶が複数ある時は、期間内の行に引き当てる
+  lines.sort((a, b) => Number(isInPeriod(b, today)) - Number(isInPeriod(a, today)));
   return keys.flatMap((key) => {
     const line = lines.find((row) => row[by] === key);
-    return line ? [{ id: line.id, content: line.content }] : [];
+    if (!line) return [];
+    const { id, content, validFrom, validUntil } = line;
+    return [{ id, content, validFrom, validUntil }];
   });
 };
 
@@ -147,7 +174,7 @@ const readStoredLines = (
   userId: string,
   value: string,
   category: TalkCategory,
-): Promise<Line[]> =>
+): Promise<DatedLine[]> =>
   readUserWideLines(d1, userId, "id", value.split("\n").slice(-TALK_LINE_LIMIT), category);
 
 export const readLearnedPreference = async (
@@ -166,11 +193,13 @@ export const readLearnedPreference = async (
     .prepare('SELECT "key", value, source, updated_at FROM v2_learned_preference WHERE user_id = ?')
     .bind(userId)
     .all<Row>();
+  const today = todayKey();
   for (const row of results) {
     if (!isLearnedKey(row.key)) continue;
     const category = row.source === "talk" ? talkCategory(row.key) : undefined;
     const value = category
       ? (await readStoredLines(d1, userId, row.value, category))
+          .filter((line) => isInPeriod(line, today))
           .map((line) => line.content)
           .join("\n")
       : row.value;
@@ -201,20 +230,27 @@ const ON_CONFLICT: Record<WriteMode, string> = {
 const writeRow = (
   d1: D1Database,
   userId: string,
-  key: LearnedKey,
+  key: LearnedKey | typeof RESET_KEY,
   value: string,
   source: LearnedSource,
   now: number,
   mode: WriteMode,
-) =>
-  d1
+) => {
+  // 戻す前の発言の抽出が後から終わっても覚え直さん。判定と書き込みの間に戻されんよう 1 文で行う。
+  // 「元に戻す」（overwrite）は利用者の操作なので通す
+  const cutByReset = source === "talk" && mode !== "overwrite";
+  return d1
     .prepare(
       'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
-        'VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, "key") DO UPDATE SET ' +
+        "SELECT ?, ?, ?, ?, ? WHERE ? = 0 OR NOT EXISTS (" +
+        "SELECT 1 FROM v2_learned_preference " +
+        'WHERE user_id = ? AND "key" = ? AND updated_at >= ?) ' +
+        'ON CONFLICT(user_id, "key") DO UPDATE SET ' +
         "value = excluded.value, source = excluded.source, " +
         ON_CONFLICT[mode],
     )
-    .bind(userId, key, value, source, now);
+    .bind(userId, key, value, source, now, cutByReset ? 1 : 0, userId, RESET_KEY, now);
+};
 
 // よく選ぶ札の空の行は「ここより後だけ数える」目印。過去の履歴から札が戻らんため。
 const likedTagsMarker = (d1: D1Database, userId: string, now: number) =>
@@ -302,6 +338,7 @@ export const resetLearnedPreference = async (
   await d1.batch([
     d1.prepare("DELETE FROM v2_learned_preference WHERE user_id = ?").bind(userId),
     likedTagsMarker(d1, userId, now),
+    writeRow(d1, userId, RESET_KEY, "", "manual", now, "overwrite"),
     setUserPersonaText(d1, userId, null, now),
   ]);
 };
@@ -355,9 +392,17 @@ const copyMemoryLines = async (d1: D1Database, job: TalkJob): Promise<void> => {
     const ids = memories
       .filter((memory) => memory.category === category)
       .map((memory) => memory.id);
-    const fresh = await readUserWideLines(d1, job.userId, "id", ids, category);
+    // 期限切れは上限の枠を食うので写さん。開始前の行は、開始日が来たら出せるように残す
+    const today = todayKey();
+    const fresh = (await readUserWideLines(d1, job.userId, "id", ids, category)).filter(
+      (line) => !isExpired(line, today),
+    );
     if (fresh.length === 0) continue;
-    const current = row ? await readStoredLines(d1, job.userId, row.value, category) : [];
+    const current = row
+      ? (await readStoredLines(d1, job.userId, row.value, category)).filter(
+          (line) => !isExpired(line, today),
+        )
+      : [];
     const value = mergeLines(current, fresh)
       .map((line) => line.id)
       .join("\n");
@@ -424,5 +469,10 @@ export const readLearnedForPrompt = async (
 ): Promise<string | undefined> => {
   const { callName, persona } = await readLearnedPreference(d1, userId);
   const lines = [callName && `呼ばれ方: ${callName.value}`, persona?.value].filter(Boolean);
-  return lines.length > 0 ? lines.join("\n") : undefined;
+  if (lines.length === 0) return undefined;
+  // 超えた分は人物像の末尾から落とす。絵文字の片割れは残さん
+  return lines
+    .join("\n")
+    .slice(0, LEARNED_PROMPT_MAX_CHARS)
+    .replace(/[\uD800-\uDBFF]$/, "");
 };

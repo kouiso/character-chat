@@ -1,3 +1,5 @@
+import { LEARNED_PROMPT_MAX_CHARS } from "@v2/db";
+
 import { resolveContextBudget } from "../src/context-budget";
 import {
   measureContextUsage,
@@ -15,6 +17,14 @@ const promptOf = (messages: { role: "user" | "assistant"; content: string }[]): 
   version: "v0002",
   system: "指示",
   messages,
+});
+
+describe("人物像の層", () => {
+  test("おぼえた好みから渡す本文は、見出しを足しても層の上限に収まる", () => {
+    expect(PERSONA_BLOCK_HEADER.length + LEARNED_PROMPT_MAX_CHARS).toBeLessThanOrEqual(
+      PROMPT_LAYER_BUDGET.persona,
+    );
+  });
 });
 
 describe("packSummaries", () => {
