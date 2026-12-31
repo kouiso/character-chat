@@ -3,7 +3,7 @@
 // 戻すのは新しい版を積むのではなく「いま」の指し先をその版へ戻す
 // （restoreCharacterVersion が currentVersionId を差し替えるだけ。会話は始めた時の版のまま動く）。
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link, useCanGoBack, useRouter } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { storedCharacterContentSchema, type CharacterContent } from "@v2/db/character-version";
@@ -104,16 +104,37 @@ const AlertIcon = () => (
   </svg>
 );
 
-const Header = ({ characterId }: { characterId: string }) => (
-  <header className="v2-versions-header">
+// 編集を積み直すと編集とこの画面を行き来するので、来た道があれば履歴で戻る
+const EditLink = ({
+  characterId,
+  ...props
+}: {
+  characterId: string;
+  className: string;
+  "aria-label"?: string;
+  children: React.ReactNode;
+}) => {
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  return (
     <Link
       to="/characters/$id/edit"
       params={{ id: characterId }}
-      aria-label="戻る"
-      className="v2-versions-icon-button"
-    >
+      onClick={(event) => {
+        if (!canGoBack) return;
+        event.preventDefault();
+        router.history.back();
+      }}
+      {...props}
+    />
+  );
+};
+
+const Header = ({ characterId }: { characterId: string }) => (
+  <header className="v2-versions-header">
+    <EditLink characterId={characterId} aria-label="戻る" className="v2-versions-icon-button">
       <BackIcon />
-    </Link>
+    </EditLink>
     <h1 className="v2-versions-title">前の設定</h1>
   </header>
 );
@@ -136,7 +157,8 @@ const FailurePage = ({
   characterId: string;
   title: string;
   sub?: string;
-  action: { label: string; to?: string; onClick?: () => void };
+  // onClick が無ければ編集へ戻るリンクにする
+  action: { label: string; onClick?: () => void };
 }) => (
   <div className="v2-versions-page">
     <Header characterId={characterId} />
@@ -152,14 +174,14 @@ const FailurePage = ({
       </div>
     </div>
     <div className="v2-versions-bar">
-      {action.to ? (
-        <Link to={action.to} params={{ id: characterId }} className="v2-versions-primary">
-          <span>{action.label}</span>
-        </Link>
-      ) : (
+      {action.onClick ? (
         <button type="button" className="v2-versions-primary" onClick={action.onClick}>
           <span>{action.label}</span>
         </button>
+      ) : (
+        <EditLink characterId={characterId} className="v2-versions-primary">
+          <span>{action.label}</span>
+        </EditLink>
       )}
     </div>
   </div>
@@ -200,7 +222,7 @@ export const VersionsNotFoundState = ({ characterId }: { characterId: string }) 
   <FailurePage
     characterId={characterId}
     title="この設定が見つかりませんでした。"
-    action={{ label: "編集に戻る", to: "/characters/$id/edit" }}
+    action={{ label: "編集に戻る" }}
   />
 );
 

@@ -45,7 +45,7 @@ describe("CharacterMemorySection", () => {
     expect(screen.getByRole("button", { name: /^記憶/ })).toHaveAttribute("aria-expanded", "true");
 
     const textarea = screen.getByLabelText("何を覚えるか");
-    expect(textarea).toHaveAttribute("maxlength", "2000");
+    expect(screen.getByRole("img", { name: "24 文字。上限は 1,000 文字" })).toBeInTheDocument();
     expect(textarea).toHaveValue("いつもの注文と、疲れていた日のことを覚えておく。");
 
     const group = screen.getByRole("group", { name: "覚える種類" });
@@ -57,7 +57,7 @@ describe("CharacterMemorySection", () => {
 
     expect(screen.getByText("両方切ると、何も覚えません。")).toBeInTheDocument();
     expect(screen.getByText(/覚えた事は、会話ごとに見られます。/)).toHaveTextContent(
-      "トークの「≡」→「記憶」にあります。",
+      "トークのメニューの「記憶」にあります。",
     );
   });
 

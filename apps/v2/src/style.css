@@ -798,66 +798,6 @@ body {
   color: var(--text);
 }
 
-.v2-editor {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 20px 16px 48px;
-}
-.v2-editor a {
-  color: var(--accent);
-}
-.v2-editor h1 {
-  font-size: 1.4rem;
-}
-.v2-editor-note {
-  color: var(--muted);
-  line-height: 1.7;
-}
-.v2-editor button,
-.v2-character-form button {
-  border: 1px solid var(--muted);
-  border-radius: 8px;
-  padding: 12px;
-  background: var(--panel);
-  color: var(--text);
-  cursor: pointer;
-  font: inherit;
-}
-.v2-editor button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-.v2-character-form fieldset {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-}
-.v2-character-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 20px 0;
-}
-.v2-character-form input,
-.v2-character-form textarea,
-.v2-character-form select {
-  width: 100%;
-  border: 1px solid var(--muted);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  padding: 12px;
-}
-.v2-character-form textarea {
-  resize: vertical;
-  min-height: 96px;
-}
-.v2-character-form button[type="submit"] {
-  width: 100%;
-  border-color: var(--accent);
-}
 .v2-version-history {
   margin-top: 32px;
   border-top: 1px solid var(--muted);
@@ -1258,47 +1198,4 @@ body {
   max-width: 480px;
   margin: 0 auto;
   padding: 16px;
-}
-.v2-avatar-picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin: 20px 0;
-}
-.v2-avatar-picker-face {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  object-fit: cover;
-}
-.v2-avatar-picker-menu,
-.v2-avatar-picker-album {
-  flex-basis: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.v2-avatar-picker-album ul {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.v2-avatar-picker-album li button {
-  width: 100%;
-  padding: 0;
-  overflow: hidden;
-}
-.v2-avatar-picker-album li button[aria-pressed="true"] {
-  border-color: var(--accent);
-  border-width: 2px;
-}
-.v2-avatar-picker-album li img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
 }

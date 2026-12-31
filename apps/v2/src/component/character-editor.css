@@ -1,0 +1,456 @@
+/* 板 CharacterEdit。値は design-token.css の変数だけ。 */
+.v2-edit-page,
+.v2-edit {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-edit {
+  padding: 0 var(--space-gutter);
+  background: var(--gradient-ground);
+  color: var(--color-text);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+}
+
+.v2-edit-header {
+  height: var(--height-header);
+  margin: 0 calc(var(--space-2) - var(--space-gutter));
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.v2-edit-header a {
+  flex: none;
+  width: var(--height-touch);
+  height: var(--height-touch);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text);
+}
+
+.v2-edit-header svg {
+  width: 20px;
+  height: 20px;
+}
+
+.v2-edit-header h1 {
+  margin: 0;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-edit .v2-character-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-edit button {
+  margin: 0;
+  border: 0;
+  font: inherit;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.v2-edit button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.v2-edit-face {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+.v2-avatar-picker-face {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+  background: var(--color-face-none);
+}
+
+.v2-edit-face-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-edit-face-text span,
+.v2-edit-toggle-summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-edit-face-name {
+  font-weight: 700;
+}
+
+.v2-edit-face-tagline,
+.v2-edit-note,
+.v2-edit-toggle-summary,
+.v2-edit-required,
+.v2-edit-card-note {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  font-weight: 500;
+}
+
+.v2-edit-note {
+  margin: 0;
+}
+
+.v2-edit .v2-edit-surface,
+.v2-edit .v2-edit-add button,
+.v2-edit .v2-edit-wait button {
+  flex: none;
+  min-height: var(--height-touch);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+}
+
+.v2-edit .v2-edit-section,
+.v2-edit .v2-memory-section {
+  margin: 0;
+  box-shadow: var(--edge-top);
+}
+
+.v2-edit .v2-edit-toggle {
+  width: 100%;
+  min-height: var(--height-row);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.v2-edit-toggle-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-edit-toggle-title {
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-edit-chevron {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-sub);
+}
+
+.v2-edit-toggle[aria-expanded="true"] .v2-edit-chevron {
+  transform: rotate(180deg);
+}
+
+.v2-edit-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-bottom: var(--space-4);
+}
+
+.v2-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.v2-edit .v2-edit-field label,
+.v2-edit-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+}
+
+.v2-edit input[type="text"],
+.v2-edit textarea,
+.v2-edit select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-well-border);
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.v2-edit input[type="text"] {
+  height: var(--height-input);
+  padding-block: 0;
+}
+
+.v2-edit textarea {
+  resize: none;
+}
+
+.v2-edit input::placeholder {
+  color: var(--color-text-sub);
+}
+
+.v2-edit [aria-invalid="true"] {
+  border-color: var(--color-error-border);
+}
+
+.v2-edit-error {
+  color: var(--color-danger);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-edit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.v2-edit .v2-edit-chip {
+  min-height: var(--height-touch);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  font-size: var(--text-row-size);
+  overflow-wrap: anywhere;
+}
+
+.v2-edit-chip svg,
+.v2-edit-remove svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.v2-edit-add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2-edit .v2-edit-add .v2-edit-remove {
+  width: var(--height-touch);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  box-shadow: none;
+}
+
+.v2-edit-other {
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-edit .v2-edit-row {
+  min-height: var(--height-setting-row);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  text-decoration: none;
+}
+
+.v2-edit-row a {
+  flex: 1;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.v2-edit-row > span {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+}
+
+.v2-edit-bar {
+  position: sticky;
+  bottom: 0;
+  margin: auto calc(-1 * var(--space-gutter)) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-edge) calc(var(--space-4) + var(--safe-bottom));
+  background: var(--color-bar);
+  box-shadow: var(--edge-top);
+}
+
+.v2-edit .v2-edit-save {
+  width: 100%;
+  min-height: var(--height-fill-button);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-peach);
+  box-shadow: var(--shadow-peach);
+  color: var(--color-on-peach);
+  font-size: var(--text-title-size);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+  text-decoration: none;
+}
+
+.v2-edit-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-edit-card-icon {
+  flex: none;
+  width: 20px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  color: var(--color-danger);
+}
+
+/* 手のボタンは文の下の行に、文の頭に揃えて置く（板の札） */
+.v2-edit .v2-edit-card > button {
+  margin-left: calc(20px + var(--space-2));
+}
+
+.v2-edit-card-text {
+  flex: 1 1 calc(100% - 20px - var(--space-2));
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-edit-wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  font-size: var(--text-row-size);
+}
+
+.v2-edit-skeleton {
+  min-height: var(--height-row);
+  margin: var(--space-3) 0;
+  border-radius: var(--radius-card);
+  background: var(--color-skeleton-lo);
+}
+
+.v2-edit-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  background: var(--color-sheet-scrim);
+}
+
+.v2-edit-sheet {
+  width: 100%;
+  max-height: 80dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-gutter) calc(var(--space-6) + var(--safe-bottom));
+  border-radius: var(--radius-sheet);
+  background: var(--gradient-sheet);
+  box-shadow: var(--shadow-sheet);
+}
+
+.v2-edit-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.v2-edit-sheet-head h2 {
+  margin: 0;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+}
+
+.v2-edit .v2-edit-sheet-head button {
+  width: var(--height-touch);
+  height: var(--height-touch);
+  background: transparent;
+  font-size: var(--text-screen-title-size);
+}
+
+.v2-edit-album {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+
+.v2-edit .v2-edit-album button {
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: transparent;
+}
+
+.v2-edit .v2-edit-album button[aria-pressed="true"] {
+  box-shadow: var(--edge-selected);
+  outline: 2px solid var(--color-peach);
+}
+
+.v2-edit-album img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}

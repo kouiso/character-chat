@@ -89,7 +89,7 @@ const long: Sample = {
     tags: ["初対面", "そっけない", "強気", "職場", "再会", "ツンデレ"],
     official: false,
   },
-  latest: "路地裏のバー",
+  latest: "週末の夜、路地裏のバーのカウンターで、閉店のあとに二人きり",
   scenes: [
     "週末の夜、路地裏のバーのカウンターで、閉店のあとに二人きり",
     "雨の平日、駅前の本屋で、同じ本に手をのばして",
@@ -110,6 +110,9 @@ type Options = {
   routes?: Routes;
 };
 
+// 移った先の道を見るために、描いた router の現在地を持っておく
+let location: () => { pathname: string; search: unknown };
+
 const open = async ({
   sample = rin,
   talked = 2,
@@ -128,7 +131,7 @@ const open = async ({
     name: index === 0 ? sample.latest : `前の会話 ${index}`,
     updatedAt: NOW - (daysAgo + index) * DAY,
   }));
-  await renderAt(
+  const view = await renderAt(
     <>
       <ProfileScreen
         character={sample.character}
@@ -141,7 +144,9 @@ const open = async ({
     `/characters/${sample.character.id}`,
     ["/chat/$id", "/characters/$id/edit", "/my"],
   );
-  await screen.findByText(sample.scenes[0] ?? "");
+  // 長い会話名は下の帯にも同じ文が出る
+  await screen.findAllByText(sample.scenes[0] ?? "");
+  location = () => view.router.state.location;
   return fetchMock;
 };
 
@@ -238,6 +243,16 @@ describe("プロフィールの操作", () => {
     openMenu();
     inMenu("自分用にコピー");
     expect(sent(fetchMock, "POST", "/fork")).toBe(1);
+  });
+
+  // 知らせは着いた先の編集画面が出すので、ここでは出さず印だけ渡す
+  it("コピーできたら印を付けて編集の道へ移り、ここでは知らせない", async () => {
+    await open({ routes: [["POST /api/catalog/rin/fork", { id: "copy-1" }]] });
+    openMenu();
+    inMenu("自分用にコピー");
+    await waitFor(() => expect(location().pathname).toBe("/characters/copy-1/edit"));
+    expect(location().search).toEqual({ copied: true });
+    expect(screen.queryByText("自分用にコピーしました")).not.toBeInTheDocument();
   });
 
   it("とっておくは「元に戻す」で外せる", async () => {

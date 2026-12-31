@@ -10,7 +10,7 @@ import { setCharacterKept, unsetCharacterKept } from "../lib/meet";
 import { setCharacterPinned } from "../lib/pin";
 import { showToast } from "../lib/toast";
 
-import { ActionSheet, ActionSheetRowArrow } from "./action-sheet";
+import { ActionSheet } from "./action-sheet";
 import { AppLoadingState } from "./app-route-state";
 import { CharacterDeleteSheet } from "./character-delete-button";
 import { ConversationBulkDeleteSheet } from "./conversation-bulk-delete-sheet";
@@ -18,7 +18,6 @@ import { FaceTile } from "./home-screen";
 import {
   ArrowRightIcon,
   BackIcon,
-  LampIcon,
   ScreenBand,
   ScreenBlock,
   Skel,
@@ -30,6 +29,13 @@ import type { ProfileCharacter } from "../server/characters";
 import type { ConversationListItem } from "../server/conversation-list";
 
 import "./profile-screen.css";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    // プロフィールの「…」から編集を開いた印。編集の「戻る」が読む
+    fromProfile?: boolean;
+  }
+}
 
 const Icon = ({ size = 18, children }: { size?: number; children: React.ReactNode }) => (
   <svg
@@ -65,6 +71,26 @@ const TackIcon = () => (
     <path d="M9 4h6l-1 6 3 3H7l3-3-1-6z" />
     <path d="M12 13v7" />
   </Icon>
+);
+
+const CheckIcon = () => (
+  <Icon>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Icon>
+);
+
+const PersonIcon = () => (
+  <Icon size={24}>
+    <circle cx="12" cy="8.5" r="3.5" />
+    <path d="M5 20a7 7 0 0 1 14 0" />
+  </Icon>
+);
+
+// 板の「…」の行は矢印でなく山形
+const RowChevron = () => (
+  <span className="v2-action-sheet-arrow">
+    <ChevronIcon />
+  </span>
 );
 
 const TrashIcon = () => (
@@ -113,11 +139,15 @@ const ProfileHero = ({
 }) => {
   const image = avatarUrl(character.id, character.avatar);
   return (
-    <div className="v2-profile-hero">
+    <div className={image ? "v2-profile-hero" : "v2-profile-hero v2-profile-hero--plain"}>
       {image ? (
         <img src={image} alt={character.name} />
       ) : (
-        <FaceTile character={character} className="v2-profile-hero-initial" />
+        // 板の頭文字は名のほう（氷室 玲 は「玲」）
+        <FaceTile
+          character={{ ...character, name: character.name.split(/\s+/).at(-1) ?? character.name }}
+          className="v2-profile-hero-initial"
+        />
       )}
       <div className="v2-profile-hero-edge" aria-hidden="true" />
       <div className="v2-profile-plate">
@@ -138,7 +168,7 @@ const ProfileHero = ({
   );
 };
 
-// 始まり方は開くたびに組み立てる物なので、画面は待たせず後から足す。読めない時は節ごと出さん
+// 始まり方は model が組み立てる物なので、画面は待たせず後から足す。読めない時は節ごと出さん
 const Openings = ({ characterId }: { characterId: string }) => {
   const [scenes, setScenes] = useState<string[]>([]);
   useEffect(() => {
@@ -192,14 +222,22 @@ const Life = ({ character, talked }: { character: ProfileCharacter; talked: bool
   </>
 );
 
+// 板は肩書きの最後の語と「公式」などを行で割らない
+const ProfileMeta = ({ headline, official }: { headline: string; official: boolean }) => {
+  const cut = headline.lastIndexOf("の") + 1;
+  const tail = [headline.slice(cut), official ? "公式" : "つくった子"].filter(Boolean).join(" ・ ");
+  return (
+    <div className="v2-profile-meta">
+      {headline.slice(0, cut)}
+      <span>{tail}</span>
+    </div>
+  );
+};
+
 const ProfileBody = ({ character, talked }: { character: ProfileCharacter; talked: boolean }) => (
   <div className="v2-profile-sheet">
     <h1 className="v2-profile-name">{character.name}</h1>
-    <div className="v2-profile-meta">
-      {[character.headline, character.official ? "公式" : "つくった子"]
-        .filter(Boolean)
-        .join(" ・ ")}
-    </div>
+    <ProfileMeta headline={character.headline} official={character.official} />
     {character.tags.length > 0 && (
       <div className="v2-profile-tags" aria-label="札">
         {character.tags.map((tag) => (
@@ -242,11 +280,12 @@ const PinButton = ({
     aria-label={pinned ? `${name}をいつもの子から外す` : `${name}をいつもの子にする`}
     onClick={onClick}
   >
-    <TackIcon />
+    {pinned ? <CheckIcon /> : <TackIcon />}
     <span>{pinned ? "いつもの子" : "いつもの子にする"}</span>
   </button>
 );
 
+// 「はじめから」の行き先の id は描くたびに作るので、サーバと端末で違ってよい。食い違いの知らせだけ止める
 // 下の帯。話したことがある子は「つづきから」、まだの子は「話す」が主になる
 const ProfileActions = ({
   character,
@@ -277,6 +316,7 @@ const ProfileActions = ({
           to="/chat/$id"
           params={{ id }}
           search={{ newChat: crypto.randomUUID() }}
+          suppressHydrationWarning
           className="v2-profile-restart v2-profile-restart--center"
           aria-label={`始まり方を選んで、${name}と話しはじめる`}
         >
@@ -297,6 +337,7 @@ const ProfileActions = ({
           to="/chat/$id"
           params={{ id }}
           search={{ newChat: crypto.randomUUID() }}
+          suppressHydrationWarning
           className="v2-profile-restart"
           aria-label={`始まり方を選んで、${name}とはじめから話す`}
         >
@@ -368,13 +409,17 @@ const ProfileMenu = ({
             </button>
             <button type="button" onClick={onCopy}>
               <span>自分用にコピー</span>
-              <ActionSheetRowArrow />
+              <RowChevron />
             </button>
           </>
         ) : (
-          <Link to="/characters/$id/edit" params={{ id: character.id }}>
+          <Link
+            to="/characters/$id/edit"
+            params={{ id: character.id }}
+            state={{ fromProfile: true }}
+          >
             <span>編集</span>
-            <ActionSheetRowArrow />
+            <RowChevron />
           </Link>
         )}
       </div>
@@ -402,8 +447,16 @@ const useProfileActions = (
   initial: { pinned: boolean; saved: boolean },
 ) => {
   const navigate = useNavigate();
+  const router = useRouter();
   const [pinned, setPinned] = useState(initial.pinned);
   const [saved, setSaved] = useState(initial.saved);
+  // 戻って来た画面は古い読み込みの値で出るので、読み直した値が届いたら合わせる
+  const [loaded, setLoaded] = useState({ pinned: initial.pinned, saved: initial.saved });
+  if (loaded.pinned !== initial.pinned || loaded.saved !== initial.saved) {
+    setLoaded({ pinned: initial.pinned, saved: initial.saved });
+    setPinned(initial.pinned);
+    setSaved(initial.saved);
+  }
   const [notice, setNotice] = useState<Notice | null>(null);
   const pinOnce = useSingleFlight();
   const keepOnce = useSingleFlight();
@@ -415,6 +468,7 @@ const useProfileActions = (
       try {
         await setCharacterPinned(character.id, next);
         setPinned(next);
+        void router.invalidate();
       } catch {
         setNotice({
           kind: "alert",
@@ -432,6 +486,7 @@ const useProfileActions = (
       try {
         await (next ? setCharacterKept : unsetCharacterKept)(character.id);
         setSaved(next);
+        void router.invalidate();
         if (next) {
           showToast({
             text: `${character.name}をとっておきました`,
@@ -453,8 +508,12 @@ const useProfileActions = (
       try {
         const created = await forkCatalogItem(character.id);
         setNotice(null);
-        showToast({ text: "自分用にコピーしました" });
-        await navigate({ to: "/characters/$id/edit", params: { id: created.id } });
+        // 「コピーしました」は着いた先の編集画面が出す
+        await navigate({
+          to: "/characters/$id/edit",
+          params: { id: created.id },
+          search: { copied: true },
+        });
       } catch {
         setNotice({ kind: "alert", text: "この子をコピーできませんでした", retry: copy });
       }
@@ -585,14 +644,29 @@ const ProfileSkeleton = ({ band }: { band: React.ReactNode }) => (
       </div>
     </div>
     <div role="status" aria-label="読み込んでいます" className="v2-profile-sheet">
+      {/* 行の高さは板の読み込み中の絵のまま。中身が出た時に位置が飛ばない */}
       <div className="v2-profile-skel v2-skel-anim">
-        <Skel width={136} height={28} hi />
-        <Skel width={168} height={12} />
-        <Skel width={40} height={12} hi />
-        <Skel width={320} height={12} />
-        <Skel width={320} height={12} />
-        <Skel width={232} height={12} />
-        <Skel width={136} height={12} hi />
+        <div className="v2-profile-skel-head">
+          <Skel width={136} height={28} hi />
+        </div>
+        <div className="v2-profile-skel-meta">
+          <Skel width={168} height={12} />
+        </div>
+        <div className="v2-profile-skel-meta v2-profile-skel-tags">
+          <Skel width={56} height={12} />
+          <Skel width={72} height={12} />
+        </div>
+        <div className="v2-profile-skel-head v2-profile-skel-intro">
+          <Skel width={40} height={12} hi />
+        </div>
+        {[350, 350, 232].map((width, index) => (
+          <div key={index} className="v2-profile-skel-line">
+            <Skel width={width} height={12} />
+          </div>
+        ))}
+        <div className="v2-profile-skel-head v2-profile-skel-greeting">
+          <Skel width={136} height={12} hi />
+        </div>
         <Skel width={176} height={80} />
       </div>
     </div>
@@ -612,8 +686,9 @@ export const ProfileGone = () => (
     <PlainHead />
     <ScreenBlock
       role="status"
+      inner
       iconTone="sub"
-      icon={<LampIcon />}
+      icon={<PersonIcon />}
       title="この子は、もういません"
       note="出会うで、ほかの子に会えます。"
     >

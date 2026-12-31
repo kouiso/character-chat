@@ -53,6 +53,12 @@ const characterFields = (id: unknown) => {
   };
 };
 
+// どちらも "SELECT name, system_prompt" で始まるので、公式に絞る問いを先に見分ける
+const contentRow = (sql: string, id: unknown) => {
+  if (sql.includes("AND is_official = 1")) return officialRow(id);
+  return characterFields(id);
+};
+
 vi.mock("@v2/db", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   createDb: vi.fn(() => ({})),
@@ -83,8 +89,7 @@ vi.mock("./platform", () => ({
           }),
           bind: (...args: unknown[]) => ({
             first: async () => {
-              if (sql.includes("AND is_official = 1")) return officialRow(args[0]);
-              if (sql.startsWith("SELECT name, system_prompt")) return characterFields(args[0]);
+              if (sql.startsWith("SELECT name, system_prompt")) return contentRow(sql, args[0]);
               if (sql.includes("FROM character WHERE id"))
                 return visibleCharacter(args[0], args[1]);
               if (sql.includes("FROM v2_character_publish")) {
