@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dismissToast } from "../lib/toast";
 import type { HistoryItem } from "../server/api-history";
+import { boardTexts, expectBoardCopy } from "../test/board";
 
 import { HistoryScreen } from "./history-screen";
 import { ToastHost } from "./toast";
@@ -121,6 +122,9 @@ const openRename = async () => {
 const searchBox = () => screen.findByRole("textbox", { name: "会話を探す" });
 const type = async (value: string) => fireEvent.change(await searchBox(), { target: { value } });
 const listCalls = () => calls.filter((call) => call.url === "/api/history").length;
+// 一覧の行は見本なので外し、その状態で増える文だけを板と比べる
+const expectAddedCopy = (label: string, sample: RegExp[] = []) =>
+  expectBoardCopy("History", label, [...boardTexts("History", "ふだん"), ...sample]);
 
 describe("履歴", () => {
   it("ふだん: 日付の束と会話・グループの行を出し、つづきへ行ける", async () => {
@@ -145,6 +149,7 @@ describe("履歴", () => {
     mount();
     fireEvent.click(await rowMenu());
     const sheet = screen.getByRole("dialog", { name: "さくら ・ 閉店まぎわのカフェで" });
+    expectAddedCopy("行の「…」を押した時");
     expect(within(sheet).getByRole("button", { name: "会話の名前を変える" })).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: "会話を削除" })).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole("button", { name: "操作を閉じる" }));
@@ -169,6 +174,22 @@ describe("履歴", () => {
     expect(await openRename()).toHaveValue("閉店まぎわのカフェで");
     expect(screen.getByText("空にして保存すると「無題の会話」になります。")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "名前を変えるのをやめる" })).toBeInTheDocument();
+    expectAddedCopy("会話の名前を変える");
+  });
+
+  it("名付けていない会話: 自動の名前を出し、そのまま保存しても名前を固定しない", async () => {
+    list = { body: { items: [item({ title: "さくら 12月1日", storedTitle: "" })] } };
+    mount();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "さくら「さくら 12月1日」の操作（名前を変える・削除）",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "会話の名前を変える" }));
+    expect(screen.getByRole("textbox", { name: "会話の名前" })).toHaveValue("さくら 12月1日");
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
   });
 
   it("名前を保存している間: 押せない「保存しています」になる", async () => {
@@ -177,6 +198,7 @@ describe("履歴", () => {
     fireEvent.change(await openRename(), { target: { value: "雨の夜のカフェで" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(screen.getByRole("button", { name: "保存しています" })).toBeDisabled();
+    expectAddedCopy("名前を保存している間");
   });
 
   it("名前を保存できなかった時: 入れた内容を残して、もう一度送れる", async () => {
@@ -188,6 +210,7 @@ describe("履歴", () => {
     expect(await screen.findByText("名前を保存できませんでした。")).toBeInTheDocument();
     expect(screen.getByText("入れた内容は残っています。")).toBeInTheDocument();
     expect(input).toHaveValue("雨の夜のカフェで");
+    expectAddedCopy("名前を保存できなかった時");
     write = { body: {} };
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     expect(await screen.findByText("会話の名前を変えました")).toBeInTheDocument();
@@ -203,6 +226,7 @@ describe("履歴", () => {
     expect(await screen.findByText("会話の名前を変えました")).toBeInTheDocument();
     expect(await screen.findByText("雨の夜のカフェで")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expectAddedCopy("名前を変えたあと", [/雨の夜のカフェで/]);
     list = { body: { items: [item()] } };
     fireEvent.click(screen.getByRole("button", { name: "元に戻す" }));
     expect(await screen.findByText("閉店まぎわのカフェで")).toBeInTheDocument();

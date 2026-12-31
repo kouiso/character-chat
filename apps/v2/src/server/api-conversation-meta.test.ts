@@ -116,6 +116,8 @@ describe("/api/chat/:id/conversation の名前と関係", () => {
     const response = await patch({ title: input });
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ title: saved });
+    // 返事の値だけでは、保存されたかどうかは分からない
+    await expect((await read()).json()).resolves.toMatchObject({ title: saved });
   });
 
   it("null は名付ける前へ戻し、関係の空は「決めない」になる", async () => {

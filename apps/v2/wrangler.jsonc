@@ -217,7 +217,11 @@
     "V2_TTS_VOICE_PRESETS": "{\"calm\":{\"engine\":\"voicevox\",\"speakerId\":\"8\"},\"soft\":{\"engine\":\"voicevox\",\"speakerId\":\"14\"},\"bright\":{\"engine\":\"voicevox\",\"speakerId\":\"3\"},\"low\":{\"engine\":\"voicevox\",\"speakerId\":\"13\"},\"crisp\":{\"engine\":\"voicevox\",\"speakerId\":\"2\"}}",
     "V2_OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
     "VAPID_PUBLIC_KEY": "BHlCOMkST-7w3VDvwjNMWEcxFXWcf_6plP4H--WcgCLuGt8LgNjbbCAL3tdCKfD-t_SB-WjFqP513fLnD0I2MM8",
-    "VAPID_SUBJECT": "mailto:kouiso@ritmo.co.jp"
+    "VAPID_SUBJECT": "mailto:kouiso@ritmo.co.jp",
+    // 宣言の無い鍵は secrets.required があると .dev.vars から読まれず、手元のモック指定が黙って捨てられて
+    // 本物の上流へ届く。空は本来の向き先。
+    "RUNWARE_API_BASE": "",
+    "MOCK_API_BASE": ""
   },
   "observability": {
     "enabled": false
