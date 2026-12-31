@@ -32,4 +32,13 @@ describe("CharCount", () => {
       screen.getByRole("img", { name: "2,035 文字。上限は 2,000 文字。超えています" }),
     ).toBeInTheDocument();
   });
+
+  it("数えに板の読み上げ名を付け、超えた時は文と数えの前に絵を置く", () => {
+    const { container } = render(<CharCount label="こだわり" count={1001} max={1000} />);
+    expect(
+      screen.getByRole("img", { name: "1,001 文字。上限は 1,000 文字。超えています" }),
+    ).toBeInTheDocument();
+    expect(container.querySelectorAll("svg")).toHaveLength(2);
+    expect(container.textContent).not.toContain("!");
+  });
 });
