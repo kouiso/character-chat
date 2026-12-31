@@ -181,3 +181,105 @@ describe("「絵の見た目」", () => {
     expect(column?.visual_prompt).toBe(imported);
   });
 });
+
+describe("編集した項目は、取り込んだ値（image_meta）より欄を使う", () => {
+  const appearance =
+    "a person with silver hair and blue eyes, curvy, dark skin, wearing white dress";
+  const outfit = "school uniform";
+  const old = ["silver hair", "blue eyes", "curvy", "white dress", "school uniform"];
+  const empty = { lookHair: "", lookEyes: "", lookBody: "", lookOutfit: "" };
+
+  const build = async (
+    look: Partial<typeof empty>,
+    meta: { appearance: string; outfit?: string } = { appearance, outfit },
+  ) => {
+    const db = createDb(local.d1);
+    const created = await createCharacterWithVersion(db, "local", {
+      ...content,
+      ...empty,
+      ...look,
+    });
+    await local.d1
+      .prepare("UPDATE character SET image_meta = ? WHERE id = ?")
+      .bind(JSON.stringify({ ...meta, artStyle: "anime" }), created.id)
+      .run();
+    const visual = await readCharacterVisual(local.d1, created.id);
+    return { id: created.id, visual, prompt: buildImagePrompt(visual, [], "conversation", 1).prompt };
+  };
+
+  it.each([
+    ["髪", { lookHair: "brown" }, "brown hair", ["silver hair"]],
+    ["目", { lookEyes: "green" }, "green eyes", ["blue eyes"]],
+    ["体型", { lookBody: "小柄" }, "petite", ["curvy"]],
+    ["表に無い体型", { lookBody: "しなやか" }, "しなやか body", ["curvy"]],
+    ["服", { lookOutfit: "red coat" }, "wearing red coat", ["white dress", "school uniform"]],
+  ])("%s だけを編集する", async (_, look, added, removed) => {
+    const { prompt } = await build(look);
+    expect(prompt).toContain(added);
+    expect(prompt).toContain("dark skin");
+    expect(prompt).toContain("a person");
+    for (const tag of old) {
+      if (removed.includes(tag)) expect(prompt).not.toContain(tag);
+      else expect(prompt).toContain(tag);
+    }
+  });
+
+  it("体型の欄で肌を指定した時だけ、取り込んだ肌を使わない", async () => {
+    const { prompt } = await build({ lookBody: "色白" });
+    expect(prompt).toContain("pale skin");
+    expect(prompt).not.toContain("dark skin");
+    expect(prompt).toContain("curvy");
+  });
+
+  it("日本語の外見でも、編集した髪と服だけを外す", async () => {
+    const { prompt } = await build(
+      { lookHair: "black", lookOutfit: "red coat" },
+      { appearance: "明るい茶髪のポニーテール、日焼けした肌、軽いパーカー姿、眠そうな目" },
+    );
+    expect(prompt).not.toContain("茶髪");
+    expect(prompt).not.toContain("パーカー");
+    expect(prompt).toContain("日焼けした肌");
+    expect(prompt).toContain("眠そうな目");
+  });
+
+  it("欄を空に戻すと、取り込んだ値で組んだ元の指示に戻る", async () => {
+    const before = await build({});
+    const { id } = before;
+    const db = createDb(local.d1);
+    const promptNow = async () =>
+      buildImagePrompt(await readCharacterVisual(local.d1, id), [], "conversation", 1).prompt;
+    await updateCharacterWithVersion(db, {
+      id,
+      userId: "local",
+      expectedRevision: 1,
+      content: { ...content, ...empty, lookHair: "brown", lookOutfit: "red coat" },
+    });
+    expect(await promptNow()).not.toContain("silver hair");
+    await updateCharacterWithVersion(db, {
+      id,
+      userId: "local",
+      expectedRevision: 2,
+      content: { ...content, ...empty },
+    });
+    expect(await promptNow()).toBe(before.prompt);
+  });
+
+  it("LoRA の指示は変えず、18歳未満の確認は外す前の値を見る", async () => {
+    const { visual } = await build({ lookOutfit: "red coat" });
+    const lora = { ...visual, loraModel: "m", loraWeight: 0.8, loraTriggerPrompt: "sks woman" };
+    expect(buildImagePrompt(lora, [], "conversation", 1).prompt).toContain("school uniform");
+    const minor = await build({}, { appearance: "a person", outfit });
+    expect(() =>
+      buildImagePrompt(
+        {
+          ...minor.visual,
+          imageMeta: { appearance: "15 years old, silver hair", artStyle: "anime" },
+          editedLook: { ...empty, lookHair: "brown" },
+        },
+        [],
+        "conversation",
+        1,
+      ),
+    ).toThrow();
+  });
+});

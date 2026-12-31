@@ -142,7 +142,7 @@ export const characterContentHash = async (content: CharacterContent): Promise<s
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-type LookFields = Pick<CharacterContent, "lookHair" | "lookEyes" | "lookBody" | "lookOutfit">;
+export type LookFields = Pick<CharacterContent, "lookHair" | "lookEyes" | "lookBody" | "lookOutfit">;
 
 // 肌色と体型は英語の SD タグが要る（REVIEW.md IMG-3）。v1 の functions/api/lib/route-context.ts の
 // 表を元に語を足した。あちらはサーバ全体を抱える module なので、読み込まずにここで持つ。
@@ -221,16 +221,33 @@ const pickTags = (
 const SKIN_MENTION = /肌|\bskin(?:ned)?\b/i;
 const BODY_MENTION = /体型|体つき|体格|\bbuild\b|\bbody\b/i;
 
-// 欄の指定が先、次に取り込んだ外見の指定。
-const bodyTags = (lookBody: string, appearance: string): string[] => {
-  // 対応表に無い語を含む区切りは、元の語も残す。
-  const unknown = lookBody
+// 対応表に無い語を含む区切り。
+const unreadSegments = (lookBody: string): string[] =>
+  lookBody
     .split(/[,、，/／・]+/)
     .map((segment) => segment.trim())
     .filter((segment) => {
       const { rest } = scanWords(BODY_WORDS, scanWords(SKIN_WORDS, segment).rest);
       return rest.replace(BODY_FILLER, "") !== "";
     });
+
+// 欄の指定が体型と肌のどちらに及ぶか。肌だけの指定は、取り込んだ体型を残す。
+const BUILD_MENTIONED = (lookBody: string): boolean =>
+  scanWords(BODY_WORDS, lookBody).mentioned ||
+  BODY_MENTION.test(lookBody) ||
+  unreadSegments(lookBody).some(
+    (segment) =>
+      scanWords(SKIN_WORDS, segment)
+        .rest.replace(/[^で]*肌|\S*\s*\bskin\b/gi, "")
+        .replace(BODY_FILLER, "") !== "",
+  );
+const SKIN_MENTIONED = (text: string): boolean =>
+  scanWords(SKIN_WORDS, text).mentioned || SKIN_MENTION.test(text);
+
+// 欄の指定が先、次に取り込んだ外見の指定。
+const bodyTags = (lookBody: string, appearance: string): string[] => {
+  // 対応表に無い語を含む区切りは、元の語も残す。
+  const unknown = unreadSegments(lookBody);
   const skin = scanWords(SKIN_WORDS, lookBody);
   const build = scanWords(BODY_WORDS, lookBody);
   const outerSkin = scanWords(SKIN_WORDS, appearance);
@@ -239,7 +256,7 @@ const bodyTags = (lookBody: string, appearance: string): string[] => {
     ...unknown.map((segment) => `${segment} body`),
     ...pickTags(
       [
-        { specified: build.mentioned, tags: build.tags },
+        { specified: BUILD_MENTIONED(lookBody), tags: build.tags },
         {
           specified: outerBuild.mentioned || BODY_MENTION.test(appearance),
           tags: outerBuild.tags,
@@ -251,8 +268,8 @@ const bodyTags = (lookBody: string, appearance: string): string[] => {
     ),
     ...pickTags(
       [
-        { specified: skin.mentioned || SKIN_MENTION.test(lookBody), tags: skin.tags },
-        { specified: outerSkin.mentioned || SKIN_MENTION.test(appearance), tags: outerSkin.tags },
+        { specified: SKIN_MENTIONED(lookBody), tags: skin.tags },
+        { specified: SKIN_MENTIONED(appearance), tags: outerSkin.tags },
       ],
       unknown.length > 0,
       UNREAD_SKIN_TAG,
@@ -275,6 +292,47 @@ export const composeVisualPrompt = (content: LookFields, appearance = ""): strin
   ]
     .filter(Boolean)
     .join(", ");
+};
+
+// 取り込んだ外見の文のうち、どの欄の話かを語で見分ける。
+const HAIR_PHRASE =
+  /\bhair(?:ed|style|cut)?\b(?![- ]?(?:ornament|ribbon|pin|clip|tie|band|accessor))|\b(?:ponytail|twin ?tails?|pigtails|bob cut|braids?|bangs)\b|髪(?!飾り|留め)|ヘア(?!ピン|バンド|アクセ)|ポニーテール|ツインテール|ボブ|おさげ|三つ編み/i;
+const EYES_PHRASE =
+  /\beye(?:s|d)?\b(?![- ]?(?:patch|shadow|liner|wear))|瞳|目元|目つき|(?<=[いなの色青赤緑茶黒金紫灰])目(?![立標指的印])/i;
+const BUILD_PHRASE = /\bfigure\b|\bbreasts?\b|筋肉|胸(?!元|ポケット)/i;
+const OUTFIT_PHRASE =
+  /\b(?:wearing|dress|shirt|t-shirt|blouse|skirt|uniform|jacket|coat|hoodie|parka|sweater|kimono|yukata|suit|bodysuit|jeans|pants|shorts|apron|cardigan|swimsuit|bikini|lingerie|outfit|clothes|gown|vest)\b|服|衣装|着(?:て|た|る|こな)|(?:下|上|水|部屋|作業|施術|寝間)着|着物|浴衣|シャツ|ブラウス|スカート|ドレス|ワンピース|パーカー|カーディガン|エプロン|スーツ|ジャケット|コート|ウェア|ジャージ|セーター/i;
+
+// 欄を入れた項目の取り込み値を、画像の指示へ渡す外見の文から外す（保存した列は変えない）。
+// 1 つの区切りに欄を入れていない項目も混ざる時は、そちらを失わんように残す。
+export const withoutEditedLook = (appearance: string, look: LookFields): string => {
+  const lookBody = look.lookBody ?? "";
+  const kinds = [
+    { edited: Boolean(look.lookHair), mentions: (text: string) => HAIR_PHRASE.test(text) },
+    { edited: Boolean(look.lookEyes), mentions: (text: string) => EYES_PHRASE.test(text) },
+    {
+      edited: BUILD_MENTIONED(lookBody),
+      mentions: (text: string) =>
+        scanWords(BODY_WORDS, text).mentioned ||
+        BODY_MENTION.test(text) ||
+        BUILD_PHRASE.test(text),
+    },
+    { edited: Boolean(look.lookOutfit), mentions: (text: string) => OUTFIT_PHRASE.test(text) },
+  ];
+  const skinEdited = SKIN_MENTIONED(lookBody);
+  const phrases = appearance
+    .split(/[,、，。;]+|\s+with\s+|(?<=\b(?:hair|eyes))\s+and\s+/i)
+    .map((phrase) => phrase.trim())
+    .filter(Boolean);
+  const kept = phrases.filter((phrase) => {
+    const found = kinds.filter((kind) => kind.mentions(phrase));
+    // 表で読める肌の語は composeVisualPrompt がタグにして残すので、区切りごと外してよい
+    const skin = SKIN_MENTIONED(phrase);
+    if (skin && !skinEdited && !scanWords(SKIN_WORDS, phrase).mentioned) return true;
+    if (found.length === 0) return !(skin && skinEdited);
+    return found.some((kind) => !kind.edited);
+  });
+  return kept.length === phrases.length ? appearance : kept.join(", ");
 };
 
 // 「あなたの設定」は会話履歴の直前に別枠で入るので、食い違う時にキャラ側を勝たせる一文を節の中に持たせる。
