@@ -21,6 +21,6 @@ public class ExampleInstrumentedTest {
         // Context of the app under test.
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
 
-        assertEquals("com.kouiso.characterchat", appContext.getPackageName());
+        assertEquals("com.characterchat.app", appContext.getPackageName());
     }
 }

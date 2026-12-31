@@ -1,4 +1,4 @@
-package com.kouiso.characterchat;
+package com.characterchat.app;
 
 import com.getcapacitor.BridgeActivity;
 
