@@ -454,6 +454,12 @@
   background: var(--color-well-border);
 }
 
+/* シートのつまみと頭はどの板も同じ寸法（中身は上端から 64px で始まる） */
+.v2-talk-sheet .v2-talk-handle {
+  margin-bottom: 0;
+  background: var(--color-grabber);
+}
+
 .v2-talk-caption {
   margin: 12px 4px 8px;
   color: var(--color-text-sub);
@@ -624,8 +630,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 44px;
-  margin-bottom: 16px;
+  min-height: var(--height-setting-row);
+  padding-left: var(--space-1);
+}
+
+.v2-talk-sheet header button {
+  color: var(--color-text-sub);
+}
+
+.v2-talk-sheet header button svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: var(--icon-stroke-strong);
 }
 
 .v2-talk-sheet h2 {
@@ -956,22 +972,6 @@
 /* いまの場面（板 Scene・SceneEdit）。 */
 .v2-talk-sheet:has(.v2-scene) {
   max-height: calc(100dvh - var(--height-header));
-}
-
-/* このシートだけ、頭の寸法を板にそろえる（中身は上端から 64px で始まる） */
-.v2-talk-sheet:has(.v2-scene) .v2-talk-handle {
-  margin-bottom: 0;
-  background: var(--color-grabber);
-}
-
-.v2-talk-sheet:has(.v2-scene) header {
-  min-height: var(--height-setting-row);
-  margin-bottom: 0;
-  padding-left: var(--space-1);
-}
-
-.v2-talk-sheet:has(.v2-scene) header button {
-  color: var(--color-text-sub);
 }
 
 .v2-scene {
