@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 
+import { EVERYONE_DELETED } from "../../lib/group-face";
 import { postGroupMessage } from "../../lib/groups";
 import { getGroupView } from "../../server/groups";
 
@@ -40,7 +41,7 @@ const GroupChatPage = () => {
         ...prev,
         { speakerName: null, content },
         ...replies.map((r) => ({
-          speakerName: names.get(r.speakerCharacterId) ?? r.speakerCharacterId,
+          speakerName: names.get(r.speakerCharacterId) ?? "削除された子",
           content: r.text,
         })),
       ]);
@@ -51,7 +52,7 @@ const GroupChatPage = () => {
 
   return (
     <div className="v2-group-chat">
-      <h1>{view.members.map((m) => m.name).join("・")}</h1>
+      <h1>{view.members.map((m) => m.name).join("・") || EVERYONE_DELETED}</h1>
       <Link to="/groups">パーティ一覧へ</Link>
       <div className="v2-group-messages">
         {messages.length === 0 && <p>まだ発言がありません。</p>}
@@ -65,18 +66,20 @@ const GroupChatPage = () => {
           </div>
         ))}
       </div>
-      <form onSubmit={(e) => void send(e)} className="v2-group-input">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="場への発言"
-          disabled={busy}
-          maxLength={4000}
-        />
-        <button type="submit" disabled={busy || !input.trim()}>
-          送信
-        </button>
-      </form>
+      {view.members.length > 0 && (
+        <form onSubmit={(e) => void send(e)} className="v2-group-input">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="場への発言"
+            disabled={busy}
+            maxLength={4000}
+          />
+          <button type="submit" disabled={busy || !input.trim()}>
+            送信
+          </button>
+        </form>
+      )}
     </div>
   );
 };

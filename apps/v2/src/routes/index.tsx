@@ -10,6 +10,7 @@ import {
 } from "../component/home-screen";
 import { ScreenBand, useSlowFlag } from "../component/screen-state";
 import { useChatOnline } from "../lib/chat-online";
+import { presentMembers } from "../lib/group-face";
 import { getPinnedCharacterId, listCharacters, listSavedConversations } from "../server/characters";
 import { listSavedGroups } from "../server/groups";
 
@@ -86,10 +87,7 @@ const HomePage = () => {
       kind: "group" as const,
       group,
       speaker: group.speakerCharacterId ? byId.get(group.speakerCharacterId) : undefined,
-      faces: group.memberIds.flatMap((id) => {
-        const character = byId.get(id);
-        return character ? [character] : [];
-      }),
+      faces: presentMembers(group.memberIds, byId),
     })),
   ].sort((a, b) => {
     const at = a.kind === "chat" ? a.conversation.updatedAt : a.group.updatedAt;
