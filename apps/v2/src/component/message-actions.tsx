@@ -27,13 +27,21 @@ const shareText = async (text: string): Promise<void> => {
 
 type MessageActionsProps = {
   children?: ReactNode;
-  messageId: string;
+  // 「初回のひとこと」は保存前で番号が無いので、しおりと評価を出さない。
+  messageId?: string;
+  // 「再生成」の行に並ぶ時は、板の読み上げの語順が変わる。
+  inRow?: boolean;
   role: "user" | "assistant";
   text: string;
   marks: MessageMark[];
   onToggle: (kind: "bookmark" | "feedback", value?: 1 | -1) => void;
   // キャラの返事の台詞を声で鳴らす（板 TalkMore「声で聞く」、RIT-211）。台詞が無ければ渡さない。
   onListen?: () => void;
+};
+
+const toggleLabel = (role: "user" | "assistant", inRow: boolean | undefined): string => {
+  if (role === "user") return "自分の発言の操作（書き直す・ここから戻る）";
+  return inRow ? "もっと（この返事の操作）" : "この返事の操作（もっと）";
 };
 
 export const MessageActions = ({
@@ -43,6 +51,7 @@ export const MessageActions = ({
   marks,
   onToggle,
   onListen,
+  inRow,
   children,
 }: MessageActionsProps) => {
   const [copied, setCopied] = useState(false);
@@ -56,7 +65,7 @@ export const MessageActions = ({
 
   return (
     <div className="v2-message-actions">
-      <button type="button" aria-label="発言の操作" onClick={() => setOpen(true)}>
+      <button type="button" aria-label={toggleLabel(role, inRow)} onClick={() => setOpen(true)}>
         <TalkIcon name="more" />
       </button>
       <TalkSheet
@@ -90,34 +99,38 @@ export const MessageActions = ({
           <button type="button" aria-label="メッセージを共有" onClick={() => void shareText(text)}>
             共有
           </button>
-          <button
-            type="button"
-            aria-label="ブックマーク"
-            aria-pressed={bookmarked}
-            onClick={() => onToggle("bookmark")}
-          >
-            <TalkIcon name="bookmark" />
-            {bookmarked ? "しおり済み" : "しおりを付ける"}
-          </button>
-          {role === "assistant" && (
+          {messageId !== undefined && (
             <>
               <button
                 type="button"
-                aria-label="いいね"
-                aria-pressed={feedback?.value === 1}
-                onClick={() => onToggle("feedback", 1)}
+                aria-label="ブックマーク"
+                aria-pressed={bookmarked}
+                onClick={() => onToggle("bookmark")}
               >
-                <TalkIcon name="thumb" />
-                この返事は良い
+                <TalkIcon name="bookmark" />
+                {bookmarked ? "しおり済み" : "しおりを付ける"}
               </button>
-              <button
-                type="button"
-                aria-label="良くない"
-                aria-pressed={feedback?.value === -1}
-                onClick={() => onToggle("feedback", -1)}
-              >
-                良くない
-              </button>
+              {role === "assistant" && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="いいね"
+                    aria-pressed={feedback?.value === 1}
+                    onClick={() => onToggle("feedback", 1)}
+                  >
+                    <TalkIcon name="thumb" />
+                    この返事は良い
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="良くない"
+                    aria-pressed={feedback?.value === -1}
+                    onClick={() => onToggle("feedback", -1)}
+                  >
+                    良くない
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>

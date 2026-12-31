@@ -286,7 +286,14 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* 超えた時は板どおり、文（2 行）の下の右端に数えを置く。 */
+.v2-talk-counter.over {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
 .v2-talk-counter.over .v2-talk-counter-num {
+  align-self: flex-end;
   color: var(--color-danger);
 }
 .v2-talk-counter-text {
@@ -295,6 +302,14 @@
   display: flex;
   gap: 6px;
   color: var(--color-danger);
+}
+.v2-talk-counter-text > span > span {
+  display: block;
+}
+
+/* 失敗の枠と返事の候補の間（板 TalkError）。 */
+.v2-talk-footer .v2-turn-failure {
+  margin-bottom: 12px;
 }
 
 .v2-talk-footer .v2-suggestions {
@@ -845,4 +860,24 @@
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* 吹き出しごとの声のボタン（KIT の吹き出し横の 44px の丸）。 */
+.v2-talk-listen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-sub);
+}
+
+.v2-talk-listen svg {
+  width: 20px;
+  height: 20px;
 }
