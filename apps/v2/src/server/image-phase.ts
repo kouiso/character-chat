@@ -288,6 +288,8 @@ const SKIN_TONE_ANCHOR_TAGS = [
   "olive skin",
   "tanned skin",
   "dark skin",
+  // 見た目の欄の肌の指定を読めん時に添えるタグ（composeVisualPrompt）
+  "natural skin tone",
 ] as const;
 
 export const NOVITA_HAIR_COLOR_NEGATIVE_TAGS = "pink_hair, magenta_hair, dyed_hair, rainbow_hair";

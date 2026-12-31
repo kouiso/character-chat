@@ -33,7 +33,8 @@ const draftSchema = z.object({
   schemaVersion: z.literal(1),
   expectedRevision: z.number().int().nonnegative(),
   content: draftContentSchema,
-  tagsText: z.string(),
+  // 札にする前の下書きだけが持つ。今の形では書かない。
+  tagsText: z.string().optional(),
 });
 export type CharacterDraft = z.infer<typeof draftSchema>;
 
@@ -95,7 +96,6 @@ export const writeGeneratedCharacterDraft = (
     schemaVersion: 1,
     expectedRevision: 0,
     content: { ...EMPTY_CHARACTER_CONTENT, ...generated },
-    tagsText: "",
   };
   localStorage.setItem(key, JSON.stringify(draft));
 };

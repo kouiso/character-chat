@@ -15,6 +15,7 @@ const lookSchema = z.object({ hair: field, eyes: field, body: field, outfit: fie
 type DrawEnv = {
   NOVITA_API_KEY?: string;
   RUNWARE_API_KEY?: string;
+  RUNWARE_API_BASE?: string;
   MOCK_API_BASE?: string;
 };
 
@@ -65,7 +66,7 @@ const generate = async (env: DrawEnv, visualPrompt: string): Promise<DrawResult>
     taskId = await client.initTxt2Img(input);
   } catch (error) {
     if (!env.RUNWARE_API_KEY) throw error;
-    client = createRunwareClient({ apiKey: env.RUNWARE_API_KEY });
+    client = createRunwareClient({ apiKey: env.RUNWARE_API_KEY, apiBase: env.RUNWARE_API_BASE });
     taskId = await client.initTxt2Img(input);
   }
   const result = await pollForImage(client, taskId);

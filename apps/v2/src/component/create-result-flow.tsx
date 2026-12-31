@@ -140,7 +140,6 @@ const useStoredDraft = (key: string) => {
           schemaVersion: 1,
           expectedRevision: 0,
           content,
-          tagsText: "",
         };
         const text = JSON.stringify(draft);
         try {

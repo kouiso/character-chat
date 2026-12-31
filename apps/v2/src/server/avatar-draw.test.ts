@@ -44,6 +44,39 @@ describe("drawAvatarImage", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("予備の上流へ切り替える時も、指定した向き先へ送る", async () => {
+    const urls: string[] = [];
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes("txt2img")) return new Response("down", { status: 400 });
+      if (url === "https://runware.mock.test/v1") {
+        const tasks = JSON.parse(String(init?.body)) as { taskType: string; taskUUID?: string }[];
+        const { taskType, taskUUID } = tasks[1] ?? {};
+        return Response.json({
+          data:
+            taskType === "getResponse"
+              ? [
+                  {
+                    taskType: "imageInference",
+                    taskUUID,
+                    imageURL: "https://runware.mock.test/face.png",
+                  },
+                ]
+              : [],
+        });
+      }
+      return new Response(png, { headers: { "content-type": "image/png" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await drawAvatarImage(
+      { ...env, RUNWARE_API_KEY: "test-key", RUNWARE_API_BASE: "https://runware.mock.test" },
+      look,
+    );
+    expect(result).toEqual({ ok: true, bytes: png });
+    expect(urls.every((url) => new URL(url).hostname.endsWith("mock.test"))).toBe(true);
+  });
+
   it("見た目が空なら送らない", async () => {
     const fetchMock = upstream();
     vi.stubGlobal("fetch", fetchMock);
