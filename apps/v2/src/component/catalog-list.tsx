@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { characterInitial } from "../lib/character-name";
 import { listCatalogItems } from "../lib/catalog";
 import { CATALOG_TEXT_MAX, foldCatalogText, visibleLength } from "../lib/catalog-shared";
 import { ChevronDownIcon, SearchIcon, XIcon } from "./meet-icon";
@@ -46,7 +47,7 @@ const CatalogTile = ({ item }: { item: CatalogItem }) => (
           aria-hidden="true"
           className={`v2-meet-tile-plate plate-${plateTone(item.characterId)}`}
         >
-          {item.name.slice(0, 1)}
+          {characterInitial(item.name)}
         </span>
       )}
     </span>

@@ -3,6 +3,10 @@
 import {
   addGroupMember,
   createGroup,
+  deleteCharacterCascade,
+  ensureLocalUser,
+  listGroupContinuations,
+  listGroupHistory,
   listGroups,
   readGroupSetting,
   saveGroupMessage,
@@ -10,17 +14,35 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-const mocks = vi.hoisted((): { env: Record<string, unknown> } => ({ env: {} }));
+const mocks = vi.hoisted((): { env: Record<string, unknown>; deleted: Set<string> } => ({
+  env: {},
+  deleted: new Set(),
+}));
 
 vi.mock("cloudflare:workers", () => ({ waitUntil: () => undefined }));
 vi.mock("./platform", () => ({ getPlatform: async () => ({ env: mocks.env }) }));
 vi.mock("./character-data.server", () => ({
-  readCharacter: async (id: string) => ({ ok: { name: id, systemPrompt: "" } }),
+  readCharacter: async (id: string) =>
+    mocks.deleted.has(id) ? { ok: null } : { ok: { name: id, systemPrompt: "" } },
 }));
+vi.mock("./openrouter-lookup", async (importOriginal) => ({
+  ...(await importOriginal<typeof OpenRouterLookup>()),
+  createProviderLookup: () => async () => null,
+}));
+vi.mock("@v2/engine", async (importOriginal) => {
+  const { FakeListChatModel } = await import("@langchain/core/utils/testing");
+  return {
+    ...(await importOriginal<typeof Engine>()),
+    createOpenRouterModel: () => new FakeListChatModel({ responses: ["はい"] }),
+  };
+});
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
-import { handleCreateGroup, loadGroupView } from "./api-group";
+import { handleCreateGroup, handleGroupMessages, loadGroupView } from "./api-group";
+
+import type * as OpenRouterLookup from "./openrouter-lookup";
+import type * as Engine from "@v2/engine";
 
 const NAMES: Record<string, string> = { "char-a": "爺や", "char-b": "小娘" };
 
@@ -75,7 +97,7 @@ describe("loadGroupView", () => {
   });
 
   it("発言がどのキャラのものか分かる speakerName が付く", async () => {
-    const { groupId } = await setup(local);
+    const { groupId, userId } = await setup(local);
     await saveGroupMessage(local.db, {
       groupId,
       speakerCharacterId: null,
@@ -88,25 +110,164 @@ describe("loadGroupView", () => {
       content: "ほう、元気か",
       now: 3,
     });
-    const view = await loadGroupView(local.db, groupId, async (id) => NAMES[id] ?? null);
+    const view = await loadGroupView(local.db, groupId, userId, async (id) => NAMES[id] ?? null);
     expect(view?.members.map((m) => m.name)).toEqual(["爺や", "小娘"]);
     expect(view?.messages.map((m) => m.speakerName)).toEqual([null, "爺や"]);
   });
 
   it("抜けた（削除された）子の発言は、ユーザーの発言にしない", async () => {
-    const { groupId } = await setup(local);
+    const { groupId, userId } = await setup(local);
     await saveGroupMessage(local.db, {
       groupId,
       speakerCharacterId: "gone",
       content: "またね",
       now: 2,
     });
-    const view = await loadGroupView(local.db, groupId, async (id) => NAMES[id] ?? null);
+    const view = await loadGroupView(local.db, groupId, userId, async (id) => NAMES[id] ?? null);
     expect(view?.messages.map((m) => m.speakerName)).toContain("削除された子");
   });
 
+  it("削除した子は顔ぶれに出さず、id を名前にしない", async () => {
+    const { groupId, userId } = await setup(local);
+    await saveGroupMessage(local.db, {
+      groupId,
+      speakerCharacterId: "char-a",
+      content: "またね",
+      now: 2,
+    });
+    const some = await loadGroupView(local.db, groupId, userId, async (id) =>
+      id === "char-b" ? "小娘" : null,
+    );
+    expect(some?.members).toEqual([{ characterId: "char-b", name: "小娘" }]);
+    expect(some?.messages.map((m) => m.speakerName)).toEqual(["削除された子"]);
+    const none = await loadGroupView(local.db, groupId, userId, async () => null);
+    expect(none?.members).toEqual([]);
+    expect(none?.messages).toHaveLength(1);
+  });
+
   it("存在しない場は null", async () => {
-    expect(await loadGroupView(local.db, "nope", async () => null)).toBeNull();
+    expect(await loadGroupView(local.db, "nope", "local", async () => null)).toBeNull();
+  });
+});
+
+describe("子を削除した後の場", () => {
+  let local: LocalD1;
+
+  beforeEach(async () => {
+    local = await openLocalD1();
+    await ensureLocalUser(local.db);
+  });
+
+  afterEach(async () => {
+    await local.dispose();
+  });
+
+  // 削除はメンバーの行も消すので、行を手で残した見本では確かめにならない。本物の削除を通す
+  const seed = async () => {
+    const ids = [`rei-${crypto.randomUUID()}`, `yoyo-${crypto.randomUUID()}`];
+    for (const id of ids) {
+      await local.d1
+        .prepare(
+          "INSERT INTO character (id,user_id,name,system_prompt,greeting,tags,created_at) " +
+            "VALUES (?, 'local', ?, '', '', '[]', 0)",
+        )
+        .bind(id, id)
+        .run();
+    }
+    const groupId = await createGroup(local.db, {
+      userId: "local",
+      title: "夜の場",
+      promptVersion: "test",
+      now: 1,
+    });
+    for (const [position, characterId] of ids.entries()) {
+      await addGroupMember(local.db, { groupId, characterId, position, now: 1 });
+    }
+    await saveGroupMessage(local.db, {
+      groupId,
+      speakerCharacterId: ids[0],
+      content: "またね",
+      now: 2,
+    });
+    return { groupId, ids };
+  };
+  const loadName = async (id: string) =>
+    (
+      await local.d1.prepare("SELECT name FROM character WHERE id = ?").bind(id).first<{
+        name: string;
+      }>()
+    )?.name ?? null;
+  const memberIdsOf = async (groupId: string) => [
+    (await listGroups(local.db, "local")).find((g) => g.id === groupId)?.memberIds,
+    (await listGroupContinuations(local.db, "local")).find((g) => g.id === groupId)?.memberIds,
+  ];
+
+  it("1 人を削除すると、残った子だけが顔ぶれに出て、過去の発言は残る", async () => {
+    const { groupId, ids } = await seed();
+    expect((await deleteCharacterCascade(local.d1, ids[0], "local")).ok).toBe(true);
+
+    const view = await loadGroupView(local.db, groupId, "local", loadName);
+    expect(view?.members).toEqual([{ characterId: ids[1], name: ids[1] }]);
+    expect(view?.messages.map((m) => m.speakerName)).toEqual(["削除された子"]);
+    expect(await memberIdsOf(groupId)).toEqual([[ids[1]], [ids[1]]]);
+  });
+
+  it("全員を削除しても場は見つかり、顔ぶれが空で過去の発言が残る", async () => {
+    const { groupId, ids } = await seed();
+    for (const id of ids) await deleteCharacterCascade(local.d1, id, "local");
+
+    const view = await loadGroupView(local.db, groupId, "local", loadName);
+    expect(view?.members).toEqual([]);
+    expect(view?.messages.map((m) => m.content)).toEqual(["またね"]);
+    expect(await memberIdsOf(groupId)).toEqual([[], []]);
+    expect(await loadGroupView(local.db, groupId, "someone-else", loadName)).toBeNull();
+  });
+
+  const send = (groupId: string) =>
+    handleGroupMessages(
+      new Request("https://example.com/api", {
+        method: "POST",
+        body: JSON.stringify({ content: "また来たよ" }),
+      }),
+      groupId,
+    );
+  const countMessages = async (groupId: string) =>
+    (await listGroupHistory(local.db, groupId)).length;
+
+  it.each([
+    [2, 200, 2, 4],
+    [1, 200, 1, 3],
+    [0, 409, 0, 1],
+  ])("居る子が %i 人なら %i で返事は %i 件", async (remaining, status, replies, stored) => {
+    mocks.env = { DB: local.d1 };
+    const { groupId, ids } = await seed();
+    for (const id of ids.slice(remaining)) {
+      await deleteCharacterCascade(local.d1, id, "local");
+      mocks.deleted.add(id);
+    }
+
+    const response = await send(groupId);
+    expect(response.status).toBe(status);
+    const body = z
+      .object({ replies: z.array(z.unknown()).optional(), message: z.string().optional() })
+      .parse(await response.json());
+    expect(body.replies?.length ?? 0).toBe(replies);
+    // 始めの 1 件に、受け付けた時だけ自分の発言と返事が足される
+    expect(await countMessages(groupId)).toBe(stored);
+  });
+
+  it("他人のグループは読めず、送っても発言が増えない", async () => {
+    mocks.env = { DB: local.d1 };
+    const groupId = await createGroup(local.db, {
+      userId: "someone-else",
+      title: "よその場",
+      promptVersion: "test",
+      now: 1,
+    });
+    const got = await handleGroupMessages(new Request("https://example.com/api"), groupId);
+    expect(got.status).toBe(404);
+    expect((await send(groupId)).status).toBe(404);
+    expect(await countMessages(groupId)).toBe(0);
   });
 });
 

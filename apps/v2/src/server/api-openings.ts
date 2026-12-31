@@ -1,6 +1,6 @@
 // 始まり方を選ぶ API（板 Start）。その子に合う始まり方を 2〜3 個、場面とふたりの関係の組で返す。
-// 始まり方は保存しない。板の「始まり方を読み込んでいる時」があるとおり、開くたびにその子の
-// 今の内容から組み立てる。用意できる物が無ければ空を返し、画面は「ふつうに話しかける」だけにする。
+// 編集で足した始まり方がある子は、それをそのまま返す。無い子は
+// 保存せず、開くたびにその子の今の内容から組み立てる（板の「始まり方を読み込んでいる時」）。用意できる物が無ければ空を返し、画面は「ふつうに話しかける」だけにする。
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { createModelChain } from "@v2/engine";
 import { z } from "zod";
@@ -104,6 +104,20 @@ const openingsPromptFor = async (d1: D1Database, id: string): Promise<string | n
   return detail ? buildContentPrompt(detail.content) : buildSheetPrompt(character);
 };
 
+// 編集で足した始まり方がある子は、それをそのまま選ばせる（モデルは呼ばない）。
+const savedOpenings = async (d1: D1Database, id: string): Promise<Response | null> => {
+  const db = createDb(d1);
+  const detail = await readCharacterDetail(db, id, await resolveEditorUserId(d1, db, id)).catch(
+    () => null,
+  );
+  const scenes = detail?.content.openingScenes ?? [];
+  if (scenes.length === 0) return null;
+  return (
+    rejectMinorInput(scenes, minorGenerationMessage) ??
+    json(200, { openings: scenes.map((scene) => ({ scene, relation: "" })) })
+  );
+};
+
 const requestError = (request: Request): Response | null => {
   const origin = request.headers.get("origin");
   if (origin) {
@@ -153,13 +167,20 @@ const askModel = async (
   return "failed";
 };
 
+// モデルを呼ばずに返せる答え。
+const readyOpenings = async (env: Cloudflare.Env, id: string): Promise<Response | null> => {
+  const saved = env.DB ? await savedOpenings(env.DB, id) : null;
+  if (saved) return saved;
+  // テストの固定経路（interview API と同じ守り）。
+  return env.APP_ENV === "test" && env.V2_FAKE_MODEL === "1" ? fakeOpenings() : null;
+};
+
 export const handleOpeningsRequest = async (id: string, request: Request): Promise<Response> => {
   const rejected = requestError(request);
   if (rejected) return rejected;
   const { env } = await getPlatform();
-
-  // テストの固定経路（interview API と同じ守り）。
-  if (env.APP_ENV === "test" && env.V2_FAKE_MODEL === "1") return fakeOpenings();
+  const ready = await readyOpenings(env, id);
+  if (ready) return ready;
 
   if (!env.DB) return json(502, { message: FAIL_MESSAGE });
   const prompt = await openingsPromptFor(env.DB, id);
