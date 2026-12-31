@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { listAvatarCandidates, type AvatarCandidate } from "../lib/avatar-album";
 import {
@@ -267,17 +267,7 @@ const SendStatus = ({ sending, error }: { sending: boolean; error: SendError | n
         <span className="v2-edit-card-icon">
           <AlertIcon />
         </span>
-        <span className="v2-edit-card-text">
-          {/* 板は理由の 1 文目を 1 行にするので、サーバの文は文ごとに行を分ける */}
-          <span>
-            {error.message.split(/(?<=。)/).map((sentence, index) => (
-              <Fragment key={sentence}>
-                {index > 0 && <br />}
-                {sentence}
-              </Fragment>
-            ))}
-          </span>
-        </span>
+        <span className="v2-edit-card-text">{error.message}</span>
         {error.retry && (
           <button type="button" className="v2-edit-surface" onClick={error.retry}>
             もう一度
