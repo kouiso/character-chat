@@ -13,7 +13,8 @@ import { recomputeSupersessionStatements } from "./memory-supersession";
 import { generationMemoryStatements } from "./memory-use-store";
 import { invalidateSummariesFromStatement } from "./summary-store";
 import { compareStoredTurnRows, splitDeadTurns, type StoredTurnRow } from "./turn-dead-split";
-import { deadTurnExclusionSql, JS_TRIM_CODEPOINTS } from "./turn-dead-sql";
+import { shownUnlockSql } from "./foreshadow-store";
+import { deadTurnExclusionSql, JS_TRIM_CODEPOINTS, shownTurnSql } from "./turn-dead-sql";
 import {
   v2ChunkTable,
   v2ConversationTable,
@@ -450,6 +451,13 @@ const pickLedger = (
 // role の並びは 'assistant' < 'user' の辞書順やと逆になるので、明示的に user を先にする。
 const userFirst = sql`case ${v2MessageTable.role} when 'user' then 0 else 1 end`;
 
+// 読む側と手直しする側が同じ行を見るよう、対象の台帳の条件を 1 箇所にまとめる。
+const shownLedgerWhere = (conversationId: string) =>
+  and(
+    eq(v2LedgerTable.conversationId, conversationId),
+    shownTurnSql(conversationId, v2LedgerTable.turn),
+  );
+
 /**
  * 手直し用: 会話の最新台帳行をまるごと差し替える（RIT-118）。
  * load は最新台帳を拾うので、直した値がそのまま次のターンの指示文に入る。
@@ -465,7 +473,7 @@ export const updateLatestLedger = async (
   const [latest] = await db
     .select({ turn: v2LedgerTable.turn })
     .from(v2LedgerTable)
-    .where(eq(v2LedgerTable.conversationId, conversationId))
+    .where(shownLedgerWhere(conversationId))
     .orderBy(desc(v2LedgerTable.turn))
     .limit(1);
   if (!latest) return null;
@@ -505,7 +513,7 @@ export const updateLatestLedgerPhase = async (
         eq(v2LedgerTable.conversationId, conversationId),
         eq(
           v2LedgerTable.turn,
-          sql`(select max(${v2LedgerTable.turn}) from ${v2LedgerTable} where ${v2LedgerTable.conversationId} = ${conversationId})`,
+          sql`(select max(${v2LedgerTable.turn}) from ${v2LedgerTable} where ${shownLedgerWhere(conversationId)})`,
         ),
       ),
     )
@@ -527,7 +535,7 @@ export const loadLatestLedger = async (
   const rows = await db
     .select({ turn: v2LedgerTable.turn, ledgerJson: v2LedgerTable.ledgerJson })
     .from(v2LedgerTable)
-    .where(eq(v2LedgerTable.conversationId, conversationId))
+    .where(shownLedgerWhere(conversationId))
     .orderBy(desc(v2LedgerTable.turn))
     .limit(3);
   if (rows.length === 0) return null;
@@ -996,7 +1004,12 @@ const insertForeshadowUnlockRows = (db: V2Db, input: SaveTurnInput, now: number)
         unlockedBy: "model",
         createdAt: now,
       })
-      .onConflictDoNothing(),
+      // 戻して眠った解放は指示文で未解放に戻るので、次の解放で付け直す。効いている解放は動かさん。
+      .onConflictDoUpdate({
+        target: [v2ForeshadowUnlockTable.conversationId, v2ForeshadowUnlockTable.foreshadowId],
+        set: { unlockedTurn: input.turn, unlockedBy: "model", createdAt: now },
+        setWhere: sql`${v2ForeshadowUnlockTable.unlockedTurn} >= ${input.turn} or not ${shownUnlockSql(input.conversationId)}`,
+      }),
   );
 
 // 同じ turn の user/assistant それぞれで、既存系列の最大 branch_no を返す（RIT-202）。
@@ -1338,7 +1351,7 @@ const selectRecentLedgerRows = (db: V2Db, opts: D1TurnStoreOptions, conversation
     .from(v2LedgerTable)
     .where(
       and(
-        eq(v2LedgerTable.conversationId, conversationId),
+        shownLedgerWhere(conversationId),
         opts.beforeTurn === undefined ? undefined : lt(v2LedgerTable.turn, opts.beforeTurn),
       ),
     )
@@ -1357,9 +1370,7 @@ const resolveLedgerRows = async (
   return db
     .select({ turn: v2LedgerTable.turn, ledgerJson: v2LedgerTable.ledgerJson })
     .from(v2LedgerTable)
-    .where(
-      and(eq(v2LedgerTable.conversationId, conversationId), lte(v2LedgerTable.turn, lastLiveTurn)),
-    )
+    .where(and(shownLedgerWhere(conversationId), lte(v2LedgerTable.turn, lastLiveTurn)))
     .orderBy(desc(v2LedgerTable.turn))
     .limit(3);
 };

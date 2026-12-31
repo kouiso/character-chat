@@ -8,7 +8,7 @@ import { characterTable } from "../../../src/schema/character";
 
 import { createDb } from "./client";
 
-import { truncateFromTurn } from "./branch-store";
+import { nextFreeTurn, truncateFromTurn } from "./branch-store";
 import { CHUNK_MS_PER_CHAR } from "./chunk-schedule";
 import { removeMemories } from "./memory-crud-store";
 import { loadLastTurnUsedMemoryIds } from "./memory-use-store";
@@ -822,6 +822,15 @@ describe("createD1TurnStore", () => {
       unlockedTurn: 1,
       unlockedBy: "model",
     });
+
+    // 戻して眠った解放は指示文で未解放に戻るので、もう一度の解放を記録し直す。
+    await truncateFromTurn(local.db, conversationId, 1);
+    await store.saveTurn({ ...input, turn: 2 });
+    const [again] = await local.db
+      .select()
+      .from(v2ForeshadowUnlockTable)
+      .where(eq(v2ForeshadowUnlockTable.conversationId, conversationId));
+    expect(again).toMatchObject({ foreshadowId, unlockedTurn: 2 });
   });
 
   it("会話作成時にストーリーが無ければ落とさず story_id を null にする", async () => {
@@ -1976,6 +1985,50 @@ describe("createD1TurnStore", () => {
     expect(afterFailure.history).toEqual([]);
     expect(afterFailure.turn).toBe(3);
     expect(afterFailure.ledger).toEqual(ledgerAt(1));
+  });
+
+  // 画像の行は末尾の番号に載るので、番号の大小だけでは消した場面の台帳を外せない。
+  it("戻して画像を作った後の台帳は、表示中の最後の会話ターンの物になる", async () => {
+    const conversationId = newConversationId();
+    for (let turn = 1; turn <= 10; turn += 1) {
+      await store.saveTurn({
+        conversationId,
+        turn,
+        userText: `user ${turn}`,
+        events: chunkEvents(turn),
+        ledger: ledgerAt(turn),
+      });
+    }
+    await truncateFromTurn(local.db, conversationId, 3);
+    const imageTurn = await nextFreeTurn(local.db, conversationId);
+    await local.db.insert(v2MessageTable).values({
+      id: crypto.randomUUID(),
+      conversationId,
+      turn: imageTurn,
+      role: "assistant",
+      content: "（画像を生成した）",
+      createdAt: Date.now(),
+    });
+
+    const next = (await store.load(conversationId)).turn;
+    for (const opts of [
+      {},
+      { historyMessageLimit: 20, beforeTurn: next },
+      { historyMessageLimit: 0 },
+    ]) {
+      const loaded = await createD1TurnStore(local.db, { ...storeOpts(), ...opts }).load(
+        conversationId,
+      );
+      expect(loaded.ledger).toEqual(ledgerAt(2));
+    }
+
+    // 手直し画面も、次の返事が読むのと同じ行を読み書きする。
+    expect(await loadLatestLedger(local.db, storeOpts(), conversationId)).toEqual(ledgerAt(2));
+    expect(await updateLatestLedger(local.db, storeOpts(), conversationId, ledgerAt(99))).toBe(2);
+    expect(
+      await updateLatestLedgerPhase(local.db, storeOpts(), conversationId, "conversation"),
+    ).toBe(2);
+    expect((await store.load(conversationId)).ledger).toEqual(ledgerAt(99));
   });
 
   // 途中の発言を書き直すと、後ろにターンが残ったまま作り直す。先の話は文脈へ入れない。

@@ -1,6 +1,6 @@
 // 失敗ターン（user があり、assistant が空だけの turn）を SQL 側で外す共通部品。
 // エンジンの履歴窓と要約の窓が同じ行を見るよう、判定を 1 箇所に閉じる。
-import { sql } from "drizzle-orm";
+import { sql, type SQLWrapper } from "drizzle-orm";
 
 import { v2MessageTable } from "./v2-schema";
 
@@ -19,6 +19,16 @@ export const deadTurnExclusionSql = (input: { conversationId: string; beforeTurn
     having max(case when dead_scope.role = 'user' then 1 else 0 end) = 1
       and count(case when dead_scope.role = 'assistant' then 1 end) > 0
       and count(case when dead_scope.role = 'assistant' and trim(dead_scope.content, ${sql.raw(JS_TRIM_CODEPOINTS)}) = '' then 1 end) = count(case when dead_scope.role = 'assistant' then 1 end)
+  )`;
+
+// 戻して眠った場面の記録（台帳・伏線の解放）を外す。画像などの行は末尾の番号に載るので、
+// 番号の大小だけでは眠った番号を見分けられん。
+export const shownTurnSql = (conversationId: string, turn: SQLWrapper) => sql`
+  exists (
+    select 1 from v2_message shown_scope
+    where shown_scope.conversation_id = ${conversationId}
+      and shown_scope.turn = ${turn}
+      and shown_scope.active = 1
   )`;
 
 // 会話をまたいで探す素の SQL 用。上と同じ判定を、行の別名に相関させる。
