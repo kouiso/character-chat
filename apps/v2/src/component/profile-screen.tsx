@@ -168,7 +168,7 @@ const ProfileHero = ({
   );
 };
 
-// 始まり方は開くたびに組み立てる物なので、画面は待たせず後から足す。読めない時は節ごと出さん
+// 始まり方は model が組み立てる物なので、画面は待たせず後から足す。読めない時は節ごと出さん
 const Openings = ({ characterId }: { characterId: string }) => {
   const [scenes, setScenes] = useState<string[]>([]);
   useEffect(() => {
