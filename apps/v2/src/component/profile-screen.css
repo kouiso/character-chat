@@ -485,13 +485,13 @@ body:has(.v2-profile-dock) .v2-toast {
   background: none;
   border: 1px solid currentColor;
   border-radius: 8px;
-  padding: 8px 14px;
+  padding: var(--space-2) 14px;
   font-size: 14px;
 }
 .v2-profile-delete-confirm {
   border: 1px solid var(--v2-danger, #b3452e);
   border-radius: 8px;
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   display: grid;
   gap: 10px;
 }
@@ -511,7 +511,7 @@ body:has(.v2-profile-dock) .v2-toast {
   border: none;
   background: var(--v2-accent, #5a7a5a);
   color: #fff;
-  font-size: 15px;
+  font-size: var(--text-row-size);
 }
 .v2-profile-delete-run {
   padding: 10px 14px;
