@@ -1,5 +1,8 @@
 // グループの顔。どの画面でも、残っている最初の子の頭文字を出し、全員削除なら人の図像と
 // 「みんな削除されました」を出す（WORDING 10'）。
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import {
   createMemoryHistory,
   createRootRoute,
@@ -8,7 +11,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { Route as CreateRoute } from "../routes/create";
 import { Route as GroupsRoute } from "../routes/groups/index";
@@ -119,6 +122,23 @@ describe("グループの顔", () => {
       expect(link).not.toHaveTextContent("みんな削除されました");
     },
   );
+
+  // 呼ぶ側の css を後に読んでも、図像の色は履歴と同じ控えめの色のまま
+  it("図像の色は、顔の class の文字色に負けない", async () => {
+    const style = document.createElement("style");
+    style.textContent = ["gone-face.css", "make-screen.css"]
+      .map((file) => readFileSync(path.join(import.meta.dirname, file), "utf8"))
+      .join("\n");
+    document.head.appendChild(style);
+    onTestFinished(() => {
+      style.remove();
+    });
+    const [target] = screens;
+    mount(target.path, target.component as RouteComponent)(target.data);
+    const link = await screen.findByRole("link", { name: target.goneLabel });
+    const circle = link.querySelector(target.face) as Element;
+    expect(getComputedStyle(circle).color).toBe("var(--color-text-sub)");
+  });
 
   it("履歴", async () => {
     mount("/history", () => (
