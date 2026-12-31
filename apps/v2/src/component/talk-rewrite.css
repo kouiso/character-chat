@@ -215,3 +215,8 @@
 .v2-rewound span {
   letter-spacing: var(--text-tracking);
 }
+
+/* 板は注意の印を字の高さの中ほどに置く。 */
+.v2-rewrite .v2-char-count.over .v2-char-count-text svg {
+  margin-top: 2px;
+}

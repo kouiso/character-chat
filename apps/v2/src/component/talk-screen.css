@@ -1495,3 +1495,26 @@
   > .v2-talk-bubble-controls:not(:empty) {
   margin-top: var(--space-1);
 }
+
+/* ボタンの中の図像を上下の中央に置く。 */
+.v2-chat .v2-branch-nav button,
+.v2-chat .v2-message-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 返事の操作の図像の線の太さは板の値にする。 */
+.v2-talk-listen svg,
+.v2-chat .v2-branch-controls button svg {
+  stroke-width: 1.75;
+}
+
+.v2-talk-sheet:has(.v2-message-sheet) header button svg,
+.v2-message-sheet button > svg {
+  stroke-width: 2;
+}
+
+.v2-message-sheet .v2-talk-feedback button[aria-pressed="true"] {
+  gap: 6px;
+}

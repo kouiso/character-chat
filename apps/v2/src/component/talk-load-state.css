@@ -40,6 +40,7 @@
 }
 
 .v2-talk-notice-note {
+  letter-spacing: var(--text-tracking);
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
