@@ -115,7 +115,7 @@ describe("composeSystemPrompt v0003（RIT-212 声の調子のしるし）", () =
   });
 });
 
-// 台帳の服は左が人でも物でもありうる（RIT-315）。名前を足したり値を直したりせず写す。
+// 台帳の服は左が人でも物でもありうる（#315）。名前を足したり値を直したりせず写す。
 describe("場面台帳の服は書かれたまま指示文に出る", () => {
   const clothingLine = (clothing: Record<string, string>): string | undefined =>
     composeSystemPrompt({ ...input, ledger: { ...emptyLedger(), clothing } })
