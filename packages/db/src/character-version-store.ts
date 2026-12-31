@@ -1,14 +1,13 @@
 // character_version は不変の本文を持ち、character は互換ミラーと現在版ポインターだけを持つ。
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 
-import { findMinorViolation } from "../../../functions/api/lib/minor-guard";
 import { characterTable } from "../../../src/schema/character";
 
+import { findV2MinorViolation } from "./minor-wording";
 import {
   canonicalContentJson,
   characterContentHash,
   composeSystemPrompt,
-  composeVisualPrompt,
   legacyCharacterContent,
   storedCharacterContentSchema,
   CHARACTER_CONTENT_SCHEMA_VERSION,
@@ -126,25 +125,6 @@ const mirrorColumns = (content: CharacterContent) => ({
   tags: content.tags,
   avatar: content.avatarRef,
 });
-
-// 見た目の欄を使った子だけ visual_prompt を書き換える。欄を一度も使っていない子の
-// 取り込み済みの値は残し、欄を空にした時は前の欄の値を引きずらないように消す。
-const visualColumns = (content: CharacterContent, hadLook: boolean) => {
-  const visualPrompt = composeVisualPrompt(content);
-  if (visualPrompt) return { visualPrompt };
-  return hadLook ? { visualPrompt: null } : {};
-};
-
-const versionHasLook = async (db: V2Db, versionId: string | null): Promise<boolean> => {
-  if (!versionId) return false;
-  const [row] = await db
-    .select({ contentJson: characterVersionTable.contentJson })
-    .from(characterVersionTable)
-    .where(eq(characterVersionTable.id, versionId));
-  if (!row) return false;
-  const parsed = storedCharacterContentSchema.safeParse(JSON.parse(row.contentJson));
-  return parsed.success && composeVisualPrompt(parsed.data) !== "";
-};
 
 const hasReturnedRow = (value: unknown): value is readonly unknown[] =>
   Array.isArray(value) && value.length > 0;
@@ -350,13 +330,8 @@ export class MinorContentError extends Error {
   }
 }
 
-// 全角の数字と半角カナは語検査を素通りするので NFKC で揃える。画像の語の重み「:1.2」は
-// 「cleavage:1.2」のような成人向けの語を年齢の「age:1」と読ませるので外してから見る。
-const normalizeForGuard = (text: string): string =>
-  text.normalize("NFKC").replace(/:\s*\d\.\d+(?=\))/g, "");
-
 export const assertAdultOnly = (texts: readonly (string | null | undefined)[]): void => {
-  const violation = findMinorViolation(texts.map((text) => text && normalizeForGuard(text)));
+  const violation = findV2MinorViolation(texts);
   if (violation) throw new MinorContentError(violation.matched);
 };
 
@@ -383,7 +358,6 @@ export const createCharacterWithVersion = async (
       isOfficial: false,
       displayOrder: 0,
       ...mirrorColumns(content),
-      ...visualColumns(content, false),
       createdAt: now,
       revision: 1,
       currentVersionId: null,
@@ -550,14 +524,12 @@ const commitCharacterUpdate = async (
   hash: string,
   existingVersionId: string | null,
   now: number,
-  hadLook: boolean,
 ): Promise<{ revision: number; versionId: string } | null> => {
   const insert = existingVersionId ? null : insertCharacterVersion(db, input, versionId, hash, now);
   const update = db
     .update(characterTable)
     .set({
       ...mirrorColumns(input.content),
-      ...visualColumns(input.content, hadLook),
       revision: sql`${characterTable.revision} + 1`,
       currentVersionId: sql`(
         select id from character_version
@@ -606,7 +578,6 @@ export const updateCharacterWithVersion = async (
     hash,
     existingVersionId,
     Date.now(),
-    await versionHasLook(db, row.currentVersionId),
   );
   if (!updated) throw new CharacterConflictError();
   return { ...updated, changed: true };
@@ -646,12 +617,10 @@ export const restoreCharacterVersion = async (
   const content = storedCharacterContentSchema.parse(JSON.parse(current.contentJson));
   assertAdultOnly(contentTexts(content));
   const now = Date.now();
-  const hadLook = await versionHasLook(db, current.currentVersionId);
   const update = db
     .update(characterTable)
     .set({
       ...mirrorColumns(content),
-      ...visualColumns(content, hadLook),
       revision: sql`${characterTable.revision} + 1`,
       currentVersionId: input.versionId,
     })

@@ -12,7 +12,7 @@ import { CHARACTER_LIMIT } from "../lib/character-limit";
 
 import { CharacterAvatarPicker } from "./character-avatar-picker";
 import { EditorCard, EditorField, EditorSection } from "./character-field";
-import { OpeningField, TagField } from "./character-list-field";
+import { OpeningField, TagField, tagProblem } from "./character-list-field";
 import { CharacterMemorySection } from "./character-memory-section";
 
 export type CharacterFormValue = CharacterContent;
@@ -161,6 +161,7 @@ const isOver = (content: CharacterFormValue, pendingTag: string): boolean =>
   FIELDS.some((field) => (content[field.key] ?? "").length > field.max) ||
   content.openingScenes.some((scene) => scene.length > CHARACTER_LIMIT.openingScene) ||
   content.memoryInstruction.length > CHARACTER_LIMIT.memoryInstruction ||
+  tagProblem(content.tags) !== null ||
   pendingTag.trim().length > CHARACTER_LIMIT.tag;
 
 const overSections = (content: CharacterFormValue): Section[] => [
@@ -170,7 +171,7 @@ const overSections = (content: CharacterFormValue): Section[] => [
   ...(content.openingScenes.some((scene) => scene.length > CHARACTER_LIMIT.openingScene)
     ? (["opening"] as const)
     : []),
-  ...(content.tags.some((tag) => tag.length > CHARACTER_LIMIT.tag) ? (["basic"] as const) : []),
+  ...(tagProblem(content.tags) !== null ? (["basic"] as const) : []),
 ];
 
 const missingFields = (content: CharacterFormValue) =>
@@ -475,6 +476,7 @@ const CharacterSections = ({
         <>
           {fields("basic")}
           <TagField
+            problem={tagProblem(content.tags)}
             tags={content.tags}
             pending={pendingTag}
             onPendingChange={onPendingTagChange}
@@ -511,6 +513,7 @@ const CharacterSections = ({
       {section("world", "背景と世界", fields("world"))}
       {section("secret", "秘めた面", fields("secret"))}
       <CharacterMemorySection
+        defaultOpen={content.memoryInstruction.length > CHARACTER_LIMIT.memoryInstruction}
         value={{
           memoryInstruction: content.memoryInstruction,
           memoryKinds: content.memoryKinds,

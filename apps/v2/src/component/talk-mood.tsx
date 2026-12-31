@@ -140,6 +140,8 @@ export const TalkMood = ({
       <button
         type="button"
         className="v2-talk-mood-toggle"
+        // 呼ぶ側が行の形を決めた時は、その中の語が名前になる。
+        aria-label={trigger ? undefined : `雰囲気を動かす いまは${label}`}
         onClick={() => void openSheet()}
         disabled={!conversationId}
       >

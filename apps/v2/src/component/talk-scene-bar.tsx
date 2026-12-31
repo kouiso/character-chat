@@ -45,6 +45,7 @@ export const TalkSceneBar = ({
         <LedgerPanel
           characterId={characterId}
           getConversationId={() => conversationId}
+          triggerLabel={scene ? `いまの場面を開く ${scene}` : "いまの場面を開く"}
           trigger={
             <>
               <TalkIcon name="pin" />

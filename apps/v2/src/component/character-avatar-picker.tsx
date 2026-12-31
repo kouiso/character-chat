@@ -152,7 +152,16 @@ type Panel = "menu" | "album" | null;
 type DrawState = "idle" | "drawing" | "slow" | "failed" | "stopped" | "no-look";
 type SendError = { message: string; retry: (() => void) | null };
 
-const DrawProblem = ({ noLook, onPress }: { noLook: boolean; onPress: () => void }) => (
+const DrawProblem = ({
+  noLook,
+  reason,
+  onPress,
+}: {
+  noLook: boolean;
+  // 直せる理由（18歳未満の確認）はサーバの文をそのまま出す
+  reason: string | null;
+  onPress: () => void;
+}) => (
   <div className="v2-edit-card" role="alert">
     <span className="v2-edit-card-icon">
       <AlertIcon />
@@ -160,7 +169,7 @@ const DrawProblem = ({ noLook, onPress }: { noLook: boolean; onPress: () => void
     <span className="v2-edit-card-text">
       <span>{noLook ? "顔を描けません。" : "顔を描けませんでした。"}</span>
       <span className="v2-edit-card-note">
-        {noLook ? "「絵の見た目」が、まだ空です。" : "いまの顔は残っています。"}
+        {noLook ? "「絵の見た目」が、まだ空です。" : (reason ?? "いまの顔は残っています。")}
       </span>
     </span>
     <button type="button" className="v2-edit-surface" onClick={onPress}>
@@ -181,10 +190,12 @@ const DrawWaiting = ({ slow, onStop }: { slow: boolean; onStop: () => void }) =>
 
 const DrawStatus = ({
   state,
+  reason,
   onStop,
   onDraw,
   onNeedLook,
 }: {
+  reason: string | null;
   state: DrawState;
   onStop: () => void;
   onDraw: () => void;
@@ -205,7 +216,7 @@ const DrawStatus = ({
     );
   }
   const noLook = state === "no-look";
-  return <DrawProblem noLook={noLook} onPress={noLook ? onNeedLook : onDraw} />;
+  return <DrawProblem noLook={noLook} reason={reason} onPress={noLook ? onNeedLook : onDraw} />;
 };
 
 const AvatarMenu = ({
@@ -267,6 +278,12 @@ const SendStatus = ({ sending, error }: { sending: boolean; error: SendError | n
   </>
 );
 
+const SEND_FAILED = "顔を送れませんでした。";
+
+// サーバ側の失敗（5xx）は板の 1 文だけを出す。断られた理由と届かなかった時の文はそのまま出す。
+const sendFailure = (cause: unknown): string =>
+  cause instanceof AvatarRequestError && (cause.status ?? 0) < 500 ? cause.message : SEND_FAILED;
+
 // 顔の「描き直す」。止めた後や画面を離れた後に返った絵は使わない。
 const useAvatarDraw = (
   characterId: string | undefined,
@@ -275,6 +292,7 @@ const useAvatarDraw = (
 ) => {
   const [state, setState] = useState<DrawState>("idle");
   const running = useRef<AbortController | null>(null);
+  const [reason, setReason] = useState<string | null>(null);
 
   useEffect(() => () => running.current?.abort(), []);
   useEffect(() => {
@@ -290,6 +308,7 @@ const useAvatarDraw = (
     }
     const controller = new AbortController();
     running.current = controller;
+    setReason(null);
     setState("drawing");
     onBusyChange?.(true);
     try {
@@ -297,8 +316,10 @@ const useAvatarDraw = (
       if (controller.signal.aborted) return;
       onDrawn(ref);
       setState("idle");
-    } catch {
-      if (!controller.signal.aborted) setState("failed");
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      if (cause instanceof AvatarRequestError && cause.status === 422) setReason(cause.message);
+      setState("failed");
     } finally {
       if (running.current === controller) onBusyChange?.(false);
     }
@@ -311,7 +332,7 @@ const useAvatarDraw = (
     setState("stopped");
   };
 
-  return { state, start, stop, reset: () => setState("idle") };
+  return { state, reason, start, stop, reset: () => setState("idle") };
 };
 
 // 保存前の顔の見た目。object URL は差し替える時と画面を離れる時に捨てる。
@@ -387,7 +408,7 @@ export const CharacterAvatarPicker = ({
     } catch (cause) {
       if (revocable) URL.revokeObjectURL(url);
       setError({
-        message: cause instanceof AvatarRequestError ? cause.message : "顔を送れませんでした。",
+        message: sendFailure(cause),
         retry: () => void send(task, shown, revocable),
       });
     } finally {
@@ -484,6 +505,7 @@ export const CharacterAvatarPicker = ({
       <SendStatus sending={sending} error={error} />
       <DrawStatus
         state={draw.state}
+        reason={draw.reason}
         onStop={draw.stop}
         onDraw={startDraw}
         onNeedLook={() => {

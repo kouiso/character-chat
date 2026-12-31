@@ -1,12 +1,15 @@
 // @vitest-environment node
 // 注記 1: 編集画面でつくった子の見た目が、画像の指示まで届く。
 import {
+  assertAdultOnly,
   createCharacterWithVersion,
   createDb,
   ensureLocalUser,
+  readCharacterDetail,
+  restoreCharacterVersion,
   updateCharacterWithVersion,
 } from "@v2/db";
-import { characterContentSchema } from "@v2/db/character-version";
+import { composeVisualPrompt, characterContentSchema } from "@v2/db/character-version";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
@@ -31,6 +34,22 @@ afterAll(async () => {
   await local?.dispose();
 });
 
+describe("肌色と体型の英語タグ（IMG-3）", () => {
+  it.each([
+    ["表の語", "褐色で小柄", "brown hair, petite, dark skin, tanned"],
+    ["表に無い語", "がっしり", "brown hair, がっしり body, average body, fair skin"],
+    ["空", "", "brown hair, average body, fair skin"],
+  ])("%s でも英語のタグが入り、18歳未満の確認を通る", (_, lookBody, expected) => {
+    const prompt = composeVisualPrompt({ ...content, lookBody });
+    expect(prompt).toBe(expected);
+    expect(() => assertAdultOnly([prompt])).not.toThrow();
+  });
+
+  it("4 欄がすべて空なら何も足さない", () => {
+    expect(composeVisualPrompt({ ...content, lookHair: "" })).toBe("");
+  });
+});
+
 describe("「絵の見た目」", () => {
   it("つくった子の画像の指示に入り、空にすると消える", async () => {
     const db = createDb(local.d1);
@@ -44,6 +63,61 @@ describe("「絵の見た目」", () => {
       expectedRevision: 1,
       content: { ...content, lookHair: "" },
     });
+    // 取り込んだ値が無い子は、欄を空にすると指示に残る物が無い
     expect((await readCharacterVisual(local.d1, created.id)).visualPrompt).toBeNull();
+  });
+
+  const imported = "a person with silver hair";
+  const meta = JSON.stringify({ appearance: "a person", artStyle: "anime" });
+
+  it.each([
+    ["image_meta あり・欄を空にする", meta, "clear"],
+    ["image_meta なし・欄を空にする", null, "clear"],
+    ["image_meta あり・前の版へ戻す", meta, "restore"],
+    ["image_meta なし・前の版へ戻す", null, "restore"],
+  ])("取り込んだ見た目は欄を保存した後も戻る（%s）", async (_, imageMeta, way) => {
+    const db = createDb(local.d1);
+    const id = crypto.randomUUID();
+    await local.d1
+      .prepare(
+        "INSERT INTO character (id, user_id, name, system_prompt, greeting, tags, visual_prompt, image_meta, created_at) VALUES (?, 'local', '案内役', '旅の案内人', 'こんにちは。', '[]', ?, ?, 1)",
+      )
+      .bind(id, imported, imageMeta)
+      .run();
+    const before = await readCharacterDetail(db, id, "local");
+    if (!before?.currentVersionId) throw new Error("版が作られていない");
+    const saved = await updateCharacterWithVersion(db, {
+      id,
+      userId: "local",
+      expectedRevision: before.revision,
+      content: { ...before.content, lookHair: "brown" },
+    });
+    if (!saved) throw new Error("保存できていない");
+    expect((await readCharacterVisual(local.d1, id)).visualPrompt).toBe(
+      "brown hair, average body, fair skin",
+    );
+
+    if (way === "clear") {
+      await updateCharacterWithVersion(db, {
+        id,
+        userId: "local",
+        expectedRevision: saved.revision,
+        content: { ...before.content, lookHair: "" },
+      });
+    } else {
+      await restoreCharacterVersion(db, {
+        id,
+        userId: "local",
+        versionId: before.currentVersionId,
+        expectedRevision: saved.revision,
+      });
+    }
+
+    expect((await readCharacterVisual(local.d1, id)).visualPrompt).toBe(imported);
+    const column = await local.d1
+      .prepare("SELECT visual_prompt FROM character WHERE id = ?")
+      .bind(id)
+      .first<{ visual_prompt: string | null }>();
+    expect(column?.visual_prompt).toBe(imported);
   });
 });

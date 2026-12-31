@@ -8,7 +8,15 @@ const FAILED = "顔を送れませんでした。";
 const okSchema = z.object({ avatarRef: z.string().min(1) });
 const errorSchema = z.object({ message: z.string() });
 
-export class AvatarRequestError extends Error {}
+export class AvatarRequestError extends Error {
+  // 断られた時の HTTP の番号。届かなかった時や応答の形が違う時は無い。
+  readonly status: number | undefined;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 // まだ保存していない新規キャラは id が無いので、取り込み口には予約の名前を渡す。
 const avatarPath = (characterId: string | undefined): string =>
@@ -28,7 +36,7 @@ const send = async (path: string, init: RequestInit): Promise<string> => {
     throw new AvatarRequestError(FAILED);
   }
   const reason = errorSchema.safeParse(body);
-  throw new AvatarRequestError(reason.success ? reason.data.message : FAILED);
+  throw new AvatarRequestError(reason.success ? reason.data.message : FAILED, response.status);
 };
 
 // 画像でない・大きすぎるファイルは送る前に端末で断る（サーバも同じ検査を持つ）。

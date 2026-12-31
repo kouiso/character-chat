@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 const DESIGN = resolve(__dirname, "../../../../doc/design/v2");
@@ -69,15 +70,55 @@ export const boardTexts = (board: string, label: string): string[] => {
   return [...new Set(part.filter((text) => text.length <= SAMPLE_LIMIT))];
 };
 
-const rendered = (root: Element): string => {
-  const parts = [root.textContent ?? ""];
-  for (const element of [root, ...root.querySelectorAll("*")]) {
-    for (const name of ATTRIBUTES) parts.push(element.getAttribute(name) ?? "");
-    if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
-      parts.push(element.value);
-    }
+const isHidden = (element: Element) =>
+  ["STYLE", "SCRIPT"].includes(element.tagName) ||
+  element.hasAttribute("hidden") ||
+  (element.tagName === "DIALOG" && !element.hasAttribute("open"));
+
+// 属性と入力欄の今の値。入力欄は中身を子ノードで読まないので true を返す。
+const addOwnTexts = (element: Element, add: (text: string) => void): boolean => {
+  const isInput = element instanceof HTMLInputElement;
+  for (const name of ATTRIBUTES) {
+    // 入力欄の value 属性は打ち直す前の初期値が残るので、下で今の値を読む。
+    if (!(isInput && name === "value")) add(element.getAttribute(name) ?? "");
   }
-  return parts.map(squash).join("\u0000");
+  if (!isInput && !(element instanceof HTMLTextAreaElement)) return false;
+  if (element.type !== "hidden") add(element.value);
+  return true;
+};
+
+// 画面に出ている文を 1 つずつの集合にする。1 本につなぐと、消えた「保存」が
+// 「保存すると…」に当たって通るため。
+const screenTexts = (root: Element): Set<string> => {
+  const units = new Set<string>();
+  // 吹き出しは pre-wrap で改行をそのまま行にする。板は <br> で行を分けて書くので、
+  // 行ごとも 1 つの文にする。
+  const add = (text: string) => {
+    for (const unit of [text, ...text.split("\n")]) units.add(squash(unit));
+  };
+  const visit = (element: Element): string => {
+    if (isHidden(element) || addOwnTexts(element, add)) return "";
+    let whole = "";
+    // React は `{n} 枚` を複数のテキストノードに割る。隣に別の要素が在ると要素の文では
+    // 拾えないので、続いているノードをつないだ物も 1 つの文にする。
+    let run = "";
+    for (const child of element.childNodes) {
+      if (child instanceof Text) {
+        add(child.data);
+        run += child.data;
+        whole += child.data;
+      } else if (child instanceof Element) {
+        add(run);
+        run = "";
+        whole += visit(child);
+      }
+    }
+    add(run);
+    add(whole);
+    return whole;
+  };
+  visit(root);
+  return units;
 };
 
 /** 板のその状態に在る文が、全部画面に出ていることを確かめる。sample は見本の人名・台詞・日時。 */
@@ -86,11 +127,11 @@ export const expectBoardCopy = (
   label: string,
   sample: readonly (string | RegExp)[] = [],
 ) => {
-  const screenText = rendered(document.body);
+  const onScreen = screenTexts(document.body);
   const missing = boardTexts(board, label).filter(
     (text) =>
       !sample.some((s) => (typeof s === "string" ? s === text : s.test(text))) &&
-      !screenText.includes(squash(text)),
+      !onScreen.has(squash(text)),
   );
   expect(missing, `${board}「${label}」に無い文`).toEqual([]);
 };
@@ -103,6 +144,8 @@ export type BoardCase = {
 /** 板の状態を 1 つ残らず 1 件ずつ出す。状態が欠けても余っても落ちる。 */
 export const describeBoard = (board: string, cases: Record<string, BoardCase>) => {
   describe(`板 ${board}`, () => {
+    // 前の状態の DOM が残ると、次の状態に無い文が在ることになる。
+    afterEach(cleanup);
     it("状態の一覧が板と同じ", () => {
       expect(Object.keys(cases)).toEqual(boardLabels(board));
     });
