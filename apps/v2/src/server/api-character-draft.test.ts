@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { parsePartialDraft } from "../lib/character-draft-request";
+
 import { CONVERSATION_TEMPLATE_IDS, CONVERSATION_TEMPLATES } from "../lib/conversation-template";
 
 const mocks = vi.hoisted(() => ({
@@ -448,13 +450,70 @@ describe("POST /api/characters/draft の直しと少しずつの返し", () => {
     expect(got.map((event) => event.type)).toEqual(["delta", "error"]);
   });
 
-  // 生の文では年齢に見えず、JSON として読むと 17 歳になる形は、最後の確認で止める
-  it("書き方をずらした 18 歳未満は、完了にしない", async () => {
+  // 生の文では年齢に見えず、画面では 17 歳になる形。復号した文を見て送る前に止める
+  it("書き方をずらした 18 歳未満は、送らずに断る", async () => {
     stream.mockResolvedValue(chunks(whole.replace("のんびりで", "1\\u0037歳で")));
     const got = await events(
       await handleCharacterDraftRequest(post({ keywords: "星空", stream: true })),
     );
-    expect(got.map((event) => event.type)).toEqual(["delta"]);
+    expect(got.map((event) => event.type)).toEqual(["error"]);
+  });
+
+  const readAll = async (personality: string) => {
+    const json = JSON.stringify({ ...validDraft, personality: "@@" }).replace("@@", personality);
+    stream.mockResolvedValue(chunks(...json));
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空", stream: true }));
+    const got = (await response.text())
+      .split("\n")
+      .filter(Boolean)
+      .map((text) =>
+        z
+          .object({ type: z.string(), text: z.string().optional(), message: z.string().optional() })
+          .parse(JSON.parse(text)),
+      );
+    return { json, got };
+  };
+
+  // 後ろの字で判定が変わる言い回し。途中の形（「小1」「カロリ」）で断らない
+  it.each([
+    "田中一樹とは幼なじみ",
+    "小1時間ほど歩く",
+    "標高300mの町に住む",
+    "カロリーを気にする",
+    "十歳年上の相手が好き",
+    "散歩しようじゃないか",
+    "中3センチの差",
+    "田中一樹",
+    "小1時間",
+    "標高300m",
+    "カロリー",
+    "十歳年上",
+    "しようじゃないか",
+  ])("1 字ずつ流しても断らない: %s", async (phrase) => {
+    const { json, got } = await readAll(phrase);
+    expect(got.at(-1)?.type).toBe("done");
+    expect(got.map((event) => event.text ?? "").join("")).toBe(json);
+  });
+
+  it.each([
+    ["17歳の子", "17歳"],
+    ["1\\u0037歳の子", "17歳"],
+    ["\\u0031\\u0037\\u6b73の子", "17歳"],
+    ["いまは高校生", "高校生"],
+    ["体はどろり体型", "ろり"],
+    ["中3の女の子で、毎日ここへ来ては長い時間おしゃべりをして帰っていく", "中3"],
+  ])("18 歳未満は 1 字ずつ流しても一度も画面に出ない: %s", async (written, shown) => {
+    const { got } = await readAll(written);
+    expect(got.at(-1)?.type).toBe("error");
+    expect(got.at(-1)?.message).not.toContain(shown);
+    let raw = "";
+    for (const event of got) {
+      raw += event.text ?? "";
+      // 画面と同じ読み方で、どの時点でも出ていないこと。つづきの base もこの読み方で作る
+      const visible = Object.values(parsePartialDraft(raw).fields).flat().join("\n");
+      expect(visible).not.toContain(shown);
+      expect(parsePartialDraft(raw).fields.personality ?? "").toBe("");
+    }
   });
 
   it("次の候補へ替える時は reset を挟み、全部切れたら完了の印を付けない", async () => {

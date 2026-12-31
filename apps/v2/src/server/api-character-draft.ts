@@ -7,6 +7,7 @@ import { z } from "zod";
 import { CHARACTER_LIMIT } from "../lib/character-limit";
 import { CONVERSATION_TEMPLATES, CONVERSATION_TEMPLATE_IDS } from "../lib/conversation-template";
 
+import { createDraftGate } from "./draft-stream-gate";
 import { LOCAL_USER_ID } from "./identity";
 import {
   assertAdultOnly,
@@ -191,6 +192,9 @@ const draftMessages = (input: DraftInput) => [
   new HumanMessage(buildDraftPrompt(input)),
 ];
 
+// 生成した文の断りには、一致した語を入れない。画面に出るため
+const BLOCKED_MESSAGE = "未成年を思わせる表現が含まれていたため生成できません";
+
 const FAILED_MESSAGE = "下書きを作れませんでした。もう一度試してください。";
 
 type Candidates = ReturnType<typeof createModelChain>;
@@ -252,22 +256,21 @@ const streamCandidate = async (
   candidate: Candidates[number],
   messages: ReturnType<typeof draftMessages>,
   signal: AbortSignal,
-  forward: (part: string, soFar: string) => void,
+  forward: (part: string) => void,
 ): Promise<{ draft: GeneratedCharacterDraft } | { error: string } | "next" | "stop"> => {
+  const gate = createDraftGate();
   let text = "";
   try {
     const chunks = await candidate.model.stream(messages, { maxTokens: MAX_TOKENS, signal });
     for await (const chunk of chunks) {
-      const part = contentToText(chunk.content);
-      if (part === "") continue;
-      // 画面へ出す前に、ここまでの文をまとめて確かめる
-      assertAdultOnly([text + part]);
-      forward(part, text);
-      text += part;
+      // 画面へ出してよい所まで確かめてから送る
+      const part = gate.push(contentToText(chunk.content));
+      if (part !== "") forward(part);
     }
+    text = gate.finish();
   } catch (error) {
     if (signal.aborted) return "stop";
-    return error instanceof MinorContentError ? { error: minorGenerationMessage(error) } : "next";
+    return error instanceof MinorContentError ? { error: BLOCKED_MESSAGE } : "next";
   }
   const draft = parseDraft(text);
   return draft && adultDraft(draft) ? { draft } : "next";
@@ -277,12 +280,14 @@ const streamDraft = (candidates: Candidates, input: DraftInput): Response =>
   eventStream(async (send: Send, signal) => {
     const messages = draftMessages(input);
     let sent = false;
-    const forward = (part: string, soFar: string) => {
-      if (soFar === "" && sent) send({ type: "reset" });
-      sent = true;
-      send({ type: "delta", text: part });
-    };
     for (const candidate of candidates) {
+      let first = true;
+      const forward = (part: string) => {
+        if (first && sent) send({ type: "reset" });
+        first = false;
+        sent = true;
+        send({ type: "delta", text: part });
+      };
       const outcome = await streamCandidate(candidate, messages, signal, forward);
       if (outcome === "next") continue;
       if (outcome !== "stop") {
