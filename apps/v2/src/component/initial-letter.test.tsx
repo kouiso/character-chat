@@ -1,0 +1,94 @@
+// 頭文字は呼び名（下の名前）の 1 文字目。会話・マイ・通知の設定・公開カタログの札で確かめる。
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { cleanup, render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { CatalogListView } from "./catalog-list";
+import { ChatView } from "./chat-view";
+import { MyScreen } from "./my-screen";
+import { NotificationsScreen } from "./notifications-screen";
+
+const child = {
+  id: "rei",
+  name: "氷室 玲",
+  avatar: null,
+  tags: [],
+  canEdit: true,
+  enabled: true,
+  playCount: 0,
+  lastTalkedAt: null,
+};
+const item = {
+  characterId: "rei",
+  name: "氷室 玲",
+  avatar: null,
+  greeting: "こんにちは",
+  tags: [],
+  summary: "",
+  authorUserId: "local",
+  publishedAt: 1,
+  playCount: 0,
+};
+const settings = {
+  enabled: true,
+  proactive: true,
+  feed: true,
+  call: true,
+  anniversary: true,
+  hideText: true,
+};
+
+const mount = (node: React.ReactNode) => {
+  const root = createRootRoute({ component: () => node });
+  const router = createRouter({
+    routeTree: root,
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
+  render(<RouterProvider router={router} />);
+};
+
+const plate = (selector: string) =>
+  waitFor(() => {
+    const found = document.querySelector(selector);
+    expect(found).not.toBeNull();
+    return found as Element;
+  });
+
+describe("頭文字の札", () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it("マイ", async () => {
+    mount(<MyScreen characters={[child]} />);
+    expect(await plate(".v2-my-char-face")).toHaveTextContent(/^玲$/);
+  });
+
+  it("通知の設定", async () => {
+    // 子の一覧は、通知を許可した端末でだけ出る
+    vi.stubGlobal("PushManager", class {});
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {} });
+    vi.stubGlobal("Notification", { permission: "granted" });
+    mount(<NotificationsScreen settings={settings} characters={[child]} />);
+    expect(await plate(".v2-notify-child-face")).toHaveTextContent(/^玲$/);
+  });
+
+  it("公開カタログ", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ items: [item] }));
+    mount(<CatalogListView />);
+    expect(await plate(".v2-meet-tile-plate")).toHaveTextContent(/^玲$/);
+  });
+
+  it("会話", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({}, { status: 404 }));
+    mount(<ChatView characterId="rei" characterName="氷室 玲" characterGreeting="こんにちは" />);
+    expect(await plate(".v2-avatar")).toHaveTextContent(/^玲$/);
+  });
+});

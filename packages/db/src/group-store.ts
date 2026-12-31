@@ -136,6 +136,19 @@ export const listGroupContinuations = async (
   return groups.map((g) => ({ ...g, memberIds: byGroup.get(g.id) ?? [] }));
 };
 
+// 場があるかは場の行で決める。子を全員消すとメンバーの行は 0 件になるが、場と発言は残る。
+export const findGroup = async (
+  db: V2Db,
+  groupId: string,
+  userId: string,
+): Promise<{ id: string } | null> => {
+  const [group] = await db
+    .select({ id: v2GroupTable.id })
+    .from(v2GroupTable)
+    .where(and(eq(v2GroupTable.id, groupId), eq(v2GroupTable.userId, userId)));
+  return group ?? null;
+};
+
 export const listGroupMembers = async (db: V2Db, groupId: string): Promise<GroupMember[]> =>
   db
     .select({ characterId: v2GroupMemberTable.characterId, position: v2GroupMemberTable.position })

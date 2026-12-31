@@ -25,7 +25,7 @@ export const getGroupView = createServerFn({ method: "GET" })
   .inputValidator(z.string().min(1))
   .handler(async ({ data: groupId }): Promise<GroupView | null> => {
     const { env } = await getPlatform();
-    return loadGroupView(createDb(env.DB), groupId, async (characterId) => {
+    return loadGroupView(createDb(env.DB), groupId, LOCAL_USER_ID, async (characterId) => {
       const { ok } = await readCharacter(characterId);
       return ok?.name ?? null;
     });

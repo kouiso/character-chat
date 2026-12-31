@@ -8,6 +8,7 @@ import { useClipPoll } from "../hook/use-clip-poll";
 import { ClipRequestError, postClipAction, deleteClipRequest } from "../lib/clip-request";
 import { dayLabel } from "../lib/day-label";
 import { showToast } from "../lib/toast";
+import { GoneFace } from "./gone-face";
 import { ActionSheet, ActionSheetDelete, ActionSheetRowArrow } from "./action-sheet";
 import { ClipPlayer } from "./clip-player";
 import { ClipProgressCard, ClipStoppedCard, useElapsed } from "./clip-progress-card";
@@ -33,15 +34,6 @@ const MoreIcon = () => (
     <circle cx="12" cy="12" r="1.5" />
     <circle cx="18" cy="12" r="1.5" />
   </svg>
-);
-
-const NoFace = () => (
-  <span className="v2-clip-noface" aria-hidden="true">
-    <svg viewBox="0 0 24 24">
-      <circle cx="12" cy="8.5" r="3.5" />
-      <path d="M5.5 19.5a6.5 6.5 0 0 1 13 0" />
-    </svg>
-  </span>
 );
 
 const ClipCard = ({
@@ -73,7 +65,7 @@ const ClipCard = ({
       />
       <div className="v2-clip-subject-row">
         {clip.characterDeleted ? (
-          <NoFace />
+          <GoneFace className="v2-clip-noface" />
         ) : (
           <Face id={clip.characterId} name={name} avatar={character?.avatar} />
         )}

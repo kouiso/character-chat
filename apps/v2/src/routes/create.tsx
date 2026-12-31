@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/react-router";
 
+import { GoneFace } from "../component/gone-face";
 import { NewCharacterCard } from "../component/new-character-card";
 import {
   ChevronIcon,
@@ -184,7 +185,15 @@ const MadeThings = ({ characters, stories, clips, groups }: MadeLists) => {
                     aria-label={`ストーリー ${story.title} を開く`}
                     className="v2-make-row-link"
                   >
-                    <Face id={story.characterId} name={characterName} avatar={character?.avatar} />
+                    {story.characterName ? (
+                      <Face
+                        id={story.characterId}
+                        name={characterName}
+                        avatar={character?.avatar}
+                      />
+                    ) : (
+                      <GoneFace className="v2-make-face" />
+                    )}
                     <span className="v2-make-row-text">
                       <span className="v2-make-row-name">{story.title}</span>
                       <span className="v2-make-row-note">

@@ -108,6 +108,14 @@ describe("消す SQL", () => {
     expect(tables).not.toContain("message");
   });
 
+  it("この子との画像の設定は守る表", () => {
+    expect(() =>
+      assertDeleteSqlSafe(
+        "DELETE FROM v2_memory WHERE id IN (SELECT id FROM v2_character_preference);",
+      ),
+    ).toThrow(/守る表 v2_character_preference/);
+  });
+
   it("柵はキャラの表への DELETE・DROP・副問い合わせを止める", () => {
     expect(() => assertDeleteSqlSafe("DELETE FROM character WHERE 1=1;")).toThrow();
     expect(() => assertDeleteSqlSafe("DROP TABLE v2_message;")).toThrow();
@@ -559,6 +567,7 @@ const seed = (db: DatabaseSync) => {
     insert(db, "v2_story", { id: `story-${u}`, user_id: u, character_id: "c1" });
     insert(db, "v2_clip", { id: `clip-${u}`, user_id: u, character_id: "c1", status: "ok" });
     insert(db, "v2_user_settings", { user_id: u });
+    insert(db, "v2_character_preference", { user_id: u, character_id: "c1", updated_at: 1 });
   }
 };
 

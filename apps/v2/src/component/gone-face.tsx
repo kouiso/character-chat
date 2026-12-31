@@ -1,4 +1,4 @@
-// 全員削除されたグループの顔（WORDING 10'「面の色の丸＋人の図像」）。大きさと置き場は呼ぶ側の class が決める。
+// 削除した子・全員削除されたグループの顔（WORDING 10'「面の色の丸＋人の図像」）。大きさと置き場は呼ぶ側の class が決める。
 import "./gone-face.css";
 
 export const GoneFace = ({ className }: { className: string }) => (

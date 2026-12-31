@@ -141,7 +141,7 @@ export const TalkMenuSheet = ({
           <Row
             label={`${characterName}との設定`}
             value="声・話しかける"
-            href={`${profile}/voice`}
+            href={`${profile}/settings`}
           />
           <Row label="記憶" href={`${base}/memory`} />
           <Row label="資料" href={`${base}/documents`} />
