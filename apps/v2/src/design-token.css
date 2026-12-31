@@ -224,6 +224,13 @@
   --width-story-skel-row-short: 72px;
   --width-story-skel-section: 120px;
 
+  /* クリップの画面（#328） */
+  --space-clip-empty-go: 28px;
+  --space-clip-check: 6px;
+  --space-clip-skel: 10px;
+  --edge-clip-ring: inset 0 0 0 2px var(--color-peach);
+  --edge-clip-track: inset 0 0 0 1px var(--color-well-border);
+
   /* 章の画面（#326） */
   --height-chapter-body: 474px;
   --height-chapter-body-blank: 304px;
