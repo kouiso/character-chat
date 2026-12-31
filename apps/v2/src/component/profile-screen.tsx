@@ -278,6 +278,7 @@ const PinButton = ({
   </button>
 );
 
+// 「はじめから」の行き先の id は描くたびに作るので、サーバと端末で違ってよい。食い違いの知らせだけ止める
 // 下の帯。話したことがある子は「つづきから」、まだの子は「話す」が主になる
 const ProfileActions = ({
   character,
@@ -308,6 +309,7 @@ const ProfileActions = ({
           to="/chat/$id"
           params={{ id }}
           search={{ newChat: crypto.randomUUID() }}
+          suppressHydrationWarning
           className="v2-profile-restart v2-profile-restart--center"
           aria-label={`始まり方を選んで、${name}と話しはじめる`}
         >
@@ -328,6 +330,7 @@ const ProfileActions = ({
           to="/chat/$id"
           params={{ id }}
           search={{ newChat: crypto.randomUUID() }}
+          suppressHydrationWarning
           className="v2-profile-restart"
           aria-label={`始まり方を選んで、${name}とはじめから話す`}
         >
