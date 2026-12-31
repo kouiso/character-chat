@@ -23,3 +23,24 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* 超えた時は、板のとおり文と数えの前に注意の絵を置く */
+.v2-char-count.over .v2-char-count-text,
+.v2-char-count.over .v2-char-count-num {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.v2-char-count.over .v2-char-count-text {
+  align-items: flex-start;
+}
+
+.v2-char-count.over .v2-char-count-num {
+  align-items: center;
+}
+
+.v2-char-count svg {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+}
