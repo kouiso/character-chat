@@ -144,7 +144,7 @@ describe("ChatView", () => {
     );
     render(<ChatView characterId="a" characterName="案内役" />);
     const box = screen.getByRole("textbox", { name: "メッセージ" });
-    fireEvent.change(box, { target: { value: "あ".repeat(4001) } });
+    fireEvent.change(box, { target: { value: "あ".repeat(20_001) } });
 
     fireEvent.keyDown(box, { key: "Enter" });
     await act(async () => Promise.resolve());
@@ -1791,14 +1791,15 @@ describe("ChatView", () => {
     const fetchMock = vi.fn(async () => Response.json({ turn: 1, history: [] }));
     vi.stubGlobal("fetch", fetchMock);
     render(<ChatView characterId="a" characterName="案内役" />);
-    const long = "あ".repeat(4001);
+    const long = "あ".repeat(20_001);
     fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
       target: { value: long },
     });
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
     // 上限超えはカウンタの行が文を出す（板 TalkError・WORDING「文字数の上限」）。
-    await screen.findByText(/メッセージは 4,000 文字までです。\s*いま 4,001 文字です。/);
-    expect(screen.getByText("4,001 / 4,000")).toBeInTheDocument();
+    await screen.findByText("メッセージは 20,000 文字までです。");
+    expect(screen.getByText("いま 20,001 文字です。")).toBeInTheDocument();
+    expect(screen.getByText("20,001 / 20,000")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(readChatSession("a").pending).toBeNull();
     expect(screen.getByRole("textbox", { name: "メッセージ" })).toHaveValue(long);
@@ -2365,17 +2366,17 @@ describe("ChatView", () => {
     );
     render(<ChatView characterId="a" characterName="案内役" />);
     const box = screen.getByRole("textbox", { name: "メッセージ" });
-    // 8 割（3,200）までは出さん。
-    fireEvent.change(box, { target: { value: "あ".repeat(3200) } });
-    expect(screen.queryByText(/\/ 4,000/)).not.toBeInTheDocument();
+    // 8 割（16,000）までは出さん。
+    fireEvent.change(box, { target: { value: "あ".repeat(16_000) } });
+    expect(screen.queryByText(/\/ 20,000/)).not.toBeInTheDocument();
     // 8 割超で数えだけ出る（失敗の文はまだ出さん）。
-    fireEvent.change(box, { target: { value: "あ".repeat(3201) } });
-    expect(screen.getByText("3,201 / 4,000")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "あ".repeat(16_001) } });
+    expect(screen.getByText("16,001 / 20,000")).toBeInTheDocument();
     expect(screen.queryByText(/メッセージは/)).not.toBeInTheDocument();
     // 超過で失敗の文と「!」の印を足す。送信ボタンは止まる。
-    fireEvent.change(box, { target: { value: "あ".repeat(4001) } });
-    expect(screen.getByText(/いま 4,001 文字です。/)).toBeInTheDocument();
-    expect(screen.getByText("4,001 / 4,000")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "あ".repeat(20_001) } });
+    expect(screen.getByText(/いま 20,001 文字です。/)).toBeInTheDocument();
+    expect(screen.getByText("20,001 / 20,000")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "送信" })).toBeDisabled();
   });
 

@@ -27,6 +27,31 @@ const failedResponse = () =>
 const doneResponse = () =>
   new Response(sse("done", { conversationId: "c", turn: 1, generationId: null }));
 
+// 返事が途中まで届いてから失敗する流れ。塊は公開の形（判定つき）でないと画面が受け取らない。
+const cutOffResponse = () =>
+  new Response(
+    sse("attempt", { attempt: 1 }) +
+      sse("chunk", {
+        seq: 0,
+        text: "<narration>ひなたは席を空けた。</narration>",
+        judge: {
+          ok: true,
+          reasons: [],
+          warnings: [],
+          checks: {
+            ngram: { ok: true, ratio: 0, matchedPhrases: [], exactRepeat: false },
+            nearDuplicate: { ok: true, matches: [] },
+            voice: { ok: true },
+            format: { ok: true },
+            empty: { ok: true },
+          },
+        },
+        attempt: 1,
+        preExtend: true,
+      }) +
+      sse("error", { code: "generation_failed", message: "x", terminal: true }),
+  );
+
 type Sent = { requestId: string; text: string };
 
 const stub = (
@@ -146,6 +171,16 @@ describe("TalkFirst はじまり", () => {
     await waitFor(() => expect(screen.queryByText("はじまりを書いています")).toBeNull());
     expect(stops).toHaveLength(1);
     expect(input()).toHaveValue("（わたしの立場は王様）");
+  });
+
+  it("用意されたはじまりの返事が途中で止まった時: 「書き直す」で文が入力欄へ戻る", async () => {
+    stub(cutOffResponse);
+    await start();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "自分の発言の操作（書き直す・ここから戻る）" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "書き直す" }));
+    await waitFor(() => expect(input()).toHaveValue(DIRECTION));
   });
 
   it("取り下げたはじまりが保存済みなら、次の送信の前に届いた返事と関係を残す", async () => {

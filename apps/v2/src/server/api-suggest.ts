@@ -1,7 +1,7 @@
 // 発話候補 API（RIT-203）。POST=直近の会話から次の発話候補を3つ返す。
 // 選択肢・おすすめ返信の両方をこの1経路で賄う（選んだ文はそのまま発話として送る）。
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
-import { createModelChain } from "@v2/engine";
+import { clipContent, createModelChain } from "@v2/engine";
 import { z } from "zod";
 
 import { loadHistory } from "./engine";
@@ -41,10 +41,16 @@ const parseSuggestions = (text: string): string[] =>
     .filter((line) => line.length >= 2 && line.length <= 200)
     .slice(0, 3);
 
+// 1 通は 20,000 字まで届くので、8 件をそのまま積むと入力が膨らむ。1 件ごとに切る。
+const TRANSCRIPT_MESSAGE_CHARACTERS = 4_000;
+
 const toTranscript = (history: { role: string; content: string }[]): string =>
   history
     .slice(-8)
-    .map((message) => `${message.role === "user" ? "ユーザー" : "キャラ"}: ${message.content}`)
+    .map((message) => {
+      const speaker = message.role === "user" ? "ユーザー" : "キャラ";
+      return `${speaker}: ${clipContent(message.content, TRANSCRIPT_MESSAGE_CHARACTERS)}`;
+    })
     .join("\n");
 
 export const handleSuggestRequest = async (
