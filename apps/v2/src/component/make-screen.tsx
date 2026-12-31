@@ -119,15 +119,17 @@ export const Face = ({
   id,
   name,
   avatar,
+  initial = characterInitial(name),
 }: {
   id: string;
   name: string;
   avatar: string | null | undefined;
+  initial?: string;
 }) => {
   const src = avatarUrl(id, avatar);
   return (
     <span className={`v2-make-face tone-${initialTone(id)}`} aria-hidden="true">
-      {characterInitial(name)}
+      {initial}
       {src && <img src={src} alt="" loading="lazy" onError={(e) => e.currentTarget.remove()} />}
     </span>
   );

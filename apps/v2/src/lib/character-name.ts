@@ -14,3 +14,6 @@ export const shortCharacterName = (name: string): string => {
 // 絵文字や異体字の前半だけが出ないように、コードポイントで切る。
 export const characterInitial = (name: string): string =>
   Array.from(shortCharacterName(name))[0] ?? "";
+
+// グループの題は人の名前ではないので、呼び名を取らずに先頭の字を出す。
+export const titleInitial = (title: string): string => Array.from(title.trim())[0] ?? "";

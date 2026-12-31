@@ -22,7 +22,7 @@ import { listUserGroups } from "../../server/groups";
 import "../../component/clip-screen.css";
 
 import type { CharacterListItem } from "../../server/characters";
-import { shortCharacterName } from "../../lib/character-name";
+import { shortCharacterName, titleInitial } from "../../lib/character-name";
 
 const routeApi = getRouteApi("/groups/");
 
@@ -275,6 +275,7 @@ const GroupsPage = () => {
                     id={lead?.id ?? group.id}
                     name={lead?.name ?? group.title}
                     avatar={lead?.avatar}
+                    initial={lead ? undefined : titleInitial(group.title)}
                   />
                   <span className="v2-make-row-text">
                     <span className="v2-make-row-name">{group.title}</span>
