@@ -250,6 +250,12 @@
   /* キャラの編集の画面（#323）。札の文の頭。図像の幅 20px と間 8px の和 */
   --space-edit-card-indent: 28px;
 
+  /* 前の設定の画面（#324）。板 Versions の段に無い値。欄の中の行の間、「いま」の札の高さ、
+     戻した後の知らせを下の帯の上に浮かせる位置 */
+  --space-versions-tight: 2px;
+  --height-versions-now: 24px;
+  --space-versions-toast-bottom: 72px;
+
   /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
   --icon-size: 24px;
   --icon-stroke: 1.75;

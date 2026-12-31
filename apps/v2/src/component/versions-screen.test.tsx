@@ -496,4 +496,22 @@ describe("VersionsScreen", () => {
     fireEvent.click(other);
     expect(other).toHaveAttribute("aria-pressed", "false");
   });
+
+  it("戻している間にシートへ cancel(Esc) が届いても、シートは残る", async () => {
+    stubDetail();
+    await renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "この設定に戻す" }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    const sheet = await screen.findByRole("alertdialog");
+    fireEvent.click(within(sheet).getByRole("button", { name: "戻す" }));
+    await within(sheet).findByRole("button", { name: "戻しています" });
+    const cancel = new Event("cancel", { bubbles: false, cancelable: true });
+    fireEvent(sheet, cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(screen.getByRole("alertdialog")).toBe(sheet);
+  });
 });

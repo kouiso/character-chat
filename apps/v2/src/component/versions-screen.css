@@ -15,17 +15,17 @@
 
 .v2-versions-header {
   flex: none;
-  height: 56px;
+  height: var(--height-header);
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
 }
 
 .v2-versions-icon-button {
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: var(--height-touch);
+  height: var(--height-touch);
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
@@ -72,11 +72,11 @@
 
 .v2-versions-gap-12 {
   flex: none;
-  height: 12px;
+  height: var(--space-3);
 }
 .v2-versions-gap-24 {
   flex: none;
-  height: 24px;
+  height: var(--space-6);
 }
 
 /* 版の一覧（板: 20 角の面に 52px の行。選んだ行は太字＋peach のチェック） */
@@ -96,14 +96,14 @@
   border: 0;
   appearance: none;
   flex: none;
-  height: 52px;
-  padding: 0 16px;
+  height: var(--height-setting-row);
+  padding: 0 var(--space-4);
   background: transparent;
   box-shadow: var(--edge-top);
   color: var(--color-text);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   text-align: left;
   font-size: var(--text-body-size);
   line-height: var(--text-body-line);
@@ -126,8 +126,8 @@
 
 .v2-versions-row-now {
   flex: none;
-  height: 24px;
-  padding: 0 8px;
+  height: var(--height-versions-now);
+  padding: 0 var(--space-2);
   border-radius: var(--radius-tail);
   background: var(--color-plate);
   color: var(--color-text-sub);
@@ -151,18 +151,18 @@
 /* 「もっと前を見る」（板: 一覧の下の地の文字ボタン） */
 .v2-versions-more {
   font: inherit;
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   padding: 0;
   border: 0;
   appearance: none;
   flex: none;
   align-self: flex-start;
-  height: 44px;
+  height: var(--height-touch);
   background: transparent;
   color: var(--color-text);
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-versions-tight);
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
   font-weight: 500;
@@ -191,17 +191,17 @@
 }
 
 .v2-versions-fields {
-  margin-top: 8px;
+  margin-top: var(--space-2);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .v2-versions-field {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-versions-tight);
 }
 
 .v2-versions-field-label {
@@ -230,7 +230,7 @@
 }
 
 .v2-versions-face {
-  padding: 4px 0 0;
+  padding: var(--space-1) 0 0;
   display: flex;
 }
 
@@ -251,7 +251,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: 16px;
+  column-gap: var(--space-4);
   color: var(--color-text);
   font-size: var(--text-body-size);
   line-height: var(--text-body-line);
@@ -281,8 +281,8 @@
   box-shadow: var(--edge-top);
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px var(--space-edge) calc(16px + var(--safe-bottom));
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-edge) calc(var(--space-4) + var(--safe-bottom));
 }
 
 .v2-versions-bar-note {
@@ -301,7 +301,7 @@
   border: 0;
   appearance: none;
   flex: none;
-  height: 56px;
+  height: var(--height-fill-button);
   border-radius: var(--radius-pill);
   background: var(--gradient-peach);
   box-shadow: var(--shadow-peach);
@@ -309,7 +309,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: var(--text-body-size);
   line-height: var(--text-title-line);
   font-weight: 700;
@@ -328,18 +328,18 @@
 /* 戻したあとの知らせ（板: 下の帯の上に浮く pill） */
 .v2-versions-toast {
   position: fixed;
-  left: 16px;
-  right: 16px;
-  bottom: calc(72px + var(--safe-bottom));
-  height: 52px;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: calc(var(--space-versions-toast-bottom) + var(--safe-bottom));
+  height: var(--height-setting-row);
   box-sizing: border-box;
-  padding: 0 4px 0 20px;
+  padding: 0 var(--space-1) 0 var(--space-5);
   border-radius: var(--radius-pill);
   background: var(--color-plate);
   box-shadow: var(--shadow-plate);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   z-index: 20;
 }
 
@@ -362,8 +362,8 @@
   border: 0;
   appearance: none;
   flex: none;
-  height: 44px;
-  padding: 0 16px;
+  height: var(--height-touch);
+  padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-peach);
@@ -381,9 +381,9 @@
 /* 下書き失敗の告知は板の pill を保ったまま、文だけ二行に折り返す。 */
 .v2-versions-toast-warning {
   height: auto;
-  min-height: 52px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  min-height: var(--height-setting-row);
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
 }
 
 .v2-versions-toast-warning .v2-versions-toast-text {
@@ -399,7 +399,7 @@
 
 .v2-versions-sheet-warning {
   display: block;
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--color-danger);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
@@ -412,9 +412,9 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  margin-top: 16px;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  margin-top: var(--space-4);
   border-radius: var(--radius-card);
   background: var(--gradient-surface);
   box-shadow: var(--shadow-surface);
@@ -423,7 +423,7 @@
 .v2-versions-alert-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .v2-versions-alert-action {
@@ -432,8 +432,8 @@
   border: 0;
   appearance: none;
   align-self: flex-start;
-  height: 44px;
-  padding: 0 20px;
+  height: var(--height-touch);
+  padding: 0 var(--space-5);
   border-radius: var(--radius-pill);
   background: var(--gradient-press);
   box-shadow: var(--shadow-press);
@@ -452,7 +452,7 @@
   flex: none;
   color: var(--color-danger);
   display: flex;
-  padding: 4px 0 0;
+  padding: var(--space-1) 0 0;
 }
 
 .v2-versions-alert-text {
@@ -479,21 +479,21 @@
 .v2-versions-skeleton-card {
   flex: none;
   height: 160px;
-  margin-top: 12px;
+  margin-top: var(--space-3);
   border-radius: var(--radius-card);
   background: var(--color-skeleton-lo);
 }
 
 .v2-versions-skeleton-detail {
-  margin-top: 16px;
+  margin-top: var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .v2-versions-skeleton-line {
   display: block;
-  height: 44px;
+  height: var(--height-touch);
   border-radius: var(--radius-pill);
   background: linear-gradient(
     90deg,
