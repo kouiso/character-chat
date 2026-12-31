@@ -39,7 +39,8 @@ export const writeMeetTaste = (tags: readonly string[]): boolean => {
   }
 };
 
-export const sortByTaste = <T extends { tags: readonly string[] }>(
+// avoided はおぼえた「あまり選ばない札」の子。端末の札に合っても後ろに置く
+export const sortByTaste = <T extends { tags: readonly string[]; avoided?: boolean }>(
   items: readonly T[],
   tags: readonly string[],
 ): readonly T[] => {
@@ -48,6 +49,11 @@ export const sortByTaste = <T extends { tags: readonly string[] }>(
     tags.filter((chip) => item.tags.some((tag) => tag.includes(chip))).length;
   return items
     .map((item, index) => ({ item, index, score: score(item) }))
-    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .sort(
+      (a, b) =>
+        Number(a.item.avoided ?? false) - Number(b.item.avoided ?? false) ||
+        b.score - a.score ||
+        a.index - b.index,
+    )
     .map(({ item }) => item);
 };

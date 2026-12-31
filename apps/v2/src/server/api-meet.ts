@@ -25,6 +25,8 @@ export type MeetCharacter = {
   // 会話があれば最後に話した時刻（板の「話したことがある」札）
   lastTalkedAt: number | null;
   keptAt: number | null;
+  // おぼえた「あまり選ばない札」の子。画面が端末の札で並べ直しても後ろに置く
+  avoided?: boolean;
 };
 
 type MeetRow = {
@@ -102,7 +104,10 @@ const orderByLearnedTags = async (
     const avoided = avoidedTags?.value.split("・") ?? [];
     const isAvoided = (item: MeetCharacter) =>
       avoided.some((chip) => item.tags.some((tag) => tag.includes(chip)));
-    return [...sorted.filter((item) => !isAvoided(item)), ...sorted.filter(isAvoided)];
+    return [
+      ...sorted.filter((item) => !isAvoided(item)),
+      ...sorted.filter(isAvoided).map((item) => ({ ...item, avoided: true })),
+    ];
   } catch (error) {
     // 並びは足しなので、好みが読めない時は元の順で出す
     reportFailure(

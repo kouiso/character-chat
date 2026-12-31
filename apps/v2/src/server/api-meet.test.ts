@@ -137,6 +137,9 @@ describe("出会う", () => {
     try {
       const ids = (await listMeetCharacters(local.d1)).map((item) => item.id);
       expect(ids.indexOf(id)).toBe(at === "first" ? 0 : ids.length - 1);
+      // 画面は端末の札で並べ直すので、後ろに置く理由も返す
+      const found = (await listMeetCharacters(local.d1)).find((item) => item.id === id);
+      expect(found?.avoided ?? false).toBe(at === "last");
     } finally {
       await local.d1.prepare("DELETE FROM v2_learned_preference").run();
       await local.d1.prepare("DELETE FROM character WHERE id = ?").bind(id).run();

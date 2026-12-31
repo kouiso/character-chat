@@ -30,6 +30,15 @@ describe("sortByTaste", () => {
     expect(sortByTaste([a, b, c], [])).toEqual([a, b, c]);
   });
 
+  it("あまり選ばない子は、端末の札に合っても後ろのまま", () => {
+    const avoided = { id: "d", tags: ["職場", "再会"], avoided: true };
+    expect(sortByTaste([a, c, avoided], ["職場", "再会"]).map((i) => i.id)).toEqual([
+      "c",
+      "a",
+      "d",
+    ]);
+  });
+
   it("合う札が多い順に先へ寄せ、同点は元の順を保つ", () => {
     expect(sortByTaste([a, b, c], ["職場", "再会"]).map((i) => i.id)).toEqual(["c", "b", "a"]);
     expect(sortByTaste([b, a, c], ["強気"]).map((i) => i.id)).toEqual(["b", "c", "a"]);
