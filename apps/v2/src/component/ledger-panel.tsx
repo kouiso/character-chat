@@ -52,7 +52,7 @@ const failureOf = (error: unknown): "missing" | "offline" | "failed" => {
   return isOffline(error) ? "offline" : "failed";
 };
 
-const SKELETON_WIDTHS = [64, 72, 64, 120, 184, 64, 168];
+const SKELETON_WIDTHS = [64, 72, 64, 120, 184, 64, 168, 232];
 
 const MissingCard = () => (
   <LedgerAlert title="この会話が見つかりませんでした。">
@@ -75,7 +75,7 @@ const LoadedBody = ({
       return <LedgerView ledger={view.ledger} onEdit={onEdit} />;
     case "loading":
       return (
-        <div role="status" aria-label="読み込んでいます" className="v2-scene-loading">
+        <div role="status" aria-label="読み込んでいます" className="v2-scene-loading v2-skel-anim">
           {SKELETON_WIDTHS.map((width, index) => (
             <div key={index} aria-hidden="true">
               <Skel width={40} height={12} hi />
@@ -125,7 +125,8 @@ export const LedgerPanel = ({
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<Loaded>({ kind: "loading" });
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  // 0 は確かめを出していない。出し直すたびに増やして作り直し、いちばん上へ重ねる
+  const [confirming, setConfirming] = useState(0);
   const [saved, setSaved] = useState(false);
   // 閉じた後や読み直した後に届いた古い返事を捨てる番号
   const request = useRef(0);
@@ -157,7 +158,7 @@ export const LedgerPanel = ({
     request.current += 1;
     setOpen(false);
     setEditing(null);
-    setConfirming(false);
+    setConfirming(0);
     setSaved(false);
   };
 
@@ -196,7 +197,7 @@ export const LedgerPanel = ({
       return;
     }
     if (JSON.stringify(editing.draft) === JSON.stringify(editing.initial)) setEditing(null);
-    else setConfirming(true);
+    else setConfirming((count) => count + 1);
   };
 
   const save = async () => {
@@ -272,11 +273,12 @@ export const LedgerPanel = ({
               </p>
             )}
           </div>
-          {confirming && (
+          {confirming > 0 && (
             <UnsavedConfirmSheet
-              onKeep={() => setConfirming(false)}
+              key={confirming}
+              onKeep={() => setConfirming(0)}
               onDiscard={() => {
-                setConfirming(false);
+                setConfirming(0);
                 setEditing(null);
               }}
             />

@@ -386,4 +386,16 @@ describe("いまの場面の操作", () => {
     expect(screen.getByRole("button", { name: "直す" })).toBeInTheDocument();
     expect(screen.queryByText("屋上")).toBeNull();
   });
+
+  it("cancel を飛ばして閉じられても、開き直して入れた値を残す", async () => {
+    await edit();
+    type("場所", "屋上");
+    const dialog = screen.getByRole("dialog", { name: "いまの場面を直す" });
+    // Esc を続けて押した端末は、cancel を止めていても閉じる事がある
+    dialog.removeAttribute("open");
+    fireEvent(dialog, new Event("close"));
+    expect(dialog).toHaveAttribute("open");
+    click("編集に戻る");
+    expect(screen.getByLabelText("場所")).toHaveValue("屋上");
+  });
 });
