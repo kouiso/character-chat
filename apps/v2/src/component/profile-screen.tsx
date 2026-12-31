@@ -143,11 +143,7 @@ const ProfileHero = ({
       {image ? (
         <img src={image} alt={character.name} />
       ) : (
-        // 板の頭文字は名のほう（氷室 玲 は「玲」）
-        <FaceTile
-          character={{ ...character, name: character.name.split(/\s+/).at(-1) ?? character.name }}
-          className="v2-profile-hero-initial"
-        />
+        <FaceTile character={character} className="v2-profile-hero-initial" />
       )}
       <div className="v2-profile-hero-edge" aria-hidden="true" />
       <div className="v2-profile-plate">
