@@ -15,7 +15,12 @@ import {
   v2ImageGenerationTable,
   v2MessageTable,
 } from "@v2/db";
-import { composeVisualPrompt, storedCharacterContentSchema } from "@v2/db/character-version";
+import {
+  composeVisualPrompt,
+  storedCharacterContentSchema,
+  withoutEditedLook,
+  type LookFields,
+} from "@v2/db/character-version";
 import { stripToneTags } from "@v2/judge";
 import { PROMPT_VERSION } from "@v2/prompt";
 
@@ -133,6 +138,8 @@ type CharacterVisual = {
   loraModel: string | null;
   loraWeight: number | null;
   loraTriggerPrompt: string | null;
+  // 現在の版の「絵の見た目」。入れた項目は、取り込んだ値（imageMeta）より優先する。
+  editedLook?: LookFields;
 };
 
 type CharacterVisualRow = {
@@ -156,8 +163,11 @@ const versionLookSchema = storedCharacterContentSchema.pick({
 
 // 画面の「絵の見た目」は版の中だけに置く。visual_prompt へ写すと取り込み済みの値が消えて
 // 戻せんので、読む時に現在の版を優先し、欄が空の子は visual_prompt をそのまま使う。
-const versionVisualPrompt = (raw: string | null, appearance: string | undefined): string =>
-  raw ? composeVisualPrompt(versionLookSchema.parse(JSON.parse(raw)), appearance) : "";
+const versionLook = (raw: string | null): LookFields | undefined =>
+  raw ? versionLookSchema.parse(JSON.parse(raw)) : undefined;
+
+const composeLook = (look: LookFields | undefined, appearance: string | undefined): string =>
+  look ? composeVisualPrompt(look, appearance) : "";
 
 const toCharacterVisual = (row: CharacterVisualRow | null): CharacterVisual => {
   const {
@@ -169,8 +179,10 @@ const toCharacterVisual = (row: CharacterVisualRow | null): CharacterVisual => {
     lora_trigger_prompt = null,
   } = row ?? {};
   const imageMeta = parseImageMeta(image_meta);
+  const editedLook = versionLook(version_content);
   return {
-    visualPrompt: versionVisualPrompt(version_content, imageMeta?.appearance) || visual_prompt,
+    editedLook,
+    visualPrompt: composeLook(editedLook, imageMeta?.appearance) || visual_prompt,
     imageMeta,
     loraModel: lora_model,
     loraWeight: lora_weight,
@@ -236,6 +248,15 @@ const resolveLoraGate = (
   };
 };
 
+const importedAppearance = ({ imageMeta, editedLook }: CharacterVisual): string | undefined =>
+  imageMeta?.appearance && editedLook
+    ? withoutEditedLook(imageMeta.appearance, editedLook)
+    : imageMeta?.appearance;
+
+// LoRA の指示は見た目の欄を使わんので、取り込んだ服もそのまま。
+const importedOutfit = (visual: CharacterVisual, lora: boolean): string | undefined =>
+  !lora && visual.editedLook?.lookOutfit ? undefined : visual.imageMeta?.outfit;
+
 // 身元ブロック（anchor or LoRA trigger）の解決。身元タグが 1 つも無いまま生成すると
 // 「プロフと別人の匿名女性」が返るので、出所が全経路空なら null を返して呼び出し側の
 // 422 ゲートへ乗せる（LoRA trigger も出所の 1 つ）。
@@ -243,9 +264,8 @@ const resolvePromptAnchor = (
   visual: CharacterVisual,
   phase: ImagePhase,
 ): { anchor: string; lora: ReturnType<typeof resolveLoraGate> } | null => {
-  const meta = visual.imageMeta;
   const lora = resolveLoraGate(visual);
-  const anchorSource = [meta?.appearance, visual.visualPrompt]
+  const anchorSource = [importedAppearance(visual), visual.visualPrompt]
     .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
     .join(", ");
   if (!lora && !hasUsableIdentityAnchor(anchorSource)) return null;
@@ -373,7 +393,7 @@ export const buildImagePrompt = (
       subjectTagsForPhase(effectivePhase),
       guardrail.positiveHint,
       meta?.artStyle,
-      meta?.outfit,
+      importedOutfit(visual, lora !== null),
       sceneTags,
       phaseExpressionForPhase(effectivePhase, turn),
       QUALITY_TAIL,

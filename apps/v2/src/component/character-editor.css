@@ -249,7 +249,7 @@
   min-height: var(--height-touch);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-icon-label);
   padding: 0 var(--space-3) 0 var(--space-4);
   border-radius: var(--radius-pill);
   background: var(--gradient-press);
@@ -353,7 +353,7 @@
 .v2-edit-card-icon {
   flex: none;
   width: 20px;
-  height: 28px;
+  height: var(--text-body-line);
   display: flex;
   align-items: center;
   color: var(--color-danger);
@@ -361,11 +361,11 @@
 
 /* 手のボタンは文の下の行に、文の頭に揃えて置く（板の札） */
 .v2-edit .v2-edit-card > button {
-  margin-left: calc(20px + var(--space-2));
+  margin-left: var(--space-edit-card-indent);
 }
 
 .v2-edit-card-text {
-  flex: 1 1 calc(100% - 20px - var(--space-2));
+  flex: 1 1 calc(100% - var(--space-edit-card-indent));
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -453,4 +453,10 @@
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
+}
+
+/* 読み直している間は、塗りを外して沈めた面にする（板 Versions「読み直している間」） */
+.v2-confirm-actions .v2-edit-reload-back:disabled {
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
 }

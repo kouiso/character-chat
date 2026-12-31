@@ -236,16 +236,17 @@ const initialDraft = (
   baseline: CharacterFormValue,
 ): CharacterDraft => {
   if (!restored) {
-    return { schemaVersion: 1, expectedRevision: revision, content: baseline, tagsText: "" };
+    return { schemaVersion: 1, expectedRevision: revision, content: baseline };
   }
-  // 札にする前の下書きはタグを 1 本の文字列で持っていた
-  const tags = restored.content.tags.length
-    ? restored.content.tags
-    : restored.tagsText
-        .split(/[\n,、]/)
-        .map((tag) => tag.trim())
-        .filter(Boolean);
-  return { ...restored, content: { ...restored.content, tags }, tagsText: "" };
+  // 札にする前の下書きはタグを 1 本の文字列で持ち、content.tags は直す前のままだった。
+  // この項目が在れば古い形なので、全部消した空文字も含めてこちらを戻す。
+  const { tagsText, ...draft } = restored;
+  if (tagsText === undefined) return draft;
+  const tags = tagsText
+    .split(/[\n,、]/)
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+  return { ...draft, content: { ...draft.content, tags } };
 };
 
 const readSavedDraft = (draftKey: string): CharacterDraft | null => {
@@ -285,7 +286,7 @@ const useFormDraft = (draftKey: string, revision: number, initial: CharacterForm
     setPersist(false);
     setSavedRevision(next);
     setBaseline(content);
-    setDraft({ schemaVersion: 1, expectedRevision: next, content, tagsText: "" });
+    setDraft({ schemaVersion: 1, expectedRevision: next, content });
     try {
       localStorage.removeItem(draftKey);
     } catch {

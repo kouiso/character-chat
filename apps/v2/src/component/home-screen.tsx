@@ -4,6 +4,8 @@ import { Link, useHydrated } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
 import { characterInitial } from "../lib/character-name";
+import { EVERYONE_DELETED } from "../lib/group-face";
+import { GoneFace } from "./gone-face";
 import { conversationDisplayTitle } from "../lib/conversation-meta";
 
 import { InstallNotice } from "./app-banner";
@@ -207,44 +209,46 @@ const GroupContinuationRow = ({
   group: GroupContinuationRow;
   speaker: CharacterListItem | undefined;
   faces: CharacterListItem[];
-}) => (
-  <li className="v2-home-continuation-item">
-    <Link
-      to="/groups/$id"
-      params={{ id: group.id }}
-      className="v2-home-continuation"
-      aria-label={`${group.title}との会話をつづきから話す`}
-    >
-      {faces.length > 1 ? (
-        <span className="v2-home-continuation-faces" aria-hidden="true">
-          <FaceTile character={faces[0]} className="v2-home-continuation-faces-back" />
-          <FaceTile character={faces[1]} className="v2-home-continuation-faces-front" />
+}) => {
+  // 全員削除のグループは読み返すだけ。履歴と同じく、名前の所に「みんな削除されました」を出す
+  const gone = faces.length === 0;
+  let preview = group.title;
+  if (!gone && group.lastMessage) {
+    preview = `${speakerName(group, speaker)}${quoteLine(group.lastMessage)}`;
+  }
+  return (
+    <li className="v2-home-continuation-item">
+      <Link
+        to="/groups/$id"
+        params={{ id: group.id }}
+        className="v2-home-continuation"
+        aria-label={
+          gone
+            ? `${EVERYONE_DELETED}「${group.title}」を読み返す`
+            : `${group.title}との会話をつづきから話す`
+        }
+      >
+        {faces.length > 1 ? (
+          <span className="v2-home-continuation-faces" aria-hidden="true">
+            <FaceTile character={faces[0]} className="v2-home-continuation-faces-back" />
+            <FaceTile character={faces[1]} className="v2-home-continuation-faces-front" />
+          </span>
+        ) : faces[0] ? (
+          <FaceTile character={faces[0]} className="v2-home-continuation-face" />
+        ) : (
+          <GoneFace className="v2-home-continuation-face" />
+        )}
+        <span className="v2-home-continuation-body">
+          <span className="v2-home-continuation-name">{gone ? EVERYONE_DELETED : group.title}</span>
+          <span className="v2-home-continuation-preview">{preview}</span>
         </span>
-      ) : faces[0] ? (
-        <FaceTile character={faces[0]} className="v2-home-continuation-face" />
-      ) : (
-        <span
-          className="v2-home-continuation-face"
-          style={{ background: initialColor(group.id) }}
-          aria-hidden="true"
-        >
-          {group.title.slice(0, 1)}
+        <span className="v2-home-continuation-day">
+          <LocalStamp text={() => formatHomeDay(group.updatedAt)} />
         </span>
-      )}
-      <span className="v2-home-continuation-body">
-        <span className="v2-home-continuation-name">{group.title}</span>
-        <span className="v2-home-continuation-preview">
-          {group.lastMessage
-            ? `${speakerName(group, speaker)}${quoteLine(group.lastMessage)}`
-            : group.title}
-        </span>
-      </span>
-      <span className="v2-home-continuation-day">
-        <LocalStamp text={() => formatHomeDay(group.updatedAt)} />
-      </span>
-    </Link>
-  </li>
-);
+      </Link>
+    </li>
+  );
+};
 
 export type HomeHeroData = {
   character: CharacterListItem;
