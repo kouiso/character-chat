@@ -78,7 +78,9 @@ const LoadedBody = ({
         <div role="status" aria-label="読み込んでいます" className="v2-scene-loading v2-skel-anim">
           {SKELETON_WIDTHS.map((width, index) => (
             <div key={index} aria-hidden="true">
-              <Skel width={40} height={12} hi />
+              <span className="v2-scene-loading-label">
+                <Skel width={40} height={12} hi />
+              </span>
               <Skel width={width} height={12} hi />
             </div>
           ))}

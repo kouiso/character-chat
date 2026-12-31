@@ -465,8 +465,7 @@
 
 .v2-clip-play svg,
 .v2-clip-controls svg,
-.v2-clip-more-button svg,
-.v2-clip-noface svg {
+.v2-clip-more-button svg {
   width: 20px;
   height: 20px;
 }
@@ -510,18 +509,9 @@
   width: 44px;
   height: 44px;
   border-radius: var(--radius-pill);
-  background: var(--color-face-none);
-  color: var(--color-text-sub);
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.v2-clip-noface svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: var(--icon-stroke);
-  stroke-linecap: round;
 }
 
 .v2-make-row-name.gone {

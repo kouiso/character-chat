@@ -66,18 +66,20 @@ const GroupChatPage = () => {
           </div>
         ))}
       </div>
-      <form onSubmit={(e) => void send(e)} className="v2-group-input">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="場への発言"
-          disabled={busy}
-          maxLength={4000}
-        />
-        <button type="submit" disabled={busy || !input.trim()}>
-          送信
-        </button>
-      </form>
+      {view.members.length > 0 && (
+        <form onSubmit={(e) => void send(e)} className="v2-group-input">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="場への発言"
+            disabled={busy}
+            maxLength={4000}
+          />
+          <button type="submit" disabled={busy || !input.trim()}>
+            送信
+          </button>
+        </form>
+      )}
     </div>
   );
 };

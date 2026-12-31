@@ -25,10 +25,11 @@ const CHARACTERS: Record<string, { name: string; systemPrompt: string }> = {
   "char-c": { name: "無口", systemPrompt: "あなたは無口です。一人称は「ボク」。" },
 };
 
-const makeModel = (responder: (speaker: string) => string) =>
+const makeModel = (responder: (speaker: string) => string, prompts: string[] = []) =>
   new (class extends FakeListChatModel {
     override async invoke(input: { role: string; content: string }[]) {
       const prompt = input[0]?.content ?? "";
+      prompts.push(prompt);
       const speaker =
         Object.entries(CHARACTERS).find(([, c]) => prompt.includes(c.systemPrompt))?.[0] ?? "?";
       return new AIMessageChunk(responder(speaker));
@@ -112,6 +113,38 @@ describe("runGroupTurn", () => {
     }
     const history = await listGroupHistory(local.db, groupId);
     expect(history).toHaveLength(20);
+  });
+
+  it("場面・立場・主導は、選んだ物だけが指示文に入る", async () => {
+    const prompts: string[] = [];
+    const run = async (id: string) =>
+      runGroupTurn(
+        {
+          db: local.db,
+          model: makeModel(() => "はい", prompts),
+          loadCharacter: async (characterId: string) => CHARACTERS[characterId] ?? null,
+          now: () => 1,
+        },
+        { groupId: id },
+      );
+
+    await run(groupId);
+    expect(prompts[0]).not.toMatch(/場面:|ユーザーの立場:|この場の主導:/);
+
+    const id = await createGroup(local.db, {
+      userId: "u-group-turn",
+      title: "設定のある場",
+      scene: "金曜の夜、部屋",
+      userRole: "先輩",
+      lead: "member",
+      promptVersion: "test",
+      now: 1,
+    });
+    await addGroupMember(local.db, { groupId: id, characterId: "char-a", position: 0, now: 1 });
+    await run(id);
+    expect(prompts[1]).toContain("場面: 金曜の夜、部屋");
+    expect(prompts[1]).toContain("ユーザーの立場: 先輩");
+    expect(prompts[1]).toContain("この場の主導: キャラクター");
   });
 
   it("その場にいなかったキャラは場の出来事を知らん", async () => {
