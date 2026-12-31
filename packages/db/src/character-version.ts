@@ -144,62 +144,131 @@ export const characterContentHash = async (content: CharacterContent): Promise<s
 
 type LookFields = Pick<CharacterContent, "lookHair" | "lookEyes" | "lookBody" | "lookOutfit">;
 
-// 肌色と体型は英語の SD タグが要る（REVIEW.md IMG-3）。語の対応は v1 の
-// functions/api/lib/route-context.ts（normalizeBodyAnchors と extractVisualAnchorsFromNaturalText）と
-// 同じ。あちらはサーバ全体を抱える module なので、読み込まずに写す。
-const SKIN_WORDS: [RegExp, string[]][] = [
-  [/色白|白い肌|pale skin/gi, ["pale skin"]],
-  [/褐色|日焼け|dark skin/gi, ["dark skin", "tanned"]],
-  [/fair skin/gi, ["fair skin"]],
+// 肌色と体型は英語の SD タグが要る（REVIEW.md IMG-3）。v1 の functions/api/lib/route-context.ts の
+// 表を元に語を足した。あちらはサーバ全体を抱える module なので、読み込まずにここで持つ。
+type WordRule = [RegExp, string];
+
+// 色の語は髪や目にも使うので、肌でない言い方は外す。英語は単語の境で当てる（metallic は tall でない）。
+const SKIN_WORDS: WordRule[] = [
+  [/色白|白い肌|\bpale(?:[- ]skin(?:ned)?)?\b/gi, "pale skin"],
+  [/\bfair[- ]skin(?:ned)?\b/gi, "fair skin"],
+  [/\bolive(?:[- ]skin(?:ned)?)?\b(?![- ](?:eyes?|green|drab|hair))/gi, "olive skin"],
+  [/(?:褐色|小麦色)(?!の?(?:髪|瞳|目))|浅黒い?|日焼け(?!止め)/g, "tanned skin"],
+  [/\btan(?:ned)?(?:[- ]skin)?\b|\bbrown[- ]skin(?:ned)?\b/gi, "tanned skin"],
+  [/黒い肌|\bdark[- ]skin(?:ned)?\b/gi, "dark skin"],
 ];
-const BODY_WORDS: [RegExp, string[]][] = [
-  [/スレンダー|細身|華奢|slender|slim/gi, ["slender"]],
-  [/グラマー|むっちり|curvy/gi, ["curvy"]],
-  [/小柄|petite/gi, ["petite"]],
-  [/長身|すらり|tall/gi, ["tall"]],
-  [/引き締ま|athletic/gi, ["athletic"]],
-  [/豊満|voluptuous/gi, ["voluptuous"]],
-  [/巨乳|大きな胸|豊かな胸/g, ["large breasts"]],
+const BODY_WORDS: WordRule[] = [
+  [/スレンダー|細身|華奢|\bslender\b|\bslim\b/gi, "slender"],
+  [/グラマー|むっちり|\bcurvy\b/gi, "curvy"],
+  [/ぽっちゃり|\bplump\b|\bchubby\b/gi, "plump"],
+  [/小柄|\bpetite\b/gi, "petite"],
+  [/長身|高身長|背が高[いめ]?|すらり|\btall\b/gi, "tall"],
+  [/引き締ま|\bathletic\b/gi, "athletic"],
+  [/筋肉質|\bmuscular\b/gi, "muscular"],
+  [/がっしり|\bsturdy\b/gi, "sturdy build"],
+  [/豊満|\bvoluptuous\b/gi, "voluptuous"],
+  [/巨乳|大きな胸|豊かな胸|\blarge breasts\b/gi, "large breasts"],
 ];
+// 打ち消した語は表に当てない（「色白ではない」「not tanned」）。
+const NEGATED_AFTER =
+  /^(?:の?肌|な?体型|体つき)?(?:(?:に|は)?(?:し|っ)?て?い?(?:ない|ません)|(?:では?|じゃ)(?:な[いく]|ありません)|くな[いく])/;
+const NEGATED_BEFORE = /\b(?:not|no|non)[- ](?:very[- ])?$/i;
 // 対応する語を除いてこれだけが残る区切りは、元の語を残さんでも意味が落ちん。
 const BODY_FILLER = /とした|した|った|体型|体つき|肌|[のでなと\s]/g;
 // 既定値は v1 の見た目の既定（src/lib/character-visual-meta.ts の fair / average）と同じ。
 const DEFAULT_SKIN_TAG = "fair skin";
 const DEFAULT_BODY_TAG = BODY_TAG.average;
+// 指定はあるのに表で読めん時は、指定と逆にならん英語のタグを添える。
+const UNREAD_SKIN_TAG = "natural skin tone";
+const UNREAD_BODY_TAG = "natural body proportions";
 
-const matchedTags = (words: [RegExp, string[]][], text: string): string[] =>
-  words.flatMap(([pattern, tags]) => (text.search(pattern) >= 0 ? tags : []));
+// 打ち消しでない語だけをタグにする。mentioned は打ち消しも含めて語が在ったか。
+const scanWords = (rules: WordRule[], text: string) => {
+  const tags = new Set<string>();
+  let mentioned = false;
+  let rest = text;
+  for (const [pattern, tag] of rules) {
+    const source = rest;
+    rest = source.replace(pattern, (word: string, ...args: unknown[]) => {
+      // この表の正規表現は捕捉の括弧を持たんので、次の引数が当たった位置
+      const at = Number(args[0]);
+      mentioned = true;
+      const negated =
+        NEGATED_AFTER.test(source.slice(at + word.length)) ||
+        NEGATED_BEFORE.test(source.slice(0, at));
+      if (negated) return word;
+      tags.add(tag);
+      return "";
+    });
+  }
+  return { tags: [...tags], mentioned, rest };
+};
 
-// 対応表に無い語を含む区切りは、元の語も残す。
-const hasUnknownWord = (segment: string): boolean =>
-  [...SKIN_WORDS, ...BODY_WORDS]
-    .reduce((rest, [pattern]) => rest.replace(pattern, ""), segment)
-    .replace(BODY_FILLER, "") !== "";
+// 指定の在る最初の出所のタグを使う。どこにも指定が無い時だけ既定を足す。
+const pickTags = (
+  sources: { specified: boolean; tags: string[] }[],
+  unread: string,
+  fallback: string,
+): string[] => {
+  const source = sources.find((item) => item.specified);
+  if (!source) return [fallback];
+  return source.tags.length > 0 ? source.tags : [unread];
+};
 
-const bodyTags = (lookBody: string): string[] => {
-  const kept = lookBody
+const SKIN_MENTION = /肌|skin/i;
+const BODY_MENTION = /体型|体つき|体格|\bbuild\b|\bbody\b/i;
+
+// 欄の指定が先、次に取り込んだ外見の指定。
+const bodyTags = (lookBody: string, appearance: string): string[] => {
+  // 対応表に無い語を含む区切りは、元の語も残す。
+  const unknown = lookBody
     .split(/[,、，/／・]+/)
     .map((segment) => segment.trim())
-    .filter((segment) => segment !== "" && hasUnknownWord(segment))
-    .map((segment) => `${segment} body`);
-  const build = matchedTags(BODY_WORDS, lookBody);
-  const skin = matchedTags(SKIN_WORDS, lookBody);
+    .filter((segment) => {
+      const { rest } = scanWords(BODY_WORDS, scanWords(SKIN_WORDS, segment).rest);
+      return rest.replace(BODY_FILLER, "") !== "";
+    });
+  const skin = scanWords(SKIN_WORDS, lookBody);
+  const build = scanWords(BODY_WORDS, lookBody);
+  const outerSkin = scanWords(SKIN_WORDS, appearance);
+  const outerBuild = scanWords(BODY_WORDS, appearance);
   return [
-    ...kept,
-    ...(build.length > 0 ? build : [DEFAULT_BODY_TAG]),
-    ...(skin.length > 0 ? skin : [DEFAULT_SKIN_TAG]),
+    ...unknown.map((segment) => `${segment} body`),
+    ...pickTags(
+      [
+        {
+          specified: build.mentioned || unknown.some((segment) => !SKIN_MENTION.test(segment)),
+          tags: build.tags,
+        },
+        {
+          specified: outerBuild.mentioned || BODY_MENTION.test(appearance),
+          tags: outerBuild.tags,
+        },
+      ],
+      UNREAD_BODY_TAG,
+      DEFAULT_BODY_TAG,
+    ),
+    ...pickTags(
+      [
+        { specified: skin.mentioned || SKIN_MENTION.test(lookBody), tags: skin.tags },
+        { specified: outerSkin.mentioned || SKIN_MENTION.test(appearance), tags: outerSkin.tags },
+      ],
+      UNREAD_SKIN_TAG,
+      DEFAULT_SKIN_TAG,
+    ),
   ];
 };
 
 // 画像のプロンプトはタグの並びなので、何の値かが残るように英語の名詞を添える。
-// 4 欄がすべて空なら空文字（呼ぶ側は取り込み済みの値を使う）。
-export const composeVisualPrompt = (content: LookFields): string => {
+// 4 欄がすべて空なら空文字（呼ぶ側は取り込み済みの値を使う）。appearance は取り込んだ外見の文で、
+// そこに肌や体型の指定がある子へ逆の既定を足さんために見る。
+export const composeVisualPrompt = (content: LookFields, appearance = ""): string => {
   const { lookHair, lookEyes, lookBody, lookOutfit } = content;
   if (!lookHair && !lookEyes && !lookBody && !lookOutfit) return "";
   return [
     lookHair && `${lookHair} hair`,
     lookEyes && `${lookEyes} eyes`,
-    ...bodyTags(lookBody ?? ""),
+    ...bodyTags(lookBody ?? "", appearance),
     lookOutfit && `wearing ${lookOutfit}`,
   ]
     .filter(Boolean)

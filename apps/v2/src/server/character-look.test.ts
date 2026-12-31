@@ -36,8 +36,8 @@ afterAll(async () => {
 
 describe("肌色と体型の英語タグ（IMG-3）", () => {
   it.each([
-    ["表の語", "褐色で小柄", "brown hair, petite, dark skin, tanned"],
-    ["表に無い語", "がっしり", "brown hair, がっしり body, average body, fair skin"],
+    ["表の語", "褐色で小柄", "brown hair, petite, tanned skin"],
+    ["表に無い語", "しなやか", "brown hair, しなやか body, natural body proportions, fair skin"],
     ["空", "", "brown hair, average body, fair skin"],
   ])("%s でも英語のタグが入り、18歳未満の確認を通る", (_, lookBody, expected) => {
     const prompt = composeVisualPrompt({ ...content, lookBody });
@@ -47,6 +47,42 @@ describe("肌色と体型の英語タグ（IMG-3）", () => {
 
   it("4 欄がすべて空なら何も足さない", () => {
     expect(composeVisualPrompt({ ...content, lookHair: "" })).toBe("");
+  });
+});
+
+describe("画像の指示の最後の文（IMG-3）", () => {
+  it.each([
+    ["小麦色の肌", "小麦色の肌", "a person", ["tanned skin"], ["fair skin"]],
+    ["olive skin", "olive skin", "a person", ["olive skin"], ["fair skin"]],
+    ["ぽっちゃり", "ぽっちゃり", "a person", ["plump"], ["average body"]],
+    [
+      "外見に指定があり欄は髪だけ",
+      "",
+      "dark skin, curvy",
+      ["dark skin", "curvy"],
+      ["fair skin", "average body"],
+    ],
+    [
+      "日焼けの否定",
+      "日焼けしていない",
+      "a person",
+      ["natural skin tone"],
+      ["tanned skin", "fair skin"],
+    ],
+    ["色白の否定", "色白ではない", "a person", ["natural skin tone"], ["pale skin", "fair skin"]],
+    ["単語の途中", "metallic", "a person", ["metallic body"], ["tall"]],
+  ])("%s", async (_, lookBody, appearance, included, excluded) => {
+    const db = createDb(local.d1);
+    const created = await createCharacterWithVersion(db, "local", { ...content, lookBody });
+    await local.d1
+      .prepare("UPDATE character SET image_meta = ? WHERE id = ?")
+      .bind(JSON.stringify({ appearance, artStyle: "anime" }), created.id)
+      .run();
+    const visual = await readCharacterVisual(local.d1, created.id);
+    const { prompt } = buildImagePrompt(visual, [], "conversation", 1);
+    for (const tag of included) expect(prompt).toContain(tag);
+    // 「metallic」の中の tall を数えんよう、語の単位で見る
+    for (const tag of excluded) expect(prompt).not.toMatch(new RegExp(`\\b${tag}\\b`));
   });
 });
 
