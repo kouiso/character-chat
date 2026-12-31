@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Link, useRouter } from "@tanstack/react-router";
 
-import { useTalkSettings, type TalkSettingsEditor } from "../hook/use-talk-settings";
+import { useTalkSettings, type Section, type TalkSettingsEditor } from "../hook/use-talk-settings";
 import { shortCharacterName } from "../lib/character-name";
 import {
   clockLabel,
@@ -17,6 +17,7 @@ import {
   type ProactiveSettings,
 } from "../lib/talk-settings";
 import { AlertIcon, RefreshIcon } from "./screen-state";
+import { NoticeCard, RowSkeleton } from "./setting-state";
 import { TalkIcon } from "./talk-icon";
 import { TalkSheet } from "./talk-sheet";
 
@@ -24,11 +25,36 @@ import "./talk-screen.css";
 import "./talk-settings-screen.css";
 
 const QUIET_DEFAULT = { startMinute: 23 * 60, endMinute: 7 * 60 };
+// 読み込みの骨組みの棒の幅（板 TalkSettings）。
+const SKELETON_ROWS = [
+  [40, 72],
+  [168, 44],
+  [152, 36],
+  [136, 52],
+  [72, 88],
+] as const;
+
 const FREQUENCIES: ReadonlyArray<{ value: ImagePreference["imageFrequency"]; label: string }> = [
   { value: "low", label: "ひかえめ" },
   { value: "normal", label: "ふつう" },
   { value: "high", label: "たくさん" },
 ];
+
+const LampIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M9 17h6" />
+    <path d="M10 20h4" />
+    <path d="M8.5 14a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2v1h-5v-1c0-.8-.4-1.5-1-2z" />
+  </svg>
+);
 
 type Names = { full: string; short: string };
 
@@ -108,6 +134,24 @@ const TimeRow = ({
   </label>
 );
 
+// 板 TalkSettings の減らす・増やすの絵。
+const StepIcon = ({ direction }: { direction: 1 | -1 }) => (
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {direction === 1 && <path d="M12 5v14" />}
+    <path d="M5 12h14" />
+  </svg>
+);
+
 const Stepper = ({
   title,
   label,
@@ -128,11 +172,11 @@ const Stepper = ({
       <span className="v2-ts-stepper-label">{label}</span>
       <div className="v2-ts-stepper-box">
         <button type="button" aria-label="減らす" onClick={() => onStep(-1)}>
-          −
+          <StepIcon direction={-1} />
         </button>
         <span aria-live="polite">{value}</span>
         <button type="button" aria-label="増やす" onClick={() => onStep(1)}>
-          ＋
+          <StepIcon direction={1} />
         </button>
       </div>
     </div>
@@ -190,37 +234,21 @@ const RetryButton = ({ onClick }: { onClick: () => void }) => (
   </button>
 );
 
-const FailureCard = ({
-  title,
-  note,
-  onRetry,
-}: {
-  title: string;
-  note: string;
-  onRetry: () => void;
-}) => (
-  <div className="v2-ts-failure" role="alert">
-    <AlertIcon />
-    <span className="v2-ts-failure-text">
-      <span>{title}</span>
-      <span>{note}</span>
-    </span>
-    <RetryButton onClick={onRetry} />
-  </div>
-);
-
-const SaveFailed = ({ editor, section }: { editor: TalkSettingsEditor; section: string }) =>
-  editor.failure && !editor.failure.offline && editor.failure.section === section ? (
+const SaveFailed = ({ editor, section }: { editor: TalkSettingsEditor; section: Section }) => {
+  const failure = editor.failures[section];
+  if (!failure || failure.offline) return null;
+  return (
     <>
       <div className="v2-ts-alert" role="alert">
         <AlertIcon />
         <span>保存できませんでした。前の設定のままです。</span>
       </div>
       <div>
-        <RetryButton onClick={editor.failure.retry} />
+        <RetryButton onClick={failure.retry} />
       </div>
     </>
-  ) : null;
+  );
+};
 
 const ProactiveRows = ({
   editor,
@@ -233,21 +261,18 @@ const ProactiveRows = ({
   settings: ProactiveSettings;
   nextAt: number | null;
 }) => {
-  const [sheet, setSheet] = useState<"count" | "idle" | null>(null);
-  // 保存に失敗した時は、後ろの知らせが見えるようにシートを閉じる。
-  const open = editor.failure ? null : sheet;
   const none = settings.dailyLimit === 0;
   return (
     <>
       <ValueRow
         label="1 日に話しかける回数"
         value={`${settings.dailyLimit} 通`}
-        onClick={() => setSheet("count")}
+        onClick={() => editor.openSheet("count")}
       />
       <ValueRow
         label="話してから待つ時間"
         value={idleLabel(settings.idleMinutes)}
-        onClick={() => setSheet("idle")}
+        onClick={() => editor.openSheet("idle")}
       />
       <div className="v2-ts-row">
         <span className="v2-ts-label">次の予定</span>
@@ -255,7 +280,7 @@ const ProactiveRows = ({
           {none || nextAt === null ? "ありません" : nextAtLabel(nextAt)}
         </span>
       </div>
-      {open === "count" && (
+      {editor.sheet === "count" && (
         <Stepper
           title="1 日に話しかける回数"
           label="回数"
@@ -264,7 +289,7 @@ const ProactiveRows = ({
             const dailyLimit = Math.min(24, Math.max(0, settings.dailyLimit + direction));
             if (dailyLimit !== settings.dailyLimit) editor.saveSettings({ dailyLimit });
           }}
-          onClose={() => setSheet(null)}
+          onClose={editor.closeSheet}
           note={
             <>
               変えると、すぐに効きます。
@@ -273,7 +298,7 @@ const ProactiveRows = ({
           }
         />
       )}
-      {open === "idle" && (
+      {editor.sheet === "idle" && (
         <Stepper
           title="話してから待つ時間"
           label="時間"
@@ -282,7 +307,7 @@ const ProactiveRows = ({
             const idleMinutes = stepIdle(settings.idleMinutes, direction);
             if (idleMinutes !== settings.idleMinutes) editor.saveSettings({ idleMinutes });
           }}
-          onClose={() => setSheet(null)}
+          onClose={editor.closeSheet}
           note="変えると、すぐに効きます。"
         />
       )}
@@ -404,17 +429,19 @@ const NotificationCard = ({ editor }: { editor: TalkSettingsEditor }) => {
     return (
       <div className="v2-ts-card v2-ts-text">
         <span>ここでは通知を使えません。</span>
-        <span className="v2-ts-sub">開いている間だけ届きます。</span>
+        <span>開いている間だけ届きます。</span>
       </div>
     );
   }
   if (editor.permission === "denied") {
     return (
-      <FailureCard
-        title="通知が止められています。"
-        note="スマホの設定で許可すると、届きます。"
-        onRetry={editor.retryPermission}
-      />
+      <div className="v2-ts-failure">
+        <NoticeCard
+          title="通知が止められています。"
+          note="スマホの設定で許可すると、届きます。"
+          onRetry={editor.retryPermission}
+        />
+      </div>
     );
   }
   if (editor.permission !== "granted") {
@@ -439,8 +466,13 @@ const NotificationCard = ({ editor }: { editor: TalkSettingsEditor }) => {
           editor.hideText && (
             <div className="v2-ts-text">
               <span className="v2-ts-sub">届く通知の見本</span>
-              <strong>燈</strong>
-              <span>新しいメッセージがあります</span>
+              <div className="v2-ts-sample">
+                <LampIcon />
+                <span className="v2-ts-sample-text">
+                  <strong>燈</strong>
+                  <span>新しいメッセージがあります</span>
+                </span>
+              </div>
             </div>
           )
         )}
@@ -465,6 +497,9 @@ const Images = ({
 }) => {
   const index = FREQUENCIES.findIndex((entry) => entry.value === preference.imageFrequency);
   const current = FREQUENCIES[index]?.label;
+  const fill: React.CSSProperties & { "--v2-ts-fill": string } = {
+    "--v2-ts-fill": `${(index / (FREQUENCIES.length - 1)) * 100}%`,
+  };
   return (
     <>
       <h2 className="v2-ts-section">画像</h2>
@@ -487,6 +522,7 @@ const Images = ({
               min={1}
               max={FREQUENCIES.length}
               value={index + 1}
+              style={fill}
               onChange={(event) => {
                 const next = FREQUENCIES[Number(event.currentTarget.value) - 1];
                 if (next) editor.savePreference({ imageFrequency: next.value });
@@ -516,24 +552,27 @@ const Body = ({
 }) => {
   if (editor.loadFailed) {
     return (
-      <div className="v2-ts-load-error" role="alert">
-        <p>設定を読み込めませんでした。</p>
-        <RetryButton onClick={editor.reload} />
+      <div className="v2-ts-failure">
+        <NoticeCard title="設定を読み込めませんでした。" onRetry={editor.reload} />
       </div>
     );
   }
   if (!editor.data) {
-    return <div className="v2-ts-skeleton" role="status" aria-label="読み込んでいます" />;
+    return <RowSkeleton rows={SKELETON_ROWS} />;
   }
   const { settings, nextAt, preference } = editor.data;
+  // オフラインの札は 1 枚にまとめ、「もう一度」で失敗した欄を全部送り直す。
+  const offline = Object.values(editor.failures).filter((failure) => failure?.offline);
   return (
     <>
-      {editor.failure?.offline && (
-        <FailureCard
-          title="オフラインです。"
-          note="前の設定のままです。"
-          onRetry={editor.failure.retry}
-        />
+      {offline.length > 0 && (
+        <div className="v2-ts-failure">
+          <NoticeCard
+            title="オフラインです。"
+            note="前の設定のままです。"
+            onRetry={() => offline.forEach((failure) => failure?.retry())}
+          />
+        </div>
       )}
       <div className="v2-ts-card">
         <Link to="/characters/$id/voice" params={{ id: characterId }} className="v2-ts-row">

@@ -16,7 +16,8 @@ import { getVoice, VOICE_TYPE_LABELS } from "../lib/voice";
 import { DEFAULT_PROACTIVE_SETTINGS } from "../server/proactive-notification-policy";
 
 export type Section = "proactive" | "image";
-export type SaveFailure = { section: Section; offline: boolean; retry: () => void };
+export type SaveFailure = { offline: boolean; retry: () => void };
+export type StepperSheet = "count" | "idle";
 export type Permission = "default" | "granted" | "denied" | "unsupported";
 
 const detectPermission = (): Permission =>
@@ -38,7 +39,9 @@ export const useTalkSettings = (characterId: string) => {
   const [loadKey, setLoadKey] = useState(0);
   const [voiceLabel, setVoiceLabel] = useState<string | null>(null);
   const [hideText, setHideText] = useState(true);
-  const [failure, setFailure] = useState<SaveFailure | null>(null);
+  // 失敗は欄ごとに持つ。片方の知らせが、もう片方の失敗で消えないようにする。
+  const [failures, setFailures] = useState<Partial<Record<Section, SaveFailure>>>({});
+  const [sheet, setSheet] = useState<StepperSheet | null>(null);
   // 通知の許可はブラウザだけが知る。サーバの描画と合わせるため、載ってから確かめる。
   const [permission, setPermission] = useState<Permission | null>(null);
   const [pushFailed, setPushFailed] = useState(false);
@@ -50,6 +53,8 @@ export const useTalkSettings = (characterId: string) => {
     image: Promise.resolve(),
   });
   const latest = useRef<Record<Section, number>>({ proactive: 0, image: 0 });
+  // 保存が返る前に話しかけを切った人には、通知の許可を聞かない。
+  const wantsProactive = useRef(false);
 
   const subscribe = useCallback(async () => {
     const result = await subscribeToPush().catch(() => "failed" as const);
@@ -98,7 +103,7 @@ export const useTalkSettings = (characterId: string) => {
   ) => {
     const seq = ++latest.current[section];
     const isLatest = () => latest.current[section] === seq;
-    setFailure((current) => (current?.section === section ? null : current));
+    setFailures((current) => ({ ...current, [section]: undefined }));
     setData((current) => current && apply(current, value));
     chains.current[section] = chains.current[section].then(async () => {
       const result = await write(value);
@@ -117,11 +122,15 @@ export const useTalkSettings = (characterId: string) => {
             : current && { ...current, settings: saved.settings, nextAt: saved.nextAt },
         );
       }
-      setFailure({
-        section,
-        offline: result === "offline",
-        retry: () => save(section, value, apply, write, after),
-      });
+      // 後ろの知らせが見えるようにシートを閉じる。開き直すのは本人に任せる。
+      if (section === "proactive") setSheet(null);
+      setFailures((current) => ({
+        ...current,
+        [section]: {
+          offline: result === "offline",
+          retry: () => save(section, value, apply, write, after),
+        },
+      }));
     });
   };
 
@@ -134,23 +143,32 @@ export const useTalkSettings = (characterId: string) => {
     setData((current) => current && { ...current, nextAt });
   };
 
+  // 通知の許可は、話しかけを入れた事が保存できてから聞く。
+  const writeProactive = async (next: ProactiveSettings) => {
+    const wasEnabled = confirmed.current?.settings?.enabled === true;
+    const result = await putProactive(characterId, next);
+    if (result === "saved" && !wasEnabled && next.enabled && wantsProactive.current) {
+      // 保存を待つ間に許可の状態が変わり得るので、ここで確かめ直す。
+      const current = detectPermission();
+      if (current === "default") setAsking(true);
+      else if (current === "granted") void subscribe();
+    }
+    return result;
+  };
+
   const saveSettings = (patch: Partial<ProactiveSettings>) => {
     const settings = {
       ...(data?.settings ?? { ...DEFAULT_PROACTIVE_SETTINGS, enabled: false }),
       ...patch,
     };
+    wantsProactive.current = settings.enabled;
     save(
       "proactive",
       settings,
       (base, next) => ({ ...base, settings: next }),
-      (next) => putProactive(characterId, next),
+      writeProactive,
       refreshNextAt,
     );
-    // はじめて入れた時だけ、通知の許可を聞く。
-    if (patch.enabled) {
-      if (permission === "default") setAsking(true);
-      else if (permission === "granted") void subscribe();
-    }
   };
 
   const savePreference = (patch: Partial<ImagePreference>) => {
@@ -172,7 +190,10 @@ export const useTalkSettings = (characterId: string) => {
     },
     voiceLabel,
     hideText,
-    failure,
+    failures,
+    sheet,
+    openSheet: setSheet,
+    closeSheet: () => setSheet(null),
     permission,
     pushFailed,
     asking,

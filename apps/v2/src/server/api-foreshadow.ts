@@ -10,6 +10,7 @@ import {
 import { z } from "zod";
 
 import { LOCAL_USER_ID } from "./identity";
+import { assertAdultOnly, MinorContentError, minorSaveMessage } from "./minor-guard";
 import { getPlatform } from "./platform";
 
 const json = (status: number, body: Record<string, unknown>): Response =>
@@ -29,6 +30,10 @@ const deleteBodySchema = z.object({
 });
 
 const errorResponse = (error: unknown): Response => {
+  // code は画面が知っている値にそろえる
+  if (error instanceof MinorContentError) {
+    return json(422, { code: "invalid", message: minorSaveMessage(error) });
+  }
   if (error instanceof ForeshadowError) {
     const status = { invalid: 422, not_found: 404, limit_reached: 409, conflict: 409 }[error.code];
     return json(status, { code: error.code });
@@ -56,6 +61,7 @@ export const handleForeshadowCreate = async (
   if (!parsed.success) return json(422, { code: "invalid" });
   const { env } = await getPlatform();
   try {
+    assertAdultOnly([parsed.data.hint, parsed.data.condition, parsed.data.reveal]);
     const foreshadow = await addForeshadow(createDb(env.DB), {
       scope: scope(storyId),
       input: parsed.data,
@@ -75,6 +81,7 @@ export const handleForeshadowUpdate = async (
   if (!parsed.success) return json(422, { code: "invalid" });
   const { env } = await getPlatform();
   try {
+    assertAdultOnly([parsed.data.hint, parsed.data.condition, parsed.data.reveal]);
     const foreshadow = await updateForeshadow(createDb(env.DB), {
       scope: scope(storyId),
       id: foreshadowId,

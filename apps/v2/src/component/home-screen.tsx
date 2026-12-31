@@ -1,8 +1,9 @@
 // ホーム（板 Main・HomeEmpty・HomeStates）。「いつもの子」（留めた子）か
 // 「さいきん話した子」が迎え、つづきから（会話＋グループ）を時系列で並べる。
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { characterInitial } from "../lib/character-name";
 import { conversationDisplayTitle } from "../lib/conversation-meta";
 
 import { InstallNotice } from "./app-banner";
@@ -45,6 +46,13 @@ export const formatHomeTime = (time: number) => {
   const d = new Date(time);
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
+
+// サーバ（UTC）で日時の文字を組むと端末の時刻帯と食い違い、React が画面を作り直す。
+// 文字は端末で画面が出てから入れる。
+export const LocalStamp = ({ text }: { text: () => string }) => (useHydrated() ? text() : null);
+
+// 「新しい会話」の行き先の id は描くたびに作るので、サーバと端末で違ってよい。
+// その 2 つのリンクは食い違いの知らせを止める。
 
 // セリフの吹き出しと行のプレビューは板どおり「」で包む。本文に既に括弧があればそのまま
 const quoteLine = (text: string) => (text.startsWith("「") ? text : `「${text}」`);
@@ -106,7 +114,7 @@ export const FaceTile = ({
       style={face ? undefined : { background: initialColor(character.id) }}
       aria-hidden="true"
     >
-      {face ? <img src={face} alt="" loading="lazy" /> : character.name.slice(0, 1)}
+      {face ? <img src={face} alt="" loading="lazy" /> : characterInitial(character.name)}
     </span>
   );
 };
@@ -167,12 +175,15 @@ const ChatContinuationRow = ({
             : conversationDisplayTitle(conversation.title, character.name, conversation.createdAt)}
         </span>
       </span>
-      <span className="v2-home-continuation-day">{formatHomeDay(conversation.updatedAt)}</span>
+      <span className="v2-home-continuation-day">
+        <LocalStamp text={() => formatHomeDay(conversation.updatedAt)} />
+      </span>
     </Link>
     <Link
       to="/chat/$id"
       params={{ id: character.id }}
       search={{ newChat: crypto.randomUUID() }}
+      suppressHydrationWarning
       className="v2-home-continuation-new"
       aria-label={`${character.name}と新しい会話を始める`}
     >
@@ -228,7 +239,9 @@ const GroupContinuationRow = ({
             : group.title}
         </span>
       </span>
-      <span className="v2-home-continuation-day">{formatHomeDay(group.updatedAt)}</span>
+      <span className="v2-home-continuation-day">
+        <LocalStamp text={() => formatHomeDay(group.updatedAt)} />
+      </span>
     </Link>
   </li>
 );
@@ -261,7 +274,7 @@ const HomeHeroSection = ({ hero }: { hero: HomeHeroData }) => {
           style={{ background: initialColor(character.id) }}
           aria-hidden="true"
         >
-          {character.name.slice(0, 1)}
+          {characterInitial(character.name)}
         </span>
       )}
       <div className="v2-home-hero-edge" aria-hidden="true" />
@@ -282,12 +295,15 @@ const HomeHeroSheetTop = ({ hero }: { hero: HomeHeroData }) => {
           <span className="v2-home-arrival-dot" aria-hidden="true" />
           <span className="v2-home-arrival-new">新着</span>
           <span>
-            {formatHomeDay(latest.updatedAt)} {formatHomeTime(latest.updatedAt)}
+            <LocalStamp
+              text={() => `${formatHomeDay(latest.updatedAt)} ${formatHomeTime(latest.updatedAt)}`}
+            />
           </span>
           <Link
             to="/chat/$id"
             params={{ id: character.id }}
             search={{ newChat: crypto.randomUUID() }}
+            suppressHydrationWarning
             className="v2-home-secondary"
             aria-label={`${character.name}と新しい会話を始める`}
           >

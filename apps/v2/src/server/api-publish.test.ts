@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
       greeting: string;
       tags?: string[];
       plays?: number;
+      system_prompt?: string;
     }
   >(),
   legacyOwners: new Set<string>(),
@@ -37,6 +38,18 @@ const officialRow = (id: unknown) => {
     greeting: c.greeting,
     tags: JSON.stringify(c.tags ?? []),
     avatar: c.avatar,
+  };
+};
+
+// 公開の前に中身を見る時の読み出し
+const characterFields = (id: unknown) => {
+  const c = state.characters.get(String(id));
+  if (!c) return null;
+  return {
+    name: c.name,
+    system_prompt: c.system_prompt ?? "",
+    greeting: c.greeting,
+    tags: JSON.stringify(c.tags ?? []),
   };
 };
 
@@ -71,6 +84,7 @@ vi.mock("./platform", () => ({
           bind: (...args: unknown[]) => ({
             first: async () => {
               if (sql.includes("AND is_official = 1")) return officialRow(args[0]);
+              if (sql.startsWith("SELECT name, system_prompt")) return characterFields(args[0]);
               if (sql.includes("FROM character WHERE id"))
                 return visibleCharacter(args[0], args[1]);
               if (sql.includes("FROM v2_character_publish")) {
@@ -283,6 +297,17 @@ describe("api-publish", () => {
 
   it("18 歳未満を思わせる紹介文では公開しない", async () => {
     expect((await handlePublishSet("mine", putBody({ summary: "17歳" }))).status).toBe(422);
+    expect(state.publishes.has("mine")).toBe(false);
+  });
+
+  it.each([
+    ["名前", { name: "17歳のミア" }],
+    ["指示文", { system_prompt: "17歳" }],
+    ["挨拶", { greeting: "17歳だよ" }],
+    ["タグ", { tags: ["17歳"] }],
+  ])("保存済みの%sが 18 歳未満を思わせるキャラは公開しない", async (_label, patch) => {
+    state.characters.set("mine", { ...state.characters.get("mine")!, ...patch });
+    expect((await handlePublishSet("mine", putBody({}))).status).toBe(422);
     expect(state.publishes.has("mine")).toBe(false);
   });
 

@@ -27,6 +27,8 @@
   --color-surface-to: #1d253b;
   --color-press-from: #262e49;
   --color-press-to: #212943;
+  /* 顔ぶれの札の上で、重なる顔を分ける縁（板 Groups） */
+  --color-lineup-ring: #1f273e;
   --color-own-from: #3c2428;
   --color-own-to: #352024;
   --color-plate: #0f1528;
@@ -178,6 +180,9 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
+  /* ボタンや 1 行の知らせの、図像と文字の間（板 TalkError） */
+  --space-icon-label: 6px;
+  --size-button-icon: 18px;
 
   /* 寸法。Sizes: 360x740 は上24・下16、430x932 は上59・下34 */
   --space-gutter: 20px;
@@ -220,6 +225,13 @@
   --width-story-skel-row-long: 152px;
   --width-story-skel-row-short: 72px;
   --width-story-skel-section: 120px;
+
+  /* クリップの画面（#328） */
+  --space-clip-empty-go: 28px;
+  --space-clip-check: 6px;
+  --space-clip-skel: 10px;
+  --edge-clip-ring: inset 0 0 0 2px var(--color-peach);
+  --edge-clip-track: inset 0 0 0 1px var(--color-well-border);
 
   /* 章の画面（#326） */
   --height-chapter-body: 474px;

@@ -106,7 +106,7 @@ const stubBackend = (state: BackendState) =>
 const openUserActions = async () => {
   await screen.findAllByText("二番目の発言");
   const row = document.querySelector('[data-message-id="m-user"]')?.closest(".v2-turn-row");
-  fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "発言の操作" }));
+  fireEvent.click(within(row as HTMLElement).getByRole("button", { name: /自分の発言の操作/ }));
 };
 
 const closeUserActions = () =>
@@ -135,7 +135,7 @@ const removeFirstImage = async () => {
   });
   fireEvent.click(
     within(screen.getByRole("dialog", { name: "メニュー" })).getByRole("button", {
-      name: "閉じる",
+      name: "メニューを閉じる",
     }),
   );
   await openUserActions();
