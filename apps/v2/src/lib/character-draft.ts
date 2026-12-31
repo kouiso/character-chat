@@ -3,6 +3,12 @@ import { z } from "zod";
 // 未完成・上限超過の入力も、保存エラー後に端末から復元できるようにする。
 const draftContentSchema = z.object({
   name: z.string(),
+  tagline: z.string().default(""),
+  openingScenes: z.array(z.string()).default([]),
+  lookHair: z.string().default(""),
+  lookEyes: z.string().default(""),
+  lookBody: z.string().default(""),
+  lookOutfit: z.string().default(""),
   bio: z.string(),
   personality: z.string(),
   speechStyle: z.string(),
@@ -27,7 +33,8 @@ const draftSchema = z.object({
   schemaVersion: z.literal(1),
   expectedRevision: z.number().int().nonnegative(),
   content: draftContentSchema,
-  tagsText: z.string(),
+  // 札にする前の下書きだけが持つ。今の形では書かない。
+  tagsText: z.string().optional(),
 });
 export type CharacterDraft = z.infer<typeof draftSchema>;
 
@@ -48,6 +55,12 @@ export const readCharacterDraft = (key: string): CharacterDraft | null => {
 // 新しい子の入力欄の初期値。おまかせの下書きもここへ重ねて、確認画面と同じ形で復元させる。
 export const EMPTY_CHARACTER_CONTENT: CharacterDraft["content"] = {
   name: "",
+  tagline: "",
+  openingScenes: [],
+  lookHair: "",
+  lookEyes: "",
+  lookBody: "",
+  lookOutfit: "",
   bio: "",
   personality: "",
   speechStyle: "",
@@ -83,7 +96,6 @@ export const writeGeneratedCharacterDraft = (
     schemaVersion: 1,
     expectedRevision: 0,
     content: { ...EMPTY_CHARACTER_CONTENT, ...generated },
-    tagsText: "",
   };
   localStorage.setItem(key, JSON.stringify(draft));
 };

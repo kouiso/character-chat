@@ -51,6 +51,19 @@ export type GroupTurnDeps = {
   now?: () => number;
 };
 
+// 消した子は話し手にも顔ぶれにも入れない。メンバーの行だけが残っていても同じ。
+export const listPresentMembers = async (
+  deps: Pick<GroupTurnDeps, "db" | "loadCharacter">,
+  groupId: string,
+): Promise<{ id: string; character: GroupCharacter }[]> => {
+  const present: { id: string; character: GroupCharacter }[] = [];
+  for (const { characterId } of await listGroupMembers(deps.db, groupId)) {
+    const character = await deps.loadCharacter(characterId);
+    if (character) present.push({ id: characterId, character });
+  }
+  return present;
+};
+
 // 声の調子のしるし（RIT-212）は先に札ごと剥がす。下の正規表現は札だけを消して中身を残すので、
 // tone を足すだけでは「whisper」が本文に残る。
 const stripTags = (raw: string): string =>
@@ -59,21 +72,6 @@ const stripTags = (raw: string): string =>
     .replace(/<\/?(?:response|action|dialogue|think)[^>]*>/g, "")
     .trim()
     .slice(0, 2000);
-
-// 表示名の解決は発言ラベルのためだけに使う（混ざらんよう speaker 名を明示）
-const resolveNames = async (
-  deps: GroupTurnDeps,
-  memberIds: string[],
-  speakerId: string,
-  speaker: GroupCharacter,
-): Promise<Map<string, string>> => {
-  const names = new Map<string, string>();
-  for (const id of memberIds) {
-    const c = id === speakerId ? speaker : await deps.loadCharacter(id);
-    names.set(id, c?.name ?? id);
-  }
-  return names;
-};
 
 // 利用者が選んでいない項目は行ごと出さない（指示を勝手に足さない）
 const settingLines = (setting: GroupSetting | null): string[] => [
@@ -85,7 +83,6 @@ const settingLines = (setting: GroupSetting | null): string[] => [
 
 const buildGroupPrompt = (
   speaker: GroupCharacter,
-  memberIds: string[],
   names: Map<string, string>,
   memories: string[],
   history: GroupMessage[],
@@ -97,14 +94,14 @@ const buildGroupPrompt = (
     .map((row) =>
       row.speakerCharacterId === null
         ? `ユーザー: ${row.content}`
-        : `${names.get(row.speakerCharacterId) ?? row.speakerCharacterId}: ${withoutInnerVoice(row.content)}`,
+        : `${names.get(row.speakerCharacterId) ?? "削除された子"}: ${withoutInnerVoice(row.content)}`,
     )
     .join("\n");
   return [
     speaker.systemPrompt,
     "",
     `【指示】あなたは${speaker.name}として、複数人の場で会話に参加しています。`,
-    `同じ場のメンバー: ${memberIds.map((id) => names.get(id) ?? id).join("、")}`,
+    `同じ場のメンバー: ${[...names.values()].join("、")}`,
     ...settingLines(setting),
     mood ? `雰囲気: ${mood}` : "",
     "自分の番が来たので一言から数文で発言してください。他のキャラの発言や口調を真似せず、自分の話し方を保ってください。",
@@ -150,14 +147,15 @@ export const measureVoiceMismatch = (speaker: GroupCharacter, text: string): num
 const generateReply = async (
   deps: GroupTurnDeps,
   input: GroupTurnInput,
-  memberIds: string[],
+  present: { id: string; character: GroupCharacter }[],
   speakerId: string,
   history: GroupMessage[],
   discardedAt?: number,
 ) => {
-  const speaker = await deps.loadCharacter(speakerId);
+  const speaker = present.find((member) => member.id === speakerId)?.character;
   if (!speaker) return null;
-  const names = await resolveNames(deps, memberIds, speakerId, speaker);
+  // 表示名は発言ラベルのためだけに使う（混ざらんよう speaker 名を明示）
+  const names = new Map(present.map((member) => [member.id, member.character.name]));
   const memories = await listGroupMemories(deps.db, {
     groupId: input.groupId,
     characterId: speakerId,
@@ -167,7 +165,6 @@ const generateReply = async (
   const setting = await readGroupSetting(deps.db, input.groupId);
   const prompt = buildGroupPrompt(
     speaker,
-    memberIds,
     names,
     memories,
     history,
@@ -198,12 +195,12 @@ export const runGroupTurn = async (
   messageId?: string;
   upstreamId?: string;
 } | null> => {
-  const members = await listGroupMembers(deps.db, input.groupId);
-  const memberIds = members.map((m) => m.characterId);
+  const present = await listPresentMembers(deps, input.groupId);
+  const memberIds = present.map((member) => member.id);
   const history = await listGroupHistory(deps.db, input.groupId);
   const speakerId = input.speakerCharacterId ?? pickNextSpeaker(memberIds, history);
-  if (!speakerId || !memberIds.includes(speakerId)) return null;
-  const reply = await generateReply(deps, input, memberIds, speakerId, history);
+  if (!speakerId) return null;
+  const reply = await generateReply(deps, input, present, speakerId, history);
   if (!reply) return null;
   const { speaker, text, voiceMismatch, responseId } = reply;
 
@@ -252,14 +249,12 @@ export const regenerateGroupReply = async (
   const history = await listGroupHistory(deps.db, input.groupId);
   const last = history.at(-1);
   if (!last?.speakerCharacterId) return null;
-  const members = await listGroupMembers(deps.db, input.groupId);
-  const memberIds = members.map((m) => m.characterId);
-  if (!memberIds.includes(last.speakerCharacterId)) return null;
+  const present = await listPresentMembers(deps, input.groupId);
   const stamp = await readGroupMessageStamp(deps.db, input.groupId, last.turn);
   const reply = await generateReply(
     deps,
     input,
-    memberIds,
+    present,
     last.speakerCharacterId,
     history.slice(0, -1),
     stamp?.createdAt,

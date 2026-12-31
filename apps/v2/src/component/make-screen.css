@@ -379,6 +379,11 @@ body:has(.v2-tabbar) .v2-make-body {
   background: var(--color-initial-4);
 }
 
+/* 全員削除の図像は、頭文字より控えめの色（板 Groups・History） */
+.v2-make-face.v2-gone-face {
+  color: var(--color-text-sub);
+}
+
 .v2-make-face img {
   position: absolute;
   inset: 0;

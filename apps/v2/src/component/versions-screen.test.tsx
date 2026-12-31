@@ -51,7 +51,7 @@ const renderWithRouter = async (node: React.ReactNode) => {
     }),
     createRoute({
       getParentRoute: (): AnyRootRoute => root,
-      path: "/characters/$id",
+      path: "/characters/$id/edit",
       component: () => <p>edit</p>,
     }),
     createRoute({

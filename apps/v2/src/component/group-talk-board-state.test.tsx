@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CHECK_TIMEOUT_MS } from "../hook/use-group-talk";
@@ -586,7 +586,16 @@ describe("グループの会話の操作", () => {
       }),
     );
     expect(screen.getByText("また来たよ。")).toBeInTheDocument();
-    expect(screen.getByText("みんな削除されたグループです。")).toBeInTheDocument();
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent(
+      "みんな削除されたグループです。これまでの会話は、このまま読めます。",
+    );
+    expect(notice).toHaveClass("v2-group-talk-closed");
+    expect(within(notice).getByRole("link", { name: "一覧へ" }).querySelector("svg")).not.toBeNull();
+    expect(screen.getByText("削除された子").querySelector(".v2-gone-face")).not.toBeNull();
+    press("メニュー");
+    expect(screen.getByText("みんな削除されました")).toBeInTheDocument();
+    press("メニューを閉じる");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     for (const name of ["送信", "成り行きで", "再生成", /自分の発言の操作/]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();

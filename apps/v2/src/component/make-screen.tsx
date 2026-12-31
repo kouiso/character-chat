@@ -3,7 +3,8 @@
 import { Link } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
-import { shortCharacterName } from "../lib/character-name";
+import { characterInitial } from "../lib/character-name";
+import { GoneFace } from "./gone-face";
 
 import "./make-screen.css";
 
@@ -128,11 +129,23 @@ export const Face = ({
   return (
     <span className={`v2-make-face tone-${initialTone(id)}`} aria-hidden="true">
       {/* 板の頭文字の札は下の名前の 1 文字目（橘 夜々は「夜」） */}
-      {shortCharacterName(name).slice(0, 1)}
+      {characterInitial(name)}
       {src && <img src={src} alt="" loading="lazy" onError={(e) => e.currentTarget.remove()} />}
     </span>
   );
 };
+
+// グループの顔。残っている最初の子を出し、全員削除なら人の図像にする。
+export const GroupFace = ({
+  lead,
+}: {
+  lead: { id: string; name: string; avatar: string | null | undefined } | undefined;
+}) =>
+  lead ? (
+    <Face id={lead.id} name={lead.name} avatar={lead.avatar} />
+  ) : (
+    <GoneFace className="v2-make-face" />
+  );
 
 // タブの根の画面は題 22px（KIT 2）。戻るのある画面は 16px のまま
 export const RootHeader = ({ title }: { title: string }) => (

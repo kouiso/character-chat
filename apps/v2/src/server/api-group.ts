@@ -35,6 +35,7 @@ import {
 import { readCharacter } from "./character-data.server";
 import { crossOriginError, crossSiteError } from "./cross-origin";
 import {
+  listPresentMembers,
   pickNextSpeaker,
   postUserToGroup,
   regenerateGroupReply,
@@ -179,11 +180,13 @@ type LoadedName = string | { name: string; avatar?: string | null } | null;
 export const loadGroupView = async (
   db: V2Db,
   groupId: string,
+  userId: string,
   loadName: (characterId: string) => Promise<LoadedName>,
 ): Promise<GroupView | null> => {
   const record = await readGroup(db, groupId);
-  if (!record) return null;
+  if (record?.userId !== userId) return null;
   const members: GroupViewMember[] = [];
+  // 削除した子は顔ぶれから外す（WORDING 10'）。内部の id を名前として画面に出さない。
   for (const { characterId } of await listGroupMembers(db, groupId)) {
     const loaded = await loadName(characterId);
     const character = typeof loaded === "string" ? { name: loaded, avatar: null } : loaded;
@@ -260,9 +263,9 @@ const speakerAt = async (
   failed: readonly string[],
 ): Promise<string | null | undefined> => {
   if (named) return named[index];
-  const members = await listGroupMembers(deps.db, groupId);
+  const present = await listPresentMembers(deps, groupId);
   return pickNextSpeaker(
-    members.map((m) => m.characterId).filter((id) => !failed.includes(id)),
+    present.map((member) => member.id).filter((id) => !failed.includes(id)),
     await listGroupHistory(deps.db, groupId),
   );
 };
@@ -398,8 +401,10 @@ const postMessage = async (
   // 保存より前に、断る理由と失敗しうる準備を済ませる。応答が始まれば発言は保存されている
   const rejected = rejectMinorInput([content], minorSaveMessage);
   if (rejected) return rejected;
-  if ((await listGroupMembers(db, groupId)).length === 0) {
-    return Response.json({ message: "話せる子がいません。" }, { status: 409 });
+  // 居る子が 1 人も居ない場は読み返すだけ。発言を残すと返事の来ない行が増えるので、先に数える
+  const present = await listPresentMembers({ db, loadCharacter: loadGroupCharacter }, groupId);
+  if (present.length === 0) {
+    return Response.json({ message: "みんな削除されたグループです。" }, { status: 409 });
   }
   const { env } = await getPlatform();
   const deps = {
@@ -417,7 +422,9 @@ const postMessage = async (
   }
   return eventResponse(request, async function* (signal) {
     if (userTurn !== null) yield { type: "user", turn: userTurn };
-    yield* replyEvents(deps, groupId, parsed.data, replyCount, signal);
+    // 居る子が 1 人の時に数だけ回すと、同じ子が続けて話すので 1 回にする
+    const count = present.length === 1 ? 1 : replyCount;
+    yield* replyEvents(deps, groupId, parsed.data, count, signal);
   });
 };
 
@@ -428,7 +435,7 @@ export const handleGroupMessages = async (request: Request, groupId: string): Pr
   if (!group) return notFound();
 
   if (request.method === "GET") {
-    return Response.json(await loadGroupView(db, groupId, loadGroupMemberName));
+    return Response.json(await loadGroupView(db, groupId, LOCAL_USER_ID, loadGroupMemberName));
   }
   const requestError = crossOriginError(request) ?? crossSiteError(request);
   if (requestError) return requestError;

@@ -60,6 +60,12 @@ describe("キャラの入力項目の一覧", () => {
         "memoryInstruction",
         "memoryKinds",
         "tags",
+        "tagline",
+        "openingScenes",
+        "lookHair",
+        "lookEyes",
+        "lookBody",
+        "lookOutfit",
         "voiceRef",
         "avatarRef",
         "visibility",
@@ -169,6 +175,15 @@ describe("キャラごとの呼び方（userCallName）", () => {
     const before = { ...withEmpty } as Record<string, unknown>;
     delete before.userCallName;
     delete before.userRelationship;
+    for (const key of [
+      "tagline",
+      "openingScenes",
+      "lookHair",
+      "lookEyes",
+      "lookBody",
+      "lookOutfit",
+    ])
+      delete before[key];
     const legacyJson = JSON.stringify(before, Object.keys(before).sort());
     expect(canonicalContentJson(withEmpty)).toBe(legacyJson);
     expect(canonicalContentJson({ ...withEmpty, userCallName: "先輩" })).toContain("userCallName");
@@ -216,6 +231,15 @@ describe("キャラごとの関係性（userRelationship）", () => {
     const before = { ...withEmpty } as Record<string, unknown>;
     delete before.userCallName;
     delete before.userRelationship;
+    for (const key of [
+      "tagline",
+      "openingScenes",
+      "lookHair",
+      "lookEyes",
+      "lookBody",
+      "lookOutfit",
+    ])
+      delete before[key];
     const legacyJson = JSON.stringify(before, Object.keys(before).sort());
     expect(canonicalContentJson(withEmpty)).toBe(legacyJson);
     expect(canonicalContentJson({ ...withEmpty, userRelationship: "幼なじみ" })).toContain(

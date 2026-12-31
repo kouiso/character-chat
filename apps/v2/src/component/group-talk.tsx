@@ -103,6 +103,7 @@ const Reply = ({
         name={name}
         content={message.content}
         showInner={showInner}
+        gone={!present}
         onListen={present ? () => speak(groupId, message) : undefined}
       >
         {children}

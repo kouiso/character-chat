@@ -1,4 +1,5 @@
 // グループの会話の「＋」とシート（メニュー・返事の数・場面・雰囲気・発言の操作）。
+import { EVERYONE_DELETED } from "../lib/group-face";
 import { TalkIcon } from "./talk-icon";
 import { Sheet } from "./make-screen";
 
@@ -130,7 +131,7 @@ export const GroupMenuSheet = ({
       <div className="v2-group-talk-row">
         <span>顔ぶれ</span>
         <span className="v2-group-talk-value">
-          {names.length > 0 ? `あなたと ${names.length} 人　${names.join("・")}` : "いません"}
+          {names.length > 0 ? `あなたと ${names.length} 人　${names.join("・")}` : EVERYONE_DELETED}
         </span>
       </div>
     </div>

@@ -1,6 +1,6 @@
 // パーティモード画面用の server fn（RIT-216）。API と同じクエリを loader から直接呼ぶ。
 import { createServerFn } from "@tanstack/react-start";
-import { createDb, listGroupContinuations, listGroups, readGroup, type GroupRow } from "@v2/db";
+import { createDb, listGroupContinuations, listGroups, type GroupRow } from "@v2/db";
 import { z } from "zod";
 
 import { loadGroupMemberName, loadGroupView, type GroupView } from "./api-group";
@@ -24,7 +24,5 @@ export const getGroupView = createServerFn({ method: "GET" })
   .inputValidator(z.string().min(1))
   .handler(async ({ data: groupId }): Promise<GroupView | null> => {
     const { env } = await getPlatform();
-    const db = createDb(env.DB);
-    if ((await readGroup(db, groupId))?.userId !== LOCAL_USER_ID) return null;
-    return loadGroupView(db, groupId, loadGroupMemberName);
+    return loadGroupView(createDb(env.DB), groupId, LOCAL_USER_ID, loadGroupMemberName);
   });

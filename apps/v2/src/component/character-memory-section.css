@@ -3,34 +3,24 @@
    .v2-character-form button/textarea/label（汎用の平たい見た目）より詳細度を上げるため。 */
 
 .v2-memory-section {
-  margin: 20px 0;
+  margin: 0;
 }
 
+/* 板では他の節と同じ平たい行 */
 .v2-memory-section .v2-memory-section-toggle {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   width: 100%;
-  min-height: 52px;
+  min-height: var(--height-row);
   margin: 0;
-  padding: 6px 16px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-card);
-  background: var(--gradient-surface);
-  box-shadow: var(--shadow-surface);
+  background: transparent;
   color: var(--color-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-/* ひらいた時の頭は札を外し、文と同じ地へ置く（板の開いた節の形） */
-.v2-memory-section .v2-memory-section-toggle[aria-expanded="true"] {
-  min-height: 64px;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
 .v2-memory-section .v2-memory-section-heading {

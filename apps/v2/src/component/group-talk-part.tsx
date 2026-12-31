@@ -388,12 +388,17 @@ export const EmptyTalk = ({ members }: { members: GroupViewMember[] }) => (
 );
 
 export const Closed = () => (
-  <div role="status" className="v2-group-talk-closed">
-    <p>みんな削除されたグループです。</p>
-    <p>これまでの会話は、このまま読めます。</p>
-    <Link to="/groups" className="v2-group-talk-chip">
-      一覧へ
-    </Link>
+  <div className="v2-group-talk-closed-area">
+    <div role="status" className="v2-group-talk-closed">
+      <p>
+        <span>みんな削除されたグループです。</span>
+        <span className="v2-group-talk-closed-note">これまでの会話は、このまま読めます。</span>
+      </p>
+      <Link to="/groups" className="v2-group-talk-chip">
+        一覧へ
+        <TalkIcon name="arrow" />
+      </Link>
+    </div>
   </div>
 );
 
