@@ -10,6 +10,16 @@
   gap: 24px;
 }
 
+/* まとまりの間は板の状態ごとに違う。できあがりは 12、つくっている間・止めた時は上の 16 のまま */
+.v2-clip-body.done {
+  gap: var(--space-3);
+}
+
+/* 空の時は本文の上が 56（板 Clips）。共有の .v2-make-empty が持つ 24 との差をここで足す */
+.v2-clip-body.empty {
+  padding-top: var(--space-8);
+}
+
 .v2-clip-lead {
   margin: 0;
   color: var(--color-text-sub);
@@ -318,8 +328,14 @@
 }
 
 .v2-clip-close {
+  padding: 0 var(--space-1) 0 var(--space-3);
   font-weight: 500;
   letter-spacing: var(--text-tracking);
+}
+
+/* 「一覧へ」の面のボタンは左右とも 20（板 ClipCreate）。共有の面のボタンは左が 16 */
+.v2-clip-body .v2-clip-to-list {
+  padding: 0 var(--space-5);
 }
 
 .v2-clip-stopped {
@@ -392,6 +408,11 @@
 /* 一覧（板 Clips）。1 本ずつ大きく、間は 24 */
 .v2-clip-body.list {
   gap: 24px;
+}
+
+/* 最初の 1 本をつくっている間だけは 16（板 Clips） */
+.v2-clip-body.list.first {
+  gap: var(--space-4);
 }
 
 .v2-clip-feed {
