@@ -65,6 +65,7 @@ export {
 export { TurnState, type JudgedChunk, type TurnStateUpdate, type TurnStateValue } from "./state";
 export {
   buildConversationContext,
+  clipContent,
   ContextBudgetConfigError,
   contextBudgetFromEnv,
   DEFAULT_CONTEXT_BUDGET,

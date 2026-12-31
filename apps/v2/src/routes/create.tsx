@@ -17,6 +17,7 @@ import {
   SkeletonRows,
 } from "../component/make-screen";
 import { characterDraftKey, readCharacterDraft } from "../lib/character-draft";
+import { titleInitial } from "../lib/character-name";
 import { dayLabel } from "../lib/day-label";
 import { readCharacterEditorIdentity } from "../server/character-editor-identity";
 import { listCharacters } from "../server/characters";
@@ -248,6 +249,7 @@ const MadeThings = ({ characters, stories, clips, groups }: MadeLists) => {
                       id={lead?.id ?? group.id}
                       name={lead?.name ?? group.title}
                       avatar={lead?.avatar}
+                      initial={lead ? undefined : titleInitial(group.title)}
                     />
                     <span className="v2-make-row-text">
                       <span className="v2-make-row-name">{group.title}</span>

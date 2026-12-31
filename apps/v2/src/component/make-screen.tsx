@@ -3,6 +3,7 @@
 import { Link } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { characterInitial } from "../lib/character-name";
 
 import "./make-screen.css";
 
@@ -118,15 +119,17 @@ export const Face = ({
   id,
   name,
   avatar,
+  initial = characterInitial(name),
 }: {
   id: string;
   name: string;
   avatar: string | null | undefined;
+  initial?: string;
 }) => {
   const src = avatarUrl(id, avatar);
   return (
     <span className={`v2-make-face tone-${initialTone(id)}`} aria-hidden="true">
-      {name.slice(0, 1)}
+      {initial}
       {src && <img src={src} alt="" loading="lazy" onError={(e) => e.currentTarget.remove()} />}
     </span>
   );
