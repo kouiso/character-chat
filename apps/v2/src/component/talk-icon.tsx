@@ -35,6 +35,7 @@ const paths = {
       <path d="M8 10 12 3c3 0 2 5 2 6h5c3 0 1 7-1 11H8ZM3 10h5v10H3Z" />
     </>
   ),
+  edit: <path d="M4 20l1-4L16 5l3 3L8 19l-4 1zM14 7l3 3" />,
   down: <path d="m6 9 6 6 6-6" />,
   speaker: (
     <>
@@ -46,6 +47,14 @@ const paths = {
     <>
       <path d="M20 11a8 8 0 1 0-2.3 6.3" />
       <path d="M20 5v6h-6" />
+    </>
+  ),
+  // 失敗の「!」の印（KIT の字数の超過・板 TalkError）。
+  alert: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5v5.5" />
+      <path d="M12 16v.5" />
     </>
   ),
 } satisfies Record<string, ReactNode>;

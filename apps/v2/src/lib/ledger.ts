@@ -15,6 +15,15 @@ export const ledgerSchema = z.object({
 
 export type LedgerData = z.infer<typeof ledgerSchema>;
 
+// 画面は「会話が無い」と「読み書きの失敗」を別の札で出すので、種類を持たせて投げる。
+export class LedgerError extends Error {
+  readonly kind: "missing" | "failed";
+  constructor(message: string, kind: "missing" | "failed") {
+    super(message);
+    this.kind = kind;
+  }
+}
+
 const getSchema = z.object({ ledger: ledgerSchema.nullable() });
 
 export const loadLedger = async (
@@ -26,8 +35,8 @@ export const loadLedger = async (
   const response = await fetch(`/api/chat/${encodeURIComponent(characterId)}/ledger?${query}`, {
     signal,
   });
-  if (response.status === 404) throw new Error("会話が見つかりません。");
-  if (!response.ok) throw new Error("台帳を読み込めませんでした。");
+  if (response.status === 404) throw new LedgerError("会話が見つかりません。", "missing");
+  if (!response.ok) throw new LedgerError("台帳を読み込めませんでした。", "failed");
   return getSchema.parse(await response.json()).ledger;
 };
 
@@ -42,9 +51,9 @@ export const saveLedger = async (
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ conversationId, ledger }),
   });
-  if (response.status === 404) throw new Error("会話が見つかりません。");
+  if (response.status === 404) throw new LedgerError("会話が見つかりません。", "missing");
   if (response.status === 409) return null;
-  if (!response.ok) throw new Error("台帳を保存できませんでした。");
+  if (!response.ok) throw new LedgerError("台帳を保存できませんでした。", "failed");
   const body = z.object({ turn: z.number() }).parse(await response.json());
   return body.turn;
 };
@@ -61,9 +70,9 @@ export const saveLedgerPhase = async (
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ conversationId, phase }),
   });
-  if (response.status === 404) throw new Error("会話が見つかりません。");
+  if (response.status === 404) throw new LedgerError("会話が見つかりません。", "missing");
   if (response.status === 409) return null;
-  if (!response.ok) throw new Error("台帳を保存できませんでした。");
+  if (!response.ok) throw new LedgerError("台帳を保存できませんでした。", "failed");
   const body = z.object({ turn: z.number() }).parse(await response.json());
   return body.turn;
 };

@@ -2,6 +2,7 @@ import {
   listGroupHistory,
   listGroupMembers,
   listGroupMemories,
+  readGroupSetting,
   rememberGroupEvent,
   saveGroupMessage,
 } from "@v2/db";
@@ -11,7 +12,7 @@ import { MINOR_PROMPT_LINE } from "./minor-guard";
 import { resolveProvider } from "./openrouter-lookup";
 
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
-import type { GroupMessage } from "@v2/db";
+import type { GroupMessage, GroupSetting } from "@v2/db";
 import type { V2Db } from "@v2/db";
 
 const HISTORY_TAIL = 12;
@@ -69,12 +70,21 @@ const resolveNames = async (
   return names;
 };
 
+// 利用者が選んでいない項目は行ごと出さない（指示を勝手に足さない）
+const settingLines = (setting: GroupSetting | null): string[] => [
+  setting?.scene ? `場面: ${setting.scene}` : "",
+  setting?.userRole ? `ユーザーの立場: ${setting.userRole}` : "",
+  setting?.lead === "user" ? "この場の主導: ユーザー" : "",
+  setting?.lead === "member" ? "この場の主導: キャラクター" : "",
+];
+
 const buildGroupPrompt = (
   speaker: GroupCharacter,
   memberIds: string[],
   names: Map<string, string>,
   memories: string[],
   history: GroupMessage[],
+  setting: GroupSetting | null,
 ): string => {
   const historyText = history
     .slice(-HISTORY_TAIL)
@@ -89,6 +99,7 @@ const buildGroupPrompt = (
     "",
     `【指示】あなたは${speaker.name}として、複数人の場で会話に参加しています。`,
     `同じ場のメンバー: ${memberIds.map((id) => names.get(id) ?? id).join("、")}`,
+    ...settingLines(setting),
     "自分の番が来たので一言から数文で発言してください。他のキャラの発言や口調を真似せず、自分の話し方を保ってください。",
     memories.length ? `この場で覚えていること:\n${memories.map((m) => `- ${m}`).join("\n")}` : "",
     historyText ? `場の流れ:\n${historyText}` : "",
@@ -138,7 +149,8 @@ export const runGroupTurn = async (
     characterId: speakerId,
     limit: MEMORY_LIMIT,
   });
-  const prompt = buildGroupPrompt(speaker, memberIds, names, memories, history);
+  const setting = await readGroupSetting(deps.db, input.groupId);
+  const prompt = buildGroupPrompt(speaker, memberIds, names, memories, history, setting);
 
   const response = await deps.model.invoke([{ role: "user", content: prompt }]);
   const text = stripTags(typeof response.content === "string" ? response.content : "");

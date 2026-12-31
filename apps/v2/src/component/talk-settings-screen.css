@@ -1,0 +1,490 @@
+/* この子との設定（#319・板 TalkSettings）。色・寸法は design-token.css の値だけを使う。 */
+.v2-ts-page {
+  min-height: 100dvh;
+  background: var(--gradient-ground);
+  color: var(--color-text);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+  padding-bottom: var(--safe-bottom);
+}
+
+.v2-ts-header {
+  height: var(--height-header);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--safe-top) var(--space-gutter) 0 var(--space-2);
+}
+
+.v2-ts-back {
+  flex: none;
+  width: var(--height-touch);
+  height: var(--height-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.v2-ts-title {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+  white-space: nowrap;
+}
+
+/* 名前が長い時は名前だけ「…」で切り、後ろの語は残す。 */
+.v2-ts-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-ts-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-gutter) var(--space-6);
+}
+
+/* 先頭の札は見出しのすぐ下に置く。 */
+.v2-ts-body > :first-child {
+  margin-top: 0;
+}
+
+.v2-ts-card {
+  flex: none;
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  overflow: hidden;
+  margin-top: var(--space-4);
+}
+
+.v2-ts-row {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--height-setting-row);
+  margin: 0;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+button.v2-ts-row,
+a.v2-ts-row,
+.v2-ts-time {
+  cursor: pointer;
+}
+
+.v2-ts-row + .v2-ts-row {
+  box-shadow: var(--edge-top);
+}
+
+.v2-ts-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.v2-ts-label > span:not(.v2-ts-name) {
+  flex: none;
+}
+
+.v2-ts-value {
+  color: var(--color-text-sub);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  white-space: nowrap;
+}
+
+/* 次へ進む行は、右の矢印を小さく薄くして端へ寄せる。 */
+a.v2-ts-row,
+button.v2-ts-row:not([role="switch"]),
+.v2-ts-time {
+  padding-right: var(--space-3);
+}
+
+.v2-ts-row > svg,
+.v2-ts-section-link svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-sub);
+}
+
+.v2-ts-time input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.v2-ts-time:focus-within,
+.v2-ts-page button:focus-visible,
+.v2-ts-page a:focus-visible {
+  outline: 2px solid var(--color-peach);
+  outline-offset: -2px;
+}
+
+.v2-ts-track {
+  flex: none;
+  box-sizing: border-box;
+  width: 52px;
+  height: 32px;
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-well);
+  box-shadow: inset 0 0 0 1px var(--color-well-border);
+  display: flex;
+}
+
+.v2-ts-knob {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text-sub);
+}
+
+[aria-checked="true"] > .v2-ts-track {
+  background: var(--gradient-peach);
+  box-shadow: none;
+  justify-content: flex-end;
+}
+
+[aria-checked="true"] > .v2-ts-track .v2-ts-knob {
+  background: var(--color-on-peach);
+}
+
+.v2-ts-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-1) 0;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-ts-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.v2-ts-section {
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-1);
+  min-height: var(--height-touch);
+  display: flex;
+  align-items: center;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-ts-section + .v2-ts-card {
+  margin-top: 0;
+}
+
+.v2-ts-section-head + .v2-ts-card {
+  margin-top: 0;
+}
+
+.v2-ts-section-link {
+  margin-top: var(--space-2);
+  min-height: var(--height-touch);
+  display: flex;
+  align-items: center;
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  gap: 2px;
+  text-decoration: none;
+}
+
+.v2-ts-text {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.v2-ts-row + .v2-ts-text {
+  box-shadow: var(--edge-top);
+}
+
+.v2-ts-sub {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-ts-slider {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  box-shadow: var(--edge-top);
+}
+
+.v2-ts-slider-head,
+.v2-ts-slider-ends {
+  display: flex;
+  justify-content: space-between;
+}
+
+.v2-ts-slider-head {
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+}
+
+.v2-ts-slider-ends {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+/* 溝 4px と 24px のつまみ（声の画面と同じ形）。押せる高さは 44px を保つ。 */
+.v2-ts-slider input {
+  appearance: none;
+  width: 100%;
+  height: var(--height-touch);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.v2-ts-slider input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    90deg,
+    var(--color-peach) var(--v2-ts-fill, 50%),
+    var(--color-well) var(--v2-ts-fill, 50%)
+  );
+  box-shadow: inset 0 0 0 1px var(--color-well-border);
+}
+
+.v2-ts-slider input::-moz-range-track {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-well);
+  box-shadow: inset 0 0 0 1px var(--color-well-border);
+}
+
+.v2-ts-slider input::-moz-range-progress {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-peach);
+}
+
+.v2-ts-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+  box-shadow: var(--shadow-press);
+}
+
+.v2-ts-slider input::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+  box-shadow: var(--shadow-press);
+}
+
+.v2-ts-alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1) 0;
+  color: var(--color-danger);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-ts-alert svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.v2-ts-failure {
+  margin-top: var(--space-4);
+}
+
+.v2-ts-section-head + .v2-ts-failure {
+  margin-top: 0;
+}
+
+.v2-ts-retry {
+  margin-top: var(--space-2);
+  min-height: var(--height-touch);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-row-size);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.v2-ts-retry svg {
+  width: 18px;
+  height: 18px;
+}
+
+.v2-ts-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-1);
+}
+
+.v2-ts-stepper-label {
+  font-size: var(--text-row-size);
+  font-weight: 700;
+}
+
+.v2-ts-stepper-box {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+}
+
+.v2-ts-stepper-box button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--height-touch);
+  height: var(--height-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.v2-ts-stepper-box span {
+  min-width: 56px;
+  text-align: center;
+  font-size: var(--text-row-size);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.v2-ts-ask h2 {
+  margin-bottom: var(--space-1);
+}
+
+.v2-ts-ask p {
+  margin: 0;
+  color: var(--color-text-sub);
+}
+
+/* 共通のシートの行ボタンの見た目より強く指定する。 */
+.v2-ts-ask-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-5);
+}
+
+.v2-ts-ask-actions > .v2-ts-later,
+.v2-ts-ask-actions > .v2-ts-allow {
+  justify-content: center;
+  height: var(--height-fill-button);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.v2-ts-ask-actions > .v2-ts-later {
+  flex: none;
+  padding: 0 var(--space-5) 0 var(--space-1);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+}
+
+.v2-ts-ask-actions > .v2-ts-allow {
+  flex: 1;
+  background: var(--gradient-peach);
+  box-shadow: var(--shadow-peach);
+  color: var(--color-on-peach);
+  font-size: var(--text-title-size);
+}
+
+.v2-ts-page .v2-talk-sheet-content {
+  padding-inline: var(--space-gutter);
+}
+
+.v2-ts-sample {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.v2-ts-sample svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--color-peach);
+}
+
+.v2-ts-sample-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-ts-sample-text strong {
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+/* シートの中は見出しと左右をそろえる。 */
+.v2-talk-sheet .v2-ts-stepper,
+.v2-talk-sheet .v2-ts-note {
+  padding-inline: 0;
+}

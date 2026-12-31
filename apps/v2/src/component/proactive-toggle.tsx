@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { subscribeToPush, unsubscribeFromPush, type PushSubscribeResult } from "../lib/push";
+import { subscribeToPush, type PushSubscribeResult } from "../lib/push";
 
 // キャラからの話しかけの入切。保存先は /api/proactive/characters/:id/settings（DO が正本）。
 const endpoint = (characterId: string) =>
@@ -55,12 +55,11 @@ export const ProactiveToggle = ({ characterId }: { characterId: string }) => {
       return;
     }
     // 話しかけの着信は Web Push。入にした時だけ購読を試し、結果の理由を欄内に出す。
+    // 切った時に購読は解かない。端末の購読は全員で 1 つなので、解くと他の子の通知まで止まる。
     if (next) {
       const result = await subscribeToPush();
       const note = PUSH_NOTE[result];
       if (note) setPushNote(note);
-    } else {
-      await unsubscribeFromPush();
     }
   };
 

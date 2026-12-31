@@ -111,8 +111,12 @@ const visibleItems = (
 const FailedLine = ({ failureText, onRetry }: { failureText: string; onRetry: () => void }) => (
   // 板 TalkError「返事の候補を出せなかった時」。失敗は流れの中の静かな 1 行。
   <div className="v2-suggestions v2-suggestions-failed">
-    <span>{failureText}</span>
+    <span className="v2-suggestions-failed-mark">
+      <TalkIcon name="alert" />
+    </span>
+    <span className="v2-suggestions-failed-text">{failureText}</span>
     <button type="button" onClick={onRetry}>
+      <TalkIcon name="retry" />
       もう一度
     </button>
   </div>
