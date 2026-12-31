@@ -148,6 +148,23 @@ describe("グループの顔", () => {
     expect(getComputedStyle(circle).color).toBe("var(--color-text-sub)");
   });
 
+  it("一覧の図像の丸は、縁の 2px だけを付ける", async () => {
+    const style = document.createElement("style");
+    // jsdom は詳細度を比べず読んだ順で決めるので、一覧の css を最後に置く。順に左右されん事は実画面で見る
+    style.textContent = ["make-screen.css", "gone-face.css", "group-screen.css"]
+      .map((file) => readFileSync(path.join(import.meta.dirname, file), "utf8"))
+      .join("\n");
+    document.head.appendChild(style);
+    onTestFinished(() => {
+      style.remove();
+    });
+    const [target] = screens;
+    mount(target.path, target.component as RouteComponent)(target.data);
+    const link = await screen.findByRole("link", { name: target.goneLabel });
+    const circle = link.querySelector(target.face) as Element;
+    expect(getComputedStyle(circle).boxShadow).toBe("0 0 0 2px var(--color-ground-mid)");
+  });
+
   it("履歴", async () => {
     mount("/history", () => (
       <HistoryRow

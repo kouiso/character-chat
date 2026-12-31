@@ -40,6 +40,12 @@
     0 0 0 2px var(--color-ground-mid);
 }
 
+/* 人の図像の丸は縁の 2px だけで、上の縁の光は付けない（板 Groups）。
+   gone-face.css との読み込み順に左右されんように、class を 3 つ重ねる */
+.v2-group-faces .v2-make-face.v2-gone-face {
+  box-shadow: 0 0 0 2px var(--color-ground-mid);
+}
+
 .v2-group-lineup-face .v2-make-face {
   box-shadow:
     var(--edge-top-press),
