@@ -72,6 +72,7 @@ export const BranchControls = ({
         </span>
       )}
       <button type="button" onClick={onRegenerate} disabled={busy}>
+        <TalkIcon name="retry" />
         再生成
       </button>
     </div>

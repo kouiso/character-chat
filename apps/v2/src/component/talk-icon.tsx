@@ -42,6 +42,7 @@ const paths = {
       <path d="M11 4 5 9H2v6h3l6 5ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" />
     </>
   ),
+  check: <path d="m5 12.5 4.5 4.5L19 7" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
   retry: (
     <>

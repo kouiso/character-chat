@@ -765,7 +765,30 @@
 }
 
 .v2-talk-feedback button[aria-pressed="true"] {
+  box-shadow: var(--edge-selected);
   color: var(--color-peach);
+}
+
+.v2-talk-feedback button svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 印が付いた行の確かめの印は、板どおり右の端に置く。 */
+.v2-message-sheet .v2-talk-action-list button > svg {
+  margin-left: auto;
+  color: var(--color-peach);
+}
+
+.v2-chat .v2-branch-controls > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.v2-chat .v2-branch-controls > button svg {
+  width: 18px;
+  height: 18px;
 }
 
 .v2-chat .v2-branch-controls {

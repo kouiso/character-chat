@@ -1978,6 +1978,32 @@ describe("createD1TurnStore", () => {
     expect(afterFailure.ledger).toEqual(ledgerAt(1));
   });
 
+  // 途中の発言を書き直すと、後ろにターンが残ったまま作り直す。先の話は文脈へ入れない。
+  it("途中のターンの作り直し用の読込は、後ろのターンを含まない", async () => {
+    const conversationId = newConversationId();
+    for (const turn of [1, 2, 3]) {
+      await store.saveTurn({
+        conversationId,
+        turn,
+        userText: `user ${turn}`,
+        events: chunkEvents(turn),
+        ledger: ledgerAt(turn),
+      });
+    }
+    for (const historyMessageLimit of [undefined, 20]) {
+      const retry = createD1TurnStore(local.db, {
+        ...storeOpts(),
+        beforeTurn: 2,
+        branch: true,
+        historyMessageLimit,
+      });
+      const loaded = await retry.load(conversationId);
+      expect(loaded.turn).toBe(2);
+      expect(loaded.history.map((message) => message.turn)).toEqual([1, 1]);
+      expect(loaded.ledger).toEqual(ledgerAt(1));
+    }
+  });
+
   it("再生成用の読込も beforeTurn の中で同じ窓だけを返す", async () => {
     const conversationId = newConversationId();
     for (const turn of [1, 2, 3, 4]) {

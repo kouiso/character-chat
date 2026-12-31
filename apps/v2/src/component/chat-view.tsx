@@ -942,7 +942,7 @@ const ListenButton = ({ onListen, onStop }: { onListen?: () => void; onStop?: ()
       aria-pressed="true"
       onClick={onStop}
     >
-      <TalkIcon name="speaker" />
+      <TalkIcon name="stop" />
     </button>
   ) : onListen ? (
     <button

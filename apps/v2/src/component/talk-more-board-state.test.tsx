@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 afterEach(reset);
 
-// 画像の全画面表示は別の作業（#315 の画像）の持ち物で、まだ画面に無い。
+// 画像の全画面表示は Task 22 の持ち物で、まだ画面に無い。
 const IMAGE_VIEWER = ["霜月 鈴の画像を全画面で見る"];
 
 const OWN = "ただいま。少しだけ、話を聞いて。";
@@ -132,9 +132,10 @@ const server = ({ earlier, replies = 3, rewoundFrom, routes = [] }: Options) => 
       return Response.json({ messageId: "u1b" });
     }
     if (body.action === "regenerate") {
-      state.siblings.push({ id: "new", content: FORKED_REPLY });
+      // 実物と同じく、作り直すたびに新しい返事が 1 つ増えて並びを返す。
+      state.siblings.push({ id: `new${state.siblings.length}`, content: FORKED_REPLY });
       state.active = state.siblings.length;
-      return Response.json({ siblings: [] });
+      return list();
     }
     if (body.action === "truncate") {
       state.truncated = true;
@@ -357,7 +358,6 @@ describeBoard("TalkRewrite", {
     show: async () => {
       await confirmRewrite();
     },
-    sample: IMAGE_VIEWER,
   },
   流れを分けている間: {
     show: async () => {
@@ -436,6 +436,18 @@ describe("板の外の動き", () => {
   it("分けた流れでは、今居る流れの返事だけを数える", async () => {
     await fork();
     expect(screen.queryByRole("button", { name: "次の返事" })).toBeNull();
+  });
+
+  it("元の流れで作り直した返事は、前の返事へ移った後も戻れる", async () => {
+    await fork();
+    click("元の流れへ");
+    await found("2/3");
+    click("再生成");
+    await found("4/4");
+    click("前の返事");
+    await found("3/4");
+    click("次の返事");
+    await found("4/4");
   });
 
   it("確かめで「やめる」と、何も送らずに欄へ戻る", async () => {

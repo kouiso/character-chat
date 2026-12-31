@@ -182,6 +182,18 @@ describe("会話画面の声（RIT-211）", () => {
     await waitFor(() => expect(ttsCalls.map((call) => call.text)).toEqual(["こっち向いて。"]));
   });
 
+  it("「もっと」のシートに「声で聞く」は無く、吹き出しのボタンでその返事の台詞だけを鳴らす", async () => {
+    writeSession();
+    stubServer({ autoplay: false, history: savedHistory });
+    render(<ChatView characterId="a" characterName="霜月 鈴" />);
+    await screen.findByText("こっち向いて。");
+    const row = turnRow("こっち向いて。");
+    fireEvent.click(within(row).getByRole("button", { name: /この返事の操作/ }));
+    expect(screen.queryByRole("button", { name: "声で聞く" })).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "この返事を声で聞く" }));
+    await waitFor(() => expect(ttsCalls.map((call) => call.text)).toEqual(["こっち向いて。"]));
+  });
+
   it("「＋」の「声で聞く」は返事が無い時は押せず、在ればいちばん新しい返事を鳴らす", async () => {
     stubServer({ autoplay: false });
     const first = render(<ChatView characterId="a" characterName="霜月 鈴" />);

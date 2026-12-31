@@ -82,13 +82,21 @@ const FeedbackRow = ({
   <div className="v2-talk-feedback" role="group" aria-label="この返事の評価">
     <span>この返事は</span>
     <button type="button" aria-pressed={value === 1} onClick={() => onSelect(1)}>
-      <TalkIcon name="thumb" />
+      {value === 1 && <TalkIcon name="check" />}
       良い
     </button>
     <button type="button" aria-pressed={value === -1} onClick={() => onSelect(-1)}>
       良くない
     </button>
   </div>
+);
+
+// 押した直後と印が付いている時だけ、行の右に確かめの印を出す。
+const RowLabel = ({ done, on, off }: { done: boolean; on: string; off: string }) => (
+  <>
+    {done ? on : off}
+    {done && <TalkIcon name="check" />}
+  </>
 );
 
 export const MessageActions = ({
@@ -138,7 +146,7 @@ export const MessageActions = ({
           />
           <div className="v2-talk-action-list">
             <button type="button" onClick={copy}>
-              {copied ? "コピーしました" : "コピー"}
+              <RowLabel done={copied} on="コピーしました" off="コピー" />
             </button>
             {messageId !== undefined && (
               <button
@@ -146,8 +154,7 @@ export const MessageActions = ({
                 aria-pressed={bookmarked}
                 onClick={() => onToggle("bookmark", undefined, close)}
               >
-                <TalkIcon name="bookmark" />
-                {bookmarked ? "しおり済み" : "しおりを付ける"}
+                <RowLabel done={bookmarked} on="しおり済み" off="しおりを付ける" />
               </button>
             )}
             <button type="button" onClick={() => reportCopy(shareText)}>

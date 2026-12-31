@@ -41,13 +41,6 @@
   resize: none;
 }
 
-.v2-rewrite-empty {
-  margin: 0;
-  color: var(--color-danger);
-  font-size: var(--text-note-size);
-  line-height: var(--text-note-line);
-}
-
 .v2-rewrite-actions {
   display: flex;
   align-items: center;
@@ -92,6 +85,17 @@
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
   text-align: left;
+}
+
+.v2-rewrite-fork-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.v2-rewrite-fork-title svg {
+  width: 18px;
+  height: 18px;
 }
 
 .v2-rewrite-fork-note {

@@ -5,6 +5,7 @@ import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
 
 import { CharCount } from "./char-count";
 import { ConfirmSheet } from "./confirm-sheet";
+import { TalkIcon } from "./talk-icon";
 
 import "./talk-rewrite.css";
 
@@ -34,12 +35,13 @@ export const RewriteEditor = ({
     <div className="v2-rewrite" ref={root}>
       <label htmlFor={id}>発言を書き直す</label>
       <textarea id={id} rows={4} value={draft} onChange={(event) => onChange(event.target.value)} />
-      {empty && (
-        <p className="v2-rewrite-empty" role="alert">
-          発言を書いてください。
-        </p>
-      )}
-      <CharCount label="書き直す発言" count={draft.length} max={MAX_MESSAGE_LENGTH} multiline />
+      <CharCount
+        label="書き直す発言"
+        count={draft.length}
+        max={MAX_MESSAGE_LENGTH}
+        multiline
+        error={empty ? "発言を書いてください。" : undefined}
+      />
       <div className="v2-rewrite-actions">
         <button type="button" onClick={onCancel}>
           やめる
@@ -96,7 +98,10 @@ const ConfirmBody = ({ posting, fork, onCommit, onCancel }: ConfirmProps) => (
         <span role="status">流れを分けています</span>
       ) : (
         <>
-          <span>流れを分けて再生成</span>
+          <span className="v2-rewrite-fork-title">
+            流れを分けて再生成
+            <TalkIcon name="next" />
+          </span>
           <span className="v2-rewrite-fork-note">元の流れも、そのまま残ります</span>
         </>
       )}

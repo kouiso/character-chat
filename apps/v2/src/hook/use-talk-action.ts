@@ -36,7 +36,8 @@ export const useTalkAction = ({
     failure.clear("regenerate");
     stopVoice();
     try {
-      await regenerate(target, turn);
+      const siblings = await regenerate(target, turn);
+      if (siblings) rewrite.noteRegenerated(turn, siblings);
     } catch {
       failure.report("regenerate", () => void regenerateReply(turn));
       return;

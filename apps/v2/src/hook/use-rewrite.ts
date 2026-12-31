@@ -3,7 +3,7 @@
 import { useRef, useState, type RefObject } from "react";
 import { z } from "zod";
 
-import { listBranchSiblings, runBranchAction } from "../lib/branch";
+import { listBranchSiblings, runBranchAction, type BranchSibling } from "../lib/branch";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
 import type { ChatBubble } from "../lib/chat-session";
 
@@ -169,6 +169,17 @@ export const useRewrite = ({
     await reload();
   };
 
+  // 元の流れに居る間の作り直しは、元の流れの返事。覚えないと切り替えた後に一覧から落ちる。
+  const noteRegenerated = (turn: number, siblings: BranchSibling[]) => {
+    const active = siblings.find((sibling) => sibling.active);
+    if (!active) return;
+    setFlow((previous) =>
+      previous?.turn === turn && previous.on === "original"
+        ? { ...previous, originalReplyIds: [...previous.originalReplyIds, active.id] }
+        : previous,
+    );
+  };
+
   // 今居る流れの返事だけを「別の返事」に数える。
   const replyFilter = (turn: number) => {
     if (!flow || flow.turn !== turn) return undefined;
@@ -185,6 +196,7 @@ export const useRewrite = ({
     back: () => patch({ stage: "editing" }),
     commit,
     switchFlow,
+    noteRegenerated,
     replyFilter,
     dropFlow: () => setFlow(null),
   };
