@@ -163,14 +163,7 @@ const generateReply = async (
     excludeReplyAt: discardedAt,
   });
   const setting = await readGroupSetting(deps.db, input.groupId);
-  const prompt = buildGroupPrompt(
-    speaker,
-    names,
-    memories,
-    history,
-    setting,
-    input.mood,
-  );
+  const prompt = buildGroupPrompt(speaker, names, memories, history, setting, input.mood);
 
   const response = await deps.model.invoke([{ role: "user", content: prompt }], {
     signal: input.signal,

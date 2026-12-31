@@ -591,7 +591,9 @@ describe("グループの会話の操作", () => {
       "みんな削除されたグループです。これまでの会話は、このまま読めます。",
     );
     expect(notice).toHaveClass("v2-group-talk-closed");
-    expect(within(notice).getByRole("link", { name: "一覧へ" }).querySelector("svg")).not.toBeNull();
+    expect(
+      within(notice).getByRole("link", { name: "一覧へ" }).querySelector("svg"),
+    ).not.toBeNull();
     expect(screen.getByText("削除された子").querySelector(".v2-gone-face")).not.toBeNull();
     press("メニュー");
     expect(screen.getByText("みんな削除されました")).toBeInTheDocument();
