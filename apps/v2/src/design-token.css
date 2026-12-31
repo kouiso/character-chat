@@ -240,6 +240,17 @@
   --size-chapter-action-icon: 18px;
   --height-chapter-skel-body: 304px;
 
+  /* できあがりの画面（#322） */
+  --size-result-icon: 20px;
+  --space-result-inline: 6px;
+  --space-result-choose: 2px;
+  --space-result-face-state: 96px;
+  --width-result-skeleton: 240px;
+  --height-result-skeleton: 12px;
+  --width-result-mark: 18px;
+  --size-result-dot: 8px;
+  --height-result-divider: 20px;
+
   /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
   --icon-size: 24px;
   --icon-stroke: 1.75;

@@ -1,4 +1,4 @@
-/* 板 CreateResult。値は design-token.css の変数だけ。 */
+/* 板 CreateResult。値は design-token.css の変数だけ。絵の高さ（330px）と線の太さだけは px で書く。 */
 /* 共通のシートの部品の色を打ち消さんよう、下地は一番弱い強さで当てる */
 :where(.v2-result button) {
   font-family: inherit;
@@ -14,8 +14,8 @@
 }
 
 .v2-result svg {
-  width: 20px;
-  height: 20px;
+  width: var(--size-result-icon);
+  height: var(--size-result-icon);
   flex: none;
 }
 
@@ -80,7 +80,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-result-inline);
   padding: 0 var(--space-2);
   font-size: var(--text-row-size);
   font-weight: 700;
@@ -91,7 +91,7 @@
   z-index: 1;
   left: var(--space-gutter);
   right: var(--space-gutter);
-  top: 96px;
+  top: var(--space-result-face-state);
 }
 
 .v2-result-body {
@@ -260,7 +260,7 @@
   height: var(--height-touch);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-result-inline);
   padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
   font-size: var(--text-row-size);
@@ -306,8 +306,8 @@
 }
 
 .v2-result-skeleton {
-  width: 240px;
-  height: 12px;
+  width: var(--width-result-skeleton);
+  height: var(--height-result-skeleton);
   border-radius: var(--radius-tail);
   background: var(--color-skeleton-hi);
 }
@@ -344,7 +344,7 @@
   height: var(--height-touch);
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-result-choose);
   padding: 0;
   font-size: var(--text-row-size);
 }
@@ -397,20 +397,20 @@ body:has(.v2-result) .v2-confirm-discard {
 
 .v2-result-divider {
   width: 1px;
-  height: 20px;
+  height: var(--height-result-divider);
   background: var(--color-grabber);
 }
 
 .v2-result-section.marked {
   position: relative;
-  padding-left: calc(18px + var(--space-3));
+  padding-left: calc(var(--width-result-mark) + var(--space-3));
 }
 
 .v2-result-section.marked > [aria-hidden="true"]:first-child {
   position: absolute;
   left: 0;
   top: 0;
-  width: 18px;
+  width: var(--width-result-mark);
   text-align: center;
   color: var(--color-peach);
 }
@@ -418,8 +418,8 @@ body:has(.v2-result) .v2-confirm-discard {
 .v2-result-mark:not(.done)::before {
   content: "";
   display: inline-block;
-  width: 8px;
-  height: 8px;
+  width: var(--size-result-dot);
+  height: var(--size-result-dot);
   border-radius: var(--radius-pill);
   background: var(--color-peach);
 }
