@@ -15,19 +15,46 @@ import { PROMPT_VERSION } from "@v2/prompt";
 import { waitUntil } from "cloudflare:workers";
 import { z } from "zod";
 
+import {
+  GROUP_LEADS,
+  GROUP_MEMBERS_MAX,
+  GROUP_MEMBERS_MIN,
+  GROUP_ROLE_MAX,
+  GROUP_SCENE_MAX,
+  GROUP_TITLE_MAX,
+} from "../lib/groups";
 import { readCharacter } from "./character-data.server";
 import { listPresentMembers, postUserToGroup, runGroupTurn } from "./group-turn";
 import { LOCAL_USER_ID } from "./identity";
+import { assertAdultOnly, MinorContentError } from "./minor-guard";
 import { createProviderLookup, retryProviderLookup } from "./openrouter-lookup";
 import { getPlatform } from "./platform";
 
 import type { V2Db } from "@v2/db";
 
 const CreateGroupBody = z.object({
-  title: z.string().min(1).max(80),
+  title: z.string().min(1).max(GROUP_TITLE_MAX),
   // 同じ場は2人以上で意味を持つ。1人場は通常の会話で足りる。
-  characterIds: z.array(z.string().min(1)).min(2).max(8),
+  characterIds: z.array(z.string().min(1)).min(GROUP_MEMBERS_MIN).max(GROUP_MEMBERS_MAX),
+  scene: z.string().max(GROUP_SCENE_MAX).optional(),
+  userRole: z.string().max(GROUP_ROLE_MAX).optional(),
+  lead: z.enum(GROUP_LEADS).optional(),
 });
+
+// 長すぎる欄がある時に人数の文を返すと、直す所が判らない
+const TOO_LONG_MESSAGES: Record<string, string> = {
+  title: `グループの題は ${GROUP_TITLE_MAX.toLocaleString("ja-JP")} 文字までです。`,
+  scene: `場面は ${GROUP_SCENE_MAX.toLocaleString("ja-JP")} 文字までです。`,
+  userRole: `あなたの立場は ${GROUP_ROLE_MAX.toLocaleString("ja-JP")} 文字までです。`,
+};
+
+const invalidCreateMessage = (error: z.ZodError): string => {
+  const tooLong = error.issues
+    .filter((issue) => issue.code === "too_big")
+    .map((issue) => TOO_LONG_MESSAGES[String(issue.path[0])])
+    .find((message) => message !== undefined);
+  return tooLong ?? "場の作成には2人以上のキャラが要ります。";
+};
 
 const PostMessageBody = z.object({
   content: z.string().min(1).max(4000),
@@ -43,7 +70,18 @@ const loadGroupCharacter = async (characterId: string) => {
 export const handleCreateGroup = async (request: Request): Promise<Response> => {
   const parsed = CreateGroupBody.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return Response.json({ message: "場の作成には2人以上のキャラが要ります。" }, { status: 400 });
+    return Response.json({ message: invalidCreateMessage(parsed.error) }, { status: 400 });
+  }
+  const { title, scene, userRole, lead } = parsed.data;
+  // 題・場面・立場は利用者が自由に書けるので、保存する前に確かめる
+  try {
+    assertAdultOnly([title, scene, userRole]);
+  } catch (error) {
+    if (!(error instanceof MinorContentError)) throw error;
+    return Response.json(
+      { message: `未成年を思わせる表現「${error.matched}」が含まれているため保存できません` },
+      { status: 422 },
+    );
   }
   const { env } = await getPlatform();
   const db = createDb(env.DB);
@@ -55,7 +93,10 @@ export const handleCreateGroup = async (request: Request): Promise<Response> => 
   const now = Date.now();
   const groupId = await createGroup(db, {
     userId: LOCAL_USER_ID,
-    title: parsed.data.title,
+    title,
+    scene,
+    userRole,
+    lead,
     promptVersion: PROMPT_VERSION,
     now,
   });

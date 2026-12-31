@@ -46,14 +46,16 @@ const groups = [
 ];
 
 const listLink = (title: string) => `グループ ${title} を開く`;
+// グループの一覧の行は、題の後ろに残っている顔ぶれを読み上げる
+const rowLink = (title: string) => `${title}を開く あなたと 1 人 玲`;
 const screens = [
   {
     screen: "グループの一覧",
     path: "/groups/",
     component: GroupsRoute.options.component,
     data: { characters, groups },
-    label: listLink,
-    goneLabel: listLink("放課後の 作戦会議"),
+    label: rowLink,
+    goneLabel: "放課後の 作戦会議を開く みんな削除されました",
     face: ".v2-make-face",
   },
   {
@@ -133,7 +135,7 @@ describe("グループの顔", () => {
     onTestFinished(() => {
       style.remove();
     });
-    const [target] = screens;
+    const [, target] = screens;
     mount(target.path, target.component as RouteComponent)(target.data);
     const link = await screen.findByRole("link", { name: target.goneLabel });
     const circle = link.querySelector(target.face) as Element;
