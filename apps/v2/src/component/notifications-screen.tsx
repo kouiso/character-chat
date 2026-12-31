@@ -476,7 +476,7 @@ export const NotificationsScreen = ({
                 </div>
               ) : (
                 <div className="v2-notify-card">
-                  {characters.map((child, index) => (
+                  {characters.map((child) => (
                     <div key={child.id} className="v2-notify-child-wrap">
                       <div className="v2-notify-child-row">
                         <span

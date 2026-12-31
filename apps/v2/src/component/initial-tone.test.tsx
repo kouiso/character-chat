@@ -140,7 +140,14 @@ describe("頭文字の札の色", () => {
 
   it.each(ids)("ホームの大きい札と会話の顔も同じ色（%s）", async (id) => {
     const character = characters.find((item) => item.id === id)!;
-    const latest = { id: "talk", characterId: id, title: "", updatedAt: 0, lastMessage: "" };
+    const latest = {
+      id: "talk",
+      characterId: id,
+      title: "",
+      createdAt: 0,
+      updatedAt: 0,
+      lastMessage: "",
+    };
     mount(<HomeScreen hero={{ character, pinned: false, latest }} continuations={[]} />);
     expect(await tonesOf(".v2-home-hero-initial", 1)).toEqual({ [initial(id)]: tone[id] });
     cleanup();

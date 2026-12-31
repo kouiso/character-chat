@@ -141,11 +141,9 @@ export const lastTalkedMap = (
 
 const CharRow = ({
   character,
-  index,
   onDeleted,
 }: {
   character: MyCharacter;
-  index: number;
   onDeleted: (id: string) => void;
 }) => (
   <div className="v2-my-char-row">
@@ -336,13 +334,8 @@ export const MyScreen = ({ characters }: { characters: MyCharacter[] }) => {
           </div>
         ) : (
           <>
-            {shown.map((character, index) => (
-              <CharRow
-                key={character.id}
-                character={character}
-                index={index}
-                onDeleted={onDeleted}
-              />
+            {shown.map((character) => (
+              <CharRow key={character.id} character={character} onDeleted={onDeleted} />
             ))}
             {sorted.length > shown.length && (
               <button type="button" className="v2-my-ghost" onClick={() => setExpanded(true)}>
