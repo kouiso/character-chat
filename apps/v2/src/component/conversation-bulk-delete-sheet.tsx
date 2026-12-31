@@ -94,9 +94,13 @@ export const ConversationBulkDeleteSheet = ({
       failure={{ message: "会話を削除できませんでした。", note: "会話は残っています。" }}
       onConfirm={async () => {
         const attemptedIds = remaining.current;
-        remaining.current = await deleteConversations(url, attemptedIds);
+        try {
+          remaining.current = await deleteConversations(url, attemptedIds);
+        } finally {
+          // 区切りの途中で失敗しても、前の区切りの会話はもう消えている
+          forgetActiveConversation(scope.kind === "character" ? scope.characterId : undefined);
+        }
         writeFailedIds(url, attemptedIds, remaining.current);
-        forgetActiveConversation(scope.kind === "character" ? scope.characterId : undefined);
         const count = remaining.current.length;
         if (count === 0) return;
         return {

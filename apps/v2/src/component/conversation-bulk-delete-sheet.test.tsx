@@ -69,6 +69,22 @@ describe("ConversationBulkDeleteSheet", () => {
     localStorage.clear();
   });
 
+  it("途中の区切りで失敗しても、次に開く会話を覚えていない", async () => {
+    writeActiveConversation("c1", "old-1");
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json({ deleted: 10, failed: [], pending: 1 }))
+        .mockResolvedValue(new Response("{}", { status: 500 })),
+    );
+    renderSheet(child);
+    fireEvent.click(screen.getByRole("button", { name: "すべて削除する" }));
+    await screen.findByRole("alert");
+    expect(readChatSession("c1").conversationId).toBeNull();
+    localStorage.clear();
+  });
+
   it("履歴をすべて: 全部の会話の口を呼ぶ", async () => {
     const fetchMock = stubResults({ deleted: 3, failed: [], pending: 0 });
     const onDone = renderSheet({ kind: "all" });
