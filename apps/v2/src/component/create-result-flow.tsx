@@ -80,7 +80,9 @@ const fits = (key: string, value: string | string[]): boolean =>
 
 // 空の欄は持ち越さない。必須の欄が空のまま残ると、次の下書きを上書きして中身にできなくなる
 const filled = (value: string | string[]): boolean =>
-  Array.isArray(value) ? value.every((tag) => tag.trim() !== "") : value.trim() !== "";
+  Array.isArray(value)
+    ? value.length > 0 && value.every((tag) => tag.trim() !== "")
+    : value.trim() !== "";
 
 // 上限を超えた欄は残さない。残すと、次の正しい下書きを上書きして保存できなくなる
 const completed = ({ fields, done }: PartialDraft): Partial<CharacterDraftFields> =>
@@ -219,10 +221,11 @@ const faceOnce = (face: ReturnType<typeof useFace>, uploaded: string | null) => 
     drawing = true;
     void face.draw(lookOf(fields));
   };
-  // arriving は今の候補から届いた名前。残した欄を重ねた後の名前では、書き直しが分からない
-  const follow = ({ fields, done }: PartialDraft, arriving: string | undefined) => {
-    // 候補が替わって名前から書き直しになったら、顔も描き直す
-    if (drawing && !arriving) {
+  // rewritten はサーバが「ここまでの文を捨てる」と知らせた時。欄の有無からは推し量らない
+  // （名前の無いつづきや、名前が後に届く流れで、差分のたびに描き直してしまう）
+  const follow = ({ fields, done }: PartialDraft, rewritten: boolean) => {
+    // 候補が替わって書き直しになったら、顔も描き直す
+    if (drawing && rewritten) {
       face.reset();
       drawing = false;
     }
@@ -256,8 +259,8 @@ const useGeneration = (
       setPartial(shown);
       return shown;
     };
-    const onPartial = (next: PartialDraft) => {
-      if (!current.signal.aborted) drawer.follow(show(next), next.fields.name);
+    const onPartial = (next: PartialDraft, rewritten: boolean) => {
+      if (!current.signal.aborted) drawer.follow(show(next), rewritten);
     };
     const settle = (result: CharacterDraftStreamResult) => {
       if (current.signal.aborted) return;

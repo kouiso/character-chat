@@ -187,7 +187,8 @@ const readLines = async <T>(
 export const streamCharacterDraft = async (
   input: CharacterDraftInput,
   signal: AbortSignal,
-  onPartial: (partial: PartialDraft) => void,
+  // rewritten は、ここまでの文を捨てて書き直す時
+  onPartial: (partial: PartialDraft, rewritten: boolean) => void,
 ): Promise<CharacterDraftStreamResult> => {
   const response = await postDraft({ ...input, stream: true }, signal).catch(() => null);
   if (!response) return { kind: "offline" };
@@ -199,7 +200,7 @@ export const streamCharacterDraft = async (
     if (event.data.type === "done") return { kind: "done", draft: event.data.draft };
     if (event.data.type === "error") return { kind: "failed", message: event.data.message };
     text = event.data.type === "reset" ? "" : text + event.data.text;
-    onPartial(parsePartialDraft(text));
+    onPartial(parsePartialDraft(text), event.data.type === "reset");
     return null;
   };
   // 読みの失敗は、届いた所までを下で返す

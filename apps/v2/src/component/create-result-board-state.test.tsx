@@ -465,9 +465,9 @@ describe("できあがりの操作", () => {
 
 const OTHER = "別のタブの下書き";
 const draftKey = () => characterDraftKey("local");
-const bodyOf = (call: unknown[] | undefined) =>
-  String((call?.[1] as RequestInit | undefined)?.body);
-const signalOf = (call: unknown[] | undefined) => (call?.[1] as RequestInit | undefined)?.signal;
+type Call = ReturnType<typeof calls>[number];
+const bodyOf = (call: Call | undefined) => String(call?.[1]?.body);
+const signalOf = (call: Call | undefined) => call?.[1]?.signal;
 const deferred = () => {
   let resolve: (response: Response) => void = () => {};
   const promise = new Promise<Response>((next) => (resolve = next));
@@ -500,6 +500,43 @@ describe("できあがりの崩れやすい所", () => {
     const body = bodyOf(calls(fetchMock, "/api/characters/draft")[1]);
     expect(body).not.toContain('"personality"');
     expect(body).not.toContain('"tags"');
+  });
+
+  it("空の札は持ち越さず、次の下書きの札を出す", async () => {
+    let attempt = 0;
+    const { fetchMock } = await open({
+      first: () => {
+        attempt += 1;
+        return attempt === 1 ? ndjson([delta('{"name":"さくら","tags":[],')]) : done()();
+      },
+    });
+    await screen.findByText("途中で止まりました。");
+    press("つづきをつくる");
+    await screen.findByRole("button", { name: talk });
+    expect(bodyOf(calls(fetchMock, "/api/characters/draft")[1])).not.toContain('"tags"');
+    expect(screen.getByText("花")).toBeTruthy();
+  });
+
+  it.each([
+    ["名前の無いつづき", ['{"personality":"静か",', '"appearance":"黒髪",', '"greeting":"やあ",']],
+    ["名前が最後", ['{"personality":"静か",', '"appearance":"黒髪",', '"name":"ハル",']],
+  ])("顔の要求は 1 回だけ: %s", async (_case, parts) => {
+    let attempt = 0;
+    const { fetchMock } = await open({
+      first: () => {
+        attempt += 1;
+        // 1 回目は性格の前に切れるので、顔は頼まない
+        return attempt === 1
+          ? ndjson([delta('{"tagline":"聞き役",')])
+          : ndjson(parts.map(delta), true);
+      },
+      face: pending,
+    });
+    await screen.findByText("途中で止まりました。");
+    press("つづきをつくる");
+    await screen.findByText(/黒髪/);
+    await act(async () => {});
+    expect(calls(fetchMock, "/api/characters/new/avatar")).toHaveLength(1);
   });
 
   it("中身にならない下書きは、つくれなかったと出す", async () => {
