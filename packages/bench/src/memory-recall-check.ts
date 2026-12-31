@@ -20,6 +20,7 @@ import type { BaseChatModel } from "@langchain/core/language_models/chat_models"
 import { applyLocalMigrations } from "@v2/cf/migrate";
 import { createModelChain, type ModelCandidate, type ModelEnv, type TurnModel } from "@v2/engine";
 
+import { isEntryPoint } from "./conversation-quality-check";
 import { createFakeAi, FAKE_EMBEDDING_MODEL } from "./memory-bench/fake-ai";
 import { createFakeChat } from "./memory-bench/fake-chat";
 import { createFakeExtractor } from "./memory-bench/fake-extractor";
@@ -39,6 +40,7 @@ import {
 } from "./memory-bench/report";
 import { createLocalVectorIndex } from "./memory-bench/vector-index";
 import { createRestAi } from "./memory-bench/workers-ai-rest";
+import { fetchOpenRouterPrices } from "./openrouter-price";
 
 const ARM_ORDER: ArmName[] = ["retrieval", "cheat", "none"];
 // 未解決事項の既定値（issue コメントに記録）: 呼び出し上限 retrieval 500・cheat/none 250、
@@ -139,30 +141,6 @@ const parseArgs = (argv: string[]): CliArgs => {
   return args;
 };
 
-// OpenRouter の価格表（USD/token）。取れん時は推定なしで進める。
-const fetchOpenRouterPrices = async (apiKey: string): Promise<PriceTable> => {
-  try {
-    const response = await fetch("https://openrouter.ai/api/v1/models", {
-      headers: { Authorization: `Bearer ${apiKey}` },
-    });
-    if (!response.ok) return {};
-    const json = (await response.json()) as {
-      data?: { id?: string; pricing?: { prompt?: string; completion?: string } }[];
-    };
-    const table: PriceTable = {};
-    for (const entry of json.data ?? []) {
-      if (!entry.id) continue;
-      table[entry.id] = {
-        inputUsd: Number(entry.pricing?.prompt ?? 0),
-        outputUsd: Number(entry.pricing?.completion ?? 0),
-      };
-    }
-    return table;
-  } catch {
-    return {};
-  }
-};
-
 // fake モードの時間は注入した進行時計で測る（同じ呼び出し列なら同じ ms に戻る）。
 const createFakeClock = (): (() => number) => {
   let tick = 1_700_000_000_000;
@@ -192,11 +170,14 @@ const fakeParts = (scenario: ReturnType<typeof buildScenario>): ModeParts => ({
   usdKnown: false,
 });
 
-const realParts = async (
+export const realParts = async (
   args: CliArgs,
   env: Record<string, string | undefined>,
 ): Promise<ModeParts> => {
-  const modelEnv: ModelEnv = { OPENROUTER_API_KEY: env.OPENROUTER_API_KEY };
+  const modelEnv: ModelEnv = {
+    OPENROUTER_API_KEY: env.OPENROUTER_API_KEY,
+    V2_OPENROUTER_BASE_URL: env.V2_OPENROUTER_BASE_URL,
+  };
   if (args.model || args.providerOnly) {
     modelEnv.V2_MODEL_CHAIN = JSON.stringify([
       { model: args.model, ...(args.providerOnly ? { providerOnly: [args.providerOnly] } : {}) },
@@ -205,7 +186,7 @@ const realParts = async (
   const chain = createModelChain(modelEnv);
   // 会話・抜き出し・あらすじは同じモデル（本番の抜き出しも列の先頭を使う）。
   const extractionEnv: ModelEnv = { ...modelEnv };
-  const prices = await fetchOpenRouterPrices(env.OPENROUTER_API_KEY ?? "");
+  const prices = await fetchOpenRouterPrices(env);
   return {
     makeChatModel: () => {
       const counted = chain.map((candidate) => ({
@@ -603,17 +584,20 @@ const finish = (code: number): void => {
   setTimeout(() => process.exit(code), 10_000).unref();
 };
 
-main()
-  .then(finish)
-  .catch((error: unknown) => {
-    // 失敗理由の中身（会話本文・プロンプト）を出さんよう、種類名だけを出す。
-    const name = error instanceof Error ? error.name : "unknown";
-    process.stderr.write(`error:${name}\n`);
-    if (process.env.MEMORY_BENCH_DEBUG) {
-      writeFileSync(
-        "/tmp/memory-bench-error.log",
-        String(error instanceof Error ? error.stack : error),
-      );
-    }
-    finish(1);
-  });
+// 試験が realParts を読み込んだだけでは走らせん。
+if (isEntryPoint(import.meta.url, process.argv[1])) {
+  main()
+    .then(finish)
+    .catch((error: unknown) => {
+      // 失敗理由の中身（会話本文・プロンプト）を出さんよう、種類名だけを出す。
+      const name = error instanceof Error ? error.name : "unknown";
+      process.stderr.write(`error:${name}\n`);
+      if (process.env.MEMORY_BENCH_DEBUG) {
+        writeFileSync(
+          "/tmp/memory-bench-error.log",
+          String(error instanceof Error ? error.stack : error),
+        );
+      }
+      finish(1);
+    });
+}

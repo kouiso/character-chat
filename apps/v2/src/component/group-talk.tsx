@@ -198,6 +198,8 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
   const log = useScrollToEnd(talk.messages, talk.phase);
 
   const { members } = view;
+  // みんな削除されたグループは読み返すだけ
+  const readOnly = members.length === 0;
   const byId = new Map(members.map((m) => [m.characterId, shortCharacterName(m.name)]));
   const nameOf = (id: string) => byId.get(id) ?? DELETED_NAME;
   const waiting = talk.phase.kind === "waiting";
@@ -263,7 +265,9 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
             ) : (
               <OwnMessage
                 content={message.content}
-                onAction={message.turn === null ? undefined : () => open("own", message)}
+                onAction={
+                  readOnly || message.turn === null ? undefined : () => open("own", message)
+                }
               />
             )}
             {message === lastDeleted && members.length > 0 && <DeletedNotice />}
@@ -277,7 +281,7 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
           onWithdraw={() => void draft.withdraw()}
         />
       </div>
-      {members.length === 0 ? (
+      {readOnly ? (
         <Closed />
       ) : (
         <footer className="v2-group-talk-footer">

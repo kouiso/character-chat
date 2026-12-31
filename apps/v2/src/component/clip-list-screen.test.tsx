@@ -71,7 +71,7 @@ const video = () => {
   return element;
 };
 const openDeleteConfirm = () => {
-  press("案内役のクリップの操作");
+  press("案内役のクリップの操作（もっと）");
   press("クリップを削除");
 };
 
@@ -100,7 +100,7 @@ describe("クリップの一覧", () => {
 
   it("「…」を開いた時: 話す先と削除を出し、閉じられる", async () => {
     await show([clip("c1")]);
-    press("案内役のクリップの操作");
+    press("案内役のクリップの操作（もっと）");
     expect(screen.getByRole("dialog", { name: "案内役のクリップ" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "案内役と話す" })).toHaveAttribute(
       "href",
@@ -249,7 +249,9 @@ describe("クリップの一覧", () => {
     const name = "とても長い名前の案内役".repeat(3);
     await show([clip("c1", { characterName: name, characterId: "none" })]);
     expect(screen.getByText(name)).toHaveClass("v2-make-row-name");
-    expect(screen.getByRole("button", { name: `${name}のクリップの操作` })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `${name}のクリップの操作（もっと）` }),
+    ).toBeInTheDocument();
   });
 
   it("削除された子のクリップ: 顔と止め絵を使わず、話す先を出さない", async () => {
@@ -260,7 +262,7 @@ describe("クリップの一覧", () => {
     expect(video()).not.toHaveAttribute("poster");
     expect(video()).toHaveAttribute("preload", "none");
     expect(document.querySelector("img")).toBeNull();
-    press("削除された子のクリップの操作");
+    press("削除された子のクリップの操作（削除）");
     expect(screen.queryByRole("link", { name: /と話す/u })).not.toBeInTheDocument();
   });
 

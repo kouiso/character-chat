@@ -1,8 +1,10 @@
 // 開いているシートを出し分ける。
+import { useState } from "react";
+
 import { useNavigate } from "@tanstack/react-router";
 
 import { GroupDeleteSheet } from "./group-delete-sheet";
-import { GroupRoleSheet } from "./group-role-sheet";
+import { GroupRoleSheet, initialRoleFreeText } from "./group-role-sheet";
 import {
   GroupCountSheet,
   GroupMenuSheet,
@@ -37,6 +39,8 @@ type SheetProps = {
   onMood: (value: GroupMood) => void;
   target: TalkMessage | null;
   onRewrite: (message: TalkMessage) => void;
+  freeRole: string;
+  onFreeRole: (value: string) => void;
 };
 
 const DeleteSheet = ({ groupId, view, setSheet }: SheetProps) => {
@@ -63,9 +67,16 @@ const CountSheet = ({ settings: { setting, edit, save }, setSheet }: SheetProps)
   />
 );
 
-const RoleSheet = ({ settings: { setting, edit, save }, setSheet }: SheetProps) => (
+const RoleSheet = ({
+  settings: { setting, edit, save },
+  setSheet,
+  freeRole,
+  onFreeRole,
+}: SheetProps) => (
   <GroupRoleSheet
     userRole={setting.userRole}
+    freeText={freeRole}
+    onFreeText={onFreeRole}
     lead={setting.lead}
     onUserRole={(userRole) => edit((current) => ({ ...current, userRole }))}
     onLead={(lead) => edit((current) => ({ ...current, lead }))}
@@ -123,5 +134,11 @@ const SHEETS: Record<Exclude<SheetName, null>, (props: SheetProps) => React.Reac
     ),
 };
 
-export const GroupSheets = ({ sheet, ...props }: SheetProps & { sheet: SheetName }) =>
-  sheet && SHEETS[sheet](props);
+export const GroupSheets = ({
+  sheet,
+  ...props
+}: Omit<SheetProps, "freeRole" | "onFreeRole"> & { sheet: SheetName }) => {
+  // シートは閉じると作り直されるので、自由に書いた立場の下書きはここで持つ
+  const [freeRole, setFreeRole] = useState(() => initialRoleFreeText(props.view.group.userRole));
+  return sheet && SHEETS[sheet]({ ...props, freeRole, onFreeRole: setFreeRole });
+};

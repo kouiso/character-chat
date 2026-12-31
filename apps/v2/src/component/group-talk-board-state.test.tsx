@@ -577,4 +577,42 @@ describe("グループの会話の操作", () => {
     expect(screen.getByRole("button", { name: "送信" })).toBeEnabled();
     expect(input()).toHaveValue("やあ 次の文");
   });
+
+  it("みんな削除されたグループは読み返すだけで、送る入口も書き直す入口も出さない", async () => {
+    await open(
+      makeView({
+        members: [],
+        messages: [message(1, null, "また来たよ。"), message(2, "gone", "「おかえり」")],
+      }),
+    );
+    expect(screen.getByText("また来たよ。")).toBeInTheDocument();
+    expect(screen.getByText("みんな削除されたグループです。")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    for (const name of ["送信", "成り行きで", "再生成", /自分の発言の操作/]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it.each([
+    ["この場で書いた立場", "王様", "幼なじみ"],
+    ["保存してあった立場", "幼なじみ", null],
+  ])("%sは、定型を選んで閉じた後も「自由に書く」で戻る", async (_, userRole, typed) => {
+    await open(makeView({ userRole }), [["PATCH /api/groups/g1", { saved: true }]]);
+    const openRole = () => {
+      press("ひらく（画像・しおり・場面）");
+      press(/^あなたの立場を決める/);
+    };
+    const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+    const freeInput = () => screen.getByLabelText("自由に書く立場");
+    openRole();
+    if (typed) {
+      choose("自由に書く");
+      fireEvent.change(freeInput(), { target: { value: typed } });
+    }
+    choose("社長");
+    press("自分で決めるを閉じる");
+    openRole();
+    choose("自由に書く");
+    expect(freeInput()).toHaveValue("幼なじみ");
+  });
 });
