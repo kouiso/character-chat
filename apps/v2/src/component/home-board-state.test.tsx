@@ -7,8 +7,8 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, vi } from "vitest";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Route as HomeRoute } from "../routes/index";
 import { describeBoard } from "../test/board";
@@ -155,6 +155,25 @@ describeBoard("HomeEmpty", {
       await heading("ひなた");
     },
   },
+});
+
+describe("会話の無い子を留めた時", () => {
+  it("「話す」が出て新着の行は出ず、ほかの子の会話はつづきからに残る", async () => {
+    getPinnedCharacterId.mockResolvedValue("sakura");
+    loaded([suzu, sakura], [suzuTalk]);
+    renderHome();
+    await heading("さくら");
+    expect(screen.getByRole("link", { name: "さくらと、すぐ話しはじめる" })).toHaveTextContent(
+      "話す",
+    );
+    expect(screen.queryByText("新着")).not.toBeInTheDocument();
+    expect(screen.queryByText("ゆうべのつづき")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("list")).getByRole("link", {
+        name: "霜月 鈴との会話をつづきから話す",
+      }),
+    ).toBeInTheDocument();
+  });
 });
 
 describeBoard("HomeStates", {

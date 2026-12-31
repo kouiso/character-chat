@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 
 import { characterDraftKey } from "../lib/character-draft";
 import {
@@ -242,12 +242,33 @@ const LeaveGuard = ({ dirty, draftKey }: { dirty: boolean; draftKey: string }) =
   );
 };
 
+// プロフィールから来た時は履歴で戻る。置き換えると同じプロフィールが 2 つ並び、次の「戻る」が空振りする
+const EditorBack = ({ characterId }: { characterId: string }) => {
+  const router = useRouter();
+  const fromProfile = useRouterState({
+    select: (state) => state.location.state.fromProfile === true,
+  });
+  return (
+    <Link
+      to="/characters/$id"
+      params={{ id: characterId }}
+      replace
+      aria-label="戻る"
+      onClick={(event) => {
+        if (!fromProfile) return;
+        event.preventDefault();
+        router.history.back();
+      }}
+    >
+      <BackIcon />
+    </Link>
+  );
+};
+
 const EditorHeader = ({ characterId }: { characterId?: string }) => (
   <header className="v2-edit-header">
     {characterId ? (
-      <Link to="/characters/$id" params={{ id: characterId }} replace aria-label="戻る">
-        <BackIcon />
-      </Link>
+      <EditorBack characterId={characterId} />
     ) : (
       <Link to="/characters/create" aria-label="戻る">
         <BackIcon />

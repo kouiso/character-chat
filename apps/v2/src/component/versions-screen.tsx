@@ -3,7 +3,7 @@
 // 戻すのは新しい版を積むのではなく「いま」の指し先をその版へ戻す
 // （restoreCharacterVersion が currentVersionId を差し替えるだけ。会話は始めた時の版のまま動く）。
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link, useCanGoBack, useRouter } from "@tanstack/react-router";
 import { z } from "zod";
 
 import { storedCharacterContentSchema, type CharacterContent } from "@v2/db/character-version";
@@ -104,19 +104,29 @@ const AlertIcon = () => (
   </svg>
 );
 
-const Header = ({ characterId }: { characterId: string }) => (
-  <header className="v2-versions-header">
-    <Link
-      to="/characters/$id/edit"
-      params={{ id: characterId }}
-      aria-label="戻る"
-      className="v2-versions-icon-button"
-    >
-      <BackIcon />
-    </Link>
-    <h1 className="v2-versions-title">前の設定</h1>
-  </header>
-);
+// 編集を積み直すと編集とこの画面を行き来するので、来た道があれば履歴で戻る
+const Header = ({ characterId }: { characterId: string }) => {
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  return (
+    <header className="v2-versions-header">
+      <Link
+        to="/characters/$id/edit"
+        params={{ id: characterId }}
+        aria-label="戻る"
+        className="v2-versions-icon-button"
+        onClick={(event) => {
+          if (!canGoBack) return;
+          event.preventDefault();
+          router.history.back();
+        }}
+      >
+        <BackIcon />
+      </Link>
+      <h1 className="v2-versions-title">前の設定</h1>
+    </header>
+  );
+};
 
 const Note = () => (
   <p className="v2-versions-note">

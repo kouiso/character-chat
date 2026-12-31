@@ -30,6 +30,13 @@ import type { ConversationListItem } from "../server/conversation-list";
 
 import "./profile-screen.css";
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    // プロフィールの「…」から編集を開いた印。編集の「戻る」が読む
+    fromProfile?: boolean;
+  }
+}
+
 const Icon = ({ size = 18, children }: { size?: number; children: React.ReactNode }) => (
   <svg
     width={size}
@@ -406,7 +413,11 @@ const ProfileMenu = ({
             </button>
           </>
         ) : (
-          <Link to="/characters/$id/edit" params={{ id: character.id }}>
+          <Link
+            to="/characters/$id/edit"
+            params={{ id: character.id }}
+            state={{ fromProfile: true }}
+          >
             <span>編集</span>
             <RowChevron />
           </Link>
@@ -436,8 +447,16 @@ const useProfileActions = (
   initial: { pinned: boolean; saved: boolean },
 ) => {
   const navigate = useNavigate();
+  const router = useRouter();
   const [pinned, setPinned] = useState(initial.pinned);
   const [saved, setSaved] = useState(initial.saved);
+  // 戻って来た画面は古い読み込みの値で出るので、読み直した値が届いたら合わせる
+  const [loaded, setLoaded] = useState({ pinned: initial.pinned, saved: initial.saved });
+  if (loaded.pinned !== initial.pinned || loaded.saved !== initial.saved) {
+    setLoaded({ pinned: initial.pinned, saved: initial.saved });
+    setPinned(initial.pinned);
+    setSaved(initial.saved);
+  }
   const [notice, setNotice] = useState<Notice | null>(null);
   const pinOnce = useSingleFlight();
   const keepOnce = useSingleFlight();
@@ -449,6 +468,7 @@ const useProfileActions = (
       try {
         await setCharacterPinned(character.id, next);
         setPinned(next);
+        void router.invalidate();
       } catch {
         setNotice({
           kind: "alert",
@@ -466,6 +486,7 @@ const useProfileActions = (
       try {
         await (next ? setCharacterKept : unsetCharacterKept)(character.id);
         setSaved(next);
+        void router.invalidate();
         if (next) {
           showToast({
             text: `${character.name}をとっておきました`,

@@ -20,7 +20,7 @@
 
 /* 絵が無い子は板どおり低くする */
 .v2-profile-hero--plain {
-  height: 264px;
+  height: var(--height-image-talk);
 }
 
 .v2-profile-hero img,
@@ -284,7 +284,7 @@
 }
 
 .v2-profile-skel > .v2-skel:last-child {
-  border-radius: 20px 20px 20px 8px;
+  border-radius: var(--radius-bubble-other);
 }
 
 .v2-profile-latest {
@@ -346,7 +346,7 @@
   color: var(--color-text);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-icon-label);
   font-family: inherit;
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
@@ -385,8 +385,8 @@
 }
 
 .v2-profile-cta svg {
-  width: 18px;
-  height: 18px;
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
 }
 
 /* 「…」の中身（板: 行をまとめた面が 2 つ） */
@@ -460,11 +460,11 @@ body:has(.v2-profile-dock) .v2-toast {
 }
 
 .v2-profile-skel-meta {
-  height: 20px;
+  height: var(--text-note-line);
 }
 
 .v2-profile-skel-line {
-  height: 28px;
+  height: var(--text-body-line);
 }
 
 .v2-profile-skel-tags {
@@ -476,7 +476,7 @@ body:has(.v2-profile-dock) .v2-toast {
 }
 
 .v2-profile-skel-greeting {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 /* #354: 解除・アカウント削除の確認。やめるを主、消すを抑えた危険色に */
