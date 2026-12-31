@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readChatSession, writeActiveConversation } from "../lib/chat-session";
 import { ConversationDeleteButton } from "./conversation-delete-button";
 
 const DELETE_URL = "/api/chat/char-1/conversation?conversationId=conv-1";
@@ -59,6 +60,18 @@ describe("ConversationDeleteButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "削除する" }));
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
     expect(deleteCalls()).toEqual([[DELETE_URL, { method: "DELETE" }]]);
+  });
+
+  it.each([
+    ["覚えている会話を消すと忘れる", "conv-1", null],
+    ["ほかの会話を覚えていれば残す", "conv-2", "conv-2"],
+  ])("%s", async (_name, remembered, after) => {
+    writeActiveConversation("char-1", remembered);
+    const { onDeleted } = openSheet();
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    expect(readChatSession("char-1").conversationId).toBe(after);
+    localStorage.clear();
   });
 
   it("消せなかった時: 「会話は残っています。」を出し、もう一度でやり直せる", async () => {
