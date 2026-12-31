@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProactiveToggle } from "./proactive-toggle";
 
+vi.mock("../lib/push", () => ({
+  subscribeToPush: vi.fn(async () => "subscribed"),
+}));
+
 const settingsResponse = (enabled: boolean) =>
   Promise.resolve(new Response(JSON.stringify({ settings: { enabled } }), { status: 200 }));
 
