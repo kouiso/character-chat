@@ -172,6 +172,7 @@ const characterDeleteStatements = (
     ...(keepWorks ? [] : characterWorkStatements),
     `DELETE FROM v2_lore_entry WHERE character_id = ?`,
     `DELETE FROM v2_character_voice WHERE character_id = ?`,
+    `DELETE FROM v2_character_preference WHERE character_id = ?`,
     `DELETE FROM v2_character_keep WHERE character_id = ?`,
     `DELETE FROM v2_character_publish WHERE character_id = ?`,
     `DELETE FROM v2_catalog_like WHERE character_id = ?`,
@@ -584,6 +585,7 @@ export const deleteAccountCascade = async (
     `DELETE FROM v2_push_subscription WHERE user_id IN (${marks})`,
     `DELETE FROM v2_follow WHERE user_id IN (${marks})`,
     `DELETE FROM v2_board_post WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_character_preference WHERE user_id IN (${marks})`,
   ];
   const statements = perUserSqls.map((sql) => {
     const count = (sql.match(/\?/g) ?? []).length;
