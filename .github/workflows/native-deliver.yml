@@ -30,11 +30,13 @@ concurrency:
 
 permissions:
   contents: read
+  # Google に身分証を見せるため
+  id-token: write
 
 jobs:
   android:
     name: Android → FAD
-    # 配るのは main に入ったコードだけ。fork では鍵が無く必ず落ちるので動かさない
+    # 配るのは main に入ったコードだけ。fork では認証も鍵も無く必ず落ちるので動かさない
     if: github.repository == 'kouiso/character-chat' && github.ref == 'refs/heads/main'
     runs-on: ${{ vars.RUNNER_LINUX_4VCPU || 'ubuntu-latest' }}
     timeout-minutes: 30
@@ -43,20 +45,25 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Restore signing key and uploader credential
+      - name: Restore signing key
         # ビルドの前に確かめる。足りない物があれば、時間を使う前にここで止まる
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          SERVICE_ACCOUNT_JSON: ${{ secrets.FAD_SERVICE_ACCOUNT_JSON }}
           FAD_APP_ID: ${{ vars.FAD_APP_ID }}
         run: |
           set -euo pipefail
-          for name in KEYSTORE_BASE64 SERVICE_ACCOUNT_JSON FAD_APP_ID; do
+          for name in KEYSTORE_BASE64 FAD_APP_ID; do
             [ -n "${!name}" ] || { echo "::error::$name が未登録（doc/v2/native-app.md の「持ち主の端末へ配る」）"; exit 1; }
           done
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/fad.keystore"
-          printf '%s' "$SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/fad-uploader.json"
+
+      # 鍵は持たない。GitHub が発行する短い身分証を、Google がその場で確かめる（doc/v2/native-app.md）。
+      # 下の2つは名前で、秘密ではない。通らなければ、ビルドの前にここで止まる
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: projects/318538396032/locations/global/workloadIdentityPools/github/providers/github
+          service_account: app-delivery@equus-anatomy.iam.gserviceaccount.com
 
       - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -75,7 +82,6 @@ jobs:
         # APK は成果物に上げない。届け先は FAD だけにする
         env:
           FAD_APP_ID: ${{ vars.FAD_APP_ID }}
-          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/fad-uploader.json
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/fad.keystore
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
