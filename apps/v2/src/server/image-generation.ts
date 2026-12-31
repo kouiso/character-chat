@@ -155,8 +155,8 @@ const versionLookSchema = storedCharacterContentSchema.pick({
 
 // 画面の「絵の見た目」は版の中だけに置く。visual_prompt へ写すと取り込み済みの値が消えて
 // 戻せんので、読む時に現在の版を優先し、欄が空の子は visual_prompt をそのまま使う。
-const versionVisualPrompt = (raw: string | null): string =>
-  raw ? composeVisualPrompt(versionLookSchema.parse(JSON.parse(raw))) : "";
+const versionVisualPrompt = (raw: string | null, appearance: string | undefined): string =>
+  raw ? composeVisualPrompt(versionLookSchema.parse(JSON.parse(raw)), appearance) : "";
 
 const toCharacterVisual = (row: CharacterVisualRow | null): CharacterVisual => {
   const {
@@ -167,9 +167,10 @@ const toCharacterVisual = (row: CharacterVisualRow | null): CharacterVisual => {
     lora_weight = null,
     lora_trigger_prompt = null,
   } = row ?? {};
+  const imageMeta = parseImageMeta(image_meta);
   return {
-    visualPrompt: versionVisualPrompt(version_content) || visual_prompt,
-    imageMeta: parseImageMeta(image_meta),
+    visualPrompt: versionVisualPrompt(version_content, imageMeta?.appearance) || visual_prompt,
+    imageMeta,
     loraModel: lora_model,
     loraWeight: lora_weight,
     loraTriggerPrompt: lora_trigger_prompt,
