@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { characterDraftKey } from "../lib/character-draft";
 import * as startSheet from "./start-sheet";
-import { VersionsScreen, type VersionsRow } from "./versions-screen";
+import { VersionsLoadingState, VersionsScreen, type VersionsRow } from "./versions-screen";
 
 import type { AnyRootRoute } from "@tanstack/react-router";
 
@@ -513,5 +513,13 @@ describe("VersionsScreen", () => {
     fireEvent(sheet, cancel);
     expect(cancel.defaultPrevented).toBe(true);
     expect(screen.getByRole("alertdialog")).toBe(sheet);
+  });
+
+  it("読み込み中は、板と同じ 3 行の面だけを出す", async () => {
+    await renderWithRouter(<VersionsLoadingState characterId="char-1" />);
+    const skeleton = screen.getByRole("status", { name: "読み込んでいます" });
+    expect(skeleton.querySelectorAll(".v2-versions-skeleton-row")).toHaveLength(3);
+    expect(skeleton.querySelectorAll(".v2-versions-skeleton-bar")).toHaveLength(3);
+    expect(skeleton.querySelector(".v2-versions-skeleton-line")).toBeNull();
   });
 });

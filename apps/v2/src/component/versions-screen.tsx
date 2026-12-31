@@ -199,14 +199,17 @@ export const VersionsLoadingState = ({ characterId }: { characterId: string }) =
     <Header characterId={characterId} />
     <div className="v2-versions-body" aria-busy="true">
       <Note />
-      <output aria-label="読み込んでいます">
-        <div className="v2-versions-skeleton-card" aria-hidden="true" />
-        <div className="v2-versions-skeleton-detail" aria-hidden="true">
-          {[0, 1, 2, 3].map((line) => (
-            <span key={line} className="v2-versions-skeleton-line" />
+      <div aria-hidden="true" className="v2-versions-gap-12" />
+      <output aria-label="読み込んでいます" className="v2-versions-skeleton">
+        <div className="v2-versions-list" aria-hidden="true">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="v2-versions-skeleton-row">
+              <span className="v2-versions-skeleton-bar" />
+            </div>
           ))}
         </div>
       </output>
+      <div aria-hidden="true" className="v2-versions-gap-24" />
     </div>
   </div>
 );

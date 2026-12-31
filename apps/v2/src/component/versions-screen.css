@@ -476,12 +476,35 @@
 }
 
 /* 読み込み中の骨組み */
-.v2-versions-skeleton-card {
+.v2-versions-skeleton {
   flex: none;
-  height: 160px;
-  margin-top: var(--space-3);
-  border-radius: var(--radius-card);
-  background: var(--color-skeleton-lo);
+  display: flex;
+  flex-direction: column;
+}
+
+/* 板「読み込み中」は版の一覧と同じ面に、52px の行が 3 つ。上端の光は 1 行目にも掛かる */
+.v2-versions-skeleton-row {
+  flex: none;
+  height: var(--height-setting-row);
+  padding: 0 var(--space-4);
+  box-shadow: var(--edge-top);
+  display: flex;
+  align-items: center;
+}
+
+.v2-versions-skeleton-bar {
+  width: var(--width-versions-skel-first);
+  height: var(--height-versions-skel-bar);
+  border-radius: var(--radius-tail);
+  background: var(--color-skeleton-hi);
+}
+
+.v2-versions-skeleton-row:nth-child(2) .v2-versions-skeleton-bar {
+  width: var(--width-versions-skel-second);
+}
+
+.v2-versions-skeleton-row:nth-child(3) .v2-versions-skeleton-bar {
+  width: var(--width-versions-skel-third);
 }
 
 .v2-versions-skeleton-detail {
