@@ -330,8 +330,8 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--accent);
-  color: #1a0b10;
+  background: var(--color-initial-plate-1);
+  color: var(--color-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -340,6 +340,22 @@ body {
   flex: 0 0 auto;
   overflow: hidden;
   margin-top: 2px;
+}
+
+.v2-avatar.plate-1 {
+  background: var(--color-initial-plate-1);
+}
+
+.v2-avatar.plate-2 {
+  background: var(--color-initial-plate-2);
+}
+
+.v2-avatar.plate-3 {
+  background: var(--color-initial-plate-3);
+}
+
+.v2-avatar.plate-4 {
+  background: var(--color-initial-plate-4);
 }
 .v2-avatar img {
   position: absolute;

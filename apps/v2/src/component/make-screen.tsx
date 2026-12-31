@@ -2,6 +2,7 @@
 // 色・寸法は design-token.css の変数だけを参照する（make-screen.css）。
 import { Link } from "@tanstack/react-router";
 
+import { initialTone } from "../lib/initial-tone";
 import { avatarUrl } from "../lib/avatar-url";
 import { characterInitial } from "../lib/character-name";
 import { GoneFace } from "./gone-face";
@@ -108,13 +109,6 @@ export const AlertIcon = () => (
     <path d="M12 16v.5" />
   </LineIcon>
 );
-
-// 頭文字の札の色は id から決め打ちにして、同じ子がいつも同じ色になるようにする
-const initialTone = (id: string): number => {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return (hash % 4) + 1;
-};
 
 export const Face = ({
   id,

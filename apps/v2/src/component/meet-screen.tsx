@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Link, useNavigate } from "@tanstack/react-router";
 
+import { initialTone } from "../lib/initial-tone";
 import { avatarUrl } from "../lib/avatar-url";
 import { characterInitial } from "../lib/character-name";
 import { CatalogListView } from "./catalog-list";
@@ -38,13 +39,6 @@ const FLY_MS = 240;
 const TOAST_MS = 6000;
 const FLICK_PX = 80;
 
-// 頭文字の札は 4 色を行ごとに回す（KIT §1.1）。同じ子はいつも同じ色。
-const plateTone = (id: string) => {
-  let hash = 0;
-  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return (hash % 4) + 1;
-};
-
 // セリフは板どおり「」で包む（home の quoteLine と同じ決まり）
 const quoteLine = (text: string) => (text.startsWith("「") ? text : `「${text}」`);
 
@@ -55,7 +49,7 @@ const MeetCardHero = ({ item }: { item: MeetCharacter }) => (
     {item.avatar ? (
       <img src={avatarUrl(item.id, item.avatar) ?? undefined} alt={item.name} draggable={false} />
     ) : (
-      <span aria-hidden="true" className={`v2-meet-hero-plate plate-${plateTone(item.id)}`}>
+      <span aria-hidden="true" className={`v2-meet-hero-plate plate-${initialTone(item.id)}`}>
         {characterInitial(item.name)}
       </span>
     )}
@@ -545,7 +539,7 @@ const MeetTile = ({ item }: { item: MeetCharacter }) => (
       {item.avatar ? (
         <img src={avatarUrl(item.id, item.avatar) ?? undefined} alt="" loading="lazy" />
       ) : (
-        <span aria-hidden="true" className={`v2-meet-tile-plate plate-${plateTone(item.id)}`}>
+        <span aria-hidden="true" className={`v2-meet-tile-plate plate-${initialTone(item.id)}`}>
           {characterInitial(item.name)}
         </span>
       )}

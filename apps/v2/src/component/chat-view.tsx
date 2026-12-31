@@ -6,6 +6,7 @@ import { bubbleReplyKey, useChatVoice } from "../hook/use-chat-voice";
 import { useTalkFooterHeight } from "../hook/use-talk-footer-height";
 import { useRegenerate } from "../hook/use-regenerate";
 import type { SendOutcome } from "../hook/use-voice-call";
+import { initialTone } from "../lib/initial-tone";
 import { runBranchAction } from "../lib/branch";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
 import {
@@ -953,12 +954,14 @@ const ListenButton = ({ onListen }: { onListen?: () => void }) =>
 // 「初回のひとこと」の冒頭バブル。履歴に無い表示専用なので id/turn・枝操作は付けん。
 const GREETING_ROLE = "assistant";
 const GreetingRow = ({
+  characterId,
   name,
   avatar,
   text,
   onListen,
   voiceCard,
 }: {
+  characterId: string;
   name: string;
   avatar?: string | null;
   text: string | null;
@@ -967,10 +970,7 @@ const GreetingRow = ({
 }) =>
   !text ? null : (
     <div className="v2-turn-row assistant">
-      <span className="v2-avatar" aria-hidden>
-        {characterInitial(name)}
-        {avatar && <img src={avatar} alt="" onError={(e) => e.currentTarget.remove()} />}
-      </span>
+      <AssistantAvatar characterId={characterId} name={name} avatar={avatar} />
       <div className="v2-bubble v2-message-turn assistant">
         <ChatMessage role={GREETING_ROLE} text={text} characterName={name} />
       </div>
@@ -984,8 +984,16 @@ const GreetingRow = ({
 
 // 相手の発言の左の顔。画像が無い・404 の時は外して頭文字へ戻す
 //（公式キャラは /avatars/ で配信）。
-const AssistantAvatar = ({ name, avatar }: { name: string; avatar?: string | null }) => (
-  <span className="v2-avatar" aria-hidden>
+const AssistantAvatar = ({
+  characterId,
+  name,
+  avatar,
+}: {
+  characterId: string;
+  name: string;
+  avatar?: string | null;
+}) => (
+  <span className={`v2-avatar plate-${initialTone(characterId)}`} aria-hidden>
     {characterInitial(name)}
     {avatar && <img src={avatar} alt="" onError={(e) => e.currentTarget.remove()} />}
   </span>
@@ -2585,6 +2593,7 @@ const ChatViewInner = ({
           />
         </ShowWhen>
         <GreetingRow
+          characterId={characterId}
           name={characterName}
           avatar={characterAvatar}
           text={greetingWhenLoaded(loadPhase, greeting)}
@@ -2595,7 +2604,11 @@ const ChatViewInner = ({
           // LINE 型の見た目に寄せるため、相手の発言はアイコン付きの行にする（本人専用の顔出し）。
           <div key={keys[index]} className={`v2-turn-row ${bubble.role}`}>
             {bubble.role === "assistant" && (
-              <AssistantAvatar name={characterName} avatar={characterAvatar} />
+              <AssistantAvatar
+                characterId={characterId}
+                name={characterName}
+                avatar={characterAvatar}
+              />
             )}
             {index === actionBubbleIndex && hasMessageAction(phase) && (
               // 部品 C: 発言の左の操作ボタン。押すと「入力に戻す」と同じ動き。

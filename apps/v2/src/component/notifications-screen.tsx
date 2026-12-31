@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
+import { initialTone } from "../lib/initial-tone";
 import { subscribeToPush } from "../lib/push";
 import { avatarUrl } from "../lib/avatar-url";
 import { characterInitial } from "../lib/character-name";
@@ -479,7 +480,7 @@ export const NotificationsScreen = ({
                     <div key={child.id} className="v2-notify-child-wrap">
                       <div className="v2-notify-child-row">
                         <span
-                          className={`v2-notify-child-face plate-${(index % 4) + 1}`}
+                          className={`v2-notify-child-face plate-${initialTone(child.id)}`}
                           aria-hidden="true"
                         >
                           {!child.avatar && characterInitial(child.name)}

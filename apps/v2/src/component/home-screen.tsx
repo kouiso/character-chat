@@ -2,6 +2,7 @@
 // 「さいきん話した子」が迎え、つづきから（会話＋グループ）を時系列で並べる。
 import { Link, useHydrated } from "@tanstack/react-router";
 
+import { initialTone } from "../lib/initial-tone";
 import { avatarUrl } from "../lib/avatar-url";
 import { characterInitial } from "../lib/character-name";
 import { EVERYONE_DELETED } from "../lib/group-face";
@@ -87,19 +88,8 @@ const ChevronRightIcon = () => (
   </svg>
 );
 
-// 絵が無い子の頭文字の札は 4 色から。同じ子はいつも同じ色（KIT 6.12）
-const initialPalette = [
-  "var(--color-initial-plate-1)",
-  "var(--color-initial-plate-2)",
-  "var(--color-initial-plate-3)",
-  "var(--color-initial-plate-4)",
-] as const;
-
-const initialColor = (id: string) => {
-  let hash = 0;
-  for (const ch of id) hash = (hash * 31 + ch.codePointAt(0)!) % 997;
-  return initialPalette[hash % initialPalette.length];
-};
+// 絵が無い子の頭文字の札の地色
+const initialColor = (id: string) => `var(--color-initial-plate-${initialTone(id)})`;
 
 export const FaceTile = ({
   character,

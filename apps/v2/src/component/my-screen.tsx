@@ -4,6 +4,7 @@ import { AccountDeleteSection } from "./account-delete-section";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
+import { initialTone } from "../lib/initial-tone";
 import { avatarUrl } from "../lib/avatar-url";
 import { characterInitial } from "../lib/character-name";
 import { jstDateKey } from "../server/jst-date";
@@ -154,7 +155,7 @@ const CharRow = ({
       aria-label={`${character.name}のプロフィール`}
       className="v2-my-char-link"
     >
-      <span className={`v2-my-char-face plate-${(index % 4) + 1}`} aria-hidden="true">
+      <span className={`v2-my-char-face plate-${initialTone(character.id)}`} aria-hidden="true">
         {!character.avatar && characterInitial(character.name)}
         {character.avatar && (
           <img

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { Link } from "@tanstack/react-router";
 
+import { initialTone } from "../lib/initial-tone";
 import { avatarUrl } from "../lib/avatar-url";
 import { characterInitial } from "../lib/character-name";
 import { listCatalogItems } from "../lib/catalog";
@@ -25,13 +26,6 @@ const SORT_OPTIONS: { value: Sort; label: string }[] = [
   { value: "popular", label: SORT_LABELS.popular },
 ];
 
-// 頭文字の札は MeetList と同じ 4 色。同じ子はいつも同じ色。
-const plateTone = (id: string) => {
-  let hash = 0;
-  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return (hash % 4) + 1;
-};
-
 const CatalogTile = ({ item }: { item: CatalogItem }) => (
   <Link
     to="/characters/$id"
@@ -45,7 +39,7 @@ const CatalogTile = ({ item }: { item: CatalogItem }) => (
       ) : (
         <span
           aria-hidden="true"
-          className={`v2-meet-tile-plate plate-${plateTone(item.characterId)}`}
+          className={`v2-meet-tile-plate plate-${initialTone(item.characterId)}`}
         >
           {characterInitial(item.name)}
         </span>
