@@ -15,6 +15,17 @@ type Decoded = {
   settled: number;
 };
 
+// at から 1 字読む。書きかけのエスケープは、何の字になるか分かるまで読まない（null）
+const readChar = (raw: string, at: number): { char: string; next: number } | null => {
+  const head = raw.charAt(at);
+  if (head !== "\\") return { char: head, next: at + 1 };
+  if (at + 1 >= raw.length || /^u[0-9a-fA-F]{0,3}$/.test(raw.slice(at + 1))) return null;
+  const hex = /^u([0-9a-fA-F]{4})/.exec(raw.slice(at + 1, at + 6))?.[1];
+  if (hex) return { char: String.fromCharCode(Number.parseInt(hex, 16)), next: at + 6 };
+  const mark = raw.charAt(at + 1);
+  return { char: ESCAPED[mark] ?? mark, next: at + 2 };
+};
+
 const decode = (raw: string): Decoded => {
   const chars: string[] = [];
   const ends: number[] = [];
@@ -22,29 +33,18 @@ const decode = (raw: string): Decoded => {
   let started = false;
   let inString = false;
   for (let at = 0; at < raw.length;) {
-    let char = raw.charAt(at);
-    let next = at + 1;
-    const escaped = char === "\\";
-    if (escaped) {
-      const hex = /^u([0-9a-fA-F]{4})/.exec(raw.slice(at + 1, at + 6))?.[1];
-      // 書きかけのエスケープは、何の字になるか分かるまで読まない
-      if (at + 1 >= raw.length || /^u[0-9a-fA-F]{0,3}$/.test(raw.slice(at + 1))) break;
-      const mark = raw.charAt(at + 1);
-      char = hex ? String.fromCharCode(Number.parseInt(hex, 16)) : (ESCAPED[mark] ?? mark);
-      next = at + (hex ? 6 : 2);
-    }
+    const read = readChar(raw, at);
+    if (!read) break;
+    const { char, next } = read;
+    const escaped = raw.charAt(at) === "\\";
     chars.push(char);
     ends.push(next);
     at = next;
     // 最初の { より前は前置きで、引用符の対を数えない
     started ||= char === "{";
     if (!started || escaped) continue;
-    if (char === '"') {
-      inString = !inString;
-      settled = chars.length;
-    } else if (!inString && "{}[],:".includes(char)) {
-      settled = chars.length;
-    }
+    if (char === '"') inString = !inString;
+    if (char === '"' || (!inString && "{}[],:".includes(char))) settled = chars.length;
   }
   return { text: chars.join(""), ends, settled };
 };
