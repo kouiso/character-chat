@@ -18,6 +18,7 @@ on:
       - apps/v2/src/native/**
       - "!apps/v2/src/native/**/*.test.ts"
       - apps/v2/src/lib/native-handoff-protocol.ts
+      - apps/v2/src/design-token.css
       - apps/v2/capacitor.config.ts
       - apps/v2/package.json
       - script/native/fad-distribute.sh

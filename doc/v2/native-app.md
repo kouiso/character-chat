@@ -154,6 +154,19 @@ base64 < "$ANDROID_KEYSTORE_FILE" | gh secret set ANDROID_KEYSTORE_BASE64 --repo
 op read "op://<保管庫>/character-chat Android FAD signing key/<パスワードの欄>" | gh secret set ANDROID_KEYSTORE_PASSWORD --repo kouiso/character-chat
 ```
 
+### 本番の Worker を先に更新する時
+
+ログインの受け渡し（`apps/v2/src/lib/native-handoff-protocol.ts`・`apps/v2/src/server/native-handoff.ts`）やアプリの ID のように、Worker とアプリの両方が持つ取り決めを変える PR は、本番の Worker を更新してからアプリを配る。この workflow は `main` に入るとすぐ配り、Worker のバージョンを確かめないので、次の順で行う。
+
+1. マージの前に、自動の配布を止める: `gh workflow disable native-deliver.yml --repo kouiso/character-chat`
+2. PR をマージする。
+3. 手元の `main` を最新にして、本番の Worker を更新する: `cd apps/v2` の後に `pnpm run deploy`
+4. 新しいバージョンが出たことを確かめる: `pnpm exec wrangler deployments list --name character-chat`
+5. 自動の配布を戻す: `gh workflow enable native-deliver.yml --repo kouiso/character-chat`
+6. 手で配る: `gh workflow run native-deliver.yml --ref main --repo kouiso/character-chat`
+
+止めている間に `main` へ入った変更は自動では配られないが、手順 6 で最新の `main` がまとめて配られる。
+
 手で配る時は、手元の Mac でリポジトリの直下から:
 
 ```sh

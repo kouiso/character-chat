@@ -137,7 +137,8 @@ describe("fad-owner.ts", () => {
 
   it("ハッシュの合う 1 人だけを選び、居なければ止まる", () => {
     const list = [tester("100%someone@example.com"), tester("Owner@Example.com")];
-    expect(pickOwner(list, sha256(owner))).toBe("Owner@Example.com");
+    // 登録に大文字があっても、返すのは小文字。公開ログで伏せる文字列が、送る側とそろう。
+    expect(pickOwner(list, sha256(owner))).toBe(owner);
     expect(() => pickOwner([tester("someone@example.com")], sha256(owner))).toThrow(
       "持ち主が居ない",
     );

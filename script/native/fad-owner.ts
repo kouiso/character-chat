@@ -24,7 +24,8 @@ export function pickOwner(testers: Tester[], ownerHash = OWNER_SHA256) {
   const emails = testers.map((t) => t.name.split("/").at(-1) ?? "");
   const owner = emails.find((email) => sha256(email) === ownerHash);
   if (!owner) throw new Error(`テスター ${testers.length} 人の中に持ち主が居ない`);
-  return owner;
+  // 送る側のスクリプトは小文字に直して使う。ログで伏せる文字列も同じ形にする。
+  return owner.toLowerCase();
 }
 
 export async function fetchTesters(project: string, token: string) {
