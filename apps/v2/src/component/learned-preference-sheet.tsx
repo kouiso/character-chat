@@ -220,6 +220,10 @@ export const LearnedPreferenceSheet = ({
     onSaved(next);
   });
   const tooLong = [...value.trim()].length > learnedMaxChars(field);
+  // 送った保存は止められないので、保存中の移動は確かめを出さずに取りやめる
+  useEffect(() => {
+    if (saving && blocker.status === "blocked") blocker.reset();
+  }, [saving, blocker]);
 
   const requestClose = () => {
     if (saving) return;
@@ -292,7 +296,7 @@ export const LearnedPreferenceSheet = ({
           }}
         />
       )}
-      {blocker.status === "blocked" && (
+      {blocker.status === "blocked" && !saving && (
         <UnsavedConfirmSheet onKeep={blocker.reset} onDiscard={blocker.proceed} />
       )}
     </dialog>

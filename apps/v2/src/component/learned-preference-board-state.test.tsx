@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { dismissToast } from "../lib/toast";
@@ -257,17 +257,66 @@ describe("やり直しと取り消し", () => {
     expect(screen.queryByText("あなた")).toBeNull();
   });
 
-  it("最初に戻しても、手で書いた人物像は画面に残る", async () => {
+  it("最初に戻しても、手で書いた項目は画面に残る", async () => {
     await ready([["DELETE /api/preferences", NONE]], {
       ...PREFS,
+      callName: entry("ハル", "manual"),
       persona: entry(PERSONA, "manual"),
+      likedTags: entry("職場", "manual"),
+      voice: entry("低め", "manual"),
     });
     click("もっと（最初に戻す）");
     click("おぼえた好みを最初に戻す");
     click("最初に戻す");
     await screen.findByText("最初に戻しました");
-    expect(screen.getByText(PERSONA)).toBeInTheDocument();
-    expect(screen.queryByText("あなた")).toBeNull();
+    for (const kept of ["ハル", PERSONA, "職場", "低め"]) {
+      expect(screen.getByText(kept)).toBeInTheDocument();
+    }
+    // 会話と出会うからおぼえた札と場面は消える
+    expect(screen.queryByText("強気")).toBeNull();
+    expect(screen.queryByText("夜の店・帰り道")).toBeNull();
+  });
+
+  it("「元に戻す」の保存が終わるまで、最初に戻すと書き換えを始められない", async () => {
+    let calls = 0;
+    let finish: (response: Response) => void = () => undefined;
+    await saveAndUndo(() => {
+      calls += 1;
+      if (calls === 1) return Response.json({});
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    });
+    const more = screen.getByRole("button", { name: "もっと（最初に戻す）" });
+    const row = screen.getByRole("button", { name: "呼ばれ方を書き換える" });
+    expect(more).toBeDisabled();
+    expect(row).toBeDisabled();
+    finish(Response.json({}));
+    await waitFor(() => expect(more).toBeEnabled());
+    expect(row).toBeEnabled();
+  });
+
+  it("保存している間に戻る操作をしても、確かめは出ず画面に残る", async () => {
+    stubApi([
+      ["PATCH /api/preferences", pending],
+      ["GET /api/preferences", PREFS],
+    ]);
+    const { router } = await renderAt(<LearnedPreferenceScreen />, "/preferences", [
+      "/settings",
+      "/my",
+    ]);
+    await screen.findByRole("button", { name: "もっと（最初に戻す）" });
+    click("呼ばれ方を書き換える");
+    type("呼ばれ方", "ユウ");
+    click("保存");
+    // 止められた移動の Promise は返らないので待たない
+    await act(async () => {
+      void router.navigate({ to: "/my" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByText("保存せずに閉じる")).toBeNull();
+    expect(router.state.location.pathname).toBe("/preferences");
+    expect(screen.getByRole("button", { name: "保存しています" })).toBeInTheDocument();
   });
 
   it("「元に戻す」は前の値を送って一覧を戻す", async () => {

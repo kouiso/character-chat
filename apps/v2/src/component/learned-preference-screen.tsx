@@ -26,6 +26,7 @@ const SECTIONS: { title: string; keys: LearnedKey[] }[] = [
   { title: "出会う", keys: ["likedTags", "avoidedTags", "scenes"] },
   { title: "声", keys: ["voice"] },
 ];
+const LEARNED_ROWS = SECTIONS.flatMap((section) => section.keys);
 
 // 声は覚える前でも既定の声で鳴るので、その名前を出す
 const DEFAULT_VOICE: LearnedEntry = { value: "落ち着いた", source: "default", updatedAt: null };
@@ -73,14 +74,22 @@ const PreferenceRow = ({
   name,
   note,
   value,
+  busy,
   onOpen,
 }: {
   name: string;
   note: string;
   value: string;
+  busy: boolean;
   onOpen: () => void;
 }) => (
-  <button type="button" aria-label={`${name}を書き換える`} className="v2-pref-row" onClick={onOpen}>
+  <button
+    type="button"
+    aria-label={`${name}を書き換える`}
+    className="v2-pref-row"
+    disabled={busy}
+    onClick={onOpen}
+  >
     <span className="v2-pref-row-body">
       <span className="v2-pref-row-note">{note}</span>
       <span>{value}</span>
@@ -91,9 +100,11 @@ const PreferenceRow = ({
 
 const PreferenceList = ({
   preference,
+  busy,
   onOpen,
 }: {
   preference: LearnedPreference;
+  busy: boolean;
   onOpen: (key: LearnedKey) => void;
 }) => {
   const learned = SECTIONS.flatMap((section) => section.keys).some(
@@ -123,6 +134,7 @@ const PreferenceList = ({
                   name={name}
                   note={entry ? `${name} ・ ${sourceLabel(key, entry)}` : name}
                   value={entry?.value ?? "まだ、おぼえていません"}
+                  busy={busy}
                   onOpen={() => onOpen(key)}
                 />
               );
@@ -237,7 +249,7 @@ const NotReady = ({ status, onRetry }: { status: Load["status"]; onRetry: () => 
   return status === "failed" ? <LoadError onRetry={onRetry} /> : null;
 };
 
-const Header = ({ onMore }: { onMore?: () => void }) => (
+const Header = ({ onMore, busy }: { onMore?: () => void; busy: boolean }) => (
   <header className="v2-pref-header">
     <BackLink />
     <h1>AI がおぼえた好み</h1>
@@ -246,6 +258,7 @@ const Header = ({ onMore }: { onMore?: () => void }) => (
         type="button"
         aria-label="もっと（最初に戻す）"
         className="v2-pref-icon-button subtle"
+        disabled={busy}
         onClick={onMore}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -299,6 +312,9 @@ const usePreference = () => {
   }, []);
   useEffect(() => void reload(), [reload]);
 
+  // 送った書き戻しは止められないので、終わるまで次の書き込みを始めさせない
+  const [undoing, setUndoing] = useState(false);
+
   const replace = (key: LearnedKey, entry: LearnedEntry | null) =>
     setLoad((current) =>
       current.status === "ready"
@@ -307,12 +323,15 @@ const usePreference = () => {
     );
 
   const undo = async (key: LearnedKey, before: LearnedEntry | null) => {
+    setUndoing(true);
     try {
       const source = before && before.source !== "default" ? before.source : "manual";
       await patchPreference(key, before?.value ?? "", source, before?.updatedAt ?? undefined);
       replace(key, before);
     } catch {
       showToast({ text: `${PREFERENCE_NAMES[key]}を保存できませんでした。` });
+    } finally {
+      setUndoing(false);
     }
   };
 
@@ -327,34 +346,38 @@ const usePreference = () => {
   };
 
   const cleared = () => {
-    // 手で書いた人物像は消えないので、画面にも残す
+    // 手で書いた項目は消えないので、画面にも残す
     setLoad((current) => {
-      const persona = current.status === "ready" ? current.preference.persona : null;
-      return {
-        status: "ready",
-        preference: {
-          ...EMPTY_PREFERENCE,
-          persona: persona?.source === "manual" ? persona : null,
-        },
-      };
+      const preference = { ...EMPTY_PREFERENCE };
+      if (current.status === "ready") {
+        for (const key of LEARNED_ROWS) {
+          const entry = current.preference[key];
+          if (entry?.source === "manual") preference[key] = entry;
+        }
+      }
+      return { status: "ready", preference };
     });
     showToast({ text: "最初に戻しました" });
   };
 
-  return { load, reload, saved, cleared };
+  return { load, reload, saved, cleared, undoing };
 };
 
 export const LearnedPreferenceScreen = () => {
-  const { load, reload, saved, cleared } = usePreference();
+  const { load, reload, saved, cleared, undoing } = usePreference();
   const [overlay, setOverlay] = useState<Overlay>(null);
   const ready = load.status === "ready" ? load.preference : null;
 
   return (
     <div className="v2-pref-page">
-      <Header onMore={ready ? () => setOverlay({ type: "more" }) : undefined} />
+      <Header onMore={ready ? () => setOverlay({ type: "more" }) : undefined} busy={undoing} />
       <NotReady status={load.status} onRetry={() => void reload()} />
       {ready && (
-        <PreferenceList preference={ready} onOpen={(key) => setOverlay({ type: "edit", key })} />
+        <PreferenceList
+          preference={ready}
+          busy={undoing}
+          onOpen={(key) => setOverlay({ type: "edit", key })}
+        />
       )}
       {ready && overlay?.type === "edit" && (
         <LearnedPreferenceSheet

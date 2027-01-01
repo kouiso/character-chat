@@ -22,9 +22,11 @@ beforeAll(async () => {
 }, FRESH_LOCAL_D1_TIMEOUT_MS);
 
 beforeEach(async () => {
-  await handlePreferenceResetRequest();
-  // 手で書いた人物像は最初に戻しても残るので、別に消す
-  await patch({ key: "persona", value: "" });
+  // 手で書いた項目は最初に戻しても残るので、表を直に空にする
+  await local.d1.batch([
+    local.d1.prepare("DELETE FROM v2_learned_preference"),
+    local.d1.prepare("DELETE FROM v2_user_settings"),
+  ]);
 });
 
 afterAll(async () => {
@@ -76,13 +78,18 @@ describe("/api/preferences", () => {
     });
   });
 
-  it("DELETE の後の GET は、手で書いた人物像だけが残る", async () => {
+  it("DELETE の後の GET は、手で書いた項目だけが残る", async () => {
     await patch({ key: "callName", value: "ユウ" });
     await patch({ key: "persona", value: "会社員" });
+    await patch({ key: "scenes", value: "夜の店", source: "talk" });
+    await patch({ key: "voice", value: "低め" });
+    await patch({ key: "likedTags", value: "再会", source: "meet" });
     expect((await handlePreferenceResetRequest()).status).toBe(200);
     await expect(read()).resolves.toMatchObject({
       ...EMPTY,
+      callName: { value: "ユウ", source: "manual" },
       persona: { value: "会社員", source: "manual" },
+      voice: { value: "低め", source: "manual" },
     });
   });
 });

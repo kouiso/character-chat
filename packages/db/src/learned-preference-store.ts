@@ -227,34 +227,65 @@ const ON_CONFLICT: Record<WriteMode, string> = {
     "WHERE v2_learned_preference.source <> 'manual'",
 };
 
+// 項目を空にした時刻を残す行の key。値の行とは別にする（後の発言で値の行が書き直されても残す）
+const clearKey = (key: LearnedKey) => `${RESET_KEY}:${key}` as const;
+
+// 会話から覚える欄だけが、空にした後に遅れた抽出で戻り得る
+const isTalkLearned = (key: LearnedKey): boolean =>
+  key === "callName" || talkCategory(key) !== undefined;
+
 const writeRow = (
   d1: D1Database,
   userId: string,
-  key: LearnedKey | typeof RESET_KEY,
+  key: LearnedKey | typeof RESET_KEY | ReturnType<typeof clearKey>,
   value: string,
   source: LearnedSource,
   now: number,
   mode: WriteMode,
+  // 覚え元の会話。消えていたら書かない
+  conversationId: string | null = null,
 ) => {
-  // 戻す前の発言の抽出が後から終わっても覚え直さん。判定と書き込みの間に戻されんよう 1 文で行う。
+  // 戻す前や空にする前の発言の抽出が後から終わっても覚え直さん。抽出の間にアカウントや会話が
+  // 消えた時も書かん。判定と書き込みの間に変わらんよう 1 文で行う。
   // 「元に戻す」（overwrite）は利用者の操作なので通す
   const cutByReset = source === "talk" && mode !== "overwrite";
   return d1
     .prepare(
       'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
-        "SELECT ?, ?, ?, ?, ? WHERE ? = 0 OR NOT EXISTS (" +
+        "SELECT ?, ?, ?, ?, ? WHERE (? = 0 OR NOT EXISTS (" +
         "SELECT 1 FROM v2_learned_preference " +
-        'WHERE user_id = ? AND "key" = ? AND updated_at >= ?) ' +
+        'WHERE user_id = ? AND "key" IN (?, ?) AND updated_at >= ?)) ' +
+        "AND (? IS NULL OR EXISTS (" +
+        "SELECT 1 FROM v2_conversation WHERE id = ? AND user_id = ?)) " +
         'ON CONFLICT(user_id, "key") DO UPDATE SET ' +
         "value = excluded.value, source = excluded.source, " +
         ON_CONFLICT[mode],
     )
-    .bind(userId, key, value, source, now, cutByReset ? 1 : 0, userId, RESET_KEY, now);
+    .bind(
+      userId,
+      key,
+      value,
+      source,
+      now,
+      cutByReset ? 1 : 0,
+      userId,
+      RESET_KEY,
+      `${RESET_KEY}:${key}`,
+      now,
+      conversationId,
+      conversationId,
+      userId,
+    );
 };
 
 // よく選ぶ札の空の行は「ここより後だけ数える」目印。過去の履歴から札が戻らんため。
-const likedTagsMarker = (d1: D1Database, userId: string, now: number) =>
-  writeRow(d1, userId, "likedTags", "", "meet", now, "overwrite");
+const likedTagsMarker = (
+  d1: D1Database,
+  userId: string,
+  now: number,
+  // 最初に戻す時は newer にして、手で書いた札を空で上書きせん
+  mode: WriteMode = "overwrite",
+) => writeRow(d1, userId, "likedTags", "", "meet", now, mode);
 
 const setUserPersonaText = (d1: D1Database, userId: string, value: string | null, now: number) =>
   d1
@@ -306,6 +337,9 @@ export const saveLearnedPreference = async (
   assertAdultOnly([value]);
   const at = source === "manual" ? now : Math.min(updatedAt ?? now, now);
   const statements = [await userRowStatement(d1, userId, key, value, source, now, at)];
+  if (!value && isTalkLearned(key)) {
+    statements.push(writeRow(d1, userId, clearKey(key), "", "manual", now, "overwrite"));
+  }
   if (key === "persona") {
     const written = source === "manual" && value ? value : null;
     statements.push(
@@ -324,20 +358,23 @@ export const upsertLearnedPreference = async (
   value: string,
   source: "talk" | "meet",
   now: number,
+  conversationId?: string,
 ): Promise<void> => {
   if (!value || findV2MinorViolation([value])) return;
-  await writeRow(d1, userId, key, value, source, now, "newer").run();
+  await writeRow(d1, userId, key, value, source, now, "newer", conversationId).run();
 };
 
-// 会話と記憶は消さん。手で書いた人物像（user_persona）は AI がおぼえた物でないので残す
+// 会話と記憶は消さん。手で書いた項目は AI がおぼえた物でないので残す
 export const resetLearnedPreference = async (
   d1: D1Database,
   userId: string,
   now: number,
 ): Promise<void> => {
   await d1.batch([
-    d1.prepare("DELETE FROM v2_learned_preference WHERE user_id = ?").bind(userId),
-    likedTagsMarker(d1, userId, now),
+    d1
+      .prepare("DELETE FROM v2_learned_preference WHERE user_id = ? AND source <> 'manual'")
+      .bind(userId),
+    likedTagsMarker(d1, userId, now, "newer"),
     writeRow(d1, userId, RESET_KEY, "", "manual", now, "overwrite"),
   ]);
 };
@@ -371,7 +408,15 @@ const learnCallName = async (d1: D1Database, job: TalkJob): Promise<void> => {
   const match = CALL_NAME_PATTERN.exec(job.content);
   const callName = match?.[1] ?? match?.[2];
   if (!callName || [...callName].length > CALL_NAME_MAX_CHARS) return;
-  await upsertLearnedPreference(d1, job.userId, "callName", callName, "talk", job.createdAt);
+  await upsertLearnedPreference(
+    d1,
+    job.userId,
+    "callName",
+    callName,
+    "talk",
+    job.createdAt,
+    job.conversationId,
+  );
 };
 
 // 抽出が残した記憶を、区分ごとに人物像とおすすめの場面へ写す
@@ -405,7 +450,16 @@ const copyMemoryLines = async (d1: D1Database, job: TalkJob): Promise<void> => {
     const value = mergeLines(current, fresh)
       .map((line) => line.id)
       .join("\n");
-    await writeRow(d1, job.userId, key, value, "talk", job.createdAt, "merge").run();
+    await writeRow(
+      d1,
+      job.userId,
+      key,
+      value,
+      "talk",
+      job.createdAt,
+      "merge",
+      job.conversationId,
+    ).run();
   }
 };
 

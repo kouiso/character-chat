@@ -98,7 +98,7 @@ describe("おぼえた好みの読み書き", () => {
     if (persistRoot) await rm(persistRoot, { recursive: true, force: true });
   });
 
-  it("保存して読み、空で消し、最初に戻しても手書きの人物像は残す", async () => {
+  it("保存して読み、空で消し、最初に戻しても手書きの項目は残す", async () => {
     await saveLearnedPreference(local.d1, "u1", "callName", "ユウ", "manual", 1);
     await saveLearnedPreference(local.d1, "u1", "persona", "会社員。", "manual", 1);
     await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBe("呼ばれ方: ユウ\n会社員。");
@@ -110,8 +110,8 @@ describe("おぼえた好みの読み書き", () => {
     await resetLearnedPreference(local.d1, "u1", 3);
     const after = await readLearnedPreference(local.d1, "u1");
     expect(after.persona?.value).toBe("会社員。");
-    expect(Object.entries(after).filter(([, entry]) => entry !== null)).toHaveLength(1);
-    await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBe("会社員。");
+    expect(after.callName?.value).toBe("ユウ");
+    await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBe("呼ばれ方: ユウ\n会社員。");
   });
 
   // 指示文の人物像の層は本文 2,000 字まで。超えると毎ターンが予算超過で失敗する
@@ -155,6 +155,7 @@ describe("おぼえた好みの読み書き", () => {
   it.each(["俺のことは「１７歳」って呼んで", "俺のことは「中3」って呼んで"])(
     "18 歳未満を思わせる呼び名はおぼえない: %s",
     async (content) => {
+      await addConversation();
       await learn("none", content, 10);
       expect((await readLearnedPreference(local.d1, "u1")).callName).toBeNull();
     },
@@ -393,6 +394,7 @@ describe("おぼえた好みの読み書き", () => {
     "俺のことはバカって呼んで…笑ってたよね",
     "呼び方はユウって呼んで",
   ])("呼び名にしない: %s", async (content) => {
+    await addConversation();
     await learn("none", content, 10);
     expect((await readLearnedPreference(local.d1, "u1")).callName).toBeNull();
   });
@@ -404,6 +406,7 @@ describe("おぼえた好みの読み書き", () => {
     "俺のことは「ユウ」と呼んでほしい",
     "よろしくね。僕のことは「ユウ」って呼んで",
   ])("呼び名にする: %s", async (content) => {
+    await addConversation();
     await learn("none", content, 10);
     expect((await readLearnedPreference(local.d1, "u1")).callName?.value).toBe("ユウ");
   });
@@ -438,6 +441,61 @@ describe("おぼえた好みの読み書き", () => {
     );
     await refreshLikedTags(local.d1, "u1");
     expect((await readLearnedPreference(local.d1, "u1")).likedTags?.value).toBe("再会・甘々");
+  });
+
+  it("最初に戻すと会話と出会うからおぼえた行だけが消え、手で書いた行は残る", async () => {
+    await addConversation();
+    await addMemory("j1:0", "会社員です");
+    await addMemory("j1:1", "夜の店", "relation");
+    await learn("j1", "俺のことはユウって呼んで。会社員です", 10);
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "職場", "manual", 20);
+    await saveLearnedPreference(local.d1, "u1", "avoidedTags", "強気", "manual", 20);
+    await saveLearnedPreference(local.d1, "u1", "voice", "低め", "manual", 20);
+
+    await resetLearnedPreference(local.d1, "u1", 30);
+
+    const after = await readLearnedPreference(local.d1, "u1");
+    expect([after.callName, after.persona, after.scenes]).toEqual([null, null, null]);
+    expect([after.likedTags, after.avoidedTags, after.voice]).toMatchObject([
+      { value: "職場", source: "manual" },
+      { value: "強気", source: "manual" },
+      { value: "低め", source: "manual" },
+    ]);
+  });
+
+  it("最初に戻すと出会うからおぼえた「よく選ぶ札」は消える", async () => {
+    await addConversation();
+    await refreshLikedTags(local.d1, "u1");
+    await resetLearnedPreference(local.d1, "u1", 30);
+    expect((await readLearnedPreference(local.d1, "u1")).likedTags).toBeNull();
+  });
+
+  it("空にした項目は、消す前の発言の抽出が遅れて終わっても戻らない", async () => {
+    await addConversation();
+    await addMemory("j1:0", "会社員です");
+    await addMemory("j1:1", "教室の話", "relation");
+    for (const key of ["callName", "persona", "scenes"] as const) {
+      await saveLearnedPreference(local.d1, "u1", key, "", "manual", 100);
+    }
+    const learned = async () => {
+      const { callName, persona, scenes } = await readLearnedPreference(local.d1, "u1");
+      return [callName?.value, persona?.value, scenes?.value];
+    };
+
+    await learn("j1", "俺のことはユウって呼んで。会社員です", 100);
+    await expect(learned()).resolves.toEqual([undefined, undefined, undefined]);
+
+    await learn("j1", "俺のことはユウって呼んで。会社員です", 101);
+    await expect(learned()).resolves.toEqual(["ユウ", "会社員です", "教室の話"]);
+  });
+
+  it("空にしていない項目は、古い発言からもおぼえる", async () => {
+    await addConversation();
+    await addMemory("j1:0", "会社員です");
+    await saveLearnedPreference(local.d1, "u1", "callName", "", "manual", 100);
+    await learn("j1", "俺のことはユウって呼んで。会社員です", 50);
+    expect((await readLearnedPreference(local.d1, "u1")).callName).toBeNull();
+    await expect(persona()).resolves.toBe("会社員です");
   });
 
   const rows = async (userId: string) =>
@@ -494,5 +552,19 @@ describe("おぼえた好みの読み書き", () => {
       { key: "persona", value: "j2:0" },
     ]);
     await expect(rows("u2")).resolves.toEqual([{ key: "persona", value: "j3:0" }]);
+  });
+
+  it("抽出の間にアカウントが消えたら、何も書かない", async () => {
+    // 消した会話の id は使い直せんので、この試験だけの id にする
+    await addConversation("c9");
+    await deleteAccountCascade(local.d1, ["u1"]);
+    await learnPreferenceFromTalk(local.d1, {
+      id: "j9",
+      userId: "u1",
+      conversationId: "c9",
+      content: "俺のことはユウって呼んで。",
+      createdAt: 10,
+    });
+    await expect(rows("u1")).resolves.toEqual([]);
   });
 });
