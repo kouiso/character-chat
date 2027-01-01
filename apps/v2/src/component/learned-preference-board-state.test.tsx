@@ -257,6 +257,19 @@ describe("やり直しと取り消し", () => {
     expect(screen.queryByText("あなた")).toBeNull();
   });
 
+  it("最初に戻しても、手で書いた人物像は画面に残る", async () => {
+    await ready([["DELETE /api/preferences", NONE]], {
+      ...PREFS,
+      persona: entry(PERSONA, "manual"),
+    });
+    click("もっと（最初に戻す）");
+    click("おぼえた好みを最初に戻す");
+    click("最初に戻す");
+    await screen.findByText("最初に戻しました");
+    expect(screen.getByText(PERSONA)).toBeInTheDocument();
+    expect(screen.queryByText("あなた")).toBeNull();
+  });
+
   it("「元に戻す」は前の値を送って一覧を戻す", async () => {
     const fetchMock = await saveAndUndo({});
     expect(await screen.findByText("あなた")).toBeInTheDocument();

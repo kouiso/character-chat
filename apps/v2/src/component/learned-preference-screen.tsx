@@ -327,7 +327,17 @@ const usePreference = () => {
   };
 
   const cleared = () => {
-    setLoad({ status: "ready", preference: EMPTY_PREFERENCE });
+    // 手で書いた人物像は消えないので、画面にも残す
+    setLoad((current) => {
+      const persona = current.status === "ready" ? current.preference.persona : null;
+      return {
+        status: "ready",
+        preference: {
+          ...EMPTY_PREFERENCE,
+          persona: persona?.source === "manual" ? persona : null,
+        },
+      };
+    });
     showToast({ text: "最初に戻しました" });
   };
 

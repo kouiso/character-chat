@@ -329,7 +329,7 @@ export const upsertLearnedPreference = async (
   await writeRow(d1, userId, key, value, source, now, "newer").run();
 };
 
-// 会話と記憶は消さん
+// 会話と記憶は消さん。手で書いた人物像（user_persona）は AI がおぼえた物でないので残す
 export const resetLearnedPreference = async (
   d1: D1Database,
   userId: string,
@@ -339,7 +339,6 @@ export const resetLearnedPreference = async (
     d1.prepare("DELETE FROM v2_learned_preference WHERE user_id = ?").bind(userId),
     likedTagsMarker(d1, userId, now),
     writeRow(d1, userId, RESET_KEY, "", "manual", now, "overwrite"),
-    setUserPersonaText(d1, userId, null, now),
   ]);
 };
 

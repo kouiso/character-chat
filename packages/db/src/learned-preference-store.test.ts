@@ -98,7 +98,7 @@ describe("おぼえた好みの読み書き", () => {
     if (persistRoot) await rm(persistRoot, { recursive: true, force: true });
   });
 
-  it("保存して読み、空で消し、全部消す", async () => {
+  it("保存して読み、空で消し、最初に戻しても手書きの人物像は残す", async () => {
     await saveLearnedPreference(local.d1, "u1", "callName", "ユウ", "manual", 1);
     await saveLearnedPreference(local.d1, "u1", "persona", "会社員。", "manual", 1);
     await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBe("呼ばれ方: ユウ\n会社員。");
@@ -106,10 +106,12 @@ describe("おぼえた好みの読み書き", () => {
     await saveLearnedPreference(local.d1, "u1", "callName", "", "manual", 2);
     expect((await readLearnedPreference(local.d1, "u1")).callName).toBeNull();
 
+    await saveLearnedPreference(local.d1, "u1", "callName", "ユウ", "manual", 2);
     await resetLearnedPreference(local.d1, "u1", 3);
-    expect(Object.values(await readLearnedPreference(local.d1, "u1"))).toEqual(
-      Array.from({ length: 6 }, () => null),
-    );
+    const after = await readLearnedPreference(local.d1, "u1");
+    expect(after.persona?.value).toBe("会社員。");
+    expect(Object.entries(after).filter(([, entry]) => entry !== null)).toHaveLength(1);
+    await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBe("会社員。");
   });
 
   // 指示文の人物像の層は本文 2,000 字まで。超えると毎ターンが予算超過で失敗する

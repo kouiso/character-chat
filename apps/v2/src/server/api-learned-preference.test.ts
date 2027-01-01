@@ -23,6 +23,8 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await handlePreferenceResetRequest();
+  // 手で書いた人物像は最初に戻しても残るので、別に消す
+  await patch({ key: "persona", value: "" });
 });
 
 afterAll(async () => {
@@ -74,10 +76,13 @@ describe("/api/preferences", () => {
     });
   });
 
-  it("DELETE の後の GET は空", async () => {
+  it("DELETE の後の GET は、手で書いた人物像だけが残る", async () => {
     await patch({ key: "callName", value: "ユウ" });
     await patch({ key: "persona", value: "会社員" });
     expect((await handlePreferenceResetRequest()).status).toBe(200);
-    await expect(read()).resolves.toEqual(EMPTY);
+    await expect(read()).resolves.toMatchObject({
+      ...EMPTY,
+      persona: { value: "会社員", source: "manual" },
+    });
   });
 });
