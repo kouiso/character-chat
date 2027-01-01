@@ -326,6 +326,12 @@ const ResetFlow = ({
   </>
 );
 
+// 前の札が空なら出会うの札として返す。手で空にした時と同じ送り方だと、数え始めが今になる
+const undoSource = (key: LearnedKey, before: LearnedEntry | null): "talk" | "meet" | "manual" => {
+  if (!before) return key === "likedTags" ? "meet" : "manual";
+  return before.source === "default" ? "manual" : before.source;
+};
+
 // 読めた好みと、書き換えた後の扱い
 const usePreference = () => {
   const [load, setLoad] = useState<Load>({ status: "loading" });
@@ -353,7 +359,7 @@ const usePreference = () => {
   const undo = async (key: LearnedKey, before: LearnedEntry | null) => {
     setUndoing(true);
     try {
-      const source = before && before.source !== "default" ? before.source : "manual";
+      const source = undoSource(key, before);
       const response = await patchPreference(
         key,
         before?.value ?? "",

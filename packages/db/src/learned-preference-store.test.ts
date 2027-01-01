@@ -229,6 +229,100 @@ describe("おぼえた好みの読み書き", () => {
     await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBeUndefined();
   });
 
+  // 覚え元の発言を巻き戻したり進み直したりできる記憶を作り、そこから覚える
+  const learnMemory = async (conversationId: string, job: string, contents: string[], at = 10) => {
+    await run(
+      "INSERT INTO v2_message (id, conversation_id, turn, role, content, created_at) " +
+        "VALUES (?, ?, 1, 'user', 'x', ?)",
+      `${job}-message`,
+      conversationId,
+      at,
+    );
+    for (const [index, content] of contents.entries()) {
+      const [line, category = "long"] = content.split("/");
+      await addMemory(`${job}:${index}`, line, category, conversationId);
+      await run(
+        "INSERT INTO v2_memory_source (memory_id, source_message_id, source_content_hash, " +
+          "importance) VALUES (?, ?, 'h', 3)",
+        `${job}:${index}`,
+        `${job}-message`,
+      );
+    }
+    await learnPreferenceFromTalk(local.d1, {
+      id: job,
+      userId: "u1",
+      conversationId,
+      content: "x",
+      createdAt: at,
+    });
+  };
+  const storedIds = async (key: string) => {
+    const row = await local.d1
+      .prepare('SELECT value FROM v2_learned_preference WHERE user_id = ? AND "key" = ?')
+      .bind("u1", key)
+      .first<{ value: string }>();
+    return row?.value.split("\n");
+  };
+
+  it("巻き戻している間に別の会話から覚えても、進み直すと人物像と場面が戻る", async () => {
+    await addConversation("c1");
+    await addConversation("c2");
+    await learnMemory("c1", "a", ["会社員です", "教室の話/relation"], 10);
+    await setActive("a-message", 0);
+    await learnMemory("c2", "b", ["趣味は読書です", "夜の店/relation"], 20);
+    const hidden = await readLearnedPreference(local.d1, "u1");
+    expect([hidden.persona?.value, hidden.scenes?.value]).toEqual(["趣味は読書です", "夜の店"]);
+
+    await setActive("a-message", 1);
+    const back = await readLearnedPreference(local.d1, "u1");
+    expect([back.persona?.value, back.scenes?.value]).toEqual([
+      "会社員です\n趣味は読書です",
+      "教室の話\n夜の店",
+    ]);
+  });
+
+  it("新しい記憶に置き換わって隠れた行も、別の会話から覚えた後に戻せる", async () => {
+    await addConversation("c1");
+    await addConversation("c2");
+    await learnMemory("c1", "a", ["会社員です"], 10);
+    await run("UPDATE v2_memory SET superseded_by = 'x' WHERE id = 'a:0'");
+    await learnMemory("c2", "b", ["趣味は読書です"], 20);
+    await expect(persona()).resolves.toBe("趣味は読書です");
+    await run("UPDATE v2_memory SET superseded_by = NULL WHERE id = 'a:0'");
+    await expect(persona()).resolves.toBe("会社員です\n趣味は読書です");
+  });
+
+  it("巻き戻している間に消した記憶は、別の会話から覚える時に id も残さない", async () => {
+    await addConversation("c1");
+    await addConversation("c2");
+    await learnMemory("c1", "a", ["会社員です"], 10);
+    await setActive("a-message", 0);
+    await run("UPDATE v2_memory SET deleted_at = 15 WHERE id = 'a:0'");
+    await learnMemory("c2", "b", ["趣味は読書です"], 20);
+    await expect(storedIds("persona")).resolves.toEqual(["b:0"]);
+  });
+
+  it("隠れた行は見える行の枠を食わず、進み直しても出す行は上限までにする", async () => {
+    await addConversation("c1");
+    await addConversation("c2");
+    const scenes = (name: string) =>
+      Array.from({ length: 20 }, (_, index) => `${name}${index}/relation`);
+    await learnMemory("c1", "a", scenes("朝"), 10);
+    await setActive("a-message", 0);
+    await learnMemory("c2", "b", scenes("夜"), 20);
+    const shown = async () =>
+      (await readLearnedPreference(local.d1, "u1")).scenes?.value.split("\n") ?? [];
+    await expect(shown()).resolves.toHaveLength(20);
+    await expect(storedIds("scenes")).resolves.toHaveLength(40);
+
+    await setActive("a-message", 1);
+    const back = await shown();
+    expect(back).toHaveLength(20);
+    expect(back.at(-1)).toBe("夜19");
+    await setActive("b-message", 0);
+    expect((await shown()).at(-1)).toBe("朝19");
+  });
+
   const say = (id: string, content: string, createdAt: number) =>
     run(
       "INSERT INTO v2_message (id, conversation_id, turn, role, content, created_at) " +
@@ -376,6 +470,54 @@ describe("おぼえた好みの読み書き", () => {
     });
   };
   const liked = async () => (await readLearnedPreference(local.d1, "u1")).likedTags?.value;
+
+  it("手で書いた札は、数え直しても会話の札に置き換わらない", async () => {
+    await addConversation();
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "職場", "manual", 10);
+    await refreshLikedTags(local.d1, "u1");
+    expect((await readLearnedPreference(local.d1, "u1")).likedTags).toEqual({
+      value: "職場",
+      source: "manual",
+      updatedAt: 10,
+    });
+  });
+
+  // 画面の「元に戻す」と同じ送り方。前の札が空の時は、空の札を出会うの札として送る
+  const undoToEmpty = (now: number) =>
+    saveLearnedPreference(local.d1, "u1", "likedTags", "", "meet", now);
+
+  it("札が空の時に手で書いて「元に戻す」と、書く前の履歴も数える", async () => {
+    await addConversation();
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "職場", "manual", 100);
+    // 書き直しても、数え始めは手で書く前のまま
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "強気", "manual", 110);
+    await undoToEmpty(120);
+    await expect(liked()).resolves.toBeUndefined();
+    await refreshLikedTags(local.d1, "u1");
+    await expect(liked()).resolves.toBe("再会・甘々");
+  });
+
+  it("最初に戻した後に手で書いて「元に戻す」と、最初に戻した時より後だけ数える", async () => {
+    await addConversation();
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "職場", "manual", 20);
+    await undoToEmpty(30);
+    await resetLearnedPreference(local.d1, "u1", 50);
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "職場", "manual", 100);
+    await undoToEmpty(110);
+    await refreshLikedTags(local.d1, "u1");
+    await expect(liked()).resolves.toBeUndefined();
+    await run("UPDATE v2_conversation SET updated_at = 60");
+    await refreshLikedTags(local.d1, "u1");
+    await expect(liked()).resolves.toBe("再会・甘々");
+  });
+
+  it("手で書いた札を自分で空にすると、空にした時より後だけ数える", async () => {
+    await addConversation();
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "職場", "manual", 100);
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "", "manual", 110);
+    await refreshLikedTags(local.d1, "u1");
+    await expect(liked()).resolves.toBeUndefined();
+  });
 
   it("遅れて終わった数え直しが、後の数え直しの札を古い札に戻さない", async () => {
     await addConversation();

@@ -330,6 +330,26 @@ describe("やり直しと取り消し", () => {
     });
   });
 
+  // 手で空にした時と同じ送り方だと、札の数え始めが今の時刻になる
+  it("札が空の時に書いて「元に戻す」と、出会うの空の札として送る", async () => {
+    const empty = { ...PREFS, likedTags: null };
+    const fetchMock = await openWith([
+      ["PATCH /api/preferences", empty],
+      ["GET /api/preferences", empty],
+    ]);
+    await screen.findByRole("button", { name: "もっと（最初に戻す）" });
+    click("よく選ぶ札を書き換える");
+    click("職場");
+    click("保存");
+    fireEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
+    await waitFor(() => expect(sent(fetchMock, "PATCH")).toHaveLength(2));
+    expect(JSON.parse(String(sent(fetchMock, "PATCH")[1][1]?.body))).toEqual({
+      key: "likedTags",
+      value: "",
+      source: "meet",
+    });
+  });
+
   // 記憶を消した後などは、送った文とサーバーに残る値が食い違う
   it("「元に戻す」の後は、前の値でなくサーバーが返した値を出す", async () => {
     await saveAndUndo({ ...PREFS, callName: entry("ハル") });
