@@ -7,7 +7,7 @@ import { z } from "zod";
 export const NATIVE_HANDOFF_PATH = "/native/handoff";
 
 // capacitor.config.ts の appId と同じ。端末が受け口のアプリを探す手掛かり。
-export const APP_CALLBACK = "com.kouiso.characterchat://handoff";
+export const APP_CALLBACK = "com.characterchat.app://handoff";
 
 // P-256 の非圧縮公開鍵（0x04 + X + Y）は 65 バイトで、base64url（詰め物なし）にすると 87 文字。
 export const PUBLIC_KEY_BYTES = 65;

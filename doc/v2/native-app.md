@@ -26,7 +26,7 @@ v2 を Android・iOS のアプリとして動かす土台。親の課題は #462
 
 1. アプリが使い捨ての P-256 の鍵の組と、乱数の `state`（base64url で 22〜128 文字）を作る。
 2. アプリが外のブラウザ（Android は Custom Tabs、iOS は SFSafariViewController。`@capacitor/browser`）で `/native/handoff?state=…&key=…` を開く。`key` は公開鍵の非圧縮形（65 バイト）の base64url。
-3. Access を通ったブラウザに確認ページが出る。本人が「アプリにログインする」を押すと、Worker は `com.kouiso.characterchat://handoff#state=…&epk=…&iv=…&ct=…` へ戻す。
+3. Access を通ったブラウザに確認ページが出る。本人が「アプリにログインする」を押すと、Worker は `com.characterchat.app://handoff#state=…&epk=…&iv=…&ct=…` へ戻す。
 4. アプリは `state` が自分の出したものか確かめてから、`epk`（Worker の使い捨て公開鍵）と自分の秘密鍵で ECDH し、HKDF-SHA256（salt は `state`、info は `character-chat native handoff v1`）で AES-256-GCM の鍵を作り、`ct` を開く（`iv` は 12 バイト、AAD は `state`）。中身が Access の JWT。
 5. アプリは JWT を WebView の `CF_Authorization` Cookie（本番のホスト宛て）に置き、本番の画面へ進む。
 
@@ -85,7 +85,7 @@ pnpm --filter @v2/app exec cap open ios       # Xcode が開く
 
 ## 実機で確かめること
 
-- Android の Custom Tabs と iOS の SFSafariViewController で、確認ページの押下（フォームの POST の後、`com.kouiso.characterchat://handoff` への 303）でアプリへ戻ること。
+- Android の Custom Tabs と iOS の SFSafariViewController で、確認ページの押下（フォームの POST の後、`com.characterchat.app://handoff` への 303）でアプリへ戻ること。
 - Access が POST にも `Cf-Access-Jwt-Assertion` を付けること（付かなければ押下が 403 になる）。
 - 受け取った印を Cookie に置いた後、本番の画面が Access のログインを挟まずに開くこと（iOS は待ち時間が足りているか）。
 - 外のブラウザにいる間にアプリを畳んでから戻っても（Android の開発者向けオプション「アクティビティを保持しない」で試せる）、ログインが通ること。
@@ -102,7 +102,7 @@ Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配�
 
 | 所 | 中身 |
 |---|---|
-| Firebase | プロジェクト `character-chat-kouiso`（課金なしの Spark）に Android アプリ（`com.kouiso.characterchat`）を 1 つ登録した。`FAD_APP_ID` は `1:641462547947:android:aeafcabaf55128a3bdd5ae` |
+| Firebase | プロジェクト `character-chat-kouiso`（課金なしの Spark）。識別子の移行前は Android アプリ（旧 `com.kouiso.characterchat`）が登録され、`FAD_APP_ID` は `1:641462547947:android:aeafcabaf55128a3bdd5ae` だった。`com.characterchat.app` で配るには同じプロジェクトへ新しい Android アプリを登録し、新しい `FAD_APP_ID` と `google-services.json` へ替える。古い `google-services.json` が残るとアプリの識別子と合わずビルドが止まる。登録と旧アプリの削除は持ち主の確認後に行う |
 | 認証 | アップロードはサービスアカウント `fad-uploader@character-chat-kouiso.iam.gserviceaccount.com`（役割は App Distribution の管理者だけ）の鍵を `GOOGLE_APPLICATION_CREDENTIALS` で渡す。鍵は 1Password の「character-chat FAD uploader service account key」 |
 | 宛先 | `script/native/fad-distribute.sh` の `ALLOWED_TESTERS` だけ（持ち主 1 人）。グループは使わない。人を足す時は持ち主の言葉を受けて、スクリプトとテスト（`fad-distribute.test.ts`）を同じ PR で直す |
 | 署名 | 配布専用の鍵 1 つ。毎回同じ鍵で署名しないと、端末で上書き更新できない。鍵とパスワードは 1Password に置き、リポジトリには入れない（項目「character-chat Android FAD signing key」と、鍵のファイル「character-chat Android FAD signing keystore file」。alias は `characterchat`） |
@@ -110,6 +110,8 @@ Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配�
 | CI | 使わない。手元の Mac から配る |
 
 iOS は配らない。FAD で iPhone に配るには有料の Apple 開発者アカウントが要り、その作成は持ち主が決める（#462）。
+
+識別子を変えると Android では別アプリ扱いになり、旧アプリの上書き更新にはならない。配布先は持ち主 1 人だけなので影響は限られるが、旧アプリは端末から手で消す必要がある。Android の署名鍵はアプリの識別子に紐づかないので同じ鍵を使える。iOS は配っていないが、bundle ID を変えたため既存の provisioning profile は使えず、実機へ出す時は新しい profile が要る。独自 URL スキームも変わるため、切り替え前に発行した古いログイン受け渡しの URL は新しいアプリへ届かない。Play Store と App Store には出していないので、ストア側に消す識別子は無い。移行の記録と退行防止のため、旧識別子の文字列はこのファイルと `apps/v2/src/native/app-identifier.test.ts` にだけ残る。どちらも配布・署名・アプリ本体の設定には使わない。
 
 手元の Mac で、リポジトリの直下から:
 
