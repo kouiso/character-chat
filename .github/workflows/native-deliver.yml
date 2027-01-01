@@ -28,6 +28,10 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
+env:
+  # Firebase に登録した com.characterchat.app（Android）の番号。秘密ではない
+  FAD_APP_ID: 1:641462547947:android:786278f1f6d4ac87bdd5ae
+
 permissions:
   contents: read
   # Google に身分証を見せるため
@@ -49,12 +53,9 @@ jobs:
         # ビルドの前に確かめる。足りない物があれば、時間を使う前にここで止まる
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          FAD_APP_ID: ${{ vars.FAD_APP_ID }}
         run: |
           set -euo pipefail
-          for name in KEYSTORE_BASE64 FAD_APP_ID; do
-            [ -n "${!name}" ] || { echo "::error::$name が未登録（doc/v2/native-app.md の「持ち主の端末へ配る」）"; exit 1; }
-          done
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::ANDROID_KEYSTORE_BASE64 が未登録（doc/v2/native-app.md の「持ち主の端末へ配る」）"; exit 1; }
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/fad.keystore"
 
@@ -81,7 +82,6 @@ jobs:
       - name: Build, sign and distribute
         # APK は成果物に上げない。届け先は FAD だけにする
         env:
-          FAD_APP_ID: ${{ vars.FAD_APP_ID }}
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/fad.keystore
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}

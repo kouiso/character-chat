@@ -48,7 +48,7 @@ ID は `com.characterchat.app`（2026-12-31 に `com.kouiso.characterchat` か�
 
 前の ID のアプリから替える時は、この順で行う。
 
-1. Firebase に `com.characterchat.app` の Android アプリを登録し、新しい `FAD_APP_ID` を配布の設定へ入れる。署名鍵は今の物をそのまま使える。
+1. Firebase に `com.characterchat.app` の Android アプリを登録する（2027-01-01 に登録済み）。署名鍵は今の物をそのまま使える。
 2. 本番の Worker を更新する。更新する前は、新しいアプリのログインが戻ってこない。更新した後は、前のアプリのログインのやり直しが戻ってこない。
 3. 新しいアプリを配る。端末には前のアプリと別の物として入るので、一度だけログインし直し、前のアプリは消す。マイクの許可などの端末の設定もやり直しになる。会話などのデータは本番の側に在るので残る。
 
@@ -112,7 +112,7 @@ Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配�
 
 | 所 | 中身 |
 |---|---|
-| Firebase | プロジェクト `character-chat-kouiso`（課金なしの Spark）。`com.characterchat.app` の Android アプリはまだ登録していない。登録したら、ここに新しい `FAD_APP_ID` を書く。`1:641462547947:android:aeafcabaf55128a3bdd5ae` は前の ID（`com.kouiso.characterchat`）の物なので、もう使わない |
+| Firebase | プロジェクト `character-chat-kouiso`（課金なしの Spark）。`com.characterchat.app` の Android アプリは `1:641462547947:android:786278f1f6d4ac87bdd5ae`（`FAD_APP_ID`）。`1:641462547947:android:aeafcabaf55128a3bdd5ae` は前の ID（`com.kouiso.characterchat`）の物なので、もう使わない |
 | 認証 | CI は鍵なしで入る（GitHub が job ごとに出す短い身分証を、Google Cloud のプロジェクト `equus-anatomy` の `workloadIdentityPools/github` が確かめる。サービスアカウントは `app-delivery@equus-anatomy.iam.gserviceaccount.com`。持ち主の公開リポジトリで共用し、入れるのは `main` の job だけ）。手で配る時はサービスアカウント `fad-uploader@character-chat-kouiso.iam.gserviceaccount.com`（役割は App Distribution の管理者だけ）の鍵を `GOOGLE_APPLICATION_CREDENTIALS` で渡す。鍵は 1Password の「character-chat FAD uploader service account key」 |
 | 宛先 | `script/native/fad-distribute.sh` の `ALLOWED_TESTERS` だけ（持ち主 1 人）。グループは使わない。人を足す時は持ち主の言葉を受けて、スクリプトとテスト（`fad-distribute.test.ts`）を同じ PR で直す |
 | 署名 | 配布専用の鍵 1 つ。毎回同じ鍵で署名しないと、端末で上書き更新できない。鍵とパスワードは 1Password に置き、リポジトリには入れない（項目「character-chat Android FAD signing key」と、鍵のファイル「character-chat Android FAD signing keystore file」。alias は `characterchat`） |
@@ -121,11 +121,10 @@ Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配�
 
 iOS は配らない。FAD で iPhone に配るには有料の Apple 開発者アカウントが要り、その作成は持ち主が決める（#462）。
 
-CI に要る登録（リポジトリの Settings の Secrets and variables）:
+CI に要る登録（リポジトリの Settings の Secrets and variables）。`FAD_APP_ID` は秘密ではないので、ワークフローに直接書いてある:
 
 | 種類 | 名前 | 中身 |
 |---|---|---|
-| 変数 | `FAD_APP_ID` | Firebase の Android アプリの ID |
 | secret | `ANDROID_KEYSTORE_BASE64` | 配布用の署名鍵のファイルを base64 にした物 |
 | secret | `ANDROID_KEYSTORE_PASSWORD`・`ANDROID_KEY_ALIAS`・`ANDROID_KEY_PASSWORD` | 署名鍵のパスワードと alias |
 
