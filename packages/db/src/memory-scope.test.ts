@@ -381,8 +381,8 @@ describe("memoryReadScope", () => {
     expect(details).toMatch(/SEARCH\s+\w+\s+USING.*\(id=\?\)/);
   });
 
-  // NFR-1（固定 + 候補の読みを軽く保つ）。経過時間は機械の混み具合で変わるので、
-  // 重くなる原因の方（問い合わせが増える・表を全走査する）を実際に出る SQL で見る。
+  // NFR-1 の条件は「固定 + 候補の読みが手元の D1 で 50 ms 以内」。経過時間は機械の混み具合で変わるので、
+  // ここでは 50 ms を測らず、重くなる原因（問い合わせが増える・表を全走査する）を実際に出る SQL で見る。
   it("固定 + 候補の読みは問い合わせ 2 回で、どの表も全走査せん（NFR-1）", async () => {
     const issued: { query: string; params: unknown[] }[] = [];
     const recordingD1 = new Proxy(local.d1, {

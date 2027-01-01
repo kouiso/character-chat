@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
 
 import { selectRelevantMemories } from "../../../src/lib/memory-relevance";
-import { fetchRecentMemoryNotes } from "../lib/route-context";
+import { LOCAL_USER_EMAIL, fetchRecentMemoryNotes } from "../lib/route-context";
 
 import type { MemoryRelevanceContext } from "../../../src/lib/memory-relevance";
 import type { DatabaseSync } from "node:sqlite";
@@ -19,7 +19,7 @@ try {
 
 // 候補の絞り込みは D1 の SQL がやる。SQL 文字列を見るモックでは「古い一致ノートが
 // LIMIT の窓の外で落ちる」事実を観測でけへんので、実 SQLite エンジンに繋ぐ。
-const USER_ID = "sukererion@gmail.com";
+const USER_ID = LOCAL_USER_EMAIL;
 const CHARACTER_ID = "char-mio";
 const DAY_MS = 1000 * 60 * 60 * 24;
 const NOW = 1_800_000_000_000;

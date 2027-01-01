@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { app } from "../[[route]]";
-import { MAX_R2_IMAGE_SIZE_BYTES } from "../lib/route-context";
+import { LOCAL_USER_EMAIL, MAX_R2_IMAGE_SIZE_BYTES } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -20,7 +20,7 @@ try {
 // 気付けんので、書き込みも走る実 SQLite に繋ぐ。
 const AUTH_TOKEN = "test-token";
 // getUserEmail は Bearer 一致で LOCAL_USER_EMAIL を返し、ensureUser はそれをそのまま userId にする。
-const OWNER_ID = "sukererion@gmail.com";
+const OWNER_ID = LOCAL_USER_EMAIL;
 const INTRUDER_ID = "attacker@example.com";
 // getUserEmail は Host が localhost やと無条件で本人を返す。app.request にホストを渡さんと
 // 「未認証やのに本人扱い」で 401 テストが通ってまうので、本番相当のホストを固定する。

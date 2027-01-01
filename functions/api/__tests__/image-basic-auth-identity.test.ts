@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app, getUserEmail } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 // 本番の画像非表示バグの回帰テスト。
 // 原因1: 同一オリジンの <img> サブリクエストは Bearer を付与できず、cookie が無い
@@ -25,7 +26,7 @@ describe("getUserEmail は basic 認証セッションを単一運用者とし�
       req: { header: (key: string): string | undefined => headers[key] },
       env: authEnv as never,
     };
-    await expect(getUserEmail(ctx)).resolves.toBe("sukererion@gmail.com");
+    await expect(getUserEmail(ctx)).resolves.toBe(LOCAL_USER_EMAIL);
   });
 });
 
@@ -89,7 +90,7 @@ const requestWithBasic = (path: string, fx: Fixtures) =>
 const CHAT_KEY = "images/11111111-1111-1111-1111-111111111111.jpg";
 // パスセグメント "char-koharu" は character.id ("default-character" 等) と一致しない実データ形。
 const SUB_KEY = "sub/char-koharu/sakura-jiigo-sweat.png";
-const OPERATOR = "sukererion@gmail.com";
+const OPERATOR = LOCAL_USER_EMAIL;
 
 describe("画像/アバター配信を Basic セッションの <img> サブリクエストで解決する", () => {
   it("/api/image/r2 は Basic セッションだけで所有画像を 200 で返す（原因1）", async () => {

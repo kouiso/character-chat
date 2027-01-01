@@ -243,7 +243,7 @@ Cloudflare Workers の isolate は複数リクエスト・複数ユーザーで�
 
 ```js
 if (isLocalhostRequest(c.req.header("Host"))) {
-  return LOCAL_USER_EMAIL;   // = "sukererion@gmail.com"
+  return LOCAL_USER_EMAIL;   // = 持ち主のアドレス
 }
 ```
 
