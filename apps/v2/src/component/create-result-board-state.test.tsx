@@ -567,6 +567,27 @@ describe("できあがりの崩れやすい所", () => {
     expect(bodyOf(calls(fetchMock, "/api/characters/new/avatar")[1])).toContain("茶色");
   });
 
+  it("2 回止まっても、先に残した欄を後の値で上書きしない", async () => {
+    let attempt = 0;
+    const { fetchMock } = await open({
+      first: () => {
+        attempt += 1;
+        if (attempt === 1) return ndjson([delta('{"name":"さくら",')]);
+        if (attempt === 2) return ndjson([delta('{"name":"ハル","bio":"花が好き。",')]);
+        return done({ ...DRAFT, name: "別の名前", bio: "別の紹介" })();
+      },
+    });
+    await screen.findByText("途中で止まりました。");
+    press("つづきをつくる");
+    await waitFor(() => expect(calls(fetchMock, "/api/characters/draft")).toHaveLength(2));
+    await screen.findByText("途中で止まりました。");
+    press("つづきをつくる");
+    await screen.findByRole("button", { name: /すぐ話しはじめる/ });
+    const body: unknown = JSON.parse(bodyOf(calls(fetchMock, "/api/characters/draft")[2]));
+    expect(body).toMatchObject({ base: { name: "さくら", bio: "花が好き。" } });
+    expect(screen.getByRole("heading", { name: "さくら" })).toBeTruthy();
+  });
+
   it("候補が替わったら、古い顔の要求を止めて描き直す", async () => {
     const second = '{"name":"ハル","lookHair":"金","personality":"静か",';
     const { fetchMock } = await open({
@@ -644,10 +665,61 @@ describe("できあがりの崩れやすい所", () => {
     const { fetchMock, router } = await ready();
     vi.spyOn(router, "navigate").mockRejectedValueOnce(new Error("移れない"));
     press(talk);
-    await screen.findByText("キャラを保存できませんでした。");
+    await screen.findByText("会話を開けませんでした。");
     press("もう一度");
     await waitFor(() => expect(router.state.location.pathname).toBe("/chat/c1"));
     expect(calls(fetchMock, "/api/characters")).toHaveLength(1);
+  });
+
+  it("保存できた後に移れない時は、中身を変える操作を止めて移動だけやり直せる", async () => {
+    let revisions = 0;
+    const { fetchMock, router } = await open({
+      face: failed(500),
+      revise: () => {
+        revisions += 1;
+        return Response.json({}, { status: 500 });
+      },
+    });
+    await screen.findByText("顔を描けませんでした。");
+    type(FEEDBACK);
+    press("送信");
+    await screen.findByText("キャラを直せませんでした。");
+    redo();
+    await screen.findByText("キャラをつくり直せませんでした。");
+    localStorage.setItem(draftKey(), OTHER);
+    press(/^もっと/);
+    press("細かく編集");
+    await screen.findByText("別の画面に、つくりかけがあります。");
+    vi.spyOn(router, "navigate").mockRejectedValueOnce(new Error("移れない"));
+    press(talk);
+    await screen.findByText("会話を開けませんでした。");
+    expect(screen.queryByText("キャラを保存できませんでした。")).toBeNull();
+    type(FEEDBACK);
+    expect(button("送信")).toBeDisabled();
+    // 直し・やり直しの「もう一度」と、下の「もう一度」。顔は保存で止まって「描き直す」に戻る
+    const retries = screen.getAllByRole("button", { name: "もう一度" });
+    expect(retries.filter((retry) => !retry.hasAttribute("disabled"))).toHaveLength(1);
+    expect(retries).toHaveLength(3);
+    expect(button("描き直す")).toBeDisabled();
+    expect(button(/^もっと/)).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "この子で置き換える" })).toBeNull();
+    expect(button("始まり方を選んで話す")).toBeEnabled();
+    press("始まり方を選んで話す");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat/c1"));
+    expect(calls(fetchMock, "/api/characters")).toHaveLength(1);
+    expect(revisions).toBe(2);
+  });
+
+  it("保存できた後に移れない時は、直しと描き直しを受け付けない", async () => {
+    const { router } = await ready();
+    vi.spyOn(router, "navigate").mockRejectedValueOnce(new Error("移れない"));
+    press(talk);
+    await screen.findByRole("button", { name: "もう一度" });
+    type(FEEDBACK);
+    // 受け付けると画面は変わるのに保存されず、移り直した先は直す前の子になる
+    expect(button("送信")).toBeDisabled();
+    expect(button("描き直す")).toBeDisabled();
+    expect(button(/^もっと/)).toBeDisabled();
   });
 
   it("保存を待つ間に別の画面へ移ったら、会話へ連れ戻さない", async () => {

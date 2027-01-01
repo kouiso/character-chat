@@ -298,6 +298,7 @@ const FaceArea = ({
   saving,
   uploading,
   changing,
+  saved,
   onBack,
   onStop,
   onDraw,
@@ -309,6 +310,7 @@ const FaceArea = ({
   saving: boolean;
   uploading: boolean;
   changing: boolean;
+  saved: boolean;
   onBack?(): void;
   onStop?(): void;
   onDraw?(): void;
@@ -324,7 +326,7 @@ const FaceArea = ({
     </div>
     <div className="v2-result-plate right">
       {state === "idle" && (
-        <button type="button" onClick={onDraw} disabled={saving || uploading}>
+        <button type="button" onClick={onDraw} disabled={saving || uploading || saved}>
           <RefreshIcon />
           <span>描き直す</span>
         </button>
@@ -334,12 +336,12 @@ const FaceArea = ({
         type="button"
         aria-label="もっと（自分の画像を使う・細かく編集・ぜんぶやり直す）"
         onClick={onMore}
-        disabled={saving || changing || uploading}
+        disabled={saving || changing || uploading || saved}
       >
         <MoreIcon />
       </button>
     </div>
-    <FaceStatus state={state} saving={saving} onStop={onStop} onRetry={onDraw} />
+    <FaceStatus state={state} saving={saving || saved} onStop={onStop} onRetry={onDraw} />
   </div>
 );
 
@@ -373,8 +375,10 @@ const ReplaceSheet = ({
   </ConfirmSheet>
 );
 
-const OtherDraftCard = ({ otherDraft }: { otherDraft: OtherDraft }) => {
+const OtherDraftCard = ({ otherDraft, saved }: { otherDraft: OtherDraft; saved: boolean }) => {
   const [asking, setAsking] = useState<ReturnType<OtherDraft["read"]> | null>(null);
+  // 保存した子をつくりかけへ書くと、同じ子をもう 1 人つくれてしまう
+  if (saved) return null;
   return (
     <>
       <ResultCard title="つくりかけを残せません。" note="別の画面に、つくりかけがあります。">
@@ -407,6 +411,7 @@ const Notices = ({
   storageFailed,
   redoBlocked,
   onRedo,
+  saved,
   otherDraft,
 }: {
   upload: Action;
@@ -415,6 +420,7 @@ const Notices = ({
   storageFailed: boolean;
   redoBlocked: boolean;
   onRedo(): void;
+  saved: boolean;
   otherDraft?: OtherDraft;
 }) => (
   <>
@@ -428,7 +434,7 @@ const Notices = ({
     {storageFailed && (
       <ResultCard title="つくりかけを残せません。" note="このまま最後まで進めてください。" />
     )}
-    {otherDraft && <OtherDraftCard otherDraft={otherDraft} />}
+    {otherDraft && <OtherDraftCard otherDraft={otherDraft} saved={saved} />}
     {redo.state === "busy" && <ProgressCard title="つくっています" />}
     {redo.state === "failed" && (
       <ResultCard
@@ -485,11 +491,13 @@ const TalkButton = ({
 const SaveBar = ({
   name,
   save,
+  saved,
   disabled,
   onSave,
 }: {
   name: string;
   save: Action;
+  saved: boolean;
   disabled: boolean;
   onSave(start: SaveStart): unknown;
 }) => {
@@ -500,12 +508,15 @@ const SaveBar = ({
   };
   return (
     <div className="v2-result-actions">
-      {save.state === "failed" && (
-        <ResultCard
-          title="キャラを保存できませんでした。"
-          note={save.reason ?? "入れた内容は残っています。"}
-        />
-      )}
+      {save.state === "failed" &&
+        (saved ? (
+          <ResultCard title="会話を開けませんでした。" note="キャラは保存できています。" />
+        ) : (
+          <ResultCard
+            title="キャラを保存できませんでした。"
+            note={save.reason ?? "入れた内容は残っています。"}
+          />
+        ))}
       <TalkButton
         name={name}
         state={save.state}
@@ -717,6 +728,7 @@ export const CreateResult = ({
   onRedo,
   faceState = "idle",
   storageFailed = false,
+  saved,
   otherDraft,
   onBack,
   onStopFace,
@@ -733,6 +745,8 @@ export const CreateResult = ({
   faceState?: FaceState;
   // つくりかけを端末へ書けなかった
   storageFailed?: boolean;
+  // 保存は済んだ。中身を変える操作は受け付けない
+  saved?: boolean;
   // ある時は、別の画面のつくりかけがあって残せていない
   otherDraft?: OtherDraft;
   onBack?(): void;
@@ -749,11 +763,13 @@ export const CreateResult = ({
   const redo = useAction();
   const upload = useAction();
   const saving = save.state === "busy";
-  const revise = useRevise(onRevise, saving || redo.state === "busy");
+  const locked = saved === true;
+  const reviseBlocked = locked || saving || redo.state === "busy";
+  const revise = useRevise(onRevise, reviseBlocked);
   // 直し・やり直しの途中で保存すると、どちらの中身が残ったか分からなくなる
   const changing = revise.state === "busy" || redo.state === "busy";
   // 保存や直しと重ねて下書きを要求すると、どちらの中身が残るか分からない
-  const redoBlocked = [save.state, revise.state, upload.state].includes("busy");
+  const redoBlocked = locked || [save.state, revise.state, upload.state].includes("busy");
   const redraw = () => {
     if (!redoBlocked) void redo.run(onRedo);
   };
@@ -767,6 +783,7 @@ export const CreateResult = ({
         saving={saving}
         uploading={upload.state === "busy"}
         changing={changing}
+        saved={locked}
         onBack={onBack}
         onStop={onStopFace}
         onDraw={onDrawFace}
@@ -782,6 +799,7 @@ export const CreateResult = ({
           storageFailed={storageFailed}
           redoBlocked={redoBlocked}
           onRedo={redraw}
+          saved={locked}
           otherDraft={otherDraft}
         />
         <Details draft={draft} />
@@ -790,7 +808,7 @@ export const CreateResult = ({
           onChange={revise.setText}
           state={revise.state}
           reason={revise.reason}
-          disabled={saving || redo.state === "busy"}
+          disabled={reviseBlocked}
           onSend={revise.send}
           onRetry={revise.retry}
         />
@@ -798,6 +816,7 @@ export const CreateResult = ({
       <SaveBar
         name={draft.name}
         save={save}
+        saved={locked}
         disabled={
           saving || changing || upload.state === "busy" || revise.text.length > FEEDBACK_MAX
         }

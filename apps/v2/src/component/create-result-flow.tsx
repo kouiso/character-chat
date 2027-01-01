@@ -292,7 +292,8 @@ const useGeneration = (
         return;
       }
       show(result.partial);
-      kept.current = { ...kept.current, ...completed(result.partial) };
+      // 先に残した欄を優先する。画面に出ている値を、後の中断で届いた値に替えない
+      kept.current = { ...completed(result.partial), ...kept.current };
       setPhase({ kind: "interrupted" });
     };
     const base = { ...input.base, ...kept.current };
@@ -494,6 +495,8 @@ export const CreateResultFlow = ({
   const face = useFace(avatarRef);
   const generation = useGeneration(input, avatarRef, face);
   const savedId = useRef<string | null>(null);
+  // 保存した後も画面に残るのは会話へ移れなかった時だけ。そこから直しても保存されないので止める
+  const [saved, setSaved] = useState(false);
   const request = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -551,11 +554,12 @@ export const CreateResultFlow = ({
     // 保存できた後に移れなかった時の「もう一度」で、2 人目をつくらない
     if (!savedId.current) {
       try {
-        const saved = await requestCharacter("/api/characters", savedCharacterSchema, {
+        const created = await requestCharacter("/api/characters", savedCharacterSchema, {
           method: "POST",
           body: JSON.stringify(content),
         });
-        savedId.current = saved.id;
+        savedId.current = created.id;
+        setSaved(true);
       } catch (cause) {
         if (cause instanceof CharacterRequestError && cause.status === 422) {
           throw new ShownError(cause.message);
@@ -586,6 +590,7 @@ export const CreateResultFlow = ({
       face={unsavedAvatarUrl(undefined, content.avatarRef)}
       faceState={face.state}
       storageFailed={stored.state === "failed"}
+      saved={saved}
       otherDraft={
         stored.state === "other"
           ? { read: stored.peek, replace: (raw) => stored.replace(content, raw) }
