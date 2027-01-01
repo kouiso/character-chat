@@ -359,8 +359,8 @@ const authed = (DB: Env, path: string, init: RequestInit = {}) =>
 const anonymous = (DB: Env, path: string, init: RequestInit = {}) =>
   app.request(`${ORIGIN}${path}`, init, { AUTH_TOKEN, DB });
 
-// Response#json() の戻り値型が eslint(DOM の any) と tsc(Workers 型の unknown) で
-// 食い違い、型アサーションを書くと片方だけが怒る。JSON.parse を挟んで戻り値型を決める。
+// Response#json() の戻り値型が DOM 型(any)と Workers 型(unknown)で食い違うので、
+// 型アサーションを書かず、JSON.parse を挟んで戻り値型を決める。
 type ConversationPayload = {
   id: string;
   title: string;

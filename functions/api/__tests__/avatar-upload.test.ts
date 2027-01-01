@@ -13,8 +13,8 @@ const ORIGIN = "https://adult-ai-chat.pages.dev";
 
 const SIZE_LIMIT_BYTES = 5 * 1024 * 1024;
 
-// Hono の型推論では json() が unknown に落ちる。素の as は eslint の
-// no-unnecessary-type-assertion に弾かれるため、読み側でジェネリクスを与える。
+// Hono の型推論では json() が unknown に落ちるため、
+// 読み側でジェネリクスを与える。
 const readJson = async <T>(res: { json: () => Promise<unknown> }): Promise<T> =>
   (await res.json()) as T;
 

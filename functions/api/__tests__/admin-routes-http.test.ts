@@ -25,8 +25,8 @@ const AUTH_TOKEN = "test-token";
 const ORIGIN = "https://adult-ai-chat.pages.dev";
 const OPERATOR_EMAIL = "sukererion@gmail.com";
 
-// tsc は response.json() を unknown と見る一方、eslint の型情報付き解決では
-// 具体型が付いて `as` が不要判定になる。他のルートテストと同じヘルパで揃える。
+// tsc は response.json() を unknown と見るので、読み側でジェネリクスを与える。
+// 他のルートテストと同じヘルパで揃える。
 const readJson = async <T>(res: { json: () => Promise<unknown> }): Promise<T> =>
   (await res.json()) as T;
 

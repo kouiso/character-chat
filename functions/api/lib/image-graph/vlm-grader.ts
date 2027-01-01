@@ -250,8 +250,8 @@ export async function gradeGeneratedImage(
         signal: abortController.signal,
       });
 
-      // rawJson を unknown で固定することで、build(Workers型=unknown)/eslint(DOM型=any) 双方で
-      // 後続キャストが「必要」と判定され、tsconfig 差による lint/typecheck 衝突を避ける。
+      // rawJson を unknown で固定することで、json() の戻り値が Workers 型(unknown)でも
+      // DOM 型(any)でも、後ろの型の扱いが同じになる。
       const rawJson: unknown = response.ok ? await response.json() : null;
       const content = (rawJson as VlmChatCompletion | null)?.choices?.[0]?.message?.content ?? "";
       scores = content ? parseVlmGradeContent(content) : null;

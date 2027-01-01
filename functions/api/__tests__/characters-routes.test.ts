@@ -39,7 +39,7 @@ const ALLOWED_IMAGE_URL = "https://image.novita.ai/generated/pose.png";
 type TestHarness = { db: DatabaseSync; DB: unknown; put: ReturnType<typeof vi.fn> };
 
 // response.json() は unknown を返すため、代入側で形を宣言する
-// （as だと eslint の no-unnecessary-type-assertion が外しにきて tsc と衝突する）。
+// （型アサーションを書かずに済む）。
 type CharacterListItem = {
   id: string;
   userId: string;

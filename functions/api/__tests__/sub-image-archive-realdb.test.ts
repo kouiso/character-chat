@@ -100,7 +100,7 @@ describe.skipIf(!DatabaseSyncCtor)("GET /api/characters/:characterId/sub-images 
 
     expect(response.status).toBe(200);
     // response.json() は unknown を返すため、代入側で形を宣言する
-    // （as だと eslint の no-unnecessary-type-assertion が外しにきて tsc と衝突する）。
+    // （型アサーションを書かずに済む）。
     const body: { images: { r2Key: string }[] } = await response.json();
     const keys = body.images.map((i) => i.r2Key);
 
