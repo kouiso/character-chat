@@ -8,6 +8,9 @@ const config: CapacitorConfig = {
   appId: "com.kouiso.characterchat",
   appName: "character-chat",
   webDir: "native-shell/dist",
+  // 起動の絵・最初の画面・本番の画面が替わる間に、WebView の白い地が見えんようにする。
+  // design-token.css の color-ground-flat と同じ色。
+  backgroundColor: "#10162a",
   server: {
     allowNavigation: ["character-chat.kouiso.workers.dev"],
   },

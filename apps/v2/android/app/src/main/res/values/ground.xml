@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 画面の地の色。design-token.css の color-ground-flat と同じ。 -->
+    <color name="ground">#10162A</color>
+</resources>
