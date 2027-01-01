@@ -354,6 +354,51 @@ describe("できあがりの操作", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/chat/c1"));
   });
 
+  it("応答だけ失った後に直して「もう一度」を押すと、同じ作成 ID で直した中身を送る", async () => {
+    let attempt = 0;
+    const { fetchMock, router } = await ready({
+      revise: () => Response.json({ draft: { ...DRAFT, tagline: "花屋の店員" } }),
+      save: () => {
+        attempt += 1;
+        if (attempt === 1) throw new TypeError("offline");
+        return Response.json({ id: "c1", revision: 2 }, { status: 201 });
+      },
+    });
+    press(talk);
+    await screen.findByText("キャラを保存できませんでした。");
+    const createId = readCharacterDraft(characterDraftKey("local"))?.createId;
+    type(FEEDBACK);
+    press("送信");
+    await screen.findByText("花屋の店員");
+    press("もう一度");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat/c1"));
+    const sent = calls(fetchMock, "/api/characters");
+    expect(sent).toHaveLength(2);
+    expect(createId).toBeTruthy();
+    for (const call of sent) {
+      expect(call[1]?.headers).toMatchObject({ "Idempotency-Key": createId });
+    }
+    expect(bodyOf(sent[1])).toContain("花屋の店員");
+  });
+
+  it("保存で顔が見つからない時は、理由と描き直す案内を出す", async () => {
+    await ready({
+      save: () =>
+        Response.json(
+          {
+            code: "avatar_missing",
+            message: "選んだ顔の画像が見つかりません。画像を選び直してください。",
+          },
+          { status: 409 },
+        ),
+    });
+    press(talk);
+    await screen.findByText("キャラを保存できませんでした。");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "選んだ顔の画像が見つかりません。画像を選び直してください。上の「描き直す」でも作れます。",
+    );
+  });
+
   it("直しは今の中身と言葉を送り、顔は描き直さない", async () => {
     const { fetchMock } = await ready({
       revise: () => Response.json({ draft: { ...DRAFT, tagline: "花屋の店員" } }),

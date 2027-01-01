@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { characterContentSchema, type CharacterContent } from "@v2/db/character-version";
 
@@ -259,23 +259,39 @@ const readSavedDraft = (draftKey: string): CharacterDraft | null => {
 };
 
 // 入力中の値と、端末に残すつくりかけ。
-const useFormDraft = (draftKey: string, revision: number, initial: CharacterFormValue) => {
+const useFormDraft = (
+  draftKey: string,
+  revision: number,
+  initial: CharacterFormValue,
+  creating: boolean,
+) => {
   const [restored] = useState(() => readSavedDraft(draftKey));
+  const [createId] = useState(() => restored?.createId ?? crypto.randomUUID());
   const [baseline, setBaseline] = useState(initial);
   const [draft, setDraft] = useState(() => initialDraft(restored, revision, baseline));
   const [savedRevision, setSavedRevision] = useState(revision);
   const [storageError, setStorageError] = useState(false);
   const [persist, setPersist] = useState(false);
 
-  useEffect(() => {
-    if (!persist) return;
+  const write = useCallback(() => {
     try {
-      localStorage.setItem(draftKey, JSON.stringify(draft));
+      localStorage.setItem(draftKey, JSON.stringify(creating ? { ...draft, createId } : draft));
       setStorageError(false);
     } catch {
       setStorageError(true);
     }
-  }, [draftKey, draft, persist]);
+  }, [draftKey, draft, creating, createId]);
+
+  useEffect(() => {
+    if (persist) write();
+  }, [write, persist]);
+
+  // 送る前に作成 ID を端末へ残す。応答を失って読み込み直しても同じ子になる
+  const reserve = () => {
+    if (!creating) return;
+    write();
+    setPersist(true);
+  };
 
   const change = (next: Partial<CharacterFormValue>) => {
     setPersist(true);
@@ -296,6 +312,8 @@ const useFormDraft = (draftKey: string, revision: number, initial: CharacterForm
 
   return {
     content: draft.content,
+    createId,
+    reserve,
     expectedRevision: draft.expectedRevision,
     // 別の画面で保存された後の古い下書きは、送る前に分かる
     stale: draft.expectedRevision !== savedRevision,
@@ -323,7 +341,11 @@ const useOpenSections = (content: CharacterFormValue) => {
 
 const useSave = (
   form: ReturnType<typeof useFormDraft>,
-  onSubmit: (value: CharacterFormValue, expectedRevision: number) => Promise<number>,
+  onSubmit: (
+    value: CharacterFormValue,
+    expectedRevision: number,
+    createId: string,
+  ) => Promise<number>,
   onInvalid: () => void,
 ) => {
   const [saving, setSaving] = useState(false);
@@ -341,7 +363,11 @@ const useSave = (
     setSaving(true);
     setFailure(null);
     try {
-      form.markSaved(parsed.data, await onSubmit(parsed.data, form.expectedRevision));
+      form.reserve();
+      form.markSaved(
+        parsed.data,
+        await onSubmit(parsed.data, form.expectedRevision, form.createId),
+      );
     } catch (cause) {
       setFailure(failureOf(cause));
     } finally {
@@ -641,14 +667,18 @@ export const CharacterForm = ({
   draftKey: string;
   disabled?: boolean;
   // 保存できたら新しい版の番号を返す。失敗は投げる。
-  onSubmit: (value: CharacterFormValue, expectedRevision: number) => Promise<number>;
+  onSubmit: (
+    value: CharacterFormValue,
+    expectedRevision: number,
+    createId: string,
+  ) => Promise<number>;
   onReload: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   // 「ほか」の節に足す行（資料・声・前の設定など）
   other?: ReactNode;
 }) => {
   const formId = useId();
-  const form = useFormDraft(draftKey, revision, initialContent(initial, initialName));
+  const form = useFormDraft(draftKey, revision, initialContent(initial, initialName), !characterId);
   const { content, dirty } = form;
   const { open, toggle, reveal } = useOpenSections(content);
   const [pendingTag, setPendingTag] = useState("");

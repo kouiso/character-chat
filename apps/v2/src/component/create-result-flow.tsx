@@ -25,6 +25,7 @@ import {
 } from "../lib/character-draft-request";
 import {
   CharacterRequestError,
+  createIdHeaders,
   requestCharacter,
   savedCharacterSchema,
 } from "../lib/character-editor";
@@ -124,7 +125,7 @@ const readStored = (key: string): string | null => {
 type DraftState = "kept" | "failed" | "other";
 
 // 端末のつくりかけは 1 つだけなので、この画面が見た物と違う時（別のタブが書いた）は触らない
-const useStoredDraft = (key: string) => {
+const useStoredDraft = (key: string, createId: string) => {
   const [state, setState] = useState<DraftState>("kept");
   const [initial] = useState(() => readStored(key));
   const seen = useRef(initial);
@@ -140,6 +141,7 @@ const useStoredDraft = (key: string) => {
           schemaVersion: 1,
           expectedRevision: 0,
           content,
+          createId,
         };
         const text = JSON.stringify(draft);
         try {
@@ -154,7 +156,7 @@ const useStoredDraft = (key: string) => {
       setState(next);
       return next === "kept";
     },
-    [key, owns],
+    [key, createId, owns],
   );
   return {
     state,
@@ -507,7 +509,8 @@ export const CreateResultFlow = ({
     };
   }, []);
 
-  const stored = useStoredDraft(characterDraftKey(ownerUserId));
+  const [createId] = useState(() => crypto.randomUUID());
+  const stored = useStoredDraft(characterDraftKey(ownerUserId), createId);
   const { keep } = stored;
   const { phase } = generation;
   const content = useMemo(
@@ -558,6 +561,7 @@ export const CreateResultFlow = ({
       try {
         const created = await requestCharacter("/api/characters", savedCharacterSchema, {
           method: "POST",
+          headers: createIdHeaders(createId),
           body: JSON.stringify(content),
         });
         savedId.current = created.id;
@@ -565,6 +569,9 @@ export const CreateResultFlow = ({
       } catch (cause) {
         if (cause instanceof CharacterRequestError && cause.status === 422) {
           throw new ShownError(cause.message);
+        }
+        if (cause instanceof CharacterRequestError && cause.code === "avatar_missing") {
+          throw new ShownError(`${cause.message}上の「描き直す」でも作れます。`);
         }
         throw cause;
       }

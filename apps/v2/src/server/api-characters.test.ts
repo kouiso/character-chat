@@ -1,4 +1,9 @@
-import { CharacterConflictError, CharacterVersionNotFoundError, MinorContentError } from "@v2/db";
+import {
+  CharacterConflictError,
+  CharacterIdTakenError,
+  CharacterVersionNotFoundError,
+  MinorContentError,
+} from "@v2/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -26,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   createDb: vi.fn(() => ({ database: true })),
   ensureLocalUser: vi.fn(),
   createCharacterWithVersion: vi.fn(),
+  createCharacterOnce: vi.fn(),
   updateCharacterWithVersion: vi.fn(),
   restoreCharacterVersion: vi.fn(),
   readCharacterDetail: vi.fn(),
@@ -49,6 +55,7 @@ vi.mock("@v2/db", async (importOriginal) => ({
   createDb: mocks.createDb,
   ensureLocalUser: mocks.ensureLocalUser,
   createCharacterWithVersion: mocks.createCharacterWithVersion,
+  createCharacterOnce: mocks.createCharacterOnce,
   updateCharacterWithVersion: mocks.updateCharacterWithVersion,
   restoreCharacterVersion: mocks.restoreCharacterVersion,
   readCharacterDetail: mocks.readCharacterDetail,
@@ -115,6 +122,41 @@ describe("character REST handlers", () => {
       mocks.createCharacterWithVersion.mock.invocationCallOrder[0],
     );
     expect(mocks.cleanupUnreferencedAvatarObjects).toHaveBeenCalledOnce();
+  });
+
+  const withCreateId = (createId: string) => {
+    const request = jsonRequest("POST", validContent());
+    request.headers.set("idempotency-key", createId);
+    return request;
+  };
+
+  it("作成 ID がある時は、その ID で 1 回だけ作る", async () => {
+    const createId = "00000000-0000-4000-8000-000000000002";
+    mocks.createCharacterOnce.mockResolvedValue({ id: createId, revision: 1, versionId: "v" });
+    const response = await handleCharactersRequest(withCreateId(createId));
+    expect(response.status).toBe(201);
+    expect(mocks.createCharacterOnce).toHaveBeenCalledWith(
+      { database: true },
+      "local",
+      createId,
+      expect.objectContaining({ name: "入力" }),
+    );
+    expect(mocks.createCharacterWithVersion).not.toHaveBeenCalled();
+  });
+
+  it("他人の子と同じ作成 ID は、中身を返さず断る", async () => {
+    mocks.createCharacterOnce.mockRejectedValue(new CharacterIdTakenError());
+    const response = await handleCharactersRequest(
+      withCreateId("00000000-0000-4000-8000-000000000002"),
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ message: "このキャラクターは操作できません。" });
+  });
+
+  it("形の違う作成 ID は受け付けない", async () => {
+    expect((await handleCharactersRequest(withCreateId("../x"))).status).toBe(422);
+    expect(mocks.createCharacterOnce).not.toHaveBeenCalled();
+    expect(mocks.createCharacterWithVersion).not.toHaveBeenCalled();
   });
 
   it.each([

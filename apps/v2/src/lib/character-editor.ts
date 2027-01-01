@@ -76,4 +76,7 @@ export const requestCharacter = async <T>(
   return schema.parse(await response.json());
 };
 
+// 1 回の作成に 1 つの ID を付ける。応答を失って送り直しても 2 人目ができないようにする
+export const createIdHeaders = (createId: string) => ({ "Idempotency-Key": createId });
+
 export const characterPath = (id: string): string => `/api/characters/${encodeURIComponent(id)}`;

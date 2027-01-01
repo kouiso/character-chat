@@ -177,7 +177,11 @@ describe("CharacterForm", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: submitName }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ tags: expected }), 0);
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tags: expected }),
+      0,
+      expect.any(String),
+    );
   });
 
   it("札にした後の下書きは、足したタグを開き直しても戻す", async () => {
@@ -200,7 +204,11 @@ describe("CharacterForm", () => {
     show(form);
     fireEvent.click(screen.getByRole("button", { name: submitName }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ["案内"] }), 0);
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tags: ["案内"] }),
+      0,
+      expect.any(String),
+    );
   });
 
   it("保存失敗で入力を保持し、成功した時だけ下書きを消す", async () => {
@@ -227,7 +235,11 @@ describe("CharacterForm", () => {
     expect(localStorage.getItem(key)).toContain("旅行");
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
-    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ["案内", "旅行"] }), 0);
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tags: ["案内", "旅行"] }),
+      0,
+      expect.any(String),
+    );
   });
 
   it("18歳未満の確認などで断られた時は理由を出し、入力を残す", async () => {
@@ -348,6 +360,7 @@ describe("CharacterForm", () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({ name: "改名", voiceRef: "voice-ref-123" }),
         1,
+        expect.any(String),
       ),
     );
   });
@@ -368,7 +381,11 @@ describe("CharacterForm", () => {
     fireEvent.change(input, { target: { value: "先輩" } });
     fireEvent.click(screen.getByRole("button", { name: submitName }));
     await waitFor(() =>
-      expect(save).toHaveBeenCalledWith(expect.objectContaining({ userCallName: "先輩" }), 1),
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({ userCallName: "先輩" }),
+        1,
+        expect.any(String),
+      ),
     );
   });
 
@@ -391,6 +408,7 @@ describe("CharacterForm", () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({ userRelationship: "幼なじみで同じ大学の先輩後輩" }),
         1,
+        expect.any(String),
       ),
     );
   });
@@ -442,6 +460,7 @@ describe("CharacterForm", () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({ avatarRef: "local/face.png" }),
         1,
+        expect.any(String),
       ),
     );
     vi.unstubAllGlobals();
@@ -520,6 +539,7 @@ describe("CharacterForm", () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({ avatarRef: "local/face.png" }),
         1,
+        expect.any(String),
       ),
     );
     vi.unstubAllGlobals();

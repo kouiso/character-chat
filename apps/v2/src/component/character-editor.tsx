@@ -8,6 +8,7 @@ import {
   characterPath,
   characterVersionsSchema,
   CharacterRequestError,
+  createIdHeaders,
   requestCharacter,
   savedCharacterSchema,
   type CharacterDetail,
@@ -69,12 +70,14 @@ const saveCharacter = (
   characterId: string | undefined,
   content: CharacterContent,
   expectedRevision: number,
+  createId: string,
 ) =>
   requestCharacter(
     characterId ? characterPath(characterId) : "/api/characters",
     savedCharacterSchema,
     {
       method: characterId ? "PUT" : "POST",
+      ...(characterId ? {} : { headers: createIdHeaders(createId) }),
       body: JSON.stringify(characterId ? { content, expectedRevision } : content),
     },
   );
@@ -317,8 +320,8 @@ const LoadState = ({
 // 保存の後の扱いは、作る時と直す時で違う。
 const useSaveCharacter =
   (characterId: string | undefined, onSaved: (id: string) => Promise<void>) =>
-  async (content: CharacterContent, expectedRevision: number): Promise<number> => {
-    const saved = await saveCharacter(characterId, content, expectedRevision);
+  async (content: CharacterContent, expectedRevision: number, createId: string) => {
+    const saved = await saveCharacter(characterId, content, expectedRevision, createId);
     if (!characterId) {
       await onSaved(saved.id);
       return saved.revision;

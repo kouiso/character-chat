@@ -25,6 +25,14 @@ export class CharacterConflictError extends Error {
   }
 }
 
+// 同じ ID の子を別の持ち主が持っている。中身は返さない
+export class CharacterIdTakenError extends Error {
+  constructor() {
+    super("このキャラクターは操作できません。");
+    this.name = "CharacterIdTakenError";
+  }
+}
+
 export class CharacterVersionNotFoundError extends Error {
   constructor() {
     super("指定された版が見つかりません。");
@@ -345,9 +353,9 @@ export const createCharacterWithVersion = async (
   db: V2Db,
   userId: string,
   content: CharacterContent,
+  id: string = crypto.randomUUID(),
 ): Promise<{ id: string; versionId: string; revision: number }> => {
   assertAdultOnly(contentTexts(content));
-  const id = crypto.randomUUID();
   const versionId = crypto.randomUUID();
   const now = Date.now();
   const hash = await characterContentHash(content);
@@ -385,6 +393,41 @@ export const createCharacterWithVersion = async (
     }),
   ]);
   return { id, versionId, revision: 1 };
+};
+
+// 画面が 1 回の作成に 1 つ決めた ID で作る。応答を失った後の送り直しで 2 人目をつくらない
+export const createCharacterOnce = async (
+  db: V2Db,
+  userId: string,
+  id: string,
+  content: CharacterContent,
+): Promise<{ id: string; versionId: string; revision: number }> => {
+  const replay = async () => {
+    const [row] = await db
+      .select({ userId: characterTable.userId, revision: characterTable.revision })
+      .from(characterTable)
+      .where(eq(characterTable.id, id));
+    if (!row) return null;
+    if (row.userId !== userId) throw new CharacterIdTakenError();
+    // 失敗の後に直した中身を捨てないよう、違っていれば新しい版にする
+    const updated = await updateCharacterWithVersion(db, {
+      id,
+      userId,
+      expectedRevision: row.revision,
+      content,
+    });
+    return updated && { id, versionId: updated.versionId, revision: updated.revision };
+  };
+  const existing = await replay();
+  if (existing) return existing;
+  try {
+    return await createCharacterWithVersion(db, userId, content, id);
+  } catch (cause) {
+    // 同じ ID の送信が同時に届くと、後の方はここで主キーに当たる
+    const raced = await replay();
+    if (raced) return raced;
+    throw cause;
+  }
 };
 
 export type CharacterDeleteResult = "deleted" | "in-use" | "not-found";

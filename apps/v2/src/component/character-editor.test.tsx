@@ -97,6 +97,61 @@ describe("CharacterEditor", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty("userId");
   });
 
+  const fillNew = () => {
+    open(/^きほん/);
+    open(/^性格と話し方/);
+    open(/^始まり/);
+    fill("名前", content.name);
+    fill("性格", content.personality);
+    fill("話し方", content.speechStyle);
+    fill("はじまりのひとこと", content.greeting);
+  };
+  const sentKeys = (fetchMock: ReturnType<typeof vi.fn>) =>
+    fetchMock.mock.calls.map((call) => new Headers(call[1]?.headers).get("Idempotency-Key"));
+
+  it("作った後の移動に失敗して直してから送り直すと、同じ作成 ID で直した中身を送る", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      Response.json({ id: "created", revision: 1 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const onSaved = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("移れない"))
+      .mockResolvedValue(undefined);
+    await renderEditor(<CharacterEditor ownerUserId="local" onSaved={onSaved} />);
+    fillNew();
+    open(/^保存$/);
+    await screen.findByText("キャラを保存できませんでした。");
+    fill("名前", "直した名前");
+    open(/^(保存|もう一度)$/);
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+    const keys = sentKeys(fetchMock);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).name).toBe("直した名前");
+  });
+
+  it("応答を失って読み込み直した後の保存も、同じ作成 ID を送る", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      Response.json({ id: "created", revision: 1 }),
+    );
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    const onSaved = vi.fn().mockResolvedValue(undefined);
+    await renderEditor(<CharacterEditor ownerUserId="local" onSaved={onSaved} />);
+    fillNew();
+    open(/^保存$/);
+    await screen.findByText("キャラを保存できませんでした。");
+    cleanup();
+    await renderEditor(<CharacterEditor ownerUserId="local" onSaved={onSaved} />);
+    open(/^保存$/);
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    const keys = sentKeys(fetchMock);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
   it("直して保存すると画面に残り、知らせから新しい会話へ進む", async () => {
     vi.stubGlobal(
       "fetch",
