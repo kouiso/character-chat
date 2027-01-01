@@ -295,16 +295,29 @@ describe("履歴", () => {
     expect(calls.some((c) => c.url === "/api/conversations" && c.method === "DELETE")).toBe(true);
   });
 
-  it("グループだけの時も「履歴をすべて削除」でき、消したら行を残さない", async () => {
-    list = { body: { items: [room] } };
+  it("すべて削除しても、グループの会話は一覧に残る", async () => {
+    write = { body: { deleted: 1, failed: [], pending: 0 } };
     mount();
     fireEvent.click(await screen.findByRole("button", { name: "もっと（履歴をすべて削除）" }));
     fireEvent.click(screen.getByRole("button", { name: "履歴をすべて削除" }));
-    // 取り直しが落ちても、消した行は手元から外れる
+    // 取り直しが落ちても、手元で外すのは 1 対 1 だけ
     list = { status: 500, body: {} };
-    write = { body: { deleted: 1, failed: [], pending: 0 } };
     fireEvent.click(screen.getByRole("button", { name: "すべて削除する" }));
-    expect(await screen.findByText("まだ、会話はありません")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("link", { name: "さくら「閉店まぎわのカフェで」のつづきを話す" }),
+      ).toBeNull(),
+    );
+    expect(
+      screen.getByRole("link", { name: "ひなた・さくら「夜勤明けの朝ごはん」のつづきを話す" }),
+    ).toBeInTheDocument();
+  });
+
+  it("グループだけの時は、消す物の無い「履歴をすべて削除」を出さない", async () => {
+    list = { body: { items: [room] } };
+    mount();
+    await screen.findByRole("heading", { name: "金曜" });
+    expect(screen.queryByRole("button", { name: "もっと（履歴をすべて削除）" })).toBeNull();
   });
 
   it("検索した時: 名前の当たりと本文の当たりを分けて出す", async () => {

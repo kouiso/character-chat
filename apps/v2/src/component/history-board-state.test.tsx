@@ -1,6 +1,6 @@
 // 板 History の 19 状態を 1 件ずつ画面に出し、板の文が全部出ることを確かめる。
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { afterEach, expect, vi } from "vitest";
 
 import { dismissToast } from "../lib/toast";
 import { failed, offline, pending, stubApi } from "../test/api-stub";
@@ -339,7 +339,10 @@ describeBoard("History", {
     show: async () => {
       await open(LEFT);
       await screen.findByText("みんな削除されました");
-      screen.getByRole("button", { name: "もっと（履歴をすべて削除）" });
+      expect(screen.queryByRole("button", { name: "もっと（履歴をすべて削除）" })).toBeNull();
     },
+    // 板には右上の「…」があるが、グループだけの一覧では出さない。すべて削除はグループを
+    // 消さんので、押しても何も消えへん入口になるため（板との違いとして PR に書く）
+    sample: ["もっと（履歴をすべて削除）"],
   },
 });

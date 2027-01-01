@@ -8,7 +8,7 @@ import { DeleteConfirmSheet } from "./delete-confirm-sheet";
 
 export type BulkDeleteScope =
   | { kind: "character"; characterId: string; characterName: string; count: number }
-  // 履歴の全消し。1 対 1 の会話もグループも消える
+  // 履歴の全消し。1 対 1 の会話だけで、グループは残る
   | { kind: "all" };
 
 const scopeText = (scope: BulkDeleteScope) =>

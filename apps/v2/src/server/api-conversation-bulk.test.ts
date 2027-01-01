@@ -139,7 +139,6 @@ beforeEach(async () => {
   rooms = createRooms();
   platform.env = { DB: local.d1, CHAT_ROOMS: rooms };
   for (const table of [
-    "v2_group_memory",
     "v2_ledger",
     "v2_conversation",
     "v2_conversation_tombstone",
@@ -181,69 +180,15 @@ describe("会話の一覧とまとめて削除", () => {
     expect(await count("SELECT COUNT(*) AS n FROM v2_group")).toBe(1);
   });
 
-  const groupRows = async (id: string) =>
-    (await count("SELECT COUNT(*) AS n FROM v2_group WHERE id = ?", id)) +
-    (await count("SELECT COUNT(*) AS n FROM v2_group_member WHERE group_id = ?", id)) +
-    (await count("SELECT COUNT(*) AS n FROM v2_group_message WHERE group_id = ?", id)) +
-    (await count("SELECT COUNT(*) AS n FROM v2_group_memory WHERE group_id = ?", id));
-
-  const memory = (groupId: string) =>
-    run(
-      "INSERT INTO v2_group_memory (id, group_id, character_id, content, created_at) VALUES (?, ?, 'bulk-a', '覚え', 1)",
-      `memory-${groupId}`,
-      groupId,
-    );
-
-  // 子が全員抜けたグループは、参加の行が無いまま発言と記憶が残る
-  const emptied = async (id: string) => {
-    await group(id);
-    await memory(id);
-    await run("DELETE FROM v2_group_member WHERE group_id = ?", id);
-  };
-
-  it.each([
-    ["1 対 1 だけ", ["a1", "b1"], [], []],
-    ["グループだけ", [], ["g1"], []],
-    ["両方", ["a1"], ["g1"], []],
-    ["子が全員削除されたグループ", [], [], ["g-gone"]],
-  ])("履歴をすべて（%s）: 自分の物は全部消え、他人の物は残る", async (_, chats, groups, gone) => {
-    for (const id of chats) await conversation(id, "bulk-a");
-    for (const id of groups) {
-      await group(id);
-      await memory(id);
-    }
-    for (const id of gone) await emptied(id);
-    await conversation("foreign", "bulk-a", "other-user");
-    await group("g-foreign", "other-user");
-    await memory("g-foreign");
-    const response = await handleAllConversationsDeleteRequest(del());
-    expect(await response.json()).toEqual({
-      deleted: chats.length + groups.length + gone.length,
-      failed: [],
-      pending: 0,
-    });
-    expect(await count("SELECT COUNT(*) AS n FROM v2_conversation WHERE user_id = 'local'")).toBe(
-      0,
-    );
-    for (const id of [...groups, ...gone]) expect(await groupRows(id)).toBe(0);
-    expect(await count("SELECT COUNT(*) AS n FROM v2_conversation")).toBe(1);
-    expect(await groupRows("g-foreign")).toBe(4);
-  });
-
-  it("グループを消せなかった時: 消えたと数えず、id を返して中身を残す", async () => {
+  it("履歴をすべて: 1 対 1 の会話だけ消え、他人の会話とグループは残る", async () => {
     await conversation("a1", "bulk-a");
-    await group("g-fail");
-    await memory("g-fail");
-    await run(
-      "CREATE TRIGGER fail_group_delete BEFORE DELETE ON v2_group WHEN OLD.id = 'g-fail' BEGIN SELECT RAISE(ABORT, 'forced'); END",
-    );
-    try {
-      const response = await handleAllConversationsDeleteRequest(del());
-      expect(await response.json()).toEqual({ deleted: 1, failed: ["g-fail"], pending: 0 });
-      expect(await groupRows("g-fail")).toBe(4);
-    } finally {
-      await run("DROP TRIGGER fail_group_delete");
-    }
+    await conversation("b1", "bulk-b");
+    await conversation("foreign", "bulk-a", "other-user");
+    await group("g1");
+    const response = await handleAllConversationsDeleteRequest(del());
+    expect(await response.json()).toEqual({ deleted: 2, failed: [], pending: 0 });
+    expect(await count("SELECT COUNT(*) AS n FROM v2_conversation")).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM v2_group_message")).toBe(1);
   });
 
   it("一部が消せなかった時: 残った id を返し、残りは消す", async () => {
