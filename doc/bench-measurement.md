@@ -86,10 +86,10 @@
 
 ## 敵対レビュー
 
-マージ判定の合格根拠は Devin Review（AGENTS.md）。
+マージの条件は AGENTS.md の「bot のレビューの扱い」が決めている。
 以下の Codex は、数値主張を壊すための追加の確認として任意で使う。マージ判定の代わりにはならん。
 
-マージ前の合格条件は Devin Review の通過だけで、AGENTS.md が決めている。
+マージ前の合格条件は AGENTS.md が決めている。
 以下の3つは、それとは別に数値主張を壊したい時に使う任意の手段。**codex は GitHub 側で動く**（ChatGPT Codex connector が
 「draft を ready にした」「`@codex review` とコメントした」で走る）。コンテナに CLI が
 無くても、PR を ready にすれば codex のレビューは通せる。
