@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">character-chat</string>
     <string name="title_activity_main">character-chat</string>
-    <string name="package_name">com.kouiso.characterchat</string>
-    <string name="custom_url_scheme">com.kouiso.characterchat</string>
+    <string name="package_name">com.characterchat.app</string>
+    <string name="custom_url_scheme">com.characterchat.app</string>
 </resources>

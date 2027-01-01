@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 type ConversationFixture = {
   id: string;
@@ -11,7 +12,7 @@ const makeD1Mock = (conversations: ConversationFixture[]) => ({
   prepare: (sql: string) => ({
     bind: (...binds: unknown[]) => {
       const rows = (): unknown[][] => {
-        if (sql.includes('from "user"')) return [["sukererion@gmail.com"]];
+        if (sql.includes('from "user"')) return [[LOCAL_USER_EMAIL]];
         if (sql.includes('from "conversation"')) {
           const [conversationId, userId] = binds;
           return conversations
@@ -60,7 +61,7 @@ describe("GET /api/conversations/:conversationId/messages ownership", () => {
 
   it("returns messages only when the conversation belongs to the requester", async () => {
     const response = await requestMessages(
-      [{ id: "conversation-a", userId: "sukererion@gmail.com" }],
+      [{ id: "conversation-a", userId: LOCAL_USER_EMAIL }],
       "conversation-a",
     );
 

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -17,7 +18,7 @@ try {
 // ページングと冪等 POST は「実際に何行残ったか」でしか判定できんので、
 // SQL 文字列を見るモックやのうて実 SQLite に繋ぐ。
 const AUTH_TOKEN = "test-token";
-const USER_EMAIL = "sukererion@gmail.com";
+const USER_EMAIL = LOCAL_USER_EMAIL;
 // ensureUser は userId としてメールをそのまま返す。
 const OWNER_ID = USER_EMAIL;
 const OTHER_ID = "intruder@example.com";

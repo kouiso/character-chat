@@ -2,26 +2,32 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>character-chat</title>
-    <style>
-      body {
-        font-family: system-ui, sans-serif;
-        margin: 2rem auto;
-        max-width: 28rem;
-        padding: 0 1rem;
-        line-height: 1.6;
-      }
-      button {
-        font-size: 1rem;
-        padding: 0.75rem 1.5rem;
-      }
-    </style>
+    <link rel="stylesheet" href="../src/design-token.css" />
+    <link rel="stylesheet" href="./shell.css" />
   </head>
   <body>
     <!-- アプリを開いた時の最初の画面。ログインの受け渡しを済ませてから本番の画面へ進む（doc/v2/native-app.md）。 -->
-    <p id="status">読み込み中…</p>
-    <button id="retry" type="button" hidden>ログインする</button>
+    <!-- 印は端末が出す起動の絵（Android の drawable/flame.xml・iOS の Splash）と同じ形・大きさ・位置。ログイン済みなら、起動の絵のまま本番の画面へ替わって見える。 -->
+    <svg class="flame" viewBox="20 12 24 35" role="img" aria-label="開いています">
+      <defs>
+        <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#f4dfa4" />
+          <stop offset="100%" stop-color="#d6a054" />
+        </linearGradient>
+      </defs>
+      <path
+        fill="url(#flame)"
+        fill-rule="evenodd"
+        d="M32 12C37 21 44 25.5 44 35A12 12 0 1 1 20 35C20 25.5 27 21 32 12ZM32 26C34.4 30.5 37.6 32.8 37.6 37.4A5.6 5.6 0 1 1 26.4 37.4C26.4 32.8 29.6 30.5 32 26Z"
+      />
+      <circle cx="32" cy="38.6" r="2.1" fill="#f4dfa4" />
+    </svg>
+    <div class="login">
+      <p id="status" role="status"></p>
+      <button id="retry" type="button" hidden>ログインする</button>
+    </div>
     <script type="module" src="../src/native/main.ts"></script>
   </body>
 </html>

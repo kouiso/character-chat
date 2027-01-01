@@ -66,13 +66,13 @@
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
-		<!-- ログインの受け渡しの戻り先（com.kouiso.characterchat://handoff、#462）。外のブラウザがここへ返す。 -->
+		<!-- ログインの受け渡しの戻り先（com.characterchat.app://handoff、#462）。外のブラウザがここへ返す。 -->
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.kouiso.characterchat.handoff</string>
+			<string>com.characterchat.app.handoff</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.kouiso.characterchat</string>
+				<string>com.characterchat.app</string>
 			</array>
 		</dict>
 	</array>
