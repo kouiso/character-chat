@@ -7,7 +7,7 @@
 -- integration tests to have real rows to read.
 --
 -- Base-schema columns only (guaranteed present after every migration is applied).
--- __LOCAL_USER_EMAIL__ is filled in by setup.sh from route-context.ts, the only place it is written.
+-- __LOCAL_USER_EMAIL__ は setup.sh が route-context.ts の値に置き換える。ここに直接書くと、ログイン側の ID とずれた時に seed の行が見えなくなるため。
 -- Idempotent: INSERT OR REPLACE, safe to re-run. No R2, no network.
 
 INSERT OR REPLACE INTO user (id, email, created_at)
