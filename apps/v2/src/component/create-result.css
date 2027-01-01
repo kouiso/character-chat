@@ -154,6 +154,7 @@
 }
 
 .v2-result-hash {
+  margin-right: var(--space-1);
   color: var(--color-peach);
 }
 
@@ -247,6 +248,7 @@
 .v2-result .v2-char-count.over {
   flex-direction: column;
   gap: var(--space-1);
+  padding: var(--space-2) var(--space-5) 0;
 }
 
 .v2-result .v2-char-count.over .v2-char-count-text {
@@ -614,7 +616,7 @@ body:has(.v2-result) .v2-confirm-discard {
   display: flex;
   flex-direction: column;
   gap: var(--space-result-skeleton);
-  padding-top: var(--space-result-skeleton);
+  padding-top: var(--space-result-inline);
 }
 
 .v2-result-skeletons .v2-result-skeleton:last-child {
