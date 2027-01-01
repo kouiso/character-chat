@@ -17,5 +17,5 @@ description: 今のブランチから PR を作る・PR 本文を書く・PR を
 6. **証跡を貼る**: 実際に動かした手順・結果・出力（コマンドの出力・スクショ・動画）を貼る。見た目や出力が変わる変更は Before と After を並べる。動かしていない物を「確認済み」と書かない。動かせなかった物は理由と回収先を書く。動かせなかった物は、理由と回収する Issue を本文に書く。
 7. **手元で検査する**: `task ci`（lint + build）と `pnpm test` を PR の head で回し、数字を本文に書く。失敗したまま出さない。変えた経路のテストを足した・直したかを確かめる。
 8. **出す**: 要るなら push する（force push はしない）。題は Conventional Commits の頭と日本語の要約（`fix(console): 〜を直す`）。本文は作業ツリーの外の一時ファイルに書き、`--body-file` で渡す。`gh pr create --draft -R kouiso/character-chat --base main --title "..." --body-file <ファイル>`。
-9. **Ready にする前**: `code-review-auto` をこの PR に流すか依頼者に勧める。流して push が入ると head が動くので、本文の head と証跡はその後の物に直す。テンプレのチェック欄は、やった物にだけ印を付ける。全部済んでから `gh pr ready <番号> -R kouiso/character-chat`。
+9. **Ready にする前**: skill `pr-self-comment` で、意図が読みにくい行に理由を1行ずつ付ける。`code-review-auto` をこの PR に流すか依頼者に勧める。流して push が入ると head が動くので、本文の head と証跡はその後の物に直す。テンプレのチェック欄は、やった物にだけ印を付ける。全部済んでから `gh pr ready <番号> -R kouiso/character-chat`。
 10. **返す物**: PR の URL と、繋いだ Issue（一言の説明つき）。
