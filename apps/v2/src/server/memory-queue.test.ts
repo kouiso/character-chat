@@ -11,6 +11,7 @@ import {
   createCharacterWithVersion,
   listRedactPendingSummaries,
   loadMemoryExtractionSource,
+  readLearnedPreference,
   userTable,
   v2ConversationTable,
   v2MemoryJobTable,
@@ -365,12 +366,9 @@ describe("memory queue publisher", () => {
       },
     );
     expect(failures).toBe(0);
-    await expect(
-      local.d1
-        .prepare('SELECT value FROM v2_learned_preference WHERE user_id = ? AND "key" = ?')
-        .bind(userId, "callName")
-        .first<string>("value"),
-    ).resolves.toBe("ハル");
+    // 保存する値には覚え元の発言の id も付くので、画面と同じ読み方で確かめる
+    const { callName } = await readLearnedPreference(local.d1, userId);
+    expect(callName?.value).toBe("ハル");
   });
 
   it("好みの保存が失敗しても記憶の配送は ack される", async () => {
