@@ -125,7 +125,7 @@ const readStored = (key: string): string | null => {
 type DraftState = "kept" | "failed" | "other";
 
 // 端末のつくりかけは 1 つだけなので、この画面が見た物と違う時（別のタブが書いた）は触らない
-const useStoredDraft = (key: string, createId: string) => {
+const useStoredDraft = (key: string, createId: { current: string }) => {
   const [state, setState] = useState<DraftState>("kept");
   const [initial] = useState(() => readStored(key));
   const seen = useRef(initial);
@@ -141,7 +141,7 @@ const useStoredDraft = (key: string, createId: string) => {
           schemaVersion: 1,
           expectedRevision: 0,
           content,
-          createId,
+          createId: createId.current,
         };
         const text = JSON.stringify(draft);
         try {
@@ -188,6 +188,12 @@ const useFace = (uploaded: string | null) => {
     ref: uploaded,
   });
   const controller = useRef<AbortController | null>(null);
+  // 保存先に無かった画像。先に取り込んだ画像でも、この参照には戻さない
+  const gone = useRef<string | null>(null);
+  const drop = () => {
+    gone.current = face.ref;
+    setFace({ state: "idle", ref: null });
+  };
   const stop = () => {
     controller.current?.abort();
     controller.current = null;
@@ -218,10 +224,10 @@ const useFace = (uploaded: string | null) => {
   const reset = () => {
     controller.current?.abort();
     controller.current = null;
-    setFace({ state: "idle", ref: uploaded });
+    setFace({ state: "idle", ref: uploaded === gone.current ? null : uploaded });
   };
   useEffect(() => () => controller.current?.abort(), []);
-  return { ...face, draw, pick, stop, reset };
+  return { ...face, draw, pick, stop, reset, drop };
 };
 
 // 1 回の生成で顔は 1 回だけ描く。
@@ -491,7 +497,9 @@ const saveErrorOf = (cause: unknown): unknown => {
   if (!(cause instanceof CharacterRequestError)) return cause;
   if (cause.status === 422) return new ShownError(cause.message);
   if (cause.code === "avatar_missing") {
-    return new ShownError(`${cause.message}上の「描き直す」でも作れます。`);
+    return new ShownError(
+      `${cause.message}上の「描き直す」でも作れます。このまま顔なしでも保存できます。`,
+    );
   }
   return cause;
 };
@@ -531,7 +539,11 @@ export const CreateResultFlow = ({
     };
   }, []);
 
-  const [createId] = useState(() => crypto.randomUUID());
+  // 作り直した ID を同じ描画のうちに送信と端末の下書きへ使うので、state ではなく ref で持つ
+  const [firstId] = useState(() => crypto.randomUUID());
+  const createId = useRef(firstId);
+  // この ID の子が、違う中身ですでに作られている
+  const [taken, setTaken] = useState(false);
   const stored = useStoredDraft(characterDraftKey(ownerUserId), createId);
   const { keep } = stored;
   const { phase } = generation;
@@ -575,21 +587,39 @@ export const CreateResultFlow = ({
     return draft;
   };
 
+  const renewTaken = () => {
+    if (!taken) return;
+    createId.current = crypto.randomUUID();
+    setTaken(false);
+    // 応答を失って読み込み直しても、同じ新しい子になるように先に残す
+    stored.keep(content);
+  };
+
+  // 断られた理由ごとに、次に送る中身と ID を直せる状態にする
+  const refused = (cause: unknown): unknown => {
+    if (cause instanceof CharacterRequestError) {
+      if (cause.code === "already_created") setTaken(true);
+      if (cause.code === "avatar_missing") face.drop();
+    }
+    return saveErrorOf(cause);
+  };
+
   const save = async (start: SaveStart) => {
     // 保存できた後に移れなかった時の「もう一度」で、2 人目をつくらない
     if (!savedId.current) {
       // 描いている途中の顔は送る中身に入らないので、後から届いても画面に出さない
       if (face.state === "drawing") face.stop();
+      renewTaken();
       try {
         const created = await requestCharacter("/api/characters", savedCharacterSchema, {
           method: "POST",
-          headers: createIdHeaders(createId),
+          headers: createIdHeaders(createId.current),
           body: JSON.stringify(content),
         });
         savedId.current = created.id;
         setSaved(true);
       } catch (cause) {
-        throw saveErrorOf(cause);
+        throw refused(cause);
       }
       face.stop();
       try {
@@ -616,6 +646,14 @@ export const CreateResultFlow = ({
       faceState={face.state}
       storageFailed={stored.state === "failed"}
       saved={saved}
+      taken={
+        taken
+          ? {
+              open: () =>
+                void navigate({ to: "/characters/$id", params: { id: createId.current } }),
+            }
+          : undefined
+      }
       otherDraft={
         stored.state === "other"
           ? { read: stored.peek, replace: (raw) => stored.replace(content, raw) }

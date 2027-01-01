@@ -33,6 +33,13 @@ export class CharacterIdTakenError extends Error {
   }
 }
 
+export class CharacterAlreadyCreatedError extends Error {
+  constructor() {
+    super("この子はすでに作られています。");
+    this.name = "CharacterAlreadyCreatedError";
+  }
+}
+
 export class CharacterVersionNotFoundError extends Error {
   constructor() {
     super("指定された版が見つかりません。");
@@ -402,6 +409,7 @@ export const createCharacterOnce = async (
   id: string,
   content: CharacterContent,
 ): Promise<{ id: string; versionId: string; revision: number }> => {
+  const hash = await characterContentHash(content);
   const replay = async () => {
     const [row] = await db
       .select({ userId: characterTable.userId, revision: characterTable.revision })
@@ -409,14 +417,14 @@ export const createCharacterOnce = async (
       .where(eq(characterTable.id, id));
     if (!row) return null;
     if (row.userId !== userId) throw new CharacterIdTakenError();
-    // 失敗の後に直した中身を捨てないよう、違っていれば新しい版にする
-    const updated = await updateCharacterWithVersion(db, {
-      id,
-      userId,
-      expectedRevision: row.revision,
-      content,
-    });
-    return updated && { id, versionId: updated.versionId, revision: updated.revision };
+    const same = await matchingCurrentVersion(
+      db,
+      { id, userId, expectedRevision: row.revision, content },
+      hash,
+    );
+    // 中身が違う送信は上書きしない。別の画面で直した分が、知らせなしに戻るため
+    if (!same) throw new CharacterAlreadyCreatedError();
+    return { id, ...same };
   };
   const existing = await replay();
   if (existing) return existing;

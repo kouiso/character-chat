@@ -6,10 +6,12 @@ import { userTable } from "../../../src/schema/user";
 
 import { characterContentSchema } from "./character-version";
 import {
+  CharacterAlreadyCreatedError,
   CharacterIdTakenError,
   createCharacterOnce,
   listCharacterVersions,
   readCharacterDetail,
+  updateCharacterWithVersion,
 } from "./character-version-store";
 import { ensureLocalUser } from "./local-user";
 import { FRESH_LOCAL_D1_TIMEOUT_MS, openLocalD1, type LocalD1 } from "./test/local-d1";
@@ -48,13 +50,55 @@ describe("createCharacterOnce", () => {
     expect((await listCharacterVersions(local.db, id, "local"))?.versions).toHaveLength(1);
   });
 
-  it("直してからの再送は、直した中身を新しい版にする", async () => {
-    const id = crypto.randomUUID();
-    await createCharacterOnce(local.db, "local", id, content("直す前"));
-    const again = await createCharacterOnce(local.db, "local", id, content("直した後"));
+  const nameOf = async (id: string) =>
+    (await readCharacterDetail(local.db, id, "local"))?.content.name;
+  const versionCount = async (id: string) =>
+    (await listCharacterVersions(local.db, id, "local"))?.versions.length;
 
-    expect(again.revision).toBe(2);
-    expect((await readCharacterDetail(local.db, id, "local"))?.content.name).toBe("直した後");
+  it("間に別の画面で直した子へ最初の中身を送り直しても、直した中身と顔は戻らない", async () => {
+    const id = crypto.randomUUID();
+    const first = await createCharacterOnce(local.db, "local", id, content("直す前"));
+    const edited = { ...content("別の画面で直した"), avatarRef: "avatars/edited.png" };
+    await updateCharacterWithVersion(local.db, {
+      id,
+      userId: "local",
+      expectedRevision: first.revision,
+      content: edited,
+    });
+
+    await expect(
+      createCharacterOnce(local.db, "local", id, content("直す前")),
+    ).rejects.toBeInstanceOf(CharacterAlreadyCreatedError);
+    expect((await readCharacterDetail(local.db, id, "local"))?.content).toMatchObject({
+      name: "別の画面で直した",
+      avatarRef: "avatars/edited.png",
+    });
+    expect(await versionCount(id)).toBe(2);
+  });
+
+  it("同じ下書きを開いた 2 つのタブの後の方は、先の子を上書きしない", async () => {
+    const id = crypto.randomUUID();
+    await createCharacterOnce(local.db, "local", id, content("1 つ目のタブ"));
+
+    await expect(
+      createCharacterOnce(local.db, "local", id, content("2 つ目のタブ")),
+    ).rejects.toBeInstanceOf(CharacterAlreadyCreatedError);
+    expect(await nameOf(id)).toBe("1 つ目のタブ");
+    expect(await versionCount(id)).toBe(1);
+  });
+
+  it("中身の違う 2 回が同時に届いても、片方だけが作られる", async () => {
+    const id = crypto.randomUUID();
+    const results = await Promise.allSettled([
+      createCharacterOnce(local.db, "local", id, content("同時の片方")),
+      createCharacterOnce(local.db, "local", id, content("同時のもう片方")),
+    ]);
+
+    expect(results.map((result) => result.status).toSorted()).toEqual(["fulfilled", "rejected"]);
+    const rejected = results.find((result) => result.status === "rejected");
+    expect(rejected?.reason).toBeInstanceOf(CharacterAlreadyCreatedError);
+    expect(await rows(id)).toHaveLength(1);
+    expect(await versionCount(id)).toBe(1);
   });
 
   it("同じ ID が同時に届いても 1 人だけになる", async () => {

@@ -395,7 +395,7 @@ describe("できあがりの操作", () => {
     press(talk);
     await screen.findByText("キャラを保存できませんでした。");
     expect(screen.getByRole("alert").textContent).toContain(
-      "選んだ顔の画像が見つかりません。画像を選び直してください。上の「描き直す」でも作れます。",
+      "選んだ顔の画像が見つかりません。画像を選び直してください。上の「描き直す」でも作れます。このまま顔なしでも保存できます。",
     );
   });
 
@@ -969,5 +969,156 @@ describe("できあがりの崩れやすい所", () => {
     press("細かく編集");
     await waitFor(() => expect(router.state.location.pathname).toBe("/characters/new"));
     expect(onFinished).toHaveBeenCalledTimes(1);
+  });
+});
+
+const created = () => Response.json({ id: "c1", revision: 1 }, { status: 201 });
+const alreadyCreated = () =>
+  Response.json(
+    { code: "already_created", message: "この子はすでに作られています。" },
+    { status: 409 },
+  );
+const avatarMissing = () =>
+  Response.json(
+    {
+      code: "avatar_missing",
+      message: "選んだ顔の画像が見つかりません。画像を選び直してください。",
+    },
+    { status: 409 },
+  );
+// 1 回目から順に返し、尽きたら作れたことにする
+const inOrder = (...replies: (() => Response | Promise<Response>)[]) => {
+  let count = 0;
+  return () => (replies[count++] ?? created)();
+};
+const keyOf = (call: Call | undefined) => JSON.stringify(call?.[1]?.headers);
+const field = () => screen.getByLabelText("気になる所を、ことばで直す");
+
+describe("同じ子がすでに作られていた時", () => {
+  const taken = async (...after: (() => Response | Promise<Response>)[]) => {
+    const fetched = stubApi(routes({ save: inOrder(alreadyCreated, ...after) }));
+    const view = await renderAt(
+      <CreateResultFlow
+        ownerUserId="local"
+        input={{ keywords: "" }}
+        onBack={vi.fn()}
+        onDiscard={vi.fn()}
+      />,
+      "/characters/wizard",
+      ["/chat/$id", "/characters/$id"],
+    );
+    await screen.findByRole("button", { name: "描き直す" });
+    const createId = readCharacterDraft(draftKey())?.createId ?? "";
+    press(talk);
+    await screen.findByText("この子はすでに作られています。");
+    return { fetched, createId, ...view };
+  };
+
+  it("文と 2 つの操作を出し、下の帯のボタンは 1 つにする", async () => {
+    await taken();
+    expect(button("作られた子を開く")).toBeTruthy();
+    expect(button("新しい子として保存")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "もう一度" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "始まり方を選んで話す" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "さくら" })).toBeTruthy();
+  });
+
+  it("作られた子を開くと、その子へ移り、つくりかけは残す", async () => {
+    const { router, createId } = await taken();
+    press("作られた子を開く");
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/characters/${createId}`));
+    expect(readCharacterDraft(draftKey())?.content.name).toBe("さくら");
+  });
+
+  it("新しい子として保存は作成 ID を作り直し、中身は同じで送る", async () => {
+    const { fetched, createId, router } = await taken(failed(503));
+    press("新しい子として保存");
+    await screen.findByText("キャラを保存できませんでした。");
+    const next = readCharacterDraft(draftKey())?.createId;
+    expect(next).toBeTruthy();
+    expect(next).not.toBe(createId);
+    // 応答を失った後の送り直しは、作り直した ID のまま
+    press("もう一度");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat/c1"));
+    const sent = calls(fetched, "/api/characters");
+    expect(keyOf(sent[1])).toContain(next);
+    expect(keyOf(sent[2])).toContain(next);
+    expect(bodyOf(sent[1])).toBe(bodyOf(sent[0]));
+  });
+});
+
+describe("保存先が断った時の直し方", () => {
+  it("顔が見つからない後の「もう一度」は、顔なしで送る", async () => {
+    const { fetchMock, router } = await ready({ save: inOrder(avatarMissing) });
+    press(talk);
+    await screen.findByText("キャラを保存できませんでした。");
+    press("もう一度");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat/c1"));
+    const sent = calls(fetchMock, "/api/characters");
+    expect(bodyOf(sent[0])).toContain(FACE);
+    expect(bodyOf(sent[1])).toContain('"avatarRef":null');
+  });
+
+  it("先に取り込んだ画像が無かった時は、やり直しても戻さない", async () => {
+    const { fetchMock } = await open({ save: inOrder(avatarMissing) }, { avatarRef: FACE });
+    await screen.findByRole("button", { name: talk });
+    press(talk);
+    await screen.findByText("キャラを保存できませんでした。");
+    redo();
+    await waitFor(() => expect(button("もう一度")).toBeEnabled());
+    press("もう一度");
+    await waitFor(() => expect(calls(fetchMock, "/api/characters")).toHaveLength(2));
+    expect(bodyOf(calls(fetchMock, "/api/characters")[1])).toContain('"avatarRef":null');
+  });
+
+  it("422 の理由を保存の失敗の札に出す", async () => {
+    await ready({ save: () => Response.json({ message: "断った理由" }, { status: 422 }) });
+    press(talk);
+    await screen.findByText("キャラを保存できませんでした。");
+    expect(screen.getByRole("alert").textContent).toContain("断った理由");
+  });
+});
+
+describe("ことばで直す欄と顔の送り直し", () => {
+  it("Enter で送り、Shift+Enter と変換中の Enter では送らない", async () => {
+    const { fetchMock } = await ready();
+    const drafts = () => calls(fetchMock, "/api/characters/draft");
+    type(FEEDBACK);
+    expect(fireEvent.keyDown(field(), { key: "Enter", shiftKey: true })).toBe(true);
+    expect(fireEvent.keyDown(field(), { key: "Enter", isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(field(), { key: "Enter", keyCode: 229 })).toBe(true);
+    expect(drafts()).toHaveLength(1);
+    expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(false);
+    await waitFor(() => expect(drafts()).toHaveLength(2));
+  });
+
+  it("送れない間の Enter は改行のままにする", async () => {
+    await ready();
+    expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(true);
+    type("あ".repeat(501));
+    expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(true);
+  });
+
+  it("欄は中身の高さに合わせ、180px で止める", async () => {
+    await ready();
+    const height = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get");
+    height.mockReturnValue(96);
+    type("2 行");
+    expect(field().style.height).toBe("96px");
+    height.mockReturnValue(400);
+    type("とても長い");
+    expect(field().style.height).toBe("180px");
+    height.mockRestore();
+  });
+
+  it("顔を送れなかった札から、画像を選び直せる", async () => {
+    await ready({ face: inOrder(() => Response.json({ avatarRef: FACE }), failed(500)) });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x" }));
+    pickFile();
+    await screen.findByRole("button", { name: "画像を選び直す" });
+    const opened = vi.spyOn(HTMLInputElement.prototype, "click");
+    press("画像を選び直す");
+    expect(opened).toHaveBeenCalledTimes(1);
+    opened.mockRestore();
   });
 });

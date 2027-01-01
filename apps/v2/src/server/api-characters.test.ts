@@ -1,5 +1,6 @@
 import {
   CharacterConflictError,
+  CharacterAlreadyCreatedError,
   CharacterIdTakenError,
   CharacterVersionNotFoundError,
   MinorContentError,
@@ -151,6 +152,18 @@ describe("character REST handlers", () => {
     );
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ message: "このキャラクターは操作できません。" });
+  });
+
+  it("同じ作成 ID の違う中身は 409 と code で断る", async () => {
+    mocks.createCharacterOnce.mockRejectedValue(new CharacterAlreadyCreatedError());
+    const response = await handleCharactersRequest(
+      withCreateId("00000000-0000-4000-8000-000000000002"),
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      code: "already_created",
+      message: "この子はすでに作られています。",
+    });
   });
 
   it("形の違う作成 ID は受け付けない", async () => {

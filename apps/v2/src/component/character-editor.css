@@ -360,8 +360,16 @@
 }
 
 /* 手のボタンは文の下の行に、文の頭に揃えて置く（板の札） */
-.v2-edit .v2-edit-card > button {
+.v2-edit .v2-edit-card > button,
+.v2-edit .v2-edit-card > a {
   margin-left: var(--space-edit-card-indent);
+}
+
+.v2-edit .v2-edit-card > a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-text);
+  text-decoration: none;
 }
 
 .v2-edit-card-text {

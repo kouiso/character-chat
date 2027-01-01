@@ -228,17 +228,19 @@
 
 .v2-result-revise-row {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-2);
 }
 
-.v2-result-revise-row input {
+.v2-result-revise-row textarea {
   flex: 1;
   min-width: 0;
-  height: var(--height-input);
+  min-height: var(--height-input);
+  max-height: 180px;
   box-sizing: border-box;
-  padding: 0 var(--space-5);
-  border-radius: var(--radius-pill);
+  /* 空の時の高さが 1 行の欄（48px）になる上下の余白。角は 1 行の時の丸みのまま伸ばす */
+  padding: calc((var(--height-input) - var(--text-input-line) - 2px) / 2) var(--space-5);
+  border-radius: calc(var(--height-input) / 2);
   border: 1px solid var(--color-well-border);
   background: var(--color-well);
   color: var(--color-text);
@@ -247,9 +249,10 @@
   line-height: var(--text-input-line);
   letter-spacing: var(--text-tracking);
   font-weight: 500;
+  resize: none;
 }
 
-.v2-result-revise-row input::placeholder {
+.v2-result-revise-row textarea::placeholder {
   color: var(--color-text-sub);
   opacity: 1;
 }
@@ -270,7 +273,7 @@
   align-self: flex-end;
 }
 
-.v2-result-revise-row input.over {
+.v2-result-revise-row textarea.over {
   border-color: var(--color-error-border);
 }
 
@@ -547,6 +550,20 @@
   height: var(--size-result-icon-small);
 }
 
+/* PC の幅でも中身と下の帯はスマホの幅で中央に置く（確かめのシートと同じ 480px） */
+.v2-result {
+  width: 100%;
+  max-width: 480px;
+  margin-inline: auto;
+}
+
+/* 幅が狭い端末では題の札と重なるので、絵だけにする（名前は aria-label が持つ） */
+@media (max-width: 340px) {
+  .v2-result-plate.right button > span {
+    display: none;
+  }
+}
+
 /* できあがりは /characters/create と wizard の中で出る。板には下の帯が無い */
 body:has(.v2-result) .v2-tabbar {
   display: none;
@@ -554,11 +571,6 @@ body:has(.v2-result) .v2-tabbar {
 
 body:has(.v2-result):has(.v2-tabbar) #root {
   padding-bottom: 0;
-}
-
-/* 確かめのシートは body へ出る。板の「やめる」は本文の色 */
-body:has(.v2-result) .v2-confirm-discard {
-  color: var(--color-text);
 }
 
 .v2-result .v2-make-head.v2-result-making h1 {

@@ -1,4 +1,5 @@
 import {
+  CharacterAlreadyCreatedError,
   CharacterConflictError,
   CharacterIdTakenError,
   CharacterVersionNotFoundError,
@@ -107,6 +108,10 @@ const handleError = (error: unknown): Response => {
     return message(404, "キャラクターまたは指定された版が見つかりません。");
   }
   if (error instanceof CharacterIdTakenError) return message(403, error.message);
+  // 版の食い違いと同じ 409 なので、画面が見分けられるように code を付ける
+  if (error instanceof CharacterAlreadyCreatedError) {
+    return privateJson({ code: "already_created", message: error.message }, 409);
+  }
   return message(503, "保存先を利用できません。再試行してください。");
 };
 

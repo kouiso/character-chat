@@ -43,7 +43,7 @@ const Lines = ({ lines }: { lines: string[] }) => (
   </p>
 );
 
-export const TrashIcon = () => (
+const TrashIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M5 7h14" />
     <path d="M9 7V5h6v2" />

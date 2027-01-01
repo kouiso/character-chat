@@ -1,11 +1,11 @@
 // 板 CreateResult「できあがり」。できた子を読み、ことばで直し、話しはじめる。
 // 通信は呼ぶ側（create-result-flow.tsx）が持ち、ここは押した後の待ちと失敗だけを持つ。
-import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { ActionSheet, ActionSheetDelete } from "./action-sheet";
 import { CharCount } from "./char-count";
 import { ConfirmSheet } from "./confirm-sheet";
-import { TrashIcon } from "./delete-confirm-sheet";
+import { DeleteConfirmSheet } from "./delete-confirm-sheet";
 import { ArrowIcon, ChevronIcon } from "./make-screen";
 import { AlertIcon, BackIcon, RefreshIcon } from "./screen-state";
 
@@ -15,8 +15,11 @@ import "./create-result.css";
 import "./make-screen.css";
 
 const FEEDBACK_MAX = 500;
+// 会話の入力欄（chat-view.tsx）と同じ伸び方
+const FEEDBACK_MAX_HEIGHT_PX = 180;
 
 export type SaveStart = "talk" | "choose";
+export type Taken = { open(): void };
 export type FaceState = "idle" | "drawing" | "failed";
 // raw は確かめた時点の端末の中身。その後に書き換わった物は置き換えない
 export type OtherDraft = {
@@ -191,6 +194,16 @@ const ReviseForm = ({
   const inputId = useId();
   const over = text.length > FEEDBACK_MAX;
   const busy = state === "busy";
+  const canSubmit = !(disabled || busy || over || text.trim() === "");
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    // 高さを一度戻してから scrollHeight を読まないと、文字を消した時に縮まない
+    element.style.height = "0px";
+    element.style.height = `${Math.min(element.scrollHeight, FEEDBACK_MAX_HEIGHT_PX)}px`;
+    element.style.overflowY = element.scrollHeight > FEEDBACK_MAX_HEIGHT_PX ? "auto" : "hidden";
+  }, [text]);
   return (
     <form
       className="v2-result-revise"
@@ -210,19 +223,29 @@ const ReviseForm = ({
         </ResultCard>
       )}
       <div className="v2-result-revise-row">
-        <input
+        <textarea
+          ref={ref}
           id={inputId}
+          rows={1}
           aria-label="気になる所を、ことばで直す"
           className={over ? "over" : undefined}
           value={text}
           placeholder={busy ? "つづけて書けます" : undefined}
           onChange={(event) => onChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (
+              event.key !== "Enter" ||
+              event.shiftKey ||
+              event.nativeEvent.isComposing ||
+              event.nativeEvent.keyCode === 229 ||
+              !canSubmit
+            )
+              return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }}
         />
-        <button
-          type="submit"
-          aria-label="送信"
-          disabled={disabled || busy || over || text.trim() === ""}
-        >
+        <button type="submit" aria-label="送信" disabled={!canSubmit}>
           <SendIcon />
         </button>
       </div>
@@ -327,7 +350,12 @@ const FaceArea = ({
     </div>
     <div className="v2-result-plate right">
       {state === "idle" && (
-        <button type="button" onClick={onDraw} disabled={saving || uploading || saved}>
+        <button
+          type="button"
+          aria-label="描き直す"
+          onClick={onDraw}
+          disabled={saving || uploading || saved}
+        >
           <RefreshIcon />
           <span>描き直す</span>
         </button>
@@ -361,10 +389,10 @@ const ReplaceSheet = ({
     onDismiss={onCancel}
     actions={
       <>
-        <button type="button" className="v2-confirm-discard" onClick={onCancel}>
+        <button type="button" className="v2-confirm-cancel" onClick={onCancel}>
           やめる
         </button>
-        <button type="button" className="v2-confirm-keep" onClick={onConfirm}>
+        <button type="button" className="v2-confirm-delete" onClick={onConfirm}>
           置き換える
         </button>
       </>
@@ -407,6 +435,26 @@ const OtherDraftCard = ({ otherDraft, saved }: { otherDraft: OtherDraft; saved: 
   );
 };
 
+const UploadStatus = ({
+  upload,
+  disabled,
+  onPickAgain,
+}: {
+  upload: Action;
+  disabled: boolean;
+  onPickAgain(): void;
+}) => {
+  if (upload.state === "busy") return <ProgressCard title="顔を送っています" />;
+  if (upload.state !== "failed") return null;
+  return (
+    <ResultCard title={upload.reason ?? "顔を送れませんでした。"}>
+      <button type="button" className="v2-result-press" disabled={disabled} onClick={onPickAgain}>
+        画像を選び直す
+      </button>
+    </ResultCard>
+  );
+};
+
 const Notices = ({
   upload,
   redo,
@@ -415,8 +463,12 @@ const Notices = ({
   redoBlocked,
   onRedo,
   saved,
+  saving,
+  onPickAgain,
   otherDraft,
 }: {
+  saving: boolean;
+  onPickAgain(): void;
   upload: Action;
   redo: Action;
   faceState: FaceState;
@@ -432,8 +484,7 @@ const Notices = ({
         このまま話せます。顔はあとから描き直せます。
       </p>
     )}
-    {upload.state === "busy" && <p role="status">顔を送っています</p>}
-    {upload.state === "failed" && <ResultCard title={upload.reason ?? "顔を送れませんでした。"} />}
+    <UploadStatus upload={upload} disabled={saving || saved} onPickAgain={onPickAgain} />
     {storageFailed && (
       <ResultCard title="つくりかけを残せません。" note="このまま最後まで進めてください。" />
     )}
@@ -453,11 +504,13 @@ const Notices = ({
 const TalkButton = ({
   name,
   state,
+  retryLabel,
   disabled,
   onTalk,
   onRetry,
 }: {
   name: string;
+  retryLabel: string;
   state: Action["state"];
   disabled: boolean;
   onTalk(): void;
@@ -473,7 +526,7 @@ const TalkButton = ({
   if (state === "failed") {
     return (
       <button type="button" className="v2-result-talk" disabled={disabled} onClick={onRetry}>
-        もう一度
+        {retryLabel}
       </button>
     );
   }
@@ -495,12 +548,14 @@ const SaveBar = ({
   name,
   save,
   saved,
+  taken,
   disabled,
   onSave,
 }: {
   name: string;
   save: Action;
   saved: boolean;
+  taken?: Taken;
   disabled: boolean;
   onSave(start: SaveStart): unknown;
 }) => {
@@ -517,6 +572,12 @@ const SaveBar = ({
         <div className="v2-result-save-failed">
           {saved ? (
             <ResultCard title="会話を開けませんでした。" note="キャラは保存できています。" />
+          ) : taken ? (
+            <ResultCard title="この子はすでに作られています。" note="入れた内容は残っています。">
+              <button type="button" className="v2-result-press" onClick={taken.open}>
+                作られた子を開く
+              </button>
+            </ResultCard>
           ) : (
             <ResultCard
               title="キャラを保存できませんでした。"
@@ -529,6 +590,7 @@ const SaveBar = ({
         <TalkButton
           name={name}
           state={save.state}
+          retryLabel={taken ? "新しい子として保存" : "もう一度"}
           disabled={disabled}
           onTalk={() => talk("talk")}
           onRetry={() => talk(start)}
@@ -599,7 +661,7 @@ const RedoSheet = ({ onCancel, onConfirm }: { onCancel(): void; onConfirm(): voi
     onDismiss={onCancel}
     actions={
       <>
-        <button type="button" className="v2-confirm-discard" onClick={onCancel}>
+        <button type="button" className="v2-confirm-cancel" onClick={onCancel}>
           やめる
         </button>
         <button type="button" className="v2-confirm-keep" onClick={onConfirm}>
@@ -616,42 +678,21 @@ const RedoSheet = ({ onCancel, onConfirm }: { onCancel(): void; onConfirm(): voi
   </ConfirmSheet>
 );
 
-const DeleteSheet = ({ onCancel, onDelete }: { onCancel(): void; onDelete?(): boolean }) => {
-  const [failed, setFailed] = useState(false);
-  return (
-    <ConfirmSheet
-      title="つくりかけを削除しますか？"
-      onDismiss={onCancel}
-      actions={
-        <>
-          <button type="button" className="v2-confirm-discard" onClick={onCancel}>
-            やめる
-          </button>
-          <button
-            type="button"
-            className="v2-confirm-delete"
-            onClick={() => {
-              if (onDelete?.() === false) setFailed(true);
-              else onCancel();
-            }}
-          >
-            <TrashIcon />
-            <span>{failed ? "もう一度" : "削除する"}</span>
-          </button>
-        </>
-      }
-    >
-      <p className="v2-confirm-body">
-        ここまでに入れた内容が消えます。
-        <br />
-        元に戻せません。
-      </p>
-      {failed && (
-        <ResultCard title="つくりかけを削除できませんでした。" note="つくりかけは残っています。" />
-      )}
-    </ConfirmSheet>
-  );
-};
+const DeleteSheet = ({ onCancel, onDelete }: { onCancel(): void; onDelete?(): boolean }) => (
+  <DeleteConfirmSheet
+    title="つくりかけを削除しますか？"
+    body={["ここまでに入れた内容が消えます。", "元に戻せません。"]}
+    failure={{
+      message: "つくりかけを削除できませんでした。",
+      note: "つくりかけは残っています。",
+    }}
+    onConfirm={async () => {
+      if (onDelete?.() === false) throw new Error("つくりかけを削除できない");
+    }}
+    onDone={onCancel}
+    onClose={onCancel}
+  />
+);
 
 // 直しの欄の文と送り。失敗した文は欄へ戻す（待つ間に書き足した分があれば、そちらを残す）。
 const useRevise = (onRevise: (feedback: string) => unknown, blocked: boolean) => {
@@ -742,6 +783,7 @@ export const CreateResult = ({
   faceState = "idle",
   storageFailed = false,
   saved,
+  taken,
   otherDraft,
   onBack,
   onStopFace,
@@ -760,6 +802,8 @@ export const CreateResult = ({
   storageFailed?: boolean;
   // 保存は済んだ。中身を変える操作は受け付けない
   saved?: boolean;
+  // この下書きの子が、違う中身ですでに作られている
+  taken?: Taken;
   // ある時は、別の画面のつくりかけがあって残せていない
   otherDraft?: OtherDraft;
   onBack?(): void;
@@ -813,6 +857,8 @@ export const CreateResult = ({
           redoBlocked={redoBlocked}
           onRedo={redraw}
           saved={locked}
+          saving={saving}
+          onPickAgain={() => fileRef.current?.click()}
           otherDraft={otherDraft}
         />
         <Details draft={draft} />
@@ -830,6 +876,7 @@ export const CreateResult = ({
         name={draft.name}
         save={save}
         saved={locked}
+        taken={taken}
         disabled={
           saving || changing || upload.state === "busy" || revise.text.length > FEEDBACK_MAX
         }
