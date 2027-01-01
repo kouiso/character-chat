@@ -123,6 +123,9 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "serviceWorker");
 });
 
+// 板の説明は設定が会話の画像に効く前提の文。効くまでは画面が違う文を出すので、比べる対象から外す (#535)
+const IMAGE_NOTE = "切ると、ことばだけになります。";
+
 describeBoard("TalkSettings", {
   "ふだん（話しかけるが入っている時）": {
     show: async () => {
@@ -130,6 +133,7 @@ describeBoard("TalkSettings", {
       await open();
       await screen.findByText("落ち着いた");
     },
+    sample: [IMAGE_NOTE],
   },
   話しかけるを切っている時: {
     show: async () => {
@@ -155,7 +159,9 @@ describeBoard("TalkSettings", {
       await open({ preference: { imageMix: false, imageFrequency: "normal" } });
       await ready();
       expect(screen.queryByRole("slider", { name: "画像の頻度" })).not.toBeInTheDocument();
+      screen.getByText("今は設定を保存するだけで、会話の画像は変わりません。");
     },
+    sample: [IMAGE_NOTE],
   },
   名前が長い時: {
     show: async () => {

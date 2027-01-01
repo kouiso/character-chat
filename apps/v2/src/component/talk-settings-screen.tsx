@@ -535,7 +535,8 @@ const Images = ({
           </div>
         )}
       </div>
-      <p className="v2-ts-note">切ると、ことばだけになります。</p>
+      {/* 設定はまだ会話の画像に効かない (#535)。板の文のままだと効くように読めるので、今の動きを書く */}
+      <p className="v2-ts-note">今は設定を保存するだけで、会話の画像は変わりません。</p>
       <SaveFailed editor={editor} section="image" />
     </>
   );
