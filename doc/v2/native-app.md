@@ -26,7 +26,7 @@ v2 を Android・iOS のアプリとして動かす土台。親の課題は #462
 
 1. アプリが使い捨ての P-256 の鍵の組と、乱数の `state`（base64url で 22〜128 文字）を作る。
 2. アプリが外のブラウザ（Android は Custom Tabs、iOS は SFSafariViewController。`@capacitor/browser`）で `/native/handoff?state=…&key=…` を開く。`key` は公開鍵の非圧縮形（65 バイト）の base64url。
-3. Access を通ったブラウザに確認ページが出る。本人が「アプリにログインする」を押すと、Worker は `com.kouiso.characterchat://handoff#state=…&epk=…&iv=…&ct=…` へ戻す。
+3. Access を通ったブラウザに確認ページが出る。本人が「アプリにログインする」を押すと、Worker は `com.characterchat.app://handoff#state=…&epk=…&iv=…&ct=…` へ戻す。
 4. アプリは `state` が自分の出したものか確かめてから、`epk`（Worker の使い捨て公開鍵）と自分の秘密鍵で ECDH し、HKDF-SHA256（salt は `state`、info は `character-chat native handoff v1`）で AES-256-GCM の鍵を作り、`ct` を開く（`iv` は 12 バイト、AAD は `state`）。中身が Access の JWT。
 5. アプリは JWT を WebView の `CF_Authorization` Cookie（本番のホスト宛て）に置き、本番の画面へ進む。
 
@@ -42,6 +42,16 @@ v2 を Android・iOS のアプリとして動かす土台。親の課題は #462
 - Cookie は Capacitor の `CapacitorCookies` で置くので、`HttpOnly` が付かない。本番の画面の JavaScript から読める点は、Access 自身が置く Cookie より弱い。
 
 独自 URL スキームは他のアプリも名乗れるので、印は暗号化して渡す。端末に入った別のアプリが自分でこの道を開けば印を取れてしまうので、本人が確認ページで押した時だけ渡し、他のサイトからの押下と埋め込みは断る。確認ページの押下は、Chrome が独自スキームへ移る時に求める「人の操作」も兼ねる。この残りの心配を無くすには検証済みのリンク（Android App Links・iOS Universal Links）が要るが、`/.well-known` を Access の外に出す設定が要るので、持ち主が決める。
+
+## アプリの ID
+
+ID は `com.characterchat.app`（2026-12-31 に `com.kouiso.characterchat` から変えた）。ログインの戻り先（`com.characterchat.app://handoff`）も同じ名前なので、Worker とアプリの両方が持っている。
+
+前の ID のアプリから替える時は、この順で行う。
+
+1. Firebase に `com.characterchat.app` の Android アプリを登録し、新しい `FAD_APP_ID` を配布の設定へ入れる。署名鍵は今の物をそのまま使える。
+2. 本番の Worker を更新する。更新する前は、新しいアプリのログインが戻ってこない。更新した後は、前のアプリのログインのやり直しが戻ってこない。
+3. 新しいアプリを配る。端末には前のアプリと別の物として入るので、一度だけログインし直し、前のアプリは消す。マイクの許可などの端末の設定もやり直しになる。会話などのデータは本番の側に在るので残る。
 
 ## アイコンと起動の絵
 
@@ -103,7 +113,7 @@ pnpm --filter @v2/app exec cap open ios       # Xcode が開く
 
 ## 実機で確かめること
 
-- Android の Custom Tabs と iOS の SFSafariViewController で、確認ページの押下（フォームの POST の後、`com.kouiso.characterchat://handoff` への 303）でアプリへ戻ること。
+- Android の Custom Tabs と iOS の SFSafariViewController で、確認ページの押下（フォームの POST の後、`com.characterchat.app://handoff` への 303）でアプリへ戻ること。
 - Access が POST にも `Cf-Access-Jwt-Assertion` を付けること（付かなければ押下が 403 になる）。
 - ログイン済みで開くと、起動の絵から本番の画面へ、ログインの文やボタンを挟まずに移ること（Android は 12 以降とそれより前の両方）。
 - 受け取った印を Cookie に置いた後、本番の画面が Access のログインを挟まずに開くこと（iOS は待ち時間が足りているか）。
@@ -121,7 +131,7 @@ Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配�
 
 | 所 | 中身 |
 |---|---|
-| Firebase | プロジェクト `character-chat-kouiso`（課金なしの Spark）に Android アプリ（`com.kouiso.characterchat`）を 1 つ登録した。`FAD_APP_ID` は `1:641462547947:android:aeafcabaf55128a3bdd5ae` |
+| Firebase | プロジェクト `character-chat-kouiso`（課金なしの Spark）。`com.characterchat.app` の Android アプリはまだ登録していない。登録したら、ここに新しい `FAD_APP_ID` を書く。`1:641462547947:android:aeafcabaf55128a3bdd5ae` は前の ID（`com.kouiso.characterchat`）の物なので、もう使わない |
 | 認証 | アップロードはサービスアカウント `fad-uploader@character-chat-kouiso.iam.gserviceaccount.com`（役割は App Distribution の管理者だけ）の鍵を `GOOGLE_APPLICATION_CREDENTIALS` で渡す。鍵は 1Password の「character-chat FAD uploader service account key」 |
 | 宛先 | `script/native/fad-distribute.sh` の `ALLOWED_TESTERS` だけ（持ち主 1 人）。グループは使わない。人を足す時は持ち主の言葉を受けて、スクリプトとテスト（`fad-distribute.test.ts`）を同じ PR で直す |
 | 署名 | 配布専用の鍵 1 つ。毎回同じ鍵で署名しないと、端末で上書き更新できない。鍵とパスワードは 1Password に置き、リポジトリには入れない（項目「character-chat Android FAD signing key」と、鍵のファイル「character-chat Android FAD signing keystore file」。alias は `characterchat`） |

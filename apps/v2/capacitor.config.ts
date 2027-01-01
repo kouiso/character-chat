@@ -5,7 +5,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 // allowNavigation は本番のホストだけ。Access のログイン画面（Google を含む）は外のブラウザで開く既定の動きのまま残す。
 // Google は WebView の中のログインを止めるので、Access のホストや Google をここへ足さない。
 const config: CapacitorConfig = {
-  appId: "com.kouiso.characterchat",
+  appId: "com.characterchat.app",
   appName: "character-chat",
   webDir: "native-shell/dist",
   // 起動の絵・最初の画面・本番の画面が替わる間に、WebView の白い地が見えんようにする。
