@@ -9,10 +9,12 @@ import {
   characterTable,
   completeMemoryExtraction,
   createCharacterWithVersion,
+  deleteAccountCascade,
   listRedactPendingSummaries,
   loadMemoryExtractionSource,
   readLearnedPreference,
   userTable,
+  v2CharacterKeepTable,
   v2ConversationTable,
   v2MemoryJobTable,
   v2MemoryTombstoneTable,
@@ -430,6 +432,119 @@ describe("memory queue publisher", () => {
     expect(ack).toHaveBeenCalledOnce();
     expect(retry).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { name: "保存の前", savedFirst: false },
+    { name: "保存の後", savedFirst: true },
+  ])(
+    "公式キャラの抽出中（$name）にアカウントが消えても、記憶と好みを書き戻さない",
+    async ({ savedFirst }) => {
+      const leavingUserId = `leaving-${crypto.randomUUID()}`;
+      const officialId = crypto.randomUUID();
+      const talkId = crypto.randomUUID();
+      const id = crypto.randomUUID();
+      await local.db.batch([
+        local.db.insert(characterTable).values({
+          id: officialId,
+          userId,
+          name: "公式の子",
+          systemPrompt: "テスト用です。",
+          greeting: "",
+          tags: ["職場"],
+          isOfficial: true,
+          createdAt: now,
+        }),
+        local.db.insert(v2ConversationTable).values({
+          id: talkId,
+          userId: leavingUserId,
+          characterId: officialId,
+          threadId: talkId,
+          promptVersion: "test",
+          createdAt: now,
+          updatedAt: now,
+        }),
+        local.db
+          .insert(v2CharacterKeepTable)
+          .values({ characterId: officialId, userId: leavingUserId, keptAt: now }),
+        local.db.insert(v2MessageTable).values({
+          id,
+          conversationId: talkId,
+          turn: 1,
+          role: "user",
+          content: "俺のことはハルって呼んで。",
+          createdAt: now,
+        }),
+        local.db.insert(v2MemoryJobTable).values({
+          id,
+          conversationId: talkId,
+          userId: leavingUserId,
+          characterId: officialId,
+          sourceMessageId: id,
+          sourceTurn: 1,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      ]);
+      const countRows = async (sql: string, value: string) =>
+        (await local.d1.prepare(sql).bind(value).first<{ n: number }>())?.n;
+      const memories = "SELECT COUNT(*) AS n FROM v2_memory WHERE id LIKE ? || ':%'";
+      let savedAtDelete: number | undefined;
+      const deleteAccount = async () => {
+        savedAtDelete = await countRows(memories, id);
+        await deleteAccountCascade(local.d1, [leavingUserId]);
+      };
+      // 抽出の結果は batch 1 回で保存されるので、その前か後ろでアカウントを消す
+      const racing = new Proxy(local.d1, {
+        get: (target, name) => {
+          if (name === "batch" && savedAtDelete === undefined) {
+            return async (statements: D1PreparedStatement[]) => {
+              if (!savedFirst) await deleteAccount();
+              const result = await target.batch(statements);
+              if (savedFirst) await deleteAccount();
+              return result;
+            };
+          }
+          const member = Reflect.get(target, name);
+          return typeof member === "function" ? member.bind(target) : member;
+        },
+      });
+      await consumeMemoryJobs(
+        {
+          queue: "local-memory",
+          ackAll: vi.fn(),
+          retryAll: vi.fn(),
+          metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+          messages: [
+            {
+              id: "leaving",
+              timestamp: new Date(),
+              body: { jobId: id },
+              attempts: 1,
+              ack: vi.fn(),
+              retry: vi.fn(),
+            },
+          ],
+        },
+        {
+          DB: racing,
+          APP_ENV: "test",
+          V2_FAKE_MODEL: "1",
+          V2_MODEL: "unused",
+          OPENROUTER_API_KEY: "",
+          V2_RAG_ENABLED: "0",
+        },
+      );
+      expect(savedAtDelete).toBe(savedFirst ? 1 : 0);
+      expect(await countRows(memories, id)).toBe(0);
+      expect(
+        await countRows(
+          "SELECT COUNT(*) AS n FROM v2_learned_preference WHERE user_id = ?",
+          leavingUserId,
+        ),
+      ).toBe(0);
+      await local.d1.prepare("DELETE FROM character WHERE id = ?").bind(officialId).run();
+    },
+  );
 
   it("覚える種類が空の版ではモデルを 1 回も呼ばず、記憶 0 件で仕事を完了にする", async () => {
     const content = characterContentSchema.parse({
