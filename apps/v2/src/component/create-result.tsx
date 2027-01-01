@@ -2,7 +2,7 @@
 // 通信は呼ぶ側（create-result-flow.tsx）が持ち、ここは押した後の待ちと失敗だけを持つ。
 import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { ActionSheet, ActionSheetDelete, ActionSheetRowArrow } from "./action-sheet";
+import { ActionSheet, ActionSheetDelete } from "./action-sheet";
 import { CharCount } from "./char-count";
 import { ConfirmSheet } from "./confirm-sheet";
 import { ArrowIcon, ChevronIcon } from "./make-screen";
@@ -222,13 +222,35 @@ const ReviseForm = ({
           aria-label="送信"
           disabled={disabled || busy || over || text.trim() === ""}
         >
-          <ArrowIcon />
+          <SendIcon />
         </button>
       </div>
       {over && <CharCount label="ことばで直す文" count={text.length} max={FEEDBACK_MAX} />}
     </form>
   );
 };
+
+// 板の図像。送りは上向きの矢印、「もっと」は 3 つの点（記号の文字は使わない）
+const SendIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+    <path d="M12 19V5" strokeLinecap="round" />
+    <path d="M5.5 11.5L12 5l6.5 6.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const MoreIcon = () => (
+  <svg
+    className="v2-result-more-icon"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    aria-hidden="true"
+  >
+    <circle cx="6" cy="12" r="1.1" />
+    <circle cx="12" cy="12" r="1.1" />
+    <circle cx="18" cy="12" r="1.1" />
+  </svg>
+);
 
 type Action = ReturnType<typeof useAction>;
 
@@ -245,7 +267,7 @@ const FaceStatus = ({
 }) => {
   if (state === "idle") return null;
   return (
-    <div className="v2-result-face-state">
+    <div className={state === "drawing" ? "v2-result-face-state drawing" : "v2-result-face-state"}>
       {state === "drawing" ? (
         <ProgressCard
           title="顔を描いています"
@@ -314,7 +336,7 @@ const FaceArea = ({
         onClick={onMore}
         disabled={saving || changing || uploading}
       >
-        …
+        <MoreIcon />
       </button>
     </div>
     <FaceStatus state={state} saving={saving} onStop={onStop} onRetry={onDraw} />
@@ -397,7 +419,9 @@ const Notices = ({
 }) => (
   <>
     {faceState === "failed" && (
-      <p className="v2-result-note">このまま話せます。顔はあとから描き直せます。</p>
+      <p className="v2-result-note v2-result-face-note">
+        このまま話せます。顔はあとから描き直せます。
+      </p>
     )}
     {upload.state === "busy" && <p role="status">顔を送っています</p>}
     {upload.state === "failed" && <ResultCard title={upload.reason ?? "顔を送れませんでした。"} />}
@@ -534,13 +558,15 @@ const MoreMenu = ({
         }}
       >
         <span>細かく編集</span>
-        <ActionSheetRowArrow />
+        <ChevronIcon />
       </button>
       <button type="button" onClick={() => onOpen("redo")}>
         ぜんぶやり直す
       </button>
     </div>
-    <ActionSheetDelete label="つくりかけを削除" onClick={() => onOpen("delete")} />
+    <div className="v2-result-menu">
+      <ActionSheetDelete label="つくりかけを削除" onClick={() => onOpen("delete")} />
+    </div>
   </ActionSheet>
 );
 
@@ -747,7 +773,7 @@ export const CreateResult = ({
         onMore={() => setSheet("menu")}
       />
       <FaceFileInput ref={fileRef} onPick={(file) => void upload.run(() => onPickFace?.(file))} />
-      <div className="v2-result-body">
+      <div className="v2-result-body done">
         <Profile draft={draft} />
         <Notices
           upload={upload}

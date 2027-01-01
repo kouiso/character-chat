@@ -102,6 +102,23 @@
   padding: var(--space-2) var(--space-gutter) var(--space-6);
 }
 
+.v2-result-body.done {
+  padding-top: 0;
+}
+
+/* つくっている間と途中で止まった時は、間を行の上下の余白で取る */
+.v2-result-body.rows {
+  gap: 0;
+}
+
+.v2-result-body.rows > section:first-of-type {
+  margin-top: var(--space-4);
+}
+
+.v2-result-body.rows > section:last-of-type {
+  margin-bottom: var(--space-2);
+}
+
 .v2-result-name {
   display: flex;
   flex-wrap: wrap;
@@ -110,6 +127,7 @@
 }
 
 .v2-result-name h2 {
+  word-break: keep-all;
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-display-size);
@@ -155,6 +173,10 @@
 }
 
 .v2-result .v2-result-bubble {
+  align-self: flex-start;
+  max-width: 100%;
+  box-sizing: border-box;
+  box-shadow: var(--shadow-surface);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-bubble-other);
   background: var(--gradient-surface);
@@ -164,13 +186,30 @@
   height: var(--height-setting-row);
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: calc(var(--space-1) * -1);
   padding: 0;
+  box-shadow: var(--edge-top), var(--edge-bottom-result);
   font-size: var(--text-row-size);
   font-weight: 700;
+  text-align: left;
+}
+
+.v2-result-secret > span:first-child {
+  flex: 1;
+}
+
+/* 板の下向きの矢羽は、右向きの部品を 90 度回した形と同じ */
+.v2-result-secret .v2-make-sub-icon {
+  transform: rotate(90deg);
+}
+
+.v2-result-secret[aria-expanded="true"] .v2-make-sub-icon {
+  transform: rotate(270deg);
 }
 
 .v2-result-revise {
+  margin-top: var(--space-1);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -197,6 +236,26 @@
   font: inherit;
   font-size: var(--text-body-size);
   font-weight: 500;
+}
+
+.v2-result-revise-row input::placeholder {
+  color: var(--color-text-sub);
+  opacity: 1;
+}
+
+/* 長すぎる時の数えは、板では文の下の行の右に置く */
+.v2-result .v2-char-count.over {
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.v2-result .v2-char-count.over .v2-char-count-text {
+  flex: none;
+  gap: var(--space-result-inline);
+}
+
+.v2-result .v2-char-count.over .v2-char-count-num {
+  align-self: flex-end;
 }
 
 .v2-result-revise-row input.over {
@@ -229,6 +288,24 @@
   background: var(--gradient-surface);
   box-shadow: var(--shadow-surface);
   font-weight: 500;
+}
+
+.v2-result-progress {
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.v2-result-face-state.drawing {
+  top: var(--space-result-face-drawing);
+}
+
+.v2-result-face-state .v2-result-progress {
+  gap: 0;
+  padding: var(--space-1) var(--space-1) var(--space-4) var(--space-4);
+}
+
+.v2-result-face-state .v2-result-progress-bar {
+  margin-right: var(--space-3);
 }
 
 .v2-result-card-head {
@@ -271,6 +348,43 @@
 .v2-result .v2-result-press {
   background: var(--gradient-press);
   box-shadow: var(--shadow-press);
+}
+
+.v2-result .v2-result-press {
+  padding: 0 var(--space-4) 0 var(--space-3);
+  white-space: nowrap;
+}
+
+.v2-result .v2-result-link {
+  height: var(--height-touch);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-result-choose);
+  padding: 0;
+  font-size: var(--text-row-size);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.v2-result .v2-result-press svg,
+.v2-result .v2-result-plate.right svg,
+.v2-result .v2-make-sub-icon svg {
+  width: var(--size-result-icon-small);
+  height: var(--size-result-icon-small);
+}
+
+.v2-result .v2-result-plate.right .v2-result-more-icon,
+.v2-result .v2-result-revise-row button svg {
+  width: var(--size-result-icon-large);
+  height: var(--size-result-icon-large);
+}
+
+.v2-result .v2-result-more-icon {
+  stroke-width: var(--stroke-result-more);
+}
+
+.v2-result .v2-result-plate.right button:first-child:not(:only-child) {
+  padding: 0 var(--space-2) 0 var(--space-4);
 }
 
 .v2-result-progress-head {
@@ -319,6 +433,7 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-edge) calc(var(--space-4) + var(--safe-bottom));
   background: var(--color-bar);
+  box-shadow: var(--edge-top);
 }
 
 .v2-result .v2-result-talk {
@@ -337,17 +452,19 @@
 
 .v2-result .v2-result-talk:disabled {
   background: var(--gradient-press);
-  box-shadow: none;
+  box-shadow: var(--shadow-press);
   color: var(--color-text-sub);
 }
 
 .v2-result .v2-result-choose {
   height: var(--height-touch);
+  align-self: center;
   display: flex;
   align-items: center;
   gap: var(--space-result-choose);
   padding: 0;
   font-size: var(--text-row-size);
+  font-weight: 500;
 }
 
 .v2-result-menu {
@@ -367,6 +484,30 @@
   padding: 0 var(--space-3) 0 var(--space-4);
   font-size: var(--text-body-size);
   text-align: left;
+}
+
+.v2-result .v2-result-menu button + button {
+  box-shadow: var(--edge-top);
+}
+
+.v2-result .v2-result-menu:last-child {
+  margin-bottom: 0;
+}
+
+/* 板の「削除」は下の面の中の 1 行。共通の部品は他の画面の板の形なので、ここだけで当て直す */
+.v2-result .v2-result-menu .v2-action-sheet-delete {
+  align-self: stretch;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  letter-spacing: inherit;
+}
+
+.v2-result .v2-result-menu .v2-action-sheet-delete svg {
+  width: var(--size-result-icon-small);
+  height: var(--size-result-icon-small);
 }
 
 /* できあがりは /characters/create と wizard の中で出る。板には下の帯が無い */
@@ -404,27 +545,92 @@ body:has(.v2-result) .v2-confirm-discard {
 
 .v2-result-section.marked {
   position: relative;
-  padding-left: calc(var(--width-result-mark) + var(--space-3));
+  padding: var(--space-4) 0 var(--space-4) calc(var(--width-result-mark) + var(--space-3));
+  box-shadow: var(--edge-top);
 }
 
 .v2-result-section.marked > [aria-hidden="true"]:first-child {
   position: absolute;
   left: 0;
-  top: 0;
+  top: var(--space-4);
   width: var(--width-result-mark);
-  text-align: center;
+  display: flex;
+  justify-content: center;
   color: var(--color-peach);
+}
+
+.v2-result-mark.done {
+  padding-top: var(--space-result-mark-check);
+}
+
+.v2-result .v2-result-mark.done svg {
+  width: var(--size-result-icon-small);
+  height: var(--size-result-icon-small);
+}
+
+.v2-result-mark:not(.done) {
+  padding-top: var(--space-result-inline);
 }
 
 .v2-result-mark:not(.done)::before {
   content: "";
-  display: inline-block;
   width: var(--size-result-dot);
   height: var(--size-result-dot);
   border-radius: var(--radius-pill);
   background: var(--color-peach);
+  box-shadow: var(--shadow-result-dot);
+}
+
+.v2-result-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.v2-result-writing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-result-inline);
+  height: var(--text-note-line);
+}
+
+.v2-result-writing span {
+  width: var(--size-result-dot);
+  height: var(--size-result-dot);
+  border-radius: var(--radius-pill);
+  background: var(--color-text-sub);
+  opacity: 0.9;
+}
+
+.v2-result-writing span:nth-child(2) {
+  opacity: 0.6;
+}
+
+.v2-result-writing span:nth-child(3) {
+  opacity: 0.35;
+}
+
+.v2-result-skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-result-skeleton);
+  padding-top: var(--space-result-skeleton);
+}
+
+.v2-result-skeletons .v2-result-skeleton:last-child {
+  width: var(--width-result-skeleton-short);
+  background: var(--color-skeleton-lo);
+}
+
+.v2-result-section .v2-result-missing {
+  color: var(--color-text-sub);
+}
+
+.v2-result .v2-result-face-note {
+  margin-top: calc(var(--space-2) * -1);
 }
 
 .v2-result .v2-result-strong {
   font-weight: 700;
+  line-height: var(--text-title-line);
 }

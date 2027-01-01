@@ -260,6 +260,16 @@
   --width-result-mark: 18px;
   --size-result-dot: 8px;
   --height-result-divider: 20px;
+  /* ここから下は板 CreateResult の寸法。回る顔の札は失敗の札より下に置く */
+  --space-result-face-drawing: 132px;
+  --size-result-icon-small: 18px;
+  --size-result-icon-large: 22px;
+  --stroke-result-more: 2.2;
+  --space-result-mark-check: 2px;
+  --space-result-skeleton: 10px;
+  --width-result-skeleton-short: 168px;
+  --shadow-result-dot: 0 0 0 4px rgba(255, 170, 125, 0.16), 0 0 10px rgba(255, 170, 125, 0.6);
+  --edge-bottom-result: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
 
   /* 前の設定の画面（#324）。板 Versions の段に無い値。欄の中の行の間、「いま」の札の高さ、
      戻した後の知らせを下の帯の上に浮かせる位置、読み込み中の 3 行の帯の寸法 */

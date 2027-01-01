@@ -37,7 +37,7 @@ import {
   type FaceState,
   type SaveStart,
 } from "./create-result";
-import { ChevronIcon } from "./make-screen";
+import { CheckIcon, ChevronIcon } from "./make-screen";
 import { BackIcon, useSlowFlag } from "./screen-state";
 
 const SLOW_MS = 8000;
@@ -351,14 +351,18 @@ const PartialSections = ({
               className={row.done ? "v2-result-mark done" : texts.length ? "v2-result-mark" : ""}
               aria-hidden="true"
             >
-              {row.done ? "✓" : ""}
+              {row.done && <CheckIcon />}
             </span>
-            <h2>{row.title}</h2>
-            {!missing && !row.done && texts.length > 0 && (
-              <span role="status" aria-label="書いています" className="v2-result-writing">
-                …
-              </span>
-            )}
+            <div className="v2-result-section-head">
+              <h2>{row.title}</h2>
+              {!missing && !row.done && texts.length > 0 && (
+                <span role="status" aria-label="書いています" className="v2-result-writing">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              )}
+            </div>
             {texts.map((text) => (
               <p key={text} className={row.title === "名前" ? "v2-result-strong" : undefined}>
                 {text}
@@ -366,9 +370,12 @@ const PartialSections = ({
             ))}
             {texts.length === 0 &&
               (missing ? (
-                <p className="v2-result-note">{missing}</p>
+                <p className="v2-result-missing">{missing}</p>
               ) : (
-                <span className="v2-result-skeleton" aria-hidden="true" />
+                <span className="v2-result-skeletons" aria-hidden="true">
+                  <span className="v2-result-skeleton" />
+                  <span className="v2-result-skeleton" />
+                </span>
               ))}
           </section>
         );
@@ -395,7 +402,7 @@ const Generating = ({
           止める
         </button>
       </div>
-      <div className="v2-result-body">
+      <div className="v2-result-body rows">
         <ProgressCard
           title={slow ? "まだ描いています" : drawing ? "顔を描いています" : "つくっています"}
         >
@@ -425,14 +432,14 @@ const Failure = ({
 }) => (
   <main className="v2-make v2-result">
     <FailedHead onBack={onBack} />
-    <div className="v2-result-body">
+    <div className={phase.kind === "interrupted" ? "v2-result-body rows" : "v2-result-body"}>
       {phase.kind === "failed" && (
         <ResultCard
           title="キャラをつくれませんでした。"
           note={phase.message ?? "入れた内容は残っています。"}
         >
           <RetryButton onClick={onRetry} />
-          <button type="button" className="v2-result-quiet" onClick={onBack}>
+          <button type="button" className="v2-result-link" onClick={onBack}>
             <span>条件を少し変える</span>
             <ChevronIcon />
           </button>
