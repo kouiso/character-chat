@@ -130,8 +130,8 @@ button.v2-ts-row:not([role="switch"]),
 .v2-ts-row > svg,
 .v2-ts-section-link svg {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
   color: var(--color-text-sub);
 }
 
@@ -364,8 +364,8 @@ button.v2-ts-row:not([role="switch"]),
 }
 
 .v2-ts-retry svg {
-  width: 18px;
-  height: 18px;
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
 }
 
 .v2-ts-stepper {
@@ -467,8 +467,8 @@ button.v2-ts-row:not([role="switch"]),
 
 .v2-ts-sample svg {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: var(--icon-size);
+  height: var(--icon-size);
   color: var(--color-peach);
 }
 

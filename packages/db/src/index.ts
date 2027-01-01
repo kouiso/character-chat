@@ -33,6 +33,7 @@ export * from "./usage-store";
 export * from "./document-store";
 export * from "./log";
 export * from "./user-settings-store";
+export * from "./pinned-character-store";
 export * from "./foreshadow-limits";
 export * from "./foreshadow-store";
 export * from "./lore-limits";

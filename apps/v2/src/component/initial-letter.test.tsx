@@ -1,4 +1,4 @@
-// 頭文字は呼び名（下の名前）の 1 文字目。会話・マイ・通知の設定・公開カタログの札で確かめる。
+// 頭文字は呼び名（下の名前）の 1 文字目。会話・マイ・通知の設定・公開カタログ・プロフィール・ホームの札で確かめる。
 import {
   createMemoryHistory,
   createRootRoute,
@@ -10,8 +10,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CatalogListView } from "./catalog-list";
 import { ChatView } from "./chat-view";
+import { HomeScreen } from "./home-screen";
 import { MyScreen } from "./my-screen";
 import { NotificationsScreen } from "./notifications-screen";
+import { ProfileScreen } from "./profile-screen";
 
 const child = {
   id: "rei",
@@ -105,5 +107,42 @@ describe("頭文字の札", () => {
     vi.stubGlobal("fetch", async () => Response.json({}, { status: 404 }));
     mount(<ChatView characterId="rei" characterName="氷室 玲" characterGreeting="こんにちは" />);
     expect(await plate(".v2-avatar")).toHaveTextContent(/^玲$/);
+  });
+
+  // 名前の後ろに空白が残っていても、札を空にしない
+  it("プロフィール", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({}, { status: 404 }));
+    const character = {
+      id: "rei",
+      name: "氷室 玲 ",
+      avatar: null,
+      tags: [],
+      headline: "職場の同僚",
+      intro: "",
+      greeting: "",
+      official: true,
+    };
+    mount(<ProfileScreen character={character} conversations={[]} pinned={false} saved={false} />);
+    expect(await plate(".v2-profile-hero-initial")).toHaveTextContent(/^玲$/);
+  });
+
+  it("ホームの主役と行", async () => {
+    const latest = undefined;
+    const conversation = {
+      id: "c1",
+      characterId: "rei",
+      title: "",
+      lastMessage: "また来たよ",
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    mount(
+      <HomeScreen
+        hero={{ character: child, pinned: true, latest }}
+        continuations={[{ kind: "chat", conversation, character: child }]}
+      />,
+    );
+    expect(await plate(".v2-home-hero-initial")).toHaveTextContent(/^玲$/);
+    expect(await plate(".v2-home-continuation-face")).toHaveTextContent(/^玲$/);
   });
 });

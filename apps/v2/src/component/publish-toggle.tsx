@@ -30,7 +30,13 @@ export const PublishToggle = ({ characterId }: { characterId: string }) => {
   if (published === null) return null;
   return (
     <span>
-      <button type="button" disabled={busy} aria-pressed={published} onClick={toggle}>
+      <button
+        type="button"
+        className="v2-edit-surface"
+        disabled={busy}
+        aria-pressed={published}
+        onClick={toggle}
+      >
         {published ? "公開をやめる" : "公開する"}
       </button>
       {error && <span role="alert">{error}</span>}
