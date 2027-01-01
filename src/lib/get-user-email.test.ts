@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getUserEmail } from "../../functions/api/[[route]]";
+import { getUserEmail, LOCAL_USER_EMAIL } from "../../functions/api/[[route]]";
 
 const createContext = (
   headers: Record<string, string | undefined>,
@@ -20,7 +20,7 @@ describe("getUserEmail", () => {
   it("returns the shared local identity when the bearer token matches AUTH_TOKEN", async () => {
     await expect(
       getUserEmail(createContext({ Authorization: "Bearer expected-token" })),
-    ).resolves.toBe("sukererion@gmail.com");
+    ).resolves.toBe(LOCAL_USER_EMAIL);
   });
 
   it("returns null when the bearer token does not match AUTH_TOKEN", async () => {
@@ -37,7 +37,7 @@ describe("getUserEmail", () => {
           { BASIC_AUTH_USER: "user", BASIC_AUTH_PASS: "pass" },
         ),
       ),
-    ).resolves.toBe("sukererion@gmail.com");
+    ).resolves.toBe(LOCAL_USER_EMAIL);
   });
 
   it("does not trust the Host header for local authentication bypass", async () => {
@@ -46,7 +46,7 @@ describe("getUserEmail", () => {
 
   it("returns the shared local identity when LOCAL_AUTH_BYPASS is set to 1", async () => {
     await expect(getUserEmail(createContext({}, { LOCAL_AUTH_BYPASS: "1" }))).resolves.toBe(
-      "sukererion@gmail.com",
+      LOCAL_USER_EMAIL,
     );
   });
 

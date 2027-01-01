@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -21,7 +22,7 @@ try {
 
 const AUTH_TOKEN = "test-token";
 // ensureUser は userId としてメールをそのまま返す。
-const USER_EMAIL = "sukererion@gmail.com";
+const USER_EMAIL = LOCAL_USER_EMAIL;
 const USER_ID = USER_EMAIL;
 const OTHER_USER_ID = "intruder@example.com";
 
@@ -221,8 +222,7 @@ const insertMessage = (
 const readMessageImageKey = (db: DatabaseSync, id: string): string | null =>
   (
     db.prepare("SELECT image_key FROM message WHERE id = ?").get(id) as
-      | { image_key: string | null }
-      | undefined
+      { image_key: string | null } | undefined
   )?.image_key ?? null;
 
 type R2ObjectStub = { body: string; httpMetadata?: { contentType?: string } } | null;

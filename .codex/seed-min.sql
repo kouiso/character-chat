@@ -7,10 +7,11 @@
 -- integration tests to have real rows to read.
 --
 -- Base-schema columns only (guaranteed present after every migration is applied).
+-- __LOCAL_USER_EMAIL__ is filled in by setup.sh from route-context.ts, the only place it is written.
 -- Idempotent: INSERT OR REPLACE, safe to re-run. No R2, no network.
 
 INSERT OR REPLACE INTO user (id, email, created_at)
-  VALUES ('sukererion@gmail.com', 'sukererion@gmail.com', 1735689600000);
+  VALUES ('__LOCAL_USER_EMAIL__', '__LOCAL_USER_EMAIL__', 1735689600000);
 
 INSERT OR REPLACE INTO character (
     id, user_id, name, avatar, system_prompt,
@@ -19,7 +20,7 @@ INSERT OR REPLACE INTO character (
   )
   VALUES (
     'char-codex-sample',
-    'sukererion@gmail.com',
+    '__LOCAL_USER_EMAIL__',
     'Codex Sample',
     NULL,
     'You are a sample character used only for local integration tests.',
@@ -34,7 +35,7 @@ INSERT OR REPLACE INTO character (
 INSERT OR REPLACE INTO conversation (id, user_id, character_id, title, created_at, updated_at)
   VALUES (
     'conv-codex-sample',
-    'sukererion@gmail.com',
+    '__LOCAL_USER_EMAIL__',
     'char-codex-sample',
     'Codex sample conversation',
     1735689600000,
@@ -44,7 +45,7 @@ INSERT OR REPLACE INTO conversation (id, user_id, character_id, title, created_a
 INSERT OR REPLACE INTO message (id, user_id, conversation_id, character_id, role, content, created_at)
   VALUES (
     'msg-codex-sample-1',
-    'sukererion@gmail.com',
+    '__LOCAL_USER_EMAIL__',
     'conv-codex-sample',
     'char-codex-sample',
     'assistant',

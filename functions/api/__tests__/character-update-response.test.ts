@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -25,7 +26,7 @@ const AUTH_TOKEN = "test-token";
 const CHARACTER_ID = "char-1";
 // getUserEmail は Bearer が AUTH_TOKEN と一致する時 LOCAL_USER_EMAIL を返す
 // （functions/api/lib/route-context.ts の LOCAL_USER_EMAIL 参照）。所有者IDはこの値。
-const USER_ID = "sukererion@gmail.com";
+const USER_ID = LOCAL_USER_EMAIL;
 
 const makeRealD1 = () => {
   if (!DatabaseSyncCtor) {

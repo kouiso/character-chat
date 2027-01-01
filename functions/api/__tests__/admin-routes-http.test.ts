@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -23,7 +24,7 @@ const AUTH_TOKEN = "test-token";
 // パスだけ渡すと Host が付かず「たまたま」401 になるので、本番相当の origin を
 // 明示して認証境界を踏ませる。
 const ORIGIN = "https://adult-ai-chat.pages.dev";
-const OPERATOR_EMAIL = "sukererion@gmail.com";
+const OPERATOR_EMAIL = LOCAL_USER_EMAIL;
 
 // tsc は response.json() を unknown と見る一方、eslint の型情報付き解決では
 // 具体型が付いて `as` が不要判定になる。他のルートテストと同じヘルパで揃える。
@@ -184,8 +185,7 @@ const insertRating = (
 
 const readRating = (db: DatabaseSync, r2Key: string): RatingRow | undefined =>
   db.prepare("SELECT * FROM review_image_rating WHERE r2_key = ?").get(r2Key) as
-    | RatingRow
-    | undefined;
+    RatingRow | undefined;
 
 const insertImageReview = (db: DatabaseSync, r2Key: string) => {
   db.prepare(

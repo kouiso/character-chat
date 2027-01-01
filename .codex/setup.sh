@@ -66,7 +66,10 @@ pnpm exec wrangler d1 migrations apply "$D1_DB_NAME" --local "${PERSIST_ARGS[@]}
 
 # --- 5. minimal seed (full pnpm db:seed needs REMOTE R2 auth; we stay offline) ---
 log "db: seed minimal data into LOCAL D1"
-pnpm exec wrangler d1 execute "$D1_DB_NAME" --local "${PERSIST_ARGS[@]}" --file .codex/seed-min.sql
+LOCAL_USER_EMAIL="$(sed -n 's/^export const LOCAL_USER_EMAIL = "\(.*\)";$/\1/p' functions/api/lib/route-context.ts)"
+SEED_SQL="$(mktemp)"
+sed "s/__LOCAL_USER_EMAIL__/$LOCAL_USER_EMAIL/g" .codex/seed-min.sql >"$SEED_SQL"
+pnpm exec wrangler d1 execute "$D1_DB_NAME" --local "${PERSIST_ARGS[@]}" --file "$SEED_SQL"
 
 # --- 6. sanity: a DB-dependent query must return the seeded rows ---
 log "verify: SELECT count(*) FROM character (LOCAL D1)"

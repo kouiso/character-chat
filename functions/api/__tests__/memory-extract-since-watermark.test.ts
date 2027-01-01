@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -18,7 +19,7 @@ try {
 // 結果として毎ターン直近50件を読み直し、同じ往復を抽出モデルへ食わせ続ける。
 // 「実際に読んだ最新メッセージの時刻」が返ることを、実 SQLite で観測する。
 const AUTH_TOKEN = "test-token";
-const USER_ID = "sukererion@gmail.com";
+const USER_ID = LOCAL_USER_EMAIL;
 const CHARACTER_ID = "char-mio";
 const CONVERSATION_ID = "conv-1";
 const JSON_HEADERS = { Authorization: `Bearer ${AUTH_TOKEN}`, "Content-Type": "application/json" };

@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 
+import { LOCAL_USER_EMAIL } from "../../functions/api/lib/route-context";
+
 // wrangler (8788) は HMR なしで dist/ を静的配信する。Vite (5173) は HMR WebSocket が
 // ~60 秒でタイムアウトして full-reload を全クライアントに送信し、page.evaluate() の
 // "Execution context was destroyed" でシナリオが一斉 abort する。
@@ -72,10 +74,10 @@ const defaultArtifactRoot = (runId: string): string =>
 
 export const loadE2EEnv = (): E2EEnv => {
   const runId = process.env.E2E_RUN_ID?.trim() || generateRunId();
-  // ローカル wrangler dev の getUserEmail() は常に "sukererion@gmail.com" を返す。
+  // ローカル wrangler dev の getUserEmail() は常に LOCAL_USER_EMAIL を返す。
   // seed.ts も同じ user_id で character を作成するため、E2E も同じ user を共有しないと
   // GET /api/characters が空になってシナリオが character-not-found で失敗する。
-  const userEmail = process.env.E2E_USER_EMAIL?.trim() || "sukererion@gmail.com";
+  const userEmail = process.env.E2E_USER_EMAIL?.trim() || LOCAL_USER_EMAIL;
   const baseUrl = process.env.E2E_BASE_URL?.trim() || DEFAULT_BASE_URL;
   const cdpPort = parseInteger(process.env.E2E_CDP_PORT, DEFAULT_CDP_PORT, "E2E_CDP_PORT");
   const maxTabs = capMaxTabs(

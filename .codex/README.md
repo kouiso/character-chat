@@ -27,7 +27,7 @@ Codex Cloud env の「setup script」に `bash .codex/setup.sh` を登録すれ�
 |---|---|---|
 | 依存 | `pnpm install --frozen-lockfile`（pnpm 9.15.0 / Node 22） | パッケージ取得のみ |
 | ローカルDB | `wrangler d1 migrations apply adult-ai-db --local`（miniflare, 認証不要） | なし |
-| seed | `wrangler d1 execute --local --file .codex/seed-min.sql` | なし |
+| seed | `.codex/seed-min.sql`（`setup.sh` がローカルの本人の ID を入れてから `wrangler d1 execute --local` で流す） | なし |
 | secret / env | `.codex/dev-vars.example` → `.dev.vars`（gitignore済・実鍵なし） | なし |
 | 外部API | `.codex/mock-server.mjs`（OpenRouter/Anthropic/Novita形状） | なし |
 

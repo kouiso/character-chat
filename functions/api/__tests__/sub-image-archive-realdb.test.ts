@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -21,7 +22,7 @@ try {
 const AUTH_TOKEN = "test-token";
 const CHARACTER_ID = "char-downer";
 // ensureUser は userId としてメールをそのまま返すため、所有者IDはこの値でなければ 404 になる。
-const USER_EMAIL = "sukererion@gmail.com";
+const USER_EMAIL = LOCAL_USER_EMAIL;
 const USER_ID = USER_EMAIL;
 
 const LIVE_ORDS = [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40];
