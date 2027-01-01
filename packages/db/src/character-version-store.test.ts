@@ -404,6 +404,50 @@ describe("immutable character version store", () => {
     expect(listing?.history.map(({ action }) => action)).toEqual(["restore", "update", "create"]);
   });
 
+  it("後から足した欄が無い版へ戻すと欄は空になり、戻し直すと返り、取り込んだ指示文は残る", async () => {
+    const created = await createCharacterWithVersion(local.db, "local", content("欄なし"));
+    characterIds.push(created.id);
+    const parent = () =>
+      local.db
+        .select({ visualPrompt: characterTable.visualPrompt })
+        .from(characterTable)
+        .where(eq(characterTable.id, created.id));
+    // 版の外で取り込まれた絵の指示文
+    await local.db
+      .update(characterTable)
+      .set({ visualPrompt: "imported look" })
+      .where(eq(characterTable.id, created.id));
+    const updated = await updateCharacterWithVersion(local.db, {
+      id: created.id,
+      userId: "local",
+      expectedRevision: 1,
+      content: {
+        ...content("欄なし"),
+        tagline: "ひとこと",
+        openingScenes: ["雨宿り"],
+        lookHair: "brown",
+      },
+    });
+    const restore = (versionId: string, expectedRevision: number) =>
+      restoreCharacterVersion(local.db, {
+        id: created.id,
+        userId: "local",
+        versionId,
+        expectedRevision,
+      });
+
+    await restore(created.versionId, 2);
+    const old = await readCharacterDetail(local.db, created.id, "local");
+    expect(old?.content).toMatchObject({ tagline: "", openingScenes: [], lookHair: "" });
+    // 保存も戻すのも visual_prompt を書かないので、版の外で取り込んだ値は残る
+    expect(await parent()).toEqual([{ visualPrompt: "imported look" }]);
+
+    await restore(updated?.versionId ?? "", 3);
+    const back = await readCharacterDetail(local.db, created.id, "local");
+    expect(back?.content).toMatchObject({ tagline: "ひとこと", openingScenes: ["雨宿り"] });
+    expect(await parent()).toEqual([{ visualPrompt: "imported look" }]);
+  });
+
   it("returns its own committed pointer when another update wins before the caller resumes", async () => {
     const created = await createCharacterWithVersion(local.db, "local", content("初期"));
     characterIds.push(created.id);

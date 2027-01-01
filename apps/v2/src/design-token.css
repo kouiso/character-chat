@@ -254,6 +254,16 @@
   --space-profile-restart: 2px;
   --space-profile-toast: 128px;
 
+  /* 前の設定の画面（#324）。板 Versions の段に無い値。欄の中の行の間、「いま」の札の高さ、
+     戻した後の知らせを下の帯の上に浮かせる位置、読み込み中の 3 行の帯の寸法 */
+  --space-versions-tight: 2px;
+  --height-versions-now: 24px;
+  --space-versions-toast-bottom: 72px;
+  --height-versions-skel-bar: 12px;
+  --width-versions-skel-first: 132px;
+  --width-versions-skel-second: 120px;
+  --width-versions-skel-third: 140px;
+
   /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
   --icon-size: 24px;
   --icon-stroke: 1.75;
