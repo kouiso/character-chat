@@ -5,6 +5,7 @@ import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ActionSheet, ActionSheetDelete } from "./action-sheet";
 import { CharCount } from "./char-count";
 import { ConfirmSheet } from "./confirm-sheet";
+import { TrashIcon } from "./delete-confirm-sheet";
 import { ArrowIcon, ChevronIcon } from "./make-screen";
 import { AlertIcon, BackIcon, RefreshIcon } from "./screen-state";
 
@@ -225,7 +226,7 @@ const ReviseForm = ({
           <SendIcon />
         </button>
       </div>
-      {over && <CharCount label="ことばで直す文" count={text.length} max={FEEDBACK_MAX} />}
+      <CharCount label="ことばで直す文" count={text.length} max={FEEDBACK_MAX} />
     </form>
   );
 };
@@ -371,6 +372,8 @@ const ReplaceSheet = ({
   >
     <p className="v2-confirm-body">
       {name ? `「${name}」のつくりかけは消えます。` : "前のつくりかけは消えます。"}
+      <br />
+      元に戻せません。
     </p>
   </ConfirmSheet>
 );
@@ -507,7 +510,8 @@ const SaveBar = ({
     void save.run(() => onSave(next));
   };
   return (
-    <>
+    // 下の帯の主ボタンは画面の下に固定する（KIT 10.3）。失敗の札も帯と一緒に見せる
+    <div className="v2-result-footer">
       {/* 板では失敗の札は区切り線より上にあるので、下の帯の外へ置く */}
       {save.state === "failed" && (
         <div className="v2-result-save-failed">
@@ -541,7 +545,7 @@ const SaveBar = ({
           </button>
         )}
       </div>
-    </>
+    </div>
   );
 };
 
@@ -625,13 +629,14 @@ const DeleteSheet = ({ onCancel, onDelete }: { onCancel(): void; onDelete?(): bo
           </button>
           <button
             type="button"
-            className="v2-confirm-keep"
+            className="v2-confirm-delete"
             onClick={() => {
               if (onDelete?.() === false) setFailed(true);
               else onCancel();
             }}
           >
-            {failed ? "もう一度" : "削除する"}
+            <TrashIcon />
+            <span>{failed ? "もう一度" : "削除する"}</span>
           </button>
         </>
       }

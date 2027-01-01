@@ -283,6 +283,7 @@
   justify-content: center;
   border-radius: var(--radius-pill);
   background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
   color: var(--color-peach);
 }
 
@@ -440,8 +441,16 @@
   background: var(--color-skeleton-hi);
 }
 
+.v2-result-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+}
+
 .v2-result-save-failed {
   padding: 0 var(--space-gutter) var(--space-5);
+  background: var(--color-ground-low);
 }
 
 .v2-result-actions {
@@ -485,6 +494,11 @@
   font-size: var(--text-row-size);
   letter-spacing: var(--text-tracking);
   font-weight: 500;
+}
+
+/* 押せない間の字は副の色（KIT 10.4） */
+.v2-result .v2-result-choose:disabled {
+  color: var(--color-text-sub);
 }
 
 .v2-result-menu {

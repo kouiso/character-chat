@@ -407,14 +407,26 @@ const Generating = ({
       </div>
       <div className="v2-result-body rows">
         <ProgressCard
-          title={slow ? "まだ描いています" : drawing ? "顔を描いています" : "つくっています"}
+          title={
+            drawing
+              ? slow
+                ? "まだ描いています"
+                : "顔を描いています"
+              : slow
+                ? "まだつくっています"
+                : "つくっています"
+          }
         >
           {slow && <p className="v2-result-note">このまま待てます。</p>}
         </ProgressCard>
         <PartialSections partial={partial} />
         <p className="v2-result-note">
-          できた所から読めます。
-          <br />
+          {!slow && (
+            <>
+              できた所から読めます。
+              <br />
+            </>
+          )}
           止めても、入れた内容は残ります。
         </p>
       </div>

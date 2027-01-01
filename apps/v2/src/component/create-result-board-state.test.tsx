@@ -399,6 +399,23 @@ describe("できあがりの操作", () => {
     );
   });
 
+  it("直す言葉の字数は上限の 8 割を超えると出る", async () => {
+    await ready();
+    type("あ".repeat(400));
+    expect(screen.queryByText("400 / 500")).toBeNull();
+    type("あ".repeat(401));
+    expect(screen.getByText("401 / 500")).toBeTruthy();
+  });
+
+  it("描かない時に長引いたら「まだつくっています」を出し、1 行目の説明を消す", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open({ first: pending }, { avatarRef: FACE });
+    await act(() => vi.advanceTimersByTimeAsync(8000));
+    expect(screen.getByText("まだつくっています")).toBeTruthy();
+    expect(screen.queryByText(/できた所から読めます/)).toBeNull();
+    expect(screen.getByText(/止めても、入れた内容は残ります/)).toBeTruthy();
+  });
+
   it("直しは今の中身と言葉を送り、顔は描き直さない", async () => {
     const { fetchMock } = await ready({
       revise: () => Response.json({ draft: { ...DRAFT, tagline: "花屋の店員" } }),
@@ -475,6 +492,9 @@ describe("できあがりの操作", () => {
     await screen.findByRole("button", { name: "描き直す" });
     press(/^もっと/);
     press("つくりかけを削除");
+    // 消す操作は共通の暗い赤と赤い図像
+    expect(button("削除する")).toHaveClass("v2-confirm-delete");
+    expect(button("削除する").querySelector("svg")).not.toBeNull();
     press("削除する");
     expect(readCharacterDraft(characterDraftKey("local"))).toBeNull();
     expect(onDiscard).toHaveBeenCalledTimes(1);
@@ -894,7 +914,7 @@ describe("できあがりの崩れやすい所", () => {
     expect(onFinished).not.toHaveBeenCalled();
     press("この子で置き換える");
     // 押しただけでは消さず、消える事を確かめる
-    expect(screen.getByText("前のつくりかけは消えます。")).toBeTruthy();
+    expect(screen.getByText(/前のつくりかけは消えます。\s*元に戻せません。/)).toBeTruthy();
     expect(localStorage.getItem(draftKey())).toBe(OTHER);
     press("やめる");
     expect(localStorage.getItem(draftKey())).toBe(OTHER);
@@ -917,7 +937,7 @@ describe("できあがりの崩れやすい所", () => {
     press("細かく編集");
     await screen.findByText("別の画面に、つくりかけがあります。");
     press("この子で置き換える");
-    expect(screen.getByText("「みお」のつくりかけは消えます。")).toBeTruthy();
+    expect(screen.getByText(/「みお」のつくりかけは消えます。\s*元に戻せません。/)).toBeTruthy();
     localStorage.setItem(draftKey(), other("あおい"));
     press("置き換える");
     expect(readCharacterDraft(draftKey())?.content.name).toBe("あおい");
