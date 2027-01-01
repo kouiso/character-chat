@@ -300,6 +300,79 @@ describe("memory queue publisher", () => {
     }
   });
 
+  it("好みの保存が一度だけ失敗しても、その場でやり直しておぼえる", async () => {
+    const id = crypto.randomUUID();
+    await local.db.batch([
+      local.db.insert(v2MessageTable).values({
+        id,
+        conversationId,
+        turn: 91,
+        role: "user",
+        content: "俺のことはハルって呼んで。",
+        createdAt: now,
+      }),
+      local.db.insert(v2MemoryJobTable).values({
+        id,
+        sourceMessageId: id,
+        sourceTurn: 91,
+        conversationId,
+        userId,
+        characterId,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ]);
+    let failures = 1;
+    const flaky = new Proxy(local.d1, {
+      get: (target, name) => {
+        if (name === "prepare") {
+          return (sql: string) => {
+            if (failures > 0 && sql.includes("INSERT INTO v2_learned_preference")) {
+              failures -= 1;
+              throw new Error("一時的な失敗");
+            }
+            return target.prepare(sql);
+          };
+        }
+        const member = Reflect.get(target, name);
+        return typeof member === "function" ? member.bind(target) : member;
+      },
+    });
+    await consumeMemoryJobs(
+      {
+        queue: "local-memory",
+        ackAll: vi.fn(),
+        retryAll: vi.fn(),
+        metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+        messages: [
+          {
+            id: "preference-flaky",
+            timestamp: new Date(),
+            body: { jobId: id },
+            attempts: 1,
+            ack: vi.fn(),
+            retry: vi.fn(),
+          },
+        ],
+      },
+      {
+        DB: flaky,
+        APP_ENV: "test",
+        V2_FAKE_MODEL: "1",
+        V2_MODEL: "unused",
+        OPENROUTER_API_KEY: "",
+        V2_RAG_ENABLED: "0",
+      },
+    );
+    expect(failures).toBe(0);
+    await expect(
+      local.d1
+        .prepare('SELECT value FROM v2_learned_preference WHERE user_id = ? AND "key" = ?')
+        .bind(userId, "callName")
+        .first<string>("value"),
+    ).resolves.toBe("ハル");
+  });
+
   it("好みの保存が失敗しても記憶の配送は ack される", async () => {
     const id = crypto.randomUUID();
     await local.db.batch([

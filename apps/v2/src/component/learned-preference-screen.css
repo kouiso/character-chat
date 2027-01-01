@@ -144,6 +144,14 @@
   line-height: var(--text-note-line);
 }
 
+/* 長い文は 3 行で切る。全文は行を押した先で読める */
+.v2-pref-row-value {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .v2-pref-settings {
   align-self: flex-start;
   display: flex;
@@ -155,11 +163,56 @@
   text-decoration: none;
 }
 
+.v2-pref-loading {
+  gap: var(--space-4);
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-8);
+}
+
 .v2-pref-skeleton {
-  height: var(--height-row);
-  margin-top: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--space-2);
+  background: var(--color-skeleton-hi);
+}
+
+.v2-pref-skeleton.lead {
+  width: 240px;
+}
+
+.v2-pref-skeleton.lead-second {
+  width: 200px;
+  background: var(--color-skeleton-lo);
+}
+
+.v2-pref-skeleton-gap {
+  height: var(--space-1);
+}
+
+.v2-pref-skeleton.heading {
+  width: 96px;
+}
+
+.v2-pref-skeleton.heading-second {
+  width: 56px;
+}
+
+.v2-pref-skeleton.card,
+.v2-pref-skeleton.card-large {
   border-radius: var(--radius-card);
   background: var(--color-skeleton-lo);
+}
+
+.v2-pref-skeleton.card {
+  height: 144px;
+}
+
+.v2-pref-skeleton.card-large {
+  height: 216px;
+}
+
+.v2-pref-load-error {
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-8);
 }
 
 .v2-pref-error {
@@ -173,16 +226,69 @@
   box-shadow: var(--shadow-surface);
 }
 
+.v2-pref-error-message,
+.v2-pref-failure {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.v2-pref-error-message svg,
+.v2-pref-failure svg {
+  /* 1 行目の高さの中央に置く */
+  margin-top: var(--space-1);
+  color: var(--color-danger);
+}
+
 .v2-pref-retry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   height: var(--height-touch);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-4) 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--gradient-press);
   box-shadow: var(--shadow-press);
   color: var(--color-text);
   font: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
   cursor: pointer;
+}
+
+.v2-pref-page .v2-pref-retry svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 「…」のシートの中の行（板は器に入れた行で、回る矢印つき） */
+.v2-pref-reset-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--height-setting-row);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-danger);
+  font: inherit;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.v2-action-sheet .v2-pref-reset-row svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .v2-pref-sheet {
@@ -245,8 +351,7 @@
   border-color: var(--color-error-border);
 }
 
-.v2-pref-note,
-.v2-pref-failure {
+.v2-pref-note {
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -256,8 +361,24 @@
 }
 
 .v2-pref-failure {
-  display: block;
-  color: var(--color-danger);
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-pref-failure > span {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.v2-pref-failure > span > span + span {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
 }
 
 .v2-pref-chips {
@@ -302,6 +423,8 @@
 }
 
 .v2-pref-save:disabled {
-  opacity: 0.6;
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text-sub);
   cursor: default;
 }

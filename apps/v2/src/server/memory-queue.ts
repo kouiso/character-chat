@@ -246,21 +246,29 @@ const tryPurgeExpiredMemories = async (
   }
 };
 
+// 覚え直しは同じ結果になるので、その場で数回やり直せる
+const LEARN_ATTEMPTS = 3;
+
 // 抽出のあとに好みを覚える。失敗しても記憶の配送はやり直さん（記憶はもう保存できている）。
+// 抽出を終えた job は再配送でも覚える所まで来んので、一時的な失敗はここでやり直す。
 const tryLearnPreference = async (
   env: Pick<Cloudflare.Env, "DB">,
   source: MemoryExtractionSource,
 ): Promise<void> => {
-  try {
-    await learnPreferenceFromTalk(env.DB, source);
-    await refreshLikedTags(env.DB, source.userId);
-  } catch (error) {
-    reportFailure(env, {
-      event: "preference_learn_failed",
-      level: "error",
-      jobId: source.id,
-      reason: describeError(error),
-    });
+  for (let attempt = 1; attempt <= LEARN_ATTEMPTS; attempt += 1) {
+    try {
+      await learnPreferenceFromTalk(env.DB, source);
+      await refreshLikedTags(env.DB, source.userId);
+      return;
+    } catch (error) {
+      if (attempt < LEARN_ATTEMPTS) continue;
+      reportFailure(env, {
+        event: "preference_learn_failed",
+        level: "error",
+        jobId: source.id,
+        reason: describeError(error),
+      });
+    }
   }
 };
 

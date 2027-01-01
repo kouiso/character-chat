@@ -39,8 +39,11 @@ export const writeMeetTaste = (tags: readonly string[]): boolean => {
   }
 };
 
-// avoided はおぼえた「あまり選ばない札」の子。端末の札に合っても後ろに置く
-export const sortByTaste = <T extends { tags: readonly string[]; avoided?: boolean }>(
+// avoided はおぼえた「あまり選ばない札」の子。端末の札に合っても後ろに置く。
+// liked は利用者が手で選んだ「よく選ぶ札」に合う数。端末の札は最初に 1 回答えた物なので、後で選んだ方を先にする
+export const sortByTaste = <
+  T extends { tags: readonly string[]; avoided?: boolean; liked?: number },
+>(
   items: readonly T[],
   tags: readonly string[],
 ): readonly T[] => {
@@ -52,6 +55,7 @@ export const sortByTaste = <T extends { tags: readonly string[]; avoided?: boole
     .sort(
       (a, b) =>
         Number(a.item.avoided ?? false) - Number(b.item.avoided ?? false) ||
+        (b.item.liked ?? 0) - (a.item.liked ?? 0) ||
         b.score - a.score ||
         a.index - b.index,
     )

@@ -27,6 +27,8 @@ export type MeetCharacter = {
   keptAt: number | null;
   // おぼえた「あまり選ばない札」の子。画面が端末の札で並べ直しても後ろに置く
   avoided?: boolean;
+  // 利用者が手で選んだ「よく選ぶ札」に合う数。画面が端末の札で並べ直しても先に置く
+  liked?: number;
 };
 
 type MeetRow = {
@@ -102,11 +104,17 @@ const orderByLearnedTags = async (
     const { likedTags, avoidedTags } = await readLearnedPreference(db, userId);
     const sorted = sortByTaste(characters, likedTags?.value.split("・") ?? []);
     const avoided = avoidedTags?.value.split("・") ?? [];
-    const isAvoided = (item: MeetCharacter) =>
-      avoided.some((chip) => item.tags.some((tag) => tag.includes(chip)));
+    const matches = (item: MeetCharacter, chips: string[]) =>
+      chips.filter((chip) => item.tags.some((tag) => tag.includes(chip))).length;
+    const chosen = likedTags?.source === "manual" ? likedTags.value.split("・") : [];
+    const marked = sorted.map((item) => {
+      const liked = matches(item, chosen);
+      return liked > 0 ? { ...item, liked } : item;
+    });
+    const isAvoided = (item: MeetCharacter) => matches(item, avoided) > 0;
     return [
-      ...sorted.filter((item) => !isAvoided(item)),
-      ...sorted.filter(isAvoided).map((item) => ({ ...item, avoided: true })),
+      ...marked.filter((item) => !isAvoided(item)),
+      ...marked.filter(isAvoided).map((item) => ({ ...item, avoided: true })),
     ];
   } catch (error) {
     // 並びは足しなので、好みが読めない時は元の順で出す

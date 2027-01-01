@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { dismissToast } from "../lib/toast";
+import { dismissToast, TOAST_MS } from "../lib/toast";
 import { failed, pending, stubApi, type Routes } from "../test/api-stub";
 import { describeBoard } from "../test/board";
 import { renderAt } from "../test/render-at";
@@ -291,7 +291,7 @@ describe("やり直しと取り消し", () => {
     const row = screen.getByRole("button", { name: "呼ばれ方を書き換える" });
     expect(more).toBeDisabled();
     expect(row).toBeDisabled();
-    finish(Response.json({}));
+    finish(Response.json(PREFS));
     await waitFor(() => expect(more).toBeEnabled());
     expect(row).toBeEnabled();
   });
@@ -320,7 +320,7 @@ describe("やり直しと取り消し", () => {
   });
 
   it("「元に戻す」は前の値を送って一覧を戻す", async () => {
-    const fetchMock = await saveAndUndo({});
+    const fetchMock = await saveAndUndo(PREFS);
     expect(await screen.findByText("あなた")).toBeInTheDocument();
     expect(JSON.parse(String(sent(fetchMock, "PATCH")[1][1]?.body))).toEqual({
       key: "callName",
@@ -328,6 +328,30 @@ describe("やり直しと取り消し", () => {
       source: "talk",
       updatedAt: yesterday,
     });
+  });
+
+  // 記憶を消した後などは、送った文とサーバーに残る値が食い違う
+  it("「元に戻す」の後は、前の値でなくサーバーが返した値を出す", async () => {
+    await saveAndUndo({ ...PREFS, callName: entry("ハル") });
+    expect(await screen.findByText("ハル")).toBeInTheDocument();
+    expect(screen.queryByText("あなた")).toBeNull();
+  });
+
+  // シートの裏の知らせは押せないので、開いている間に消えると取り消せなくなる
+  it("「…」のシートを開いている間は知らせを消さず、閉じた後に「元に戻す」を押せる", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await saveName(PREFS);
+      await screen.findByRole("button", { name: "元に戻す" });
+      click("もっと（最初に戻す）");
+      await act(() => vi.advanceTimersByTimeAsync(TOAST_MS * 2));
+      click("操作を閉じる");
+      expect(screen.getByRole("button", { name: "元に戻す" })).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(TOAST_MS));
+      expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("保存している間は札を変えられない", async () => {

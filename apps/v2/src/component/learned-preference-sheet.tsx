@@ -135,15 +135,22 @@ type Failure = { rejected: string | null } | null;
 const SheetMessage = ({ field, failure }: { field: LearnedKey; failure: Failure }) => {
   if (failure) {
     return (
-      <p className="v2-pref-failure" role="alert">
-        {failure.rejected ?? (
-          <>
-            {PREFERENCE_NAMES[field]}を保存できませんでした。
-            <br />
-            入れた内容は残っています。
-          </>
+      <div className="v2-pref-failure" role="alert">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 7.5v5.5M12 16v.5" />
+        </svg>
+        {failure.rejected === null ? (
+          <span>
+            <span>{PREFERENCE_NAMES[field]}を保存できませんでした。</span>
+            <span>入れた内容は残っています。</span>
+          </span>
+        ) : (
+          <span>
+            <span>{failure.rejected}</span>
+          </span>
         )}
-      </p>
+      </div>
     );
   }
   const { notes } = FIELDS[field];

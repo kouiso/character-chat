@@ -39,6 +39,16 @@ describe("sortByTaste", () => {
     ]);
   });
 
+  it("手で選んだ札に合う数は、端末の札より先に効く", () => {
+    const chosen = { id: "e", tags: ["甘々"], liked: 1 };
+    const avoided = { id: "f", tags: ["職場"], liked: 1, avoided: true };
+    expect(sortByTaste([c, avoided, chosen], ["職場", "再会"]).map((i) => i.id)).toEqual([
+      "e",
+      "c",
+      "f",
+    ]);
+  });
+
   it("合う札が多い順に先へ寄せ、同点は元の順を保つ", () => {
     expect(sortByTaste([a, b, c], ["職場", "再会"]).map((i) => i.id)).toEqual(["c", "b", "a"]);
     expect(sortByTaste([b, a, c], ["強気"]).map((i) => i.id)).toEqual(["b", "c", "a"]);

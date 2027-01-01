@@ -33,10 +33,13 @@ export const EMPTY_PREFERENCE: LearnedPreference = {
   voice: null,
 };
 
+export const parsePreference = async (response: Response): Promise<LearnedPreference> =>
+  preferenceSchema.parse(await response.json());
+
 export const fetchPreference = async (): Promise<LearnedPreference> => {
   const response = await fetch("/api/preferences");
   if (!response.ok) throw new Error(`preferences ${response.status}`);
-  return preferenceSchema.parse(await response.json());
+  return parsePreference(response);
 };
 
 // 断られた理由を持つ失敗。やり直しても通らんので、画面はこの文を出す。
@@ -47,7 +50,8 @@ export const patchPreference = async (
   value: string,
   source: "talk" | "meet" | "manual" = "manual",
   updatedAt?: number,
-): Promise<void> => {
+  // 書いた後の好みを読みたい呼び出しは、返した応答を parsePreference に渡す
+): Promise<Response> => {
   const response = await fetch("/api/preferences", {
     method: "PATCH",
     headers: { "content-type": "application/json" },
@@ -58,6 +62,7 @@ export const patchPreference = async (
     throw new PreferenceRejectedError(body.message);
   }
   if (!response.ok) throw new Error(`preferences ${response.status}`);
+  return response;
 };
 
 export const resetPreference = async (): Promise<void> => {

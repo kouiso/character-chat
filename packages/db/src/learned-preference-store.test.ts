@@ -223,6 +223,61 @@ describe("おぼえた好みの読み書き", () => {
     await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBeUndefined();
   });
 
+  const say = (id: string, content: string, createdAt: number) =>
+    run(
+      "INSERT INTO v2_message (id, conversation_id, turn, role, content, created_at) " +
+        "VALUES (?, 'c1', ?, 'user', ?, ?)",
+      id,
+      createdAt,
+      content,
+      createdAt,
+    );
+  const setActive = (id: string, active: 0 | 1) =>
+    run("UPDATE v2_message SET active = ? WHERE id = ?", active, id);
+  const learnFrom = (sourceMessageId: string, content: string, createdAt: number) =>
+    learnPreferenceFromTalk(local.d1, {
+      id: sourceMessageId,
+      sourceMessageId,
+      userId: "u1",
+      conversationId: "c1",
+      content,
+      createdAt,
+    });
+  const callName = async () => (await readLearnedPreference(local.d1, "u1")).callName?.value;
+
+  it("巻き戻した発言の呼び名は画面にも指示文にも出さず、進み直すと出る", async () => {
+    await addConversation();
+    await say("n1", "俺のことはユウって呼んで。", 10);
+    await learnFrom("n1", "俺のことはユウって呼んで。", 10);
+    await expect(callName()).resolves.toBe("ユウ");
+    await setActive("n1", 0);
+    await expect(callName()).resolves.toBeUndefined();
+    await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBeUndefined();
+    await setActive("n1", 1);
+    await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBe("呼ばれ方: ユウ");
+  });
+
+  it("巻き戻した後に終わった抽出は、前の呼び名を上書きしない", async () => {
+    await addConversation();
+    await say("n1", "俺のことはユウって呼んで。", 10);
+    await learnFrom("n1", "俺のことはユウって呼んで。", 10);
+    await say("n2", "俺のことはハルって呼んで。", 20);
+    await setActive("n2", 0);
+    await learnFrom("n2", "俺のことはハルって呼んで。", 20);
+    await expect(callName()).resolves.toBe("ユウ");
+  });
+
+  it("「元に戻す」で会話の呼び名を戻しても、巻き戻すと隠れる", async () => {
+    await addConversation();
+    await say("n1", "俺のことはユウって呼んで。", 10);
+    await learnFrom("n1", "俺のことはユウって呼んで。", 10);
+    await saveLearnedPreference(local.d1, "u1", "callName", "ハル", "manual", 20);
+    await saveLearnedPreference(local.d1, "u1", "callName", "ユウ", "talk", 30, 10);
+    await expect(callName()).resolves.toBe("ユウ");
+    await setActive("n1", 0);
+    await expect(callName()).resolves.toBeUndefined();
+  });
+
   it("最初に戻した後は、前の発言の抽出が遅れて終わっても覚え直さない", async () => {
     await addConversation();
     await addMemory("j1:0", "会社員です");
@@ -248,6 +303,86 @@ describe("おぼえた好みの読み書き", () => {
     await addConversation();
     await refreshLikedTags(local.d1, "u1");
     expect((await readLearnedPreference(local.d1, "u1")).likedTags?.value).toBe("再会・甘々");
+  });
+
+  // 好みの表への最初の書き込みの直前に別の処理を 1 回挟み、遅れて終わる集計を作る
+  const interrupted = (interfere: () => Promise<void>): D1Database => {
+    let done = false;
+    const wrap = (statement: D1PreparedStatement): D1PreparedStatement =>
+      new Proxy(statement, {
+        get: (target, name) => {
+          if (name === "bind") {
+            return (...values: unknown[]) => wrap(target.bind(...values));
+          }
+          if (name === "run") {
+            return async () => {
+              if (!done) {
+                done = true;
+                await interfere();
+              }
+              return target.run();
+            };
+          }
+          const member = Reflect.get(target, name);
+          return typeof member === "function" ? member.bind(target) : member;
+        },
+      });
+    return new Proxy(local.d1, {
+      get: (target, name) => {
+        if (name === "prepare") {
+          return (sql: string) => {
+            const statement = target.prepare(sql);
+            return /(INSERT INTO|UPDATE) v2_learned_preference/.test(sql)
+              ? wrap(statement)
+              : statement;
+          };
+        }
+        const member = Reflect.get(target, name);
+        return typeof member === "function" ? member.bind(target) : member;
+      },
+    });
+  };
+  const liked = async () => (await readLearnedPreference(local.d1, "u1")).likedTags?.value;
+
+  it("遅れて終わった数え直しが、後の数え直しの札を古い札に戻さない", async () => {
+    await addConversation();
+    let newer: string | undefined;
+    await refreshLikedTags(
+      interrupted(async () => {
+        for (const id of ["c2", "c3"]) {
+          const characterId = await addConversation(id);
+          await run("UPDATE character SET tags = ? WHERE id = ?", '["職場"]', characterId);
+        }
+        await refreshLikedTags(local.d1, "u1");
+        newer = await liked();
+      }),
+      "u1",
+    );
+    expect(newer).toContain("職場");
+    await expect(liked()).resolves.toBe(newer);
+  });
+
+  it("履歴が無いと数えた遅い数え直しが、後の数え直しの札を消さない", async () => {
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "職場", "meet", 2, 0);
+    await refreshLikedTags(
+      interrupted(async () => {
+        await addConversation();
+        await refreshLikedTags(local.d1, "u1");
+      }),
+      "u1",
+    );
+    await expect(liked()).resolves.toBe("再会・甘々");
+  });
+
+  it("数える履歴が無ければ行を作らず、アカウントを消した後も作らない", async () => {
+    await refreshLikedTags(local.d1, "u1");
+    await expect(rows("u1")).resolves.toEqual([]);
+    // 消した会話の id は使い回せんので、この試験だけの id にする
+    await addConversation("gone-account");
+    await refreshLikedTags(local.d1, "u1");
+    await deleteAccountCascade(local.d1, ["u1"]);
+    await refreshLikedTags(local.d1, "u1");
+    await expect(rows("u1")).resolves.toEqual([]);
   });
 
   it("相手の名前や二人称がある記憶は、子をまたぐ人物像に入れない", async () => {

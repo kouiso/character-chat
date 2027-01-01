@@ -177,6 +177,37 @@ const readStoredLines = (
 ): Promise<DatedLine[]> =>
   readUserWideLines(d1, userId, "id", value.split("\n").slice(-TALK_LINE_LIMIT), category);
 
+// 会話から覚えた呼び名は「名前\n覚え元の発言の id」で持つ。巻き戻した発言の呼び名は、
+// 進み直すまで出さん。発言の行が無い時（会話を消した後など）は名前を残す。
+const readTalkCallName = async (d1: D1Database, stored: string): Promise<string | null> => {
+  const [name, messageId] = stored.split("\n");
+  if (!messageId) return name;
+  const inactive = await d1
+    .prepare("SELECT 1 FROM v2_message WHERE id = ? AND active = 0")
+    .bind(messageId)
+    .first();
+  return inactive ? null : name;
+};
+
+// 「元に戻す」で届くのは名前だけなので、覚え元の発言を日時から引き直す
+const storedTalkCallName = async (
+  d1: D1Database,
+  userId: string,
+  name: string,
+  createdAt: number,
+): Promise<string> => {
+  const source = await d1
+    .prepare(
+      "SELECT m.id FROM v2_message m " +
+        "JOIN v2_conversation c ON c.id = m.conversation_id " +
+        "WHERE c.user_id = ? AND m.role = 'user' AND m.created_at = ? " +
+        "AND instr(m.content, ?) > 0 ORDER BY m.active DESC LIMIT 1",
+    )
+    .bind(userId, createdAt, name)
+    .first<{ id: string }>();
+  return source ? `${name}\n${source.id}` : name;
+};
+
 export const readLearnedPreference = async (
   d1: D1Database,
   userId: string,
@@ -196,6 +227,11 @@ export const readLearnedPreference = async (
   const today = todayKey();
   for (const row of results) {
     if (!isLearnedKey(row.key)) continue;
+    if (row.key === "callName" && row.source === "talk") {
+      const name = await readTalkCallName(d1, row.value);
+      if (name) result.callName = { value: name, source: row.source, updatedAt: row.updated_at };
+      continue;
+    }
     const category = row.source === "talk" ? talkCategory(row.key) : undefined;
     const value = category
       ? (await readStoredLines(d1, userId, row.value, category))
@@ -244,6 +280,8 @@ const writeRow = (
   mode: WriteMode,
   // 覚え元の会話。消えていたら書かない
   conversationId: string | null = null,
+  // 覚え元の発言。巻き戻されていたら書かない
+  messageId: string | null = null,
 ) => {
   // 戻す前や空にする前の発言の抽出が後から終わっても覚え直さん。抽出の間にアカウントや会話が
   // 消えた時も書かん。判定と書き込みの間に変わらんよう 1 文で行う。
@@ -257,6 +295,7 @@ const writeRow = (
         'WHERE user_id = ? AND "key" IN (?, ?) AND updated_at >= ?)) ' +
         "AND (? IS NULL OR EXISTS (" +
         "SELECT 1 FROM v2_conversation WHERE id = ? AND user_id = ?)) " +
+        "AND NOT EXISTS (SELECT 1 FROM v2_message WHERE id = ? AND active = 0) " +
         'ON CONFLICT(user_id, "key") DO UPDATE SET ' +
         "value = excluded.value, source = excluded.source, " +
         ON_CONFLICT[mode],
@@ -275,6 +314,7 @@ const writeRow = (
       conversationId,
       conversationId,
       userId,
+      messageId,
     );
 };
 
@@ -312,6 +352,10 @@ const userRowStatement = async (
   }
   // 手書きの人物像は user_persona が持つ
   if (key === "persona" && source === "manual") return deleteRow(d1, userId, key);
+  if (key === "callName" && source === "talk") {
+    const stored = await storedTalkCallName(d1, userId, value, at);
+    return writeRow(d1, userId, key, stored, source, at, "overwrite");
+  }
   const category = source === "talk" ? talkCategory(key) : undefined;
   if (!category) {
     return writeRow(d1, userId, key, value, source, at, "overwrite");
@@ -402,21 +446,27 @@ type TalkJob = {
   conversationId: string;
   content: string;
   createdAt: number;
+  // 覚え元の発言。呼び名を巻き戻しに合わせて隠すために持つ
+  sourceMessageId?: string;
 };
 
 const learnCallName = async (d1: D1Database, job: TalkJob): Promise<void> => {
   const match = CALL_NAME_PATTERN.exec(job.content);
   const callName = match?.[1] ?? match?.[2];
   if (!callName || [...callName].length > CALL_NAME_MAX_CHARS) return;
-  await upsertLearnedPreference(
+  if (findV2MinorViolation([callName])) return;
+  const value = job.sourceMessageId ? `${callName}\n${job.sourceMessageId}` : callName;
+  await writeRow(
     d1,
     job.userId,
     "callName",
-    callName,
+    value,
     "talk",
     job.createdAt,
+    "newer",
     job.conversationId,
-  );
+    job.sourceMessageId,
+  ).run();
 };
 
 // 抽出が残した記憶を、区分ごとに人物像とおすすめの場面へ写す
@@ -474,45 +524,34 @@ export const learnPreferenceFromTalk = async (d1: D1Database, job: TalkJob): Pro
 
 // 話した子・とっておいた子に多い札を「よく選ぶ札」にする。
 // meet の行の updated_at は「この時より後だけ数える」日時で、数え直しでは進めん。
-export const refreshLikedTags = async (d1: D1Database, userId: string): Promise<void> => {
-  const marker = await d1
-    .prepare(
-      "SELECT source, updated_at FROM v2_learned_preference " +
-        "WHERE user_id = ? AND \"key\" = 'likedTags'",
-    )
-    .bind(userId)
-    .first<{ source: LearnedSource; updated_at: number }>();
-  if (marker?.source === "manual") return;
-  const since = marker?.updated_at ?? 0;
-  const { results } = await d1
-    .prepare(
-      "SELECT tags FROM character WHERE id IN " +
-        "(SELECT character_id FROM v2_character_keep WHERE user_id = ? AND kept_at > ?) " +
-        "OR id IN " +
-        "(SELECT character_id FROM v2_conversation WHERE user_id = ? AND updated_at > ?)",
-    )
-    .bind(userId, since, userId, since)
-    .all<{ tags: string | null }>();
+// 読んでから書くまでの間に別の数え直しや利用者の書き換えが入ると、遅れた方が古い結果で
+// 上書きするので、目印の読み取りから書き込みまで 1 文で行う。
+// 数えた札が無い時は、いまある meet の行だけを空にして、行は作らん。
+const REFRESH_LIKED_TAGS_SQL =
+  "WITH marker AS (SELECT COALESCE(MAX(updated_at), 0) AS since, " +
+  "COUNT(*) AS found FROM v2_learned_preference " +
+  "WHERE user_id = ?1 AND \"key\" = 'likedTags'), " +
+  "seen AS (SELECT tags FROM character WHERE id IN " +
+  "(SELECT character_id FROM v2_character_keep, marker " +
+  "WHERE user_id = ?1 AND kept_at > marker.since) " +
+  "OR id IN (SELECT character_id FROM v2_conversation, marker " +
+  "WHERE user_id = ?1 AND updated_at > marker.since)), " +
   // tags は JSON の文字列。語の有無だけを数えるので解かずに探す
-  const top = MEET_TAG_CHOICES.map((tag) => ({
-    tag,
-    count: results.filter((row) => row.tags?.includes(tag)).length,
-  }))
-    .filter((entry) => entry.count > 0)
-    .sort((a, b) => b.count - a.count)
-    .slice(0, LIKED_TAG_COUNT)
-    .map((entry) => entry.tag);
-  if (top.length === 0) {
-    await d1
-      .prepare(
-        "UPDATE v2_learned_preference SET value = '' " +
-          "WHERE user_id = ? AND \"key\" = 'likedTags' AND source = 'meet'",
-      )
-      .bind(userId)
-      .run();
-    return;
-  }
-  await writeRow(d1, userId, "likedTags", top.join("・"), "meet", since, "newer").run();
+  "top AS (SELECT choice.value AS tag FROM json_each(?2) AS choice " +
+  "JOIN seen ON instr(seen.tags, choice.value) > 0 GROUP BY choice.key " +
+  "ORDER BY COUNT(*) DESC, choice.key LIMIT ?3), " +
+  "next AS (SELECT COALESCE(group_concat(tag, '・'), '') AS value FROM top) " +
+  'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
+  "SELECT ?1, 'likedTags', next.value, 'meet', marker.since FROM next, marker " +
+  "WHERE next.value <> '' OR marker.found > 0 " +
+  'ON CONFLICT(user_id, "key") DO UPDATE SET value = excluded.value ' +
+  "WHERE v2_learned_preference.source = 'meet'";
+
+export const refreshLikedTags = async (d1: D1Database, userId: string): Promise<void> => {
+  await d1
+    .prepare(REFRESH_LIKED_TAGS_SQL)
+    .bind(userId, JSON.stringify(MEET_TAG_CHOICES), LIKED_TAG_COUNT)
+    .run();
 };
 
 // 指示文へ足すのは呼ばれ方と人物像だけ

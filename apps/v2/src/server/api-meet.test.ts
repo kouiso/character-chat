@@ -146,6 +146,22 @@ describe("出会う", () => {
     }
   });
 
+  it.each([
+    { source: "manual", expected: 2 },
+    { source: "meet", expected: undefined },
+  ] as const)("$source の札に合う数は liked=$expected で返す", async ({ source, expected }) => {
+    const id = crypto.randomUUID();
+    await seedCharacter(local, { id, userId: "local", name: "札の子", tags: ["職場", "年上"] });
+    await saveLearnedPreference(local.d1, "local", "likedTags", "職場・年上", source, now);
+    try {
+      const found = (await listMeetCharacters(local.d1)).find((item) => item.id === id);
+      expect(found?.liked).toBe(expected);
+    } finally {
+      await local.d1.prepare("DELETE FROM v2_learned_preference").run();
+      await local.d1.prepare("DELETE FROM character WHERE id = ?").bind(id).run();
+    }
+  });
+
   it("話したことがある子には最後に話した時刻がつく", async () => {
     const items = await listMeetCharacters(local.d1);
     expect(items.find((item) => item.id === legacyId)?.lastTalkedAt).not.toBeNull();

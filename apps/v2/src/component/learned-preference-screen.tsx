@@ -7,15 +7,16 @@ import {
   EMPTY_PREFERENCE,
   fetchPreference,
   learnedMaxChars,
+  parsePreference,
   patchPreference,
   resetPreference,
   type LearnedEntry,
   type LearnedKey,
   type LearnedPreference,
 } from "../lib/learned-preference";
-import { showToast } from "../lib/toast";
+import { holdToast, showToast } from "../lib/toast";
 
-import { ActionSheet, ActionSheetDelete } from "./action-sheet";
+import { ActionSheet } from "./action-sheet";
 import { ConfirmSheet } from "./confirm-sheet";
 import { LearnedPreferenceSheet, PREFERENCE_NAMES } from "./learned-preference-sheet";
 
@@ -92,7 +93,7 @@ const PreferenceRow = ({
   >
     <span className="v2-pref-row-body">
       <span className="v2-pref-row-note">{note}</span>
-      <span>{value}</span>
+      <span className="v2-pref-row-value">{value}</span>
     </span>
     <Chevron />
   </button>
@@ -150,6 +151,14 @@ const PreferenceList = ({
   );
 };
 
+// 最初に戻すと、もう一度の印（板の回る矢印）
+const RetryIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M20 11a8 8 0 1 0-2.3 6.3" />
+    <path d="M20 5v6h-6" />
+  </svg>
+);
+
 const ResetSheet = ({ onClose, onDone }: { onClose: () => void; onDone: () => void }) => {
   const [phase, setPhase] = useState<"ask" | "busy" | "failed">("ask");
   const running = useRef(false);
@@ -187,6 +196,7 @@ const ResetSheet = ({ onClose, onDone }: { onClose: () => void; onDone: () => vo
             disabled={phase === "busy"}
             onClick={() => void run()}
           >
+            {phase !== "busy" && <RetryIcon />}
             {phase === "busy"
               ? "最初に戻しています"
               : phase === "failed"
@@ -224,19 +234,31 @@ type Load =
 
 type Overlay = { type: "edit"; key: LearnedKey } | { type: "more" } | { type: "reset" } | null;
 
+// 板の骨組み。前置き 2 行と、見出しと器の組を 2 つ
 const LoadingCards = () => (
-  <div className="v2-pref-body" role="status" aria-label="読み込んでいます">
-    <span className="v2-pref-skeleton" />
-    <span className="v2-pref-skeleton" />
-    <span className="v2-pref-skeleton" />
+  <div className="v2-pref-body v2-pref-loading" role="status" aria-label="読み込んでいます">
+    <span className="v2-pref-skeleton lead" />
+    <span className="v2-pref-skeleton lead-second" />
+    <span className="v2-pref-skeleton-gap" />
+    <span className="v2-pref-skeleton heading" />
+    <span className="v2-pref-skeleton card" />
+    <span className="v2-pref-skeleton heading-second" />
+    <span className="v2-pref-skeleton card-large" />
   </div>
 );
 
 const LoadError = ({ onRetry }: { onRetry: () => void }) => (
-  <div className="v2-pref-body">
+  <div className="v2-pref-body v2-pref-load-error">
     <div className="v2-pref-error" role="alert">
-      <span>好みを読み込めませんでした。</span>
+      <span className="v2-pref-error-message">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 7.5v5.5M12 16v.5" />
+        </svg>
+        <span>好みを読み込めませんでした。</span>
+      </span>
       <button type="button" className="v2-pref-retry" onClick={onRetry}>
+        <RetryIcon />
         もう一度
       </button>
     </div>
@@ -288,10 +310,16 @@ const ResetFlow = ({
         closeLabel="操作を閉じる"
         onClose={() => onChange(null)}
       >
-        <ActionSheetDelete
-          label="おぼえた好みを最初に戻す"
-          onClick={() => onChange({ type: "reset" })}
-        />
+        <div className="v2-pref-card">
+          <button
+            type="button"
+            className="v2-pref-reset-row"
+            onClick={() => onChange({ type: "reset" })}
+          >
+            <RetryIcon />
+            <span>おぼえた好みを最初に戻す</span>
+          </button>
+        </div>
       </ActionSheet>
     )}
     {overlay?.type === "reset" && <ResetSheet onClose={() => onChange(null)} onDone={onDone} />}
@@ -326,8 +354,14 @@ const usePreference = () => {
     setUndoing(true);
     try {
       const source = before && before.source !== "default" ? before.source : "manual";
-      await patchPreference(key, before?.value ?? "", source, before?.updatedAt ?? undefined);
-      replace(key, before);
+      const response = await patchPreference(
+        key,
+        before?.value ?? "",
+        source,
+        before?.updatedAt ?? undefined,
+      );
+      // 消した記憶の行などは戻らないので、送った値でなくサーバーに残った値を出す
+      replace(key, (await parsePreference(response))[key]);
     } catch {
       showToast({ text: `${PREFERENCE_NAMES[key]}を保存できませんでした。` });
     } finally {
@@ -367,6 +401,8 @@ export const LearnedPreferenceScreen = () => {
   const { load, reload, saved, cleared, undoing } = usePreference();
   const [overlay, setOverlay] = useState<Overlay>(null);
   const ready = load.status === "ready" ? load.preference : null;
+  const covered = overlay !== null;
+  useEffect(() => (covered ? holdToast() : undefined), [covered]);
 
   return (
     <div className="v2-pref-page">
