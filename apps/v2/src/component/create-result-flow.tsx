@@ -486,6 +486,16 @@ const Failure = ({
   </main>
 );
 
+// 直せる理由がある失敗は、その文を札に出す
+const saveErrorOf = (cause: unknown): unknown => {
+  if (!(cause instanceof CharacterRequestError)) return cause;
+  if (cause.status === 422) return new ShownError(cause.message);
+  if (cause.code === "avatar_missing") {
+    return new ShownError(`${cause.message}上の「描き直す」でも作れます。`);
+  }
+  return cause;
+};
+
 export const CreateResultFlow = ({
   ownerUserId,
   input,
@@ -579,13 +589,7 @@ export const CreateResultFlow = ({
         savedId.current = created.id;
         setSaved(true);
       } catch (cause) {
-        if (cause instanceof CharacterRequestError && cause.status === 422) {
-          throw new ShownError(cause.message);
-        }
-        if (cause instanceof CharacterRequestError && cause.code === "avatar_missing") {
-          throw new ShownError(`${cause.message}上の「描き直す」でも作れます。`);
-        }
-        throw cause;
+        throw saveErrorOf(cause);
       }
       face.stop();
       try {

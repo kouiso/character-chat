@@ -110,7 +110,7 @@ describe("CharacterEditor", () => {
     fetchMock.mock.calls.map((call) => new Headers(call[1]?.headers).get("Idempotency-Key"));
 
   it("作った後の移動に失敗して直してから送り直すと、同じ作成 ID で直した中身を送る", async () => {
-    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
       Response.json({ id: "created", revision: 1 }),
     );
     vi.stubGlobal("fetch", fetchMock);
@@ -133,7 +133,7 @@ describe("CharacterEditor", () => {
   });
 
   it("応答を失って読み込み直した後の保存も、同じ作成 ID を送る", async () => {
-    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
       Response.json({ id: "created", revision: 1 }),
     );
     fetchMock.mockRejectedValueOnce(new TypeError("offline"));
