@@ -315,7 +315,6 @@
 .v2-pref-sheet-content {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
   padding: var(--space-2) var(--space-edge) calc(var(--space-6) + var(--safe-bottom));
 }
 
@@ -337,7 +336,8 @@
   box-sizing: border-box;
   width: 100%;
   min-height: var(--height-input);
-  padding: var(--space-3) var(--space-4);
+  /* 枠線 1px を引いて、欄の高さを板の 48px にする */
+  padding: calc(var(--space-3) - 1px) var(--space-4);
   border: 1px solid var(--color-well-border);
   border-radius: var(--radius-control);
   background: var(--color-well);
@@ -345,6 +345,12 @@
   font: inherit;
   line-height: var(--text-input-line);
   resize: none;
+}
+
+/* 長い文の欄は板の高さと行の高さ */
+textarea.v2-pref-input {
+  height: 136px;
+  line-height: var(--text-body-line);
 }
 
 .v2-pref-input.over {
@@ -381,6 +387,24 @@
   line-height: var(--text-note-line);
 }
 
+/* シートの中の間は板の値。見出しと欄の間は空けず、欄より下は物ごとに違う */
+.v2-pref-sheet-content > .v2-pref-note,
+.v2-pref-sheet-content > .v2-char-count {
+  margin-top: var(--space-2);
+}
+
+.v2-pref-sheet-content > .v2-pref-chips + .v2-pref-note {
+  margin-top: var(--space-3);
+}
+
+.v2-pref-sheet-content > .v2-pref-input.over + .v2-char-count {
+  margin-top: var(--space-6);
+}
+
+.v2-pref-sheet-content > .v2-pref-failure {
+  margin-top: var(--space-5);
+}
+
 .v2-pref-chips {
   display: flex;
   flex-wrap: wrap;
@@ -410,7 +434,7 @@
 
 .v2-pref-save {
   height: var(--height-fill-button);
-  margin-top: var(--space-4);
+  margin-top: var(--space-6);
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--gradient-peach);
