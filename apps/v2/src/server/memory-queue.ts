@@ -12,6 +12,7 @@ import {
   listPendingMemoryJobs,
   listRedactPendingSummaries,
   loadMemoryExtractionSource,
+  loadSavedMemorySource,
   markMemoryJobsQueued,
   markMemoryPublishFailure,
   refreshLikedTags,
@@ -250,7 +251,7 @@ const tryPurgeExpiredMemories = async (
 const LEARN_ATTEMPTS = 3;
 
 // 抽出のあとに好みを覚える。失敗しても記憶の配送はやり直さん（記憶はもう保存できている）。
-// 抽出を終えた job は再配送でも覚える所まで来んので、一時的な失敗はここでやり直す。
+// 失敗だけでは再配送が起きないので、一時的な失敗はここでやり直す。
 const tryLearnPreference = async (
   env: Pick<Cloudflare.Env, "DB">,
   source: MemoryExtractionSource,
@@ -287,6 +288,11 @@ const consumeOneMemoryJob = async (
       await tryPurgeExpiredMemories(db, env, source.conversationId);
       await runMemoryExtraction(db, env, source);
       await tryLearnPreference(env, source);
+    } else if (message.attempts > 1) {
+      // 記憶の保存と覚える所の間で前の配送が落ちると、保存済みの仕事として届く。
+      // 覚え直しは同じ結果になるので、どこで落ちたかは見分けずに覚える所だけやり直す
+      const saved = await loadSavedMemorySource(db, jobId);
+      if (saved) await tryLearnPreference(env, saved);
     }
     if (memoryVectorReady(env)) {
       indexing = true;

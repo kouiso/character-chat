@@ -1,4 +1,17 @@
-import { and, asc, desc, eq, exists, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
 import { storedCharacterContentSchema } from "./character-version";
 import { recomputeSupersessionStatements } from "./memory-supersession";
@@ -105,7 +118,7 @@ export const markMemoryPublishFailure = async (db: V2Db, ids: string[]) => {
     );
 };
 
-export const loadMemoryExtractionSource = async (db: V2Db, id: string) => {
+const loadJobSource = async (db: V2Db, id: string, state: SQL) => {
   const [source] = await db
     .select({
       id: v2MemoryJobTable.id,
@@ -123,7 +136,7 @@ export const loadMemoryExtractionSource = async (db: V2Db, id: string) => {
     .where(
       and(
         eq(v2MemoryJobTable.id, id),
-        unfinished,
+        state,
         eq(v2MessageTable.role, "user"),
         eq(v2MessageTable.conversationId, v2MemoryJobTable.conversationId),
         eq(v2MessageTable.turn, v2MemoryJobTable.sourceTurn),
@@ -134,6 +147,13 @@ export const loadMemoryExtractionSource = async (db: V2Db, id: string) => {
     .limit(1);
   return source ?? null;
 };
+
+export const loadMemoryExtractionSource = (db: V2Db, id: string) =>
+  loadJobSource(db, id, unfinished);
+
+// 記憶の保存まで終えた仕事の発言。続きだけをやり直す再配送で使う
+export const loadSavedMemorySource = (db: V2Db, id: string) =>
+  loadJobSource(db, id, eq(v2MemoryJobTable.state, "completed"));
 
 export type MemoryExtractionSource = NonNullable<
   Awaited<ReturnType<typeof loadMemoryExtractionSource>>

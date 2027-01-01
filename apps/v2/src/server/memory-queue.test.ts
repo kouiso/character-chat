@@ -433,6 +433,97 @@ describe("memory queue publisher", () => {
     expect(retry).not.toHaveBeenCalled();
   });
 
+  const addTalk = (id: string, turn: number, content: string) =>
+    local.db.batch([
+      local.db
+        .insert(v2MessageTable)
+        .values({ id, conversationId, turn, role: "user", content, createdAt: now + turn }),
+      local.db.insert(v2MemoryJobTable).values({
+        id,
+        sourceMessageId: id,
+        sourceTurn: turn,
+        conversationId,
+        userId,
+        characterId,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ]);
+  const fakeEnv = {
+    APP_ENV: "test",
+    V2_FAKE_MODEL: "1",
+    V2_MODEL: "unused",
+    OPENROUTER_API_KEY: "",
+    V2_RAG_ENABLED: "0",
+  } as const;
+  const deliver = async (id: string, attempts: number, DB = local.d1) => {
+    const ack = vi.fn();
+    const retry = vi.fn();
+    await consumeMemoryJobs(
+      {
+        queue: "local-memory",
+        ackAll: vi.fn(),
+        retryAll: vi.fn(),
+        metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+        messages: [
+          { id: "delivery", timestamp: new Date(), body: { jobId: id }, attempts, ack, retry },
+        ],
+      },
+      { ...fakeEnv, DB },
+    );
+    return { ack, retry };
+  };
+
+  it("好みの保存が 3 回とも失敗したら、そこでやめて 1 回だけ知らせる", async () => {
+    const id = crypto.randomUUID();
+    await addTalk(id, 92, "俺のことはアキって呼んで。");
+    let tries = 0;
+    const broken = new Proxy(local.d1, {
+      get: (target, name) => {
+        if (name === "prepare") {
+          return (sql: string) => {
+            if (sql.includes("INSERT INTO v2_learned_preference")) {
+              tries += 1;
+              throw new Error("続く失敗");
+            }
+            return target.prepare(sql);
+          };
+        }
+        const member = Reflect.get(target, name);
+        return typeof member === "function" ? member.bind(target) : member;
+      },
+    });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const { ack, retry } = await deliver(id, 1, broken);
+      expect(tries).toBe(3);
+      const reports = errorLog.mock.calls.filter(([line]) =>
+        String(line).includes("preference_learn_failed"),
+      );
+      expect(reports).toHaveLength(1);
+      expect(String(reports[0][0])).toContain(id);
+      expect(ack).toHaveBeenCalledOnce();
+      expect(retry).not.toHaveBeenCalled();
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
+  it("記憶を保存した後に落ちても、再配送で好みだけを覚える", async () => {
+    const id = crypto.randomUUID();
+    await addTalk(id, 93, "俺のことはナツって呼んで。");
+    const source = await loadMemoryExtractionSource(local.db, id);
+    if (!source) throw new Error("抜き出す発言が無い");
+    // 記憶の保存まで終えて、好みを覚える前に落ちた所
+    await runMemoryExtraction(local.db, { ...fakeEnv, DB: local.d1 }, source);
+    const callName = async () => (await readLearnedPreference(local.d1, userId)).callName?.value;
+    await expect(callName()).resolves.not.toBe("ナツ");
+
+    const { ack } = await deliver(id, 2);
+    expect(ack).toHaveBeenCalledOnce();
+    await expect(callName()).resolves.toBe("ナツ");
+  });
+
   it.each([
     { name: "保存の前", savedFirst: false },
     { name: "保存の後", savedFirst: true },
