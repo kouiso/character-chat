@@ -30,9 +30,12 @@ describe("アプリの識別子", () => {
     expect(read("android/app/src/main/java/com/characterchat/app/MainActivity.java")).toContain(
       "package com.characterchat.app;",
     );
-    expect(read("ios/App/App.xcodeproj/project.pbxproj")).toContain(
-      "PRODUCT_BUNDLE_IDENTIFIER = com.characterchat.app;",
+    // Debug と Release の両方に書くので、含むかどうかだけでは片方の食い違いを見逃す。
+    const bundleIds = Array.from(
+      read("ios/App/App.xcodeproj/project.pbxproj").matchAll(/PRODUCT_BUNDLE_IDENTIFIER = (.*);/g),
+      (match) => match[1],
     );
+    expect(new Set(bundleIds)).toEqual(new Set(["com.characterchat.app"]));
     expect(read("ios/App/App/Info.plist")).toContain("<string>com.characterchat.app</string>");
     expect(read("src/lib/native-handoff-protocol.ts")).toContain(
       'APP_CALLBACK = "com.characterchat.app://handoff"',
