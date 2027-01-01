@@ -899,12 +899,18 @@
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
 }
-.v2-talk-sheet .v2-start-card[aria-pressed="true"] {
+/* 印の場所は選ぶ前から取る。選んだ時に文が折り返して札の高さが変わらないように */
+.v2-talk-sheet .v2-start-card[aria-pressed] {
   flex-direction: row;
   align-items: center;
   gap: var(--space-2);
+}
+.v2-talk-sheet .v2-start-card[aria-pressed="false"] svg {
+  visibility: hidden;
+}
+.v2-talk-sheet .v2-start-card[aria-pressed="true"] {
   background: linear-gradient(180deg, var(--color-selected-from), var(--color-selected-to));
-  box-shadow: inset 0 0 0 1.5px var(--color-peach);
+  box-shadow: var(--edge-selected);
 }
 .v2-start-card-text {
   display: flex;
@@ -918,9 +924,13 @@
   color: var(--color-peach);
 }
 .v2-start-card-title {
+  /* 印の場所を取った分だけ狭いので、題も最後の1字だけを落とさない */
+  text-wrap: balance;
   font-weight: 700;
 }
 .v2-start-card-note {
+  /* 狭い幅で最後の1字だけが次の行へ落ちないようにする */
+  text-wrap: balance;
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
@@ -930,14 +940,21 @@
   justify-content: center;
   gap: var(--space-2);
   width: 100%;
-  min-height: 48px;
+  min-height: var(--height-fill-button);
   margin-top: 4px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, var(--color-peach-from), var(--color-peach-to));
+  background: var(--gradient-peach);
+  box-shadow: var(--shadow-peach);
   color: var(--color-on-peach);
-  font-size: var(--text-row-size);
+  font-size: var(--text-body-size);
+  line-height: var(--text-title-line);
   font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+/* 始まり方の状態の文は板の題と左をそろえる */
+.v2-talk-sheet .v2-start-status {
+  padding-left: var(--space-1);
 }
 .v2-talk-sheet .v2-start-submit:disabled {
   opacity: 0.6;

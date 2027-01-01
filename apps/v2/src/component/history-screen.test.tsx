@@ -461,17 +461,35 @@ describe("履歴", () => {
 });
 
 describe("履歴の見た目の決まり", () => {
-  const useCss = (file: string) => {
-    const style = document.createElement("style");
-    style.textContent = readFileSync(path.join(import.meta.dirname, file), "utf8");
-    document.head.appendChild(style);
-    onTestFinished(() => {
-      style.remove();
-    });
+  // 別のファイルの上書きで崩れても落ちるように、画面が読む CSS を画面と同じ順で全部入れる
+  const screenCss = [
+    "../design-token.css",
+    "../style.css",
+    "app-tab-bar.css",
+    "screen-state.css",
+    "toast.css",
+    "gone-face.css",
+    "home-screen.css",
+    "confirm-sheet.css",
+    "make-screen.css",
+    "char-count.css",
+    "talk-screen.css",
+    "talk-menu.css",
+    "history-screen.css",
+  ];
+  const useScreenCss = () => {
+    for (const file of screenCss) {
+      const style = document.createElement("style");
+      style.textContent = readFileSync(path.join(import.meta.dirname, file), "utf8");
+      document.head.appendChild(style);
+      onTestFinished(() => {
+        style.remove();
+      });
+    }
   };
 
   it("見つからない時の説明は、控えめな色にする", async () => {
-    useCss("history-screen.css");
+    useScreenCss();
     mount();
     await type("プラネタリウム");
     const note = await screen.findByText("名前・会話の名前・本文から探しました。");
@@ -479,7 +497,7 @@ describe("履歴の見た目の決まり", () => {
   });
 
   it("共通のシートは、頭の高さと閉じるの色を板の値にする", async () => {
-    useCss("talk-screen.css");
+    useScreenCss();
     mount();
     await openRename();
     const close = screen.getByRole("button", { name: "名前を変えるのをやめる" });

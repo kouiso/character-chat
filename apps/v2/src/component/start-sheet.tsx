@@ -171,10 +171,14 @@ export const StartSheet = ({
 
   return (
     <TalkSheet title="始まり方を選ぶ" onClose={onClose}>
-      {load.phase === "loading" && <p role="status">読み込んでいます</p>}
+      {load.phase === "loading" && (
+        <p className="v2-start-status" role="status">
+          読み込んでいます
+        </p>
+      )}
       {load.phase === "error" && (
         <div role="alert">
-          <p>始まり方を読み込めませんでした。</p>
+          <p className="v2-start-status">始まり方を読み込めませんでした。</p>
           <button type="button" onClick={() => void fetchOpenings(true)}>
             もう一度
           </button>
@@ -209,7 +213,7 @@ export const StartSheet = ({
                       <span className="v2-start-card-note">ふたりの関係　{opening.relation}</span>
                     )}
                   </span>
-                  {pressed && <CheckIcon />}
+                  <CheckIcon />
                 </button>
               );
             })}
@@ -226,7 +230,7 @@ export const StartSheet = ({
                 <span className="v2-start-card-title">ふつうに話しかける</span>
                 <span className="v2-start-card-note">関係は決めずに。あとから決められます</span>
               </span>
-              {plainPressed && <CheckIcon />}
+              <CheckIcon />
             </button>
             <button
               type="button"
@@ -264,11 +268,13 @@ export const StartSheet = ({
           {startFailed !== null && (
             <div role="alert">
               {startFailed === "offline" ? (
-                <p>
+                <p className="v2-start-status">
                   オフラインです。入れた内容は残っています。つながったら、もう一度始められます。
                 </p>
               ) : (
-                <p>会話を始められませんでした。入れた内容は残っています。</p>
+                <p className="v2-start-status">
+                  会話を始められませんでした。入れた内容は残っています。
+                </p>
               )}
             </div>
           )}
