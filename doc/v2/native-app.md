@@ -49,7 +49,7 @@ ID は `com.characterchat.app`（2026-12-31 に `com.kouiso.characterchat` か�
 
 前の ID のアプリから替える時は、この順で行う。
 
-1. Firebase に `com.characterchat.app` の Android アプリを登録し、新しい `FAD_APP_ID` を配布の設定へ入れる。署名鍵は今の物をそのまま使える。
+1. Firebase に `com.characterchat.app` の Android アプリを登録し（2027-01-01 に登録済み）、その番号を配布の `FAD_APP_ID` にする。署名鍵は今の物をそのまま使える。
 2. 本番の Worker を更新する。更新する前は、新しいアプリのログインが戻ってこない。更新した後は、前のアプリのログインのやり直しが戻ってこない。
 3. 新しいアプリを配る。端末には前のアプリと別の物として入るので、一度だけログインし直し、前のアプリは消す。マイクの許可などの端末の設定もやり直しになる。会話などのデータは本番の側に在るので残る。
 
@@ -131,7 +131,7 @@ Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配�
 
 | 所 | 中身 |
 |---|---|
-| Firebase | プロジェクト `character-chat-kouiso`（課金なしの Spark）。識別子の移行前は Android アプリ（旧 `com.kouiso.characterchat`）だけが登録され、`FAD_APP_ID` は `1:641462547947:android:aeafcabaf55128a3bdd5ae` だった。`com.characterchat.app` の Android アプリはまだ登録していない。配るには同じプロジェクトへ新しい Android アプリを登録し、新しい `FAD_APP_ID` と `google-services.json` へ替える。古い `google-services.json` が残るとアプリの識別子と合わずビルドが止まる。登録と旧アプリの削除は持ち主の確認後に行う |
+| Firebase | プロジェクト `character-chat-kouiso`（課金なしの Spark）。`com.characterchat.app` の Android アプリは 2027-01-01 に登録済みで、`FAD_APP_ID` は `1:641462547947:android:786278f1f6d4ac87bdd5ae`。このアプリへの配布はまだ 1 件も無い（2027-01-02 に確認）。`1:641462547947:android:aeafcabaf55128a3bdd5ae` は前の ID（`com.kouiso.characterchat`）の物なので使わない。前の `google-services.json` が手元に残るとアプリの識別子と合わずビルドが止まるので、新しい物へ替える。旧アプリの削除は持ち主の確認後に行う |
 | 認証 | アップロードはサービスアカウント `fad-uploader@character-chat-kouiso.iam.gserviceaccount.com`（役割は App Distribution の管理者だけ）の鍵を `GOOGLE_APPLICATION_CREDENTIALS` で渡す。鍵は 1Password の「character-chat FAD uploader service account key」 |
 | 宛先 | `script/native/fad-distribute.sh` の `ALLOWED_TESTERS` だけ（持ち主 1 人）。グループは使わない。人を足す時は持ち主の言葉を受けて、スクリプトとテスト（`fad-distribute.test.ts`）を同じ PR で直す |
 | 署名 | 配布専用の鍵 1 つ。毎回同じ鍵で署名しないと、端末で上書き更新できない。鍵とパスワードは 1Password に置き、リポジトリには入れない（項目「character-chat Android FAD signing key」と、鍵のファイル「character-chat Android FAD signing keystore file」。alias は `characterchat`） |
