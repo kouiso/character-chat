@@ -9,7 +9,7 @@
 | `pnpm dev`        | Vite のみ起動（API なし）                          |
 | `pnpm dev:worker` | Vite + Cloudflare Pages Functions エミュレーション |
 | `pnpm build`      | `tsc -b && vite build`（型チェック込み）           |
-| `pnpm lint`       | ESLint 全体チェック                                |
+| `pnpm lint`       | oxlint と oxfmt のチェック                                |
 | `pnpm preview`    | `dist` を Worker 付きでローカルプレビュー          |
 | `pnpm deploy`     | Cloudflare Pages へデプロイ                        |
 
