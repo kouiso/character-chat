@@ -6,6 +6,7 @@ import {
   ConversationBulkDeleteSheet,
   type BulkDeleteScope,
 } from "./conversation-bulk-delete-sheet";
+import { readChatSession, writeActiveConversation } from "../lib/chat-session";
 import { GroupDeleteSheet } from "./group-delete-sheet";
 
 const child: BulkDeleteScope = {
@@ -50,6 +51,38 @@ describe("ConversationBulkDeleteSheet", () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/characters/c1/conversations");
+  });
+
+  // 消した会話を覚えたままだと「話す」がその会話を開き、送ると 404 になる
+  it.each([
+    ["この子との会話をすべて", child, null],
+    ["履歴をすべて", { kind: "all" } as const, null],
+  ])("%s: 消した後は、次に開く会話を覚えていない", async (_name, scope, other) => {
+    writeActiveConversation("c1", "old-1");
+    writeActiveConversation("c2", "old-2");
+    stubResults({ deleted: 1, failed: [], pending: 0 });
+    const onDone = renderSheet(scope);
+    fireEvent.click(screen.getByRole("button", { name: "すべて削除する" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(readChatSession("c1").conversationId).toBe(other);
+    expect(readChatSession("c2").conversationId).toBe(scope.kind === "all" ? null : "old-2");
+    localStorage.clear();
+  });
+
+  it("途中の区切りで失敗しても、次に開く会話を覚えていない", async () => {
+    writeActiveConversation("c1", "old-1");
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json({ deleted: 10, failed: [], pending: 1 }))
+        .mockResolvedValue(new Response("{}", { status: 500 })),
+    );
+    renderSheet(child);
+    fireEvent.click(screen.getByRole("button", { name: "すべて削除する" }));
+    await screen.findByRole("alert");
+    expect(readChatSession("c1").conversationId).toBeNull();
+    localStorage.clear();
   });
 
   it("履歴をすべて: 全部の会話の口を呼ぶ", async () => {

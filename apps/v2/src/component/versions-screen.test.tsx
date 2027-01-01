@@ -12,7 +12,7 @@ import { characterContentSchema } from "@v2/db/character-version";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { characterDraftKey } from "../lib/character-draft";
-import * as startSheet from "./start-sheet";
+import * as openings from "../lib/openings";
 import { VersionsLoadingState, VersionsScreen, type VersionsRow } from "./versions-screen";
 
 import type { AnyRootRoute } from "@tanstack/react-router";
@@ -117,6 +117,7 @@ afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  openings.clearOpeningsCache();
 });
 
 describe("VersionsScreen", () => {
@@ -180,6 +181,65 @@ describe("VersionsScreen", () => {
     expect(screen.getByText("いまの設定です。戻す必要はありません。")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "この設定に戻す" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "新しい会話を始める" })).toBeInTheDocument();
+  });
+
+  it("戻せたら、画面に覚えていた始まり方を捨てて読み直す", async () => {
+    let scene = "図書館の窓ぎわで";
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      // 手で足した始まり方は、鍵の無い答えで返る
+      if (url.endsWith("/openings")) {
+        return Response.json({ openings: [{ scene, relation: "" }] });
+      }
+      if (url.endsWith("/restore")) {
+        scene = "公園の並木道で";
+        return Response.json({ id: "char-1", versionId: V1.id, revision: 6 });
+      }
+      return Response.json({ id: V1.id, version: 1, createdAt: V1.createdAt, content });
+    });
+    const scenes = async () =>
+      (await openings.sharedOpenings("char-1")).map((opening) => opening.scene);
+    expect(await scenes()).toEqual(["図書館の窓ぎわで"]);
+    await renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "この設定に戻す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "戻す" }));
+    await waitFor(async () => expect(await scenes()).toEqual(["公園の並木道で"]));
+  });
+
+  // 戻しはサーバで済んでいるかもしれないので、失敗の時も覚えた場面を持ち続けない
+  it.each([
+    ["409 が返った", () => Response.json({ message: "conflict" }, { status: 409 })],
+    [
+      "応答が届かない",
+      (): Response => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+  ])("戻しで%s時も、画面に覚えていた始まり方を捨てて読み直す", async (_name, answer) => {
+    let scene = "図書館の窓ぎわで";
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/openings")) {
+        return Response.json({ openings: [{ scene, relation: "" }] });
+      }
+      if (url.endsWith("/restore")) {
+        scene = "公園の並木道で";
+        return answer();
+      }
+      if (url === "/api/characters/char-1") {
+        return Response.json({ id: "char-1", revision: 6, currentVersionId: "v3", content });
+      }
+      return Response.json({ id: V1.id, version: 1, createdAt: V1.createdAt, content });
+    });
+    const scenes = async () =>
+      (await openings.sharedOpenings("char-1")).map((opening) => opening.scene);
+    expect(await scenes()).toEqual(["図書館の窓ぎわで"]);
+    await renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "この設定に戻す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "戻す" }));
+    await waitFor(async () => expect(await scenes()).toEqual(["公園の並木道で"]));
   });
 
   it("戻せなかった時は知らせを出し「もう一度」で同じ戻しをやり直す", async () => {
@@ -421,7 +481,7 @@ describe("VersionsScreen", () => {
   });
 
   it("戻したら、始まり方の読み置きを捨てる", async () => {
-    const forget = vi.spyOn(startSheet, "forgetOpenings");
+    const forget = vi.spyOn(openings, "forgetOpenings");
     stubDetail();
     await renderScreen();
     fireEvent.click(await screen.findByRole("button", { name: "11月2日 0:41の設定を見る" }));
