@@ -7,8 +7,8 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, vi } from "vitest";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Route as HomeRoute } from "../routes/index";
 import { describeBoard } from "../test/board";
@@ -18,27 +18,20 @@ import { AppTabBar } from "./app-tab-bar";
 import { SLOW_STATE_MS } from "./screen-state";
 
 import type { AnyRootRoute } from "@tanstack/react-router";
-import type * as HomeScreenModule from "./home-screen";
 
-const { listCharacters, listSavedConversations, listSavedGroups, pin } = vi.hoisted(() => ({
-  listCharacters: vi.fn(),
-  listSavedConversations: vi.fn(),
-  listSavedGroups: vi.fn(),
-  pin: { on: false },
+const { listCharacters, listSavedConversations, listSavedGroups, getPinnedCharacterId } =
+  vi.hoisted(() => ({
+    listCharacters: vi.fn(),
+    listSavedConversations: vi.fn(),
+    listSavedGroups: vi.fn(),
+    getPinnedCharacterId: vi.fn(),
+  }));
+vi.mock("../server/characters", () => ({
+  listCharacters,
+  listSavedConversations,
+  getPinnedCharacterId,
 }));
-vi.mock("../server/characters", () => ({ listCharacters, listSavedConversations }));
 vi.mock("../server/groups", () => ({ listSavedGroups }));
-
-// 「いつもの子にする」の保存はまだ無い（#308）ので、経路はそのままで留めの印だけを差し込む
-vi.mock("./home-screen", async (importOriginal) => {
-  const actual = await importOriginal<typeof HomeScreenModule>();
-  return {
-    ...actual,
-    HomeScreen: ({ hero, continuations }: Parameters<typeof actual.HomeScreen>[0]) => (
-      <actual.HomeScreen hero={hero && { ...hero, pinned: pin.on }} continuations={continuations} />
-    ),
-  };
-});
 
 // 板の「きのう 23:48」「火曜」「月曜」が同時に成り立つ日（金曜の昼）
 const NOW = new Date(2027, 0, 1, 12, 0);
@@ -137,7 +130,7 @@ beforeEach(() => {
   listCharacters.mockReset();
   listSavedConversations.mockReset();
   listSavedGroups.mockReset();
-  pin.on = false;
+  getPinnedCharacterId.mockReset().mockResolvedValue(null);
   setOnline(true);
 });
 
@@ -162,6 +155,25 @@ describeBoard("HomeEmpty", {
       await heading("ひなた");
     },
   },
+});
+
+describe("会話の無い子を留めた時", () => {
+  it("「話す」が出て新着の行は出ず、ほかの子の会話はつづきからに残る", async () => {
+    getPinnedCharacterId.mockResolvedValue("sakura");
+    loaded([suzu, sakura], [suzuTalk]);
+    renderHome();
+    await heading("さくら");
+    expect(screen.getByRole("link", { name: "さくらと、すぐ話しはじめる" })).toHaveTextContent(
+      "話す",
+    );
+    expect(screen.queryByText("新着")).not.toBeInTheDocument();
+    expect(screen.queryByText("ゆうべのつづき")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("list")).getByRole("link", {
+        name: "霜月 鈴との会話をつづきから話す",
+      }),
+    ).toBeInTheDocument();
+  });
 });
 
 describeBoard("HomeStates", {
@@ -189,7 +201,7 @@ describeBoard("HomeStates", {
   },
   "オフライン（ホームが出ている時）": {
     show: async () => {
-      pin.on = true;
+      getPinnedCharacterId.mockResolvedValue("suzu");
       loaded([suzu, sakura], [suzuTalk, sakuraTalk]);
       renderHome();
       await heading("霜月 鈴");
@@ -233,7 +245,7 @@ describeBoard("HomeStates", {
   },
   つづきからにグループがある時: {
     show: async () => {
-      pin.on = true;
+      getPinnedCharacterId.mockResolvedValue("suzu");
       loaded(
         [suzu, sakura, hinata],
         [suzuTalk, sakuraTalk],
@@ -254,7 +266,7 @@ describeBoard("HomeStates", {
   },
   "長い名前と長い文（絵が無い子）": {
     show: async () => {
-      pin.on = true;
+      getPinnedCharacterId.mockResolvedValue("eleonora");
       loaded(
         [
           child(

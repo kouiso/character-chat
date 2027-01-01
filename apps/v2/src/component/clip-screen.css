@@ -310,6 +310,11 @@
 }
 
 .v2-clip-progress-head button,
+.v2-clip-stopped button {
+  border-radius: var(--radius-pill);
+}
+
+.v2-clip-progress-head button,
 .v2-clip-stopped button,
 .v2-clip-close {
   flex: none;
@@ -331,6 +336,23 @@
   padding: 0 var(--space-1) 0 var(--space-3);
   font-weight: 500;
   letter-spacing: var(--text-tracking);
+}
+
+/* 図像の無い「画像を選び直す」は左右 16、後ろに矢のある「と話す」は左 16・右 12（板 ClipCreate）。
+   共有の面のボタンは、前に図像がある形の左 12 を持つ */
+.v2-clip-body .v2-make-error-actions .v2-make-surface-button.small:not(:has(svg)) {
+  padding: 0 var(--space-4);
+}
+
+.v2-clip-none .v2-make-surface-button.small {
+  padding: 0 var(--space-3) 0 var(--space-4);
+}
+
+/* 削除できなかった時の図像は 16（板 Clips）。札は削除の確かめの共有部品なので、一覧の時だけ直す */
+body:has(.v2-clip-body.list) .v2-confirm-failure svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: var(--icon-stroke-strong);
 }
 
 /* 「一覧へ」の面のボタンは左右とも 20（板 ClipCreate）。共有の面のボタンは左が 16 */
@@ -485,10 +507,14 @@
 }
 
 .v2-clip-play svg,
-.v2-clip-controls svg,
-.v2-clip-more-button svg {
+.v2-clip-controls svg {
   width: 20px;
   height: 20px;
+}
+
+.v2-clip-play svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
 
 .v2-clip-track {
@@ -513,8 +539,9 @@
   height: var(--height-touch);
   padding: 0;
   border: 0;
+  border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--color-text);
+  color: var(--color-text-sub);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -522,7 +549,13 @@
 }
 
 .v2-clip-more-button svg {
-  fill: currentColor;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .v2-clip-noface {
