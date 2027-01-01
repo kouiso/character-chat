@@ -12,7 +12,13 @@ describe("アプリの識別子", () => {
   it("Android・iOS・受け渡し URL を com.characterchat.app へそろえる", () => {
     expect(read("capacitor.config.ts")).toContain('appId: "com.characterchat.app"');
     expect(read("android/app/build.gradle")).toContain('namespace = "com.characterchat.app"');
-    expect(read("android/app/build.gradle")).toContain('applicationId "com.characterchat.app"');
+    // 後からの書き直しや applicationIdSuffix は配る識別子を変えるので、指定の行は1つだけを許す。
+    expect(
+      read("android/app/build.gradle")
+        .split("\n")
+        .filter((line) => line.includes("applicationId"))
+        .map((line) => line.trim()),
+    ).toEqual(['applicationId "com.characterchat.app"']);
     expect(read("android/app/src/main/AndroidManifest.xml")).toContain(
       'android:scheme="com.characterchat.app"',
     );
@@ -30,13 +36,21 @@ describe("アプリの識別子", () => {
     expect(read("android/app/src/main/java/com/characterchat/app/MainActivity.java")).toContain(
       "package com.characterchat.app;",
     );
-    // Debug と Release の両方に書くので、含むかどうかだけでは片方の食い違いを見逃す。
-    const bundleIds = Array.from(
-      read("ios/App/App.xcodeproj/project.pbxproj").matchAll(/PRODUCT_BUNDLE_IDENTIFIER = (.*);/g),
-      (match) => match[1],
+    // Debug と Release の2行だけを許す。行ごと比べるのは、片方の削除や条件付きの上書きも落とすため。
+    const bundleIdLines = read("ios/App/App.xcodeproj/project.pbxproj")
+      .split("\n")
+      .filter((line) => line.includes("PRODUCT_BUNDLE_IDENTIFIER"))
+      .map((line) => line.trim());
+    expect(bundleIdLines).toEqual([
+      "PRODUCT_BUNDLE_IDENTIFIER = com.characterchat.app;",
+      "PRODUCT_BUNDLE_IDENTIFIER = com.characterchat.app;",
+    ]);
+    const infoPlist = read("ios/App/App/Info.plist");
+    // 直書きすると Xcode 側の値を変えてもアプリの識別子が追従しない。
+    expect(infoPlist).toMatch(
+      /<key>CFBundleIdentifier<\/key>\s*<string>\$\(PRODUCT_BUNDLE_IDENTIFIER\)<\/string>/,
     );
-    expect(new Set(bundleIds)).toEqual(new Set(["com.characterchat.app"]));
-    expect(read("ios/App/App/Info.plist")).toContain("<string>com.characterchat.app</string>");
+    expect(infoPlist).toContain("<string>com.characterchat.app</string>");
     expect(read("src/lib/native-handoff-protocol.ts")).toContain(
       'APP_CALLBACK = "com.characterchat.app://handoff"',
     );
