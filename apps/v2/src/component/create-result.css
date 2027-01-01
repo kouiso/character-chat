@@ -2,7 +2,8 @@
 /* 共通のシートの部品の色を打ち消さんよう、下地は一番弱い強さで当てる */
 :where(.v2-result button) {
   font-family: inherit;
-  letter-spacing: inherit;
+  line-height: var(--text-row-line);
+  letter-spacing: var(--text-tracking-strong);
   border: 0;
   color: inherit;
   background: none;
@@ -73,6 +74,7 @@
   margin: 0;
   font-size: var(--text-title-size);
   line-height: var(--text-title-line);
+  letter-spacing: var(--text-tracking-title);
 }
 
 .v2-result-plate button {
@@ -133,6 +135,7 @@
   font-size: var(--text-display-size);
   line-height: var(--text-display-line);
   font-weight: 900;
+  letter-spacing: 0.03em;
   overflow-wrap: anywhere;
 }
 
@@ -219,6 +222,10 @@
   font-weight: 700;
 }
 
+.v2-result-revise label {
+  letter-spacing: var(--text-tracking-strong);
+}
+
 .v2-result-revise-row {
   display: flex;
   align-items: center;
@@ -237,6 +244,8 @@
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-body-size);
+  line-height: var(--text-input-line);
+  letter-spacing: var(--text-tracking);
   font-weight: 500;
 }
 
@@ -365,6 +374,7 @@
   gap: var(--space-result-choose);
   padding: 0;
   font-size: var(--text-row-size);
+  letter-spacing: var(--text-tracking);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -454,6 +464,8 @@
   box-shadow: var(--shadow-peach);
   color: var(--color-on-peach);
   font-size: var(--text-body-size);
+  line-height: var(--text-title-line);
+  letter-spacing: var(--text-tracking-title);
   font-weight: 700;
 }
 
@@ -471,6 +483,7 @@
   gap: var(--space-result-choose);
   padding: 0;
   font-size: var(--text-row-size);
+  letter-spacing: var(--text-tracking);
   font-weight: 500;
 }
 
@@ -490,6 +503,9 @@
   justify-content: space-between;
   padding: 0 var(--space-3) 0 var(--space-4);
   font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  letter-spacing: var(--text-tracking);
+  font-weight: 500;
   text-align: left;
 }
 
