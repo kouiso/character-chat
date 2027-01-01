@@ -29,6 +29,8 @@ export type MeetCharacter = {
   avoided?: boolean;
   // 利用者が手で選んだ「よく選ぶ札」に合う数。画面が端末の札で並べ直しても先に置く
   liked?: number;
+  // その札を選んだ時刻。端末の札と、後で選んだ方を先にするために返す
+  likedAt?: number;
 };
 
 type MeetRow = {
@@ -109,7 +111,7 @@ const orderByLearnedTags = async (
     const chosen = likedTags?.source === "manual" ? likedTags.value.split("・") : [];
     const marked = sorted.map((item) => {
       const liked = matches(item, chosen);
-      return liked > 0 ? { ...item, liked } : item;
+      return liked > 0 ? { ...item, liked, likedAt: likedTags?.updatedAt ?? undefined } : item;
     });
     const isAvoided = (item: MeetCharacter) => matches(item, avoided) > 0;
     return [
@@ -126,15 +128,16 @@ const orderByLearnedTags = async (
   }
 };
 
-const tryRefreshLikedTags = async (db: D1Database): Promise<void> => {
+const tryRefreshLikedTags = async (env: Cloudflare.Env): Promise<void> => {
   try {
-    await refreshLikedTags(db, LOCAL_USER_ID);
+    await refreshLikedTags(env.DB, LOCAL_USER_ID);
   } catch (error) {
     // とっておくの印は付いているので、集計の失敗では応答を落とさん
-    reportFailure(
-      {},
-      { event: "preference_learn_failed", level: "warn", reason: describeError(error) },
-    );
+    reportFailure(env, {
+      event: "preference_learn_failed",
+      level: "warn",
+      reason: describeError(error),
+    });
   }
 };
 
@@ -149,7 +152,7 @@ export const handleKeepSet = async (characterId: string): Promise<Response> => {
   )
     .bind(characterId, LOCAL_USER_ID, Date.now())
     .run();
-  await tryRefreshLikedTags(env.DB);
+  await tryRefreshLikedTags(env);
   return json(200, { kept: true });
 };
 
@@ -159,6 +162,6 @@ export const handleKeepUnset = async (characterId: string): Promise<Response> =>
   await env.DB.prepare("DELETE FROM v2_character_keep WHERE character_id = ? AND user_id = ?")
     .bind(characterId, LOCAL_USER_ID)
     .run();
-  await tryRefreshLikedTags(env.DB);
+  await tryRefreshLikedTags(env);
   return json(200, { kept: false });
 };

@@ -21,6 +21,9 @@ import {
 const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 vi.mock("./platform", () => ({ getPlatform: async () => ({ env: platform.env }) }));
 
+const reportFailure = vi.hoisted(() => vi.fn());
+vi.mock("./log", () => ({ reportFailure }));
+
 const { listMeetCharacters, handleKeepSet, handleKeepUnset } = await import("./api-meet");
 
 const now = Date.now();
@@ -147,20 +150,23 @@ describe("出会う", () => {
   });
 
   it.each([
-    { source: "manual", expected: 2 },
-    { source: "meet", expected: undefined },
-  ] as const)("$source の札に合う数は liked=$expected で返す", async ({ source, expected }) => {
-    const id = crypto.randomUUID();
-    await seedCharacter(local, { id, userId: "local", name: "札の子", tags: ["職場", "年上"] });
-    await saveLearnedPreference(local.d1, "local", "likedTags", "職場・年上", source, now);
-    try {
-      const found = (await listMeetCharacters(local.d1)).find((item) => item.id === id);
-      expect(found?.liked).toBe(expected);
-    } finally {
-      await local.d1.prepare("DELETE FROM v2_learned_preference").run();
-      await local.d1.prepare("DELETE FROM character WHERE id = ?").bind(id).run();
-    }
-  });
+    { source: "manual", expected: { liked: 2, likedAt: now } },
+    { source: "meet", expected: { liked: undefined, likedAt: undefined } },
+  ] as const)(
+    "$source の札に合う数と選んだ時刻を $expected で返す",
+    async ({ source, expected }) => {
+      const id = crypto.randomUUID();
+      await seedCharacter(local, { id, userId: "local", name: "札の子", tags: ["職場", "年上"] });
+      await saveLearnedPreference(local.d1, "local", "likedTags", "職場・年上", source, now);
+      try {
+        const found = (await listMeetCharacters(local.d1)).find((item) => item.id === id);
+        expect({ liked: found?.liked, likedAt: found?.likedAt }).toEqual(expected);
+      } finally {
+        await local.d1.prepare("DELETE FROM v2_learned_preference").run();
+        await local.d1.prepare("DELETE FROM character WHERE id = ?").bind(id).run();
+      }
+    },
+  );
 
   it("話したことがある子には最後に話した時刻がつく", async () => {
     const items = await listMeetCharacters(local.d1);
@@ -184,6 +190,38 @@ describe("出会う", () => {
     items = await listMeetCharacters(local.d1);
     expect(items.find((item) => item.id === ownId)?.keptAt).toBeNull();
   });
+
+  it.each([
+    { name: "とっておく", handle: handleKeepSet },
+    { name: "外す", handle: handleKeepUnset },
+  ])(
+    "$nameの後の集計に失敗しても応答は返し、知らせの宛先を持つ env で記録する",
+    async ({ handle }) => {
+      const env = platform.env;
+      const broken = new Proxy(local.d1, {
+        get: (target, name) => {
+          if (name === "prepare") {
+            return (sql: string) => {
+              if (sql.includes("v2_learned_preference")) throw new Error("denied");
+              return target.prepare(sql);
+            };
+          }
+          const member = Reflect.get(target, name);
+          return typeof member === "function" ? member.bind(target) : member;
+        },
+      });
+      platform.env = { ...env, DB: broken, APP_ENV: "test" };
+      reportFailure.mockClear();
+      try {
+        expect((await handle(ownId)).status).toBe(200);
+        expect(
+          reportFailure.mock.calls.map(([given, entry]) => [given.APP_ENV, entry.event]),
+        ).toEqual([["test", "preference_learn_failed"]]);
+      } finally {
+        platform.env = env;
+      }
+    },
+  );
 
   it("とっておきは人ごとに別の印（他人の一覧には出ない）", async () => {
     // 他人が公式の子をとっておいても、自分の一覧には keptAt が出ない

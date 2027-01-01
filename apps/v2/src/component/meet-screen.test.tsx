@@ -660,6 +660,7 @@ describe("出会う（初回の好み選び）", () => {
     expect(screen.getByRole("heading", { name: "凛" })).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("v2-meet-taste") ?? "null")).toEqual({
       tags: ["職場", "再会"],
+      chosenAt: expect.any(Number),
     });
     fireEvent.click(screen.getByRole("button", { name: "一覧で見る" }));
     fireEvent.click(screen.getByRole("button", { name: "会える子" }));
@@ -670,6 +671,21 @@ describe("出会う（初回の好み選び）", () => {
     expect(tiles.findIndex((t) => t.includes("茜"))).toBeLessThan(
       tiles.findIndex((t) => t.includes("鈴")),
     );
+  });
+
+  it("おぼえた好みで札を選んだ後に出会うで選び直すと、選び直した札の子が先に出て、開き直しても続く", async () => {
+    const items = [
+      meet({ name: "鈴", tags: ["甘々"], liked: 1, likedAt: Date.now() - 1000 }),
+      meet({ name: "茜", tags: ["職場"] }),
+    ];
+    await renderScreen(items, { firstVisit: true });
+    const dialog = await screen.findByRole("dialog", { name: "好みを選ぶ" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "職場" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "この好みで会う" }));
+    expect(screen.getByRole("heading", { name: "茜" })).toBeInTheDocument();
+    cleanup();
+    await renderScreen(items);
+    expect(screen.getByRole("heading", { name: "茜" })).toBeInTheDocument();
   });
 
   it("済んだ端末では出さず、閉じるボタンと Escape でも飛ばせる", async () => {
@@ -695,6 +711,7 @@ describe("出会う（初回の好み選び）", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "この好みで会う" }));
     expect(JSON.parse(localStorage.getItem("v2-meet-taste") ?? "null")).toEqual({
       tags: ["甘々"],
+      chosenAt: expect.any(Number),
     });
   });
 
