@@ -1,0 +1,53 @@
+/* 同梱の最初の画面（index.html）だけの見た目。色と寸法は design-token.css から取る。 */
+body {
+  margin: 0;
+  background: var(--color-ground-flat);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  letter-spacing: var(--text-tracking);
+}
+
+/* 起動の絵は画面のちょうど中央に出るので、文やボタンが出ても印は動かさない。 */
+.flame {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  height: 96px;
+  transform: translate(-50%, -50%);
+}
+
+.login {
+  position: fixed;
+  top: calc(50% + 48px + var(--space-6));
+  right: var(--space-gutter);
+  left: var(--space-gutter);
+  max-width: 390px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+#status {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-row-size);
+  line-height: var(--text-title-line);
+}
+
+#retry {
+  width: 100%;
+  height: var(--height-fill-button);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-peach);
+  box-shadow: var(--shadow-peach);
+  color: var(--color-on-peach);
+  font: 700 var(--text-title-size) / var(--text-title-line) var(--font-body);
+  letter-spacing: var(--text-tracking-title);
+}
+
+#retry[hidden] {
+  display: none;
+}
+
+#retry:disabled {
+  opacity: 0.6;
+}
