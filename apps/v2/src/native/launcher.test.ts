@@ -31,6 +31,7 @@ const setup = (overrides: Partial<LauncherDeps> = {}) => {
   let saved: PendingHandoff | undefined;
   let sessionExpiry: number | undefined;
   let now = NOW;
+  let timers: { at: number; task: () => void }[] = [];
   const openBrowser = vi.fn<LauncherDeps["openBrowser"]>(async () => undefined);
   const store = {
     save: vi.fn(async (pending: PendingHandoff) => {
@@ -56,6 +57,9 @@ const setup = (overrides: Partial<LauncherDeps> = {}) => {
     closeBrowser: vi.fn<LauncherDeps["closeBrowser"]>(async () => undefined),
     setAccessCookie: vi.fn<LauncherDeps["setAccessCookie"]>(async () => undefined),
     enterApp: vi.fn(),
+    after: (ms: number, task: () => void) => {
+      timers.push({ at: now + ms, task });
+    },
     show: vi.fn(),
     ...overrides,
   };
@@ -70,6 +74,9 @@ const setup = (overrides: Partial<LauncherDeps> = {}) => {
     },
     advance: (ms: number) => {
       now += ms;
+      const due = timers.filter((timer) => timer.at <= now);
+      timers = timers.filter((timer) => timer.at > now);
+      for (const { task } of due) task();
     },
   };
 };
@@ -113,6 +120,60 @@ describe("アプリの最初の画面", () => {
     await launcher.start(undefined);
     expect(deps.enterApp).toHaveBeenCalledOnce();
     expect(deps.openBrowser).not.toHaveBeenCalled();
+  });
+
+  it("ログイン済みの起動では、ログインの案内ややり直しを一度も出さない", async () => {
+    const { deps, launcher, setSessionExpiry, advance } = setup();
+    setSessionExpiry(NOW + HOUR);
+
+    await launcher.start(undefined);
+    advance(9 * 1000);
+
+    expect(deps.show).toHaveBeenCalledOnce();
+    expect(deps.show).toHaveBeenCalledWith("entering");
+  });
+
+  it("本番の画面へ移れずに残ったら、10 秒でやり直しを出す", async () => {
+    const { deps, launcher, setSessionExpiry, advance } = setup();
+    setSessionExpiry(NOW + HOUR);
+
+    await launcher.start(undefined);
+    advance(10 * 1000);
+
+    expect(deps.show).toHaveBeenLastCalledWith("stuck");
+  });
+
+  it("移る途中で外のブラウザが開いて戻ってきたら、待たずにやり直しを出す", async () => {
+    const { deps, launcher, setSessionExpiry } = setup();
+    setSessionExpiry(NOW + HOUR);
+
+    await launcher.start(undefined);
+    launcher.movedToBackground();
+    launcher.returnedToForeground();
+
+    expect(deps.show).toHaveBeenLastCalledWith("stuck");
+  });
+
+  it("ログインの受け渡しから戻った直後の表示では、やり直しを出さない", async () => {
+    const { deps, launcher, openedUrl } = setup();
+    await launcher.start(undefined);
+    launcher.movedToBackground();
+
+    await launcher.receive(await confirmInBrowser(openedUrl()));
+    launcher.returnedToForeground();
+
+    expect(deps.show).toHaveBeenLastCalledWith("entering");
+  });
+
+  it("やり直しを始めた後は、前に移ろうとした時の 10 秒で画面を替えない", async () => {
+    const { deps, launcher, setSessionExpiry, advance } = setup();
+    setSessionExpiry(NOW + HOUR);
+    await launcher.start(undefined);
+
+    await launcher.begin();
+    advance(10 * 1000);
+
+    expect(deps.show).toHaveBeenLastCalledWith("waiting");
   });
 
   it("印の期限が間近なら、入らずに受け渡しをやり直す", async () => {
