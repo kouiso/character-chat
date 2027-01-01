@@ -553,6 +553,8 @@ export const CreateResultFlow = ({
   const save = async (start: SaveStart) => {
     // 保存できた後に移れなかった時の「もう一度」で、2 人目をつくらない
     if (!savedId.current) {
+      // 描いている途中の顔は送る中身に入らないので、後から届いても画面に出さない
+      if (face.state === "drawing") face.stop();
       try {
         const created = await requestCharacter("/api/characters", savedCharacterSchema, {
           method: "POST",

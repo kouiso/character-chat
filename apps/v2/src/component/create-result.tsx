@@ -507,33 +507,41 @@ const SaveBar = ({
     void save.run(() => onSave(next));
   };
   return (
-    <div className="v2-result-actions">
-      {save.state === "failed" &&
-        (saved ? (
-          <ResultCard title="会話を開けませんでした。" note="キャラは保存できています。" />
-        ) : (
-          <ResultCard
-            title="キャラを保存できませんでした。"
-            note={save.reason ?? "入れた内容は残っています。"}
-          />
-        ))}
-      <TalkButton
-        name={name}
-        state={save.state}
-        disabled={disabled}
-        onTalk={() => talk("talk")}
-        onRetry={() => talk(start)}
-      />
-      <button
-        type="button"
-        className="v2-result-choose"
-        disabled={disabled}
-        onClick={() => talk("choose")}
-      >
-        <span>始まり方を選んで話す</span>
-        <ChevronIcon />
-      </button>
-    </div>
+    <>
+      {/* 板では失敗の札は区切り線より上にあるので、下の帯の外へ置く */}
+      {save.state === "failed" && (
+        <div className="v2-result-save-failed">
+          {saved ? (
+            <ResultCard title="会話を開けませんでした。" note="キャラは保存できています。" />
+          ) : (
+            <ResultCard
+              title="キャラを保存できませんでした。"
+              note={save.reason ?? "入れた内容は残っています。"}
+            />
+          )}
+        </div>
+      )}
+      <div className="v2-result-actions">
+        <TalkButton
+          name={name}
+          state={save.state}
+          disabled={disabled}
+          onTalk={() => talk("talk")}
+          onRetry={() => talk(start)}
+        />
+        {(save.state === "idle" || (save.state === "failed" && saved)) && (
+          <button
+            type="button"
+            className="v2-result-choose"
+            disabled={disabled}
+            onClick={() => talk("choose")}
+          >
+            <span>始まり方を選んで話す</span>
+            <ChevronIcon />
+          </button>
+        )}
+      </div>
+    </>
   );
 };
 

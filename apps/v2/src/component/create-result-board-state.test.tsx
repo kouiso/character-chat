@@ -343,7 +343,12 @@ describe("できあがりの操作", () => {
       },
     });
     press(talk);
+    // 板は、保存している間と保存の失敗で「始まり方を選んで話す」を出さない
+    expect(screen.queryByRole("button", { name: "始まり方を選んで話す" })).toBeNull();
     await screen.findByText("キャラを保存できませんでした。");
+    expect(screen.queryByRole("button", { name: "始まり方を選んで話す" })).toBeNull();
+    // 板では、失敗の札は下のボタンの帯より上にある
+    expect(screen.getByRole("alert").closest(".v2-result-actions")).toBeNull();
     expect(readCharacterDraft(characterDraftKey("local"))?.content.name).toBe("さくら");
     press("もう一度");
     await waitFor(() => expect(router.state.location.pathname).toBe("/chat/c1"));
@@ -384,6 +389,20 @@ describe("できあがりの操作", () => {
     await act(async () => resolve(Response.json({ avatarRef: FACE })));
     expect(screen.queryByRole("img", { name: "さくら" })).toBeNull();
     expect(button("描き直す")).toBeTruthy();
+  });
+
+  it("保存の応答より先に顔が届いても、保存していない顔は出さない", async () => {
+    const face = deferred();
+    const save = deferred();
+    const { fetchMock, router } = await open({ face: face.reply, save: save.reply });
+    await screen.findByRole("button", { name: "顔を描くのを止める" });
+    press(talk);
+    await act(async () => face.resolve(Response.json({ avatarRef: FACE })));
+    // 送った中身に顔が無いので、画面にも出さない
+    expect(bodyOf(calls(fetchMock, "/api/characters")[0])).toContain('"avatarRef":null');
+    expect(screen.queryByRole("img", { name: "さくら" })).toBeNull();
+    await act(async () => save.resolve(Response.json({ id: "c1", revision: 1 }, { status: 201 })));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/chat/c1"));
   });
 
   it("つづきをつくるは、できた欄を送って残す", async () => {
