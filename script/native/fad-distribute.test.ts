@@ -136,7 +136,7 @@ describe("fad-owner.ts", () => {
   const tester = (email: string) => ({ name: `projects/1/testers/${email}` });
 
   it("ハッシュの合う 1 人だけを選び、居なければ止まる", () => {
-    const list = [tester("someone@example.com"), tester("Owner@Example.com")];
+    const list = [tester("100%someone@example.com"), tester("Owner@Example.com")];
     expect(pickOwner(list, sha256(owner))).toBe("Owner@Example.com");
     expect(() => pickOwner([tester("someone@example.com")], sha256(owner))).toThrow(
       "持ち主が居ない",

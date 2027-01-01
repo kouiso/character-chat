@@ -21,7 +21,7 @@ export const sha256 = (text: string) =>
 
 /** テスター一覧（name は projects/<番号>/testers/<アドレス>）から、ハッシュの合う 1 人を選ぶ */
 export function pickOwner(testers: Tester[], ownerHash = OWNER_SHA256) {
-  const emails = testers.map((t) => decodeURIComponent(t.name.split("/").at(-1) ?? ""));
+  const emails = testers.map((t) => t.name.split("/").at(-1) ?? "");
   const owner = emails.find((email) => sha256(email) === ownerHash);
   if (!owner) throw new Error(`テスター ${testers.length} 人の中に持ち主が居ない`);
   return owner;
