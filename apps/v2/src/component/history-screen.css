@@ -2,7 +2,6 @@
 .v2-history {
   padding-bottom: var(--safe-bottom);
   font-variant-numeric: tabular-nums;
-  -webkit-font-smoothing: antialiased;
 }
 
 .v2-history .v2-back-header h1 {

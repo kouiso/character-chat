@@ -5,7 +5,6 @@
   overflow: hidden;
   background: var(--gradient-sheet);
   font-weight: 500;
-  -webkit-font-smoothing: antialiased;
 }
 
 .v2-chat button,
@@ -901,7 +900,22 @@
   line-height: var(--text-row-line);
 }
 .v2-talk-sheet .v2-start-card[aria-pressed="true"] {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
   background: linear-gradient(180deg, var(--color-selected-from), var(--color-selected-to));
+  box-shadow: inset 0 0 0 1.5px var(--color-peach);
+}
+.v2-start-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.v2-start-card svg {
+  flex: none;
+  color: var(--color-peach);
 }
 .v2-start-card-title {
   font-weight: 700;
@@ -912,6 +926,9 @@
   line-height: var(--text-note-line);
 }
 .v2-talk-sheet .v2-start-submit {
+  /* シートの button の共通指定は左寄せの行なので、板の中央寄せへ戻す */
+  justify-content: center;
+  gap: var(--space-2);
   width: 100%;
   min-height: 48px;
   margin-top: 4px;
@@ -1037,13 +1054,6 @@
 .v2-scene .v2-talk-notice-note,
 .v2-scene .v2-scene-pair-stacked > span + span {
   letter-spacing: var(--text-tracking);
-}
-
-/* 図像は板の寸法と線の太さ。TalkIcon の既定（22px・1.8）はトーク本体の寸法 */
-.v2-talk-sheet:has(.v2-scene) header button svg {
-  width: 20px;
-  height: 20px;
-  stroke-width: 2;
 }
 
 .v2-scene svg {

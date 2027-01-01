@@ -38,7 +38,9 @@
   color: var(--color-text-sub);
 }
 
+/* 選ぶ行は、チェックの大きさと右の余白がメニューの行と違う（板 Mood・TalkMenu） */
 .v2-talk-sheet .v2-talk-menu-item[aria-pressed="true"] {
+  padding-right: var(--space-4);
   font-weight: 700;
 }
 
@@ -73,8 +75,16 @@
 }
 
 .v2-talk-menu-item[aria-pressed="true"] svg {
+  width: 20px;
+  height: 20px;
   margin-left: auto;
   color: var(--color-peach);
+}
+
+/* 雰囲気のシートは、札の下が案内の上の余白だけ（板 Mood） */
+.v2-talk-mood .v2-talk-menu-card,
+.v2-talk-mood .v2-talk-caption {
+  margin-bottom: 0;
 }
 
 .v2-talk-form {

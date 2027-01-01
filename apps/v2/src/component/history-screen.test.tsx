@@ -1,4 +1,7 @@
 // 履歴（板 History の 19 状態）。状態ごとに出る文と操作を確かめる。
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import {
   createMemoryHistory,
   createRootRoute,
@@ -8,7 +11,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { dismissToast } from "../lib/toast";
 import type { HistoryItem } from "../server/api-history";
@@ -454,5 +457,35 @@ describe("履歴", () => {
     expect(
       screen.getByRole("link", { name: "ひなた「夜勤明けの朝ごはん」のつづきを話す" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("履歴の見た目の決まり", () => {
+  const useCss = (file: string) => {
+    const style = document.createElement("style");
+    style.textContent = readFileSync(path.join(import.meta.dirname, file), "utf8");
+    document.head.appendChild(style);
+    onTestFinished(() => {
+      style.remove();
+    });
+  };
+
+  it("見つからない時の説明は、控えめな色にする", async () => {
+    useCss("history-screen.css");
+    mount();
+    await type("プラネタリウム");
+    const note = await screen.findByText("名前・会話の名前・本文から探しました。");
+    expect(getComputedStyle(note.closest("p") as Element).color).toBe("var(--color-text-sub)");
+  });
+
+  it("共通のシートは、頭の高さと閉じるの色を板の値にする", async () => {
+    useCss("talk-screen.css");
+    mount();
+    await openRename();
+    const close = screen.getByRole("button", { name: "名前を変えるのをやめる" });
+    expect(getComputedStyle(close).color).toBe("var(--color-text-sub)");
+    expect(getComputedStyle(close.closest("header") as Element).minHeight).toBe(
+      "var(--height-setting-row)",
+    );
   });
 });
