@@ -256,7 +256,7 @@ describe("GET /api/admin/character-check", () => {
     const response = await handleCharacterCheck(request("?limit=25"));
     const text = JSON.stringify(await response.json());
     expect(text).not.toContain("【キャラクター】");
-    expect(text).not.toMatch(/[\w.+-]+@[\w-]+\.\w+/);
+    expect(text).not.toMatch(/[^\s@"]+@[^\s@"]+\.[^\s@"]+/);
     expect(text).not.toContain(legacyOwner);
     expect(text).not.toContain("systemPrompt");
     expect(text).not.toContain("greeting");
