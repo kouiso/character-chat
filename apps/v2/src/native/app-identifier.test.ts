@@ -16,6 +16,12 @@ describe("アプリの識別子", () => {
     expect(read("android/app/src/main/AndroidManifest.xml")).toContain(
       'android:scheme="com.characterchat.app"',
     );
+    expect(read("android/app/src/main/res/values/strings.xml")).toContain(
+      '<string name="package_name">com.characterchat.app</string>',
+    );
+    expect(read("android/app/src/main/res/values/strings.xml")).toContain(
+      '<string name="custom_url_scheme">com.characterchat.app</string>',
+    );
     expect(
       existsSync(
         path.join(root, "android/app/src/main/java/com/characterchat/app/MainActivity.java"),
