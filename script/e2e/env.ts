@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 
-import { LOCAL_USER_EMAIL } from "../../functions/api/lib/route-context";
+import { LOCAL_USER_EMAIL } from "../lib/local-user";
 
 // wrangler (8788) は HMR なしで dist/ を静的配信する。Vite (5173) は HMR WebSocket が
 // ~60 秒でタイムアウトして full-reload を全クライアントに送信し、page.evaluate() の

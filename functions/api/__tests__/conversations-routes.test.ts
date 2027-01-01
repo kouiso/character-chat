@@ -331,14 +331,16 @@ const countMessages = (db: DatabaseSync, conversationId: string) =>
 
 const readConversation = (db: DatabaseSync, id: string) =>
   db.prepare("SELECT * FROM conversation WHERE id = ?").get(id) as
-    Record<string, unknown> | undefined;
+    | Record<string, unknown>
+    | undefined;
 
 const readMessage = (db: DatabaseSync, id: string) =>
   db.prepare("SELECT * FROM message WHERE id = ?").get(id) as Record<string, unknown> | undefined;
 
 const readFeedback = (db: DatabaseSync, messageId: string) =>
   db.prepare("SELECT * FROM message_feedback WHERE message_id = ?").get(messageId) as
-    Record<string, unknown> | undefined;
+    | Record<string, unknown>
+    | undefined;
 
 const authed = (DB: Env, path: string, init: RequestInit = {}) =>
   app.request(

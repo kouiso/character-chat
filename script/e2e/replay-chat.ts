@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { hardRefusalDetect } from "../../functions/api/lib/refusal-detect";
-import { LOCAL_USER_EMAIL } from "../../functions/api/lib/route-context";
+import { LOCAL_USER_EMAIL } from "../lib/local-user";
 import { getDefaultModelForPhase } from "../../src/lib/model";
 import { describeChatSseFailure, readChatSseResponse } from "../lib/read-chat-sse";
 import s1MidnightMeeting from "./scenario/s1-midnight-meeting";

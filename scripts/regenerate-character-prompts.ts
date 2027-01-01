@@ -16,7 +16,7 @@ import { execSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { LOCAL_USER_EMAIL } from "../functions/api/lib/route-context.ts";
+import { LOCAL_USER_EMAIL } from "../script/lib/local-user.ts";
 import {
   cleanCharacterInfoText,
   getCharacterInfoQualityIssues,

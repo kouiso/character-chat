@@ -185,7 +185,8 @@ const insertRating = (
 
 const readRating = (db: DatabaseSync, r2Key: string): RatingRow | undefined =>
   db.prepare("SELECT * FROM review_image_rating WHERE r2_key = ?").get(r2Key) as
-    RatingRow | undefined;
+    | RatingRow
+    | undefined;
 
 const insertImageReview = (db: DatabaseSync, r2Key: string) => {
   db.prepare(

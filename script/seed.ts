@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { existsSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { LOCAL_USER_EMAIL } from "../functions/api/lib/route-context";
+import { LOCAL_USER_EMAIL } from "./lib/local-user";
 import {
   CLIMAX_ESCALATION_CANDIDATE_BODY,
   PROMPT_VARIANT_DEFAULT_BODY,

@@ -152,7 +152,8 @@ const seedBookmark = (db: DatabaseSync, seed: BookmarkSeed) => {
 
 const readBookmark = (db: DatabaseSync, id: string) =>
   db.prepare("SELECT * FROM scene_bookmark WHERE id = ?").get(id) as
-    Record<string, unknown> | undefined;
+    | Record<string, unknown>
+    | undefined;
 
 const countBookmarks = (db: DatabaseSync) =>
   (db.prepare("SELECT COUNT(*) AS n FROM scene_bookmark").get() as { n: number }).n;

@@ -222,7 +222,8 @@ const insertMessage = (
 const readMessageImageKey = (db: DatabaseSync, id: string): string | null =>
   (
     db.prepare("SELECT image_key FROM message WHERE id = ?").get(id) as
-      { image_key: string | null } | undefined
+      | { image_key: string | null }
+      | undefined
   )?.image_key ?? null;
 
 type R2ObjectStub = { body: string; httpMetadata?: { contentType?: string } } | null;
