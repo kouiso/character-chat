@@ -21,7 +21,7 @@ on:
       - apps/v2/capacitor.config.ts
       - apps/v2/package.json
       - script/native/fad-distribute.sh
-      - script/native/fad-owner.mjs
+      - script/native/fad-owner.ts
       - .github/workflows/native-deliver.yml
   workflow_dispatch:
 
@@ -81,7 +81,7 @@ jobs:
         env:
           FAD_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: |
-          OWNER=$(node script/native/fad-owner.mjs "$(cut -d: -f2 <<<"$FAD_APP_ID")")
+          OWNER=$(node script/native/fad-owner.ts "$(cut -d: -f2 <<<"$FAD_APP_ID")")
           echo "::add-mask::$OWNER"
           echo "address=$OWNER" >> "$GITHUB_OUTPUT"
 

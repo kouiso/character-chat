@@ -7,7 +7,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { OWNER_SHA256, pickOwner, sha256 } from "./fad-owner.mjs";
+import { OWNER_SHA256, pickOwner, sha256 } from "./fad-owner";
 
 const script = path.resolve(__dirname, "fad-distribute.sh");
 const appId = "1:123456789012:android:0123456789abcdef";
@@ -132,7 +132,7 @@ describe("fad-distribute.sh", () => {
   });
 });
 
-describe("fad-owner.mjs", () => {
+describe("fad-owner.ts", () => {
   const tester = (email: string) => ({ name: `projects/1/testers/${email}` });
 
   it("ハッシュの合う 1 人だけを選び、居なければ止まる", () => {

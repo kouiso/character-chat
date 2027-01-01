@@ -11,7 +11,7 @@
 #   ANDROID_KEYSTORE_FILE       配布用の署名鍵のパス（ビルドする時だけ）
 #   ANDROID_KEYSTORE_PASSWORD   同上
 #   ANDROID_KEY_PASSWORD        任意。鍵のパスワードがファイルの物と違う時だけ
-#   FAD_TESTERS                 持ち主のアドレス。ほかの人は断る（CI では fad-owner.mjs が Firebase から引く）
+#   FAD_TESTERS                 持ち主のアドレス。ほかの人は断る（CI では fad-owner.ts が Firebase から引く）
 #   FAD_RELEASE_NOTES           任意。既定は今の commit の短い SHA
 #   FAD_DRY_RUN=1               アップロードせず、firebase-tools へ渡す引数を出すだけ（テスト用）
 set -euo pipefail
