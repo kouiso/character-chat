@@ -67,6 +67,11 @@ pnpm exec wrangler d1 migrations apply "$D1_DB_NAME" --local "${PERSIST_ARGS[@]}
 # --- 5. minimal seed (full pnpm db:seed needs REMOTE R2 auth; we stay offline) ---
 log "db: seed minimal data into LOCAL D1"
 LOCAL_USER_EMAIL="$(sed -n 's/^export const LOCAL_USER_EMAIL = "\(.*\)";$/\1/p' functions/api/lib/route-context.ts)"
+if [ -z "$LOCAL_USER_EMAIL" ]; then
+  # 空の ID の行が入ると、ログイン側の ID と食い違ったまま成功扱いになる。
+  log "error: route-context.ts から LOCAL_USER_EMAIL を読めない"
+  exit 1
+fi
 SEED_SQL="$(mktemp)"
 sed "s/__LOCAL_USER_EMAIL__/$LOCAL_USER_EMAIL/g" .codex/seed-min.sql >"$SEED_SQL"
 pnpm exec wrangler d1 execute "$D1_DB_NAME" --local "${PERSIST_ARGS[@]}" --file "$SEED_SQL"

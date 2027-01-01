@@ -17,6 +17,19 @@ const createContext = (
 });
 
 describe("getUserEmail", () => {
+  // 値を取り違えると本人のデータと結び付かなくなる。アドレスは公開の場所に増やさないのでハッシュで固定する。
+  it("keeps the shared local identity unchanged", async () => {
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(LOCAL_USER_EMAIL),
+    );
+    const hex = Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+
+    expect(hex).toBe("092b408fcee402a74d29ad220e808b97309c49c3a4a6a7eb4c7edb33e871d0ef");
+  });
+
   it("returns the shared local identity when the bearer token matches AUTH_TOKEN", async () => {
     await expect(
       getUserEmail(createContext({ Authorization: "Bearer expected-token" })),
