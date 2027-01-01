@@ -221,7 +221,7 @@
   color: var(--color-text-sub);
 }
 
-/* 名前の保存中だけは、板 History の押せない保存の面にする */
+/* 名前の欄の押せない保存は、保存中も字数を超えた時も板 History の面にする */
 .v2-talk-sheet .v2-talk-form--name .v2-talk-form-save:disabled {
   background: var(--gradient-press);
   box-shadow: var(--shadow-press);

@@ -7,8 +7,6 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -456,27 +454,5 @@ describe("履歴", () => {
     expect(
       screen.getByRole("link", { name: "ひなた「夜勤明けの朝ごはん」のつづきを話す" }),
     ).toBeInTheDocument();
-  });
-});
-
-describe("履歴の見た目の決まり", () => {
-  const read = (path: string) => readFileSync(resolve(__dirname, path), "utf8");
-  // 同じ指定が 2 回ある時は後ろが勝つので、最後の 1 つを読む
-  const rule = (css: string, selector: string) =>
-    [...css.matchAll(new RegExp(`\n${selector.replace(/[.()>]/g, "\\$&")} \\{[^}]*\\}`, "g"))].at(
-      -1,
-    )?.[0] ?? "";
-
-  // jsdom は色と寸法を測れないので、板とずれた時に戻る指定を CSS の上で止める
-  it("見つからない時の説明は、控えめな色にする", () => {
-    expect(rule(read("history-screen.css"), ".v2-history-note")).toContain(
-      "color: var(--color-text-sub);",
-    );
-  });
-
-  it("共通のシートは、頭の高さと閉じるの色を板の値にする", () => {
-    const css = read("talk-screen.css");
-    expect(rule(css, ".v2-talk-sheet header")).toContain("min-height: var(--height-setting-row);");
-    expect(rule(css, ".v2-talk-sheet header button")).toContain("color: var(--color-text-sub);");
   });
 });

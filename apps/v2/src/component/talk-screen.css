@@ -651,6 +651,11 @@
   letter-spacing: var(--text-tracking-title);
 }
 
+/* しおりの文は板の題と左をそろえる */
+.v2-talk-bookmarks > p {
+  padding-left: var(--space-1);
+}
+
 .v2-talk-sheet .v2-proactive-toggle {
   display: flex;
   align-items: center;
