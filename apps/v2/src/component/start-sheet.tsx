@@ -11,7 +11,7 @@ import { CONVERSATION_RELATION_MAX } from "../lib/conversation-meta";
 import { sharedOpenings, type Opening } from "../lib/openings";
 import { TalkSheet } from "./talk-sheet";
 
-export { clearOpeningsCache, forgetOpenings, sharedOpenings } from "../lib/openings";
+export { clearOpeningsCache, forgetOpenings, peekOpenings, sharedOpenings } from "../lib/openings";
 
 export type StartChoice =
   | { kind: "plain" }

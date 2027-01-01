@@ -1,5 +1,6 @@
 // 始まり方の読み込み。生成は model を呼ぶ（課金）ので、結果と失敗を端末に残して使い回す。
-// 作り直すのは、キャラの設定が変わった時（サーバの鍵が変わる）と「もう一度」を押した時だけ。
+// model を呼ぶのは、利用者がボタンで始まり方のシートを開いた時だけ。画面を開いただけの時は peekOpenings を使う。
+// 作り直すのは、キャラの設定・安全モード・会話モードが変わった時（サーバの鍵が変わる）と「もう一度」を押した時だけ。
 import { z } from "zod";
 
 import { OPENINGS_HOLD, OPENINGS_KEY_HEADER, OPENINGS_KNOWN_HEADER } from "./openings-header";
@@ -171,6 +172,18 @@ export const sharedOpenings = (
   };
   loading.then(release, release);
   return loading;
+};
+
+// 知らないうちに費用が出ないよう、画面を開いただけでは作らせない。手で足した分か、前に作って端末に残した分だけを返し、記録は書き換えない
+export const peekOpenings = async (characterId: string): Promise<Opening[]> => {
+  const stored = readStored(characterId);
+  const kept = stored?.openings && !stored.handmade ? stored.openings : [];
+  const response = await request(characterId, { key: null, openings: null });
+  if (!response) return kept;
+  if (!response.ok) return [];
+  const parsed = openingsResponseSchema.safeParse(await response.json().catch(() => null));
+  if (parsed.success) return parsed.data.openings;
+  return response.headers.get(OPENINGS_KEY_HEADER) === stored?.key ? kept : [];
 };
 
 // 編集で始まり方を直した子は、次に開いた時に読み直す。

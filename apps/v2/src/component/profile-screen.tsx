@@ -23,7 +23,7 @@ import {
   Skel,
   useSlowFlag,
 } from "./screen-state";
-import { sharedOpenings } from "./start-sheet";
+import { peekOpenings } from "./start-sheet";
 
 import type { ProfileCharacter } from "../server/characters";
 import type { ConversationListItem } from "../server/conversation-list";
@@ -164,12 +164,12 @@ const ProfileHero = ({
   );
 };
 
-// 始まり方は model が組み立てる物なので、画面は待たせず後から足す。読めない時は節ごと出さん
+// 始まり方は後から足す。開いただけでは model を呼ばないので、まだ作っていない子と読めない時は節ごと出さん
 const Openings = ({ characterId }: { characterId: string }) => {
   const [scenes, setScenes] = useState<string[]>([]);
   useEffect(() => {
     let shown = true;
-    sharedOpenings(characterId)
+    peekOpenings(characterId)
       .then((openings) => {
         if (shown) setScenes(openings.map((opening) => opening.scene));
       })
