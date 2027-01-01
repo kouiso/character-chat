@@ -114,7 +114,7 @@ Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配�
 |---|---|
 | Firebase | プロジェクト `character-chat-kouiso`（課金なしの Spark）。`com.characterchat.app` の Android アプリは `1:641462547947:android:786278f1f6d4ac87bdd5ae`（`FAD_APP_ID`）。`1:641462547947:android:aeafcabaf55128a3bdd5ae` は前の ID（`com.kouiso.characterchat`）の物なので、もう使わない |
 | 認証 | CI は鍵なしで入る（GitHub が job ごとに出す短い身分証を、Google Cloud のプロジェクト `equus-anatomy` の `workloadIdentityPools/github` が確かめる。サービスアカウントは `app-delivery@equus-anatomy.iam.gserviceaccount.com`。持ち主の公開リポジトリで共用し、入れるのは `main` の job だけ）。手で配る時はサービスアカウント `fad-uploader@character-chat-kouiso.iam.gserviceaccount.com`（役割は App Distribution の管理者だけ）の鍵を `GOOGLE_APPLICATION_CREDENTIALS` で渡す。鍵は 1Password の「character-chat FAD uploader service account key」 |
-| 宛先 | `script/native/fad-distribute.sh` の `ALLOWED_TESTERS` だけ（持ち主 1 人）。グループは使わない。人を足す時は持ち主の言葉を受けて、スクリプトとテスト（`fad-distribute.test.ts`）を同じ PR で直す |
+| 宛先 | 持ち主 1 人だけ。リポジトリは公開なのでアドレスは書かず、`script/native/fad-distribute.sh` がハッシュ（`ALLOWED_TESTER_SHA256`）で照らす。CI では `fad-owner.mjs` が Firebase のテスターの中から持ち主を選ぶ。グループは使わない。人を足す時は持ち主の言葉を受けて、スクリプトとテスト（`fad-distribute.test.ts`）を同じ PR で直す |
 | 署名 | 配布専用の鍵 1 つ。毎回同じ鍵で署名しないと、端末で上書き更新できない。鍵とパスワードは 1Password に置き、リポジトリには入れない（項目「character-chat Android FAD signing key」と、鍵のファイル「character-chat Android FAD signing keystore file」。alias は `characterchat`） |
 | 版の番号 | `versionCode` はスクリプトが秒単位の時刻を渡す。配るたびに増える |
 | CI | APK に入る物が変わって `main` に入ると、`.github/workflows/native-deliver.yml` が配る。画面だけの変更は本番の Worker の更新で届くので、配り直さない |
@@ -126,14 +126,21 @@ CI に要る登録（リポジトリの Settings の Secrets and variables）。
 | 種類 | 名前 | 中身 |
 |---|---|---|
 | secret | `ANDROID_KEYSTORE_BASE64` | 配布用の署名鍵のファイルを base64 にした物 |
-| secret | `ANDROID_KEYSTORE_PASSWORD`・`ANDROID_KEY_ALIAS`・`ANDROID_KEY_PASSWORD` | 署名鍵のパスワードと alias |
+| secret | `ANDROID_KEYSTORE_PASSWORD` | 署名鍵のパスワード |
+
+1Password と GitHub に入れる Mac なら、値を画面に出さずに次の 2 行で登録できる:
+
+```sh
+base64 < "$ANDROID_KEYSTORE_FILE" | gh secret set ANDROID_KEYSTORE_BASE64 --repo kouiso/character-chat
+op read "op://<保管庫>/character-chat Android FAD signing key/<パスワードの欄>" | gh secret set ANDROID_KEYSTORE_PASSWORD --repo kouiso/character-chat
+```
 
 手で配る時は、手元の Mac でリポジトリの直下から:
 
 ```sh
 pnpm install
 # FAD_APP_ID・FIREBASE_TOKEN（か GOOGLE_APPLICATION_CREDENTIALS）・ANDROID_KEYSTORE_FILE・
-# ANDROID_KEYSTORE_PASSWORD・ANDROID_KEY_ALIAS・ANDROID_KEY_PASSWORD を 1Password から環境へ入れる
+# ANDROID_KEYSTORE_PASSWORD を 1Password から環境へ入れ、FAD_TESTERS に自分のアドレスを入れる
 script/native/fad-distribute.sh
 ```
 

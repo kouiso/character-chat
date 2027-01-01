@@ -21,6 +21,7 @@ on:
       - apps/v2/capacitor.config.ts
       - apps/v2/package.json
       - script/native/fad-distribute.sh
+      - script/native/fad-owner.mjs
       - .github/workflows/native-deliver.yml
   workflow_dispatch:
 
@@ -61,16 +62,29 @@ jobs:
 
       # 鍵は持たない。GitHub が発行する短い身分証を、Google がその場で確かめる（doc/v2/native-app.md）。
       # 下の2つは名前で、秘密ではない。通らなければ、ビルドの前にここで止まる
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+      - id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: projects/318538396032/locations/global/workloadIdentityPools/github/providers/github
           service_account: app-delivery@equus-anatomy.iam.gserviceaccount.com
+          token_format: access_token
 
       - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: "24"
           cache: pnpm
+
+      - name: Look up the owner
+        # 宛先は持ち主だけ。アドレスは公開の場所に書かず、Firebase から引いて伏せる
+        id: owner
+        env:
+          FAD_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: |
+          OWNER=$(node script/native/fad-owner.mjs "$(cut -d: -f2 <<<"$FAD_APP_ID")")
+          echo "::add-mask::$OWNER"
+          echo "address=$OWNER" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
         with:
           distribution: temurin
@@ -84,6 +98,5 @@ jobs:
         env:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/fad.keystore
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          FAD_TESTERS: ${{ steps.owner.outputs.address }}
         run: script/native/fad-distribute.sh
