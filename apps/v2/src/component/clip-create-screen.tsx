@@ -142,7 +142,7 @@ const ImagePicker = (props: {
         </div>
       );
     return (
-      <ul className="v2-make-tiles">
+      <ul className="v2-make-tiles" aria-label="もとにする画像">
         {props.images.map((image) => {
           const day = dayLabel(image.createdAt);
           const selected = props.selected === image.imageGenerationId;

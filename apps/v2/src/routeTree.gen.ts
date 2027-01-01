@@ -89,6 +89,7 @@ import { Route as ApiCharactersIdKeepRouteImport } from './routes/api/characters
 import { Route as ApiCharactersIdLoreRouteImport } from './routes/api/characters/$id_/lore'
 import { Route as ApiCharactersIdMemoriesRouteImport } from './routes/api/characters/$id_/memories'
 import { Route as ApiCharactersIdOpeningsRouteImport } from './routes/api/characters/$id_/openings'
+import { Route as ApiCharactersIdPinRouteImport } from './routes/api/characters/$id_/pin'
 import { Route as ApiCharactersIdPreferenceRouteImport } from './routes/api/characters/$id_/preference'
 import { Route as ApiCharactersIdPublishRouteImport } from './routes/api/characters/$id_/publish'
 import { Route as ApiCharactersIdRestoreRouteImport } from './routes/api/characters/$id_/restore'
@@ -535,6 +536,11 @@ const ApiCharactersIdOpeningsRoute = ApiCharactersIdOpeningsRouteImport.update({
   path: '/$id/openings',
   getParentRoute: () => ApiCharactersRoute,
 })
+const ApiCharactersIdPinRoute = ApiCharactersIdPinRouteImport.update({
+  id: '/$id_/pin',
+  path: '/$id/pin',
+  getParentRoute: () => ApiCharactersRoute,
+})
 const ApiCharactersIdPreferenceRoute =
   ApiCharactersIdPreferenceRouteImport.update({
     id: '/$id_/preference',
@@ -844,6 +850,7 @@ export interface FileRoutesByFullPath {
   '/api/characters/$id/lore': typeof ApiCharactersIdLoreRouteWithChildren
   '/api/characters/$id/memories': typeof ApiCharactersIdMemoriesRouteWithChildren
   '/api/characters/$id/openings': typeof ApiCharactersIdOpeningsRoute
+  '/api/characters/$id/pin': typeof ApiCharactersIdPinRoute
   '/api/characters/$id/preference': typeof ApiCharactersIdPreferenceRoute
   '/api/characters/$id/publish': typeof ApiCharactersIdPublishRoute
   '/api/characters/$id/restore': typeof ApiCharactersIdRestoreRoute
@@ -969,6 +976,7 @@ export interface FileRoutesByTo {
   '/api/characters/$id/lore': typeof ApiCharactersIdLoreRouteWithChildren
   '/api/characters/$id/memories': typeof ApiCharactersIdMemoriesRouteWithChildren
   '/api/characters/$id/openings': typeof ApiCharactersIdOpeningsRoute
+  '/api/characters/$id/pin': typeof ApiCharactersIdPinRoute
   '/api/characters/$id/preference': typeof ApiCharactersIdPreferenceRoute
   '/api/characters/$id/publish': typeof ApiCharactersIdPublishRoute
   '/api/characters/$id/restore': typeof ApiCharactersIdRestoreRoute
@@ -1095,6 +1103,7 @@ export interface FileRoutesById {
   '/api/characters/$id_/lore': typeof ApiCharactersIdLoreRouteWithChildren
   '/api/characters/$id_/memories': typeof ApiCharactersIdMemoriesRouteWithChildren
   '/api/characters/$id_/openings': typeof ApiCharactersIdOpeningsRoute
+  '/api/characters/$id_/pin': typeof ApiCharactersIdPinRoute
   '/api/characters/$id_/preference': typeof ApiCharactersIdPreferenceRoute
   '/api/characters/$id_/publish': typeof ApiCharactersIdPublishRoute
   '/api/characters/$id_/restore': typeof ApiCharactersIdRestoreRoute
@@ -1222,6 +1231,7 @@ export interface FileRouteTypes {
     | '/api/characters/$id/lore'
     | '/api/characters/$id/memories'
     | '/api/characters/$id/openings'
+    | '/api/characters/$id/pin'
     | '/api/characters/$id/preference'
     | '/api/characters/$id/publish'
     | '/api/characters/$id/restore'
@@ -1347,6 +1357,7 @@ export interface FileRouteTypes {
     | '/api/characters/$id/lore'
     | '/api/characters/$id/memories'
     | '/api/characters/$id/openings'
+    | '/api/characters/$id/pin'
     | '/api/characters/$id/preference'
     | '/api/characters/$id/publish'
     | '/api/characters/$id/restore'
@@ -1472,6 +1483,7 @@ export interface FileRouteTypes {
     | '/api/characters/$id_/lore'
     | '/api/characters/$id_/memories'
     | '/api/characters/$id_/openings'
+    | '/api/characters/$id_/pin'
     | '/api/characters/$id_/preference'
     | '/api/characters/$id_/publish'
     | '/api/characters/$id_/restore'
@@ -2160,6 +2172,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCharactersIdOpeningsRouteImport
       parentRoute: typeof ApiCharactersRoute
     }
+    '/api/characters/$id_/pin': {
+      id: '/api/characters/$id_/pin'
+      path: '/$id/pin'
+      fullPath: '/api/characters/$id/pin'
+      preLoaderRoute: typeof ApiCharactersIdPinRouteImport
+      parentRoute: typeof ApiCharactersRoute
+    }
     '/api/characters/$id_/preference': {
       id: '/api/characters/$id_/preference'
       path: '/$id/preference'
@@ -2576,6 +2595,7 @@ interface ApiCharactersRouteChildren {
   ApiCharactersIdLoreRoute: typeof ApiCharactersIdLoreRouteWithChildren
   ApiCharactersIdMemoriesRoute: typeof ApiCharactersIdMemoriesRouteWithChildren
   ApiCharactersIdOpeningsRoute: typeof ApiCharactersIdOpeningsRoute
+  ApiCharactersIdPinRoute: typeof ApiCharactersIdPinRoute
   ApiCharactersIdPreferenceRoute: typeof ApiCharactersIdPreferenceRoute
   ApiCharactersIdPublishRoute: typeof ApiCharactersIdPublishRoute
   ApiCharactersIdRestoreRoute: typeof ApiCharactersIdRestoreRoute
@@ -2595,6 +2615,7 @@ const ApiCharactersRouteChildren: ApiCharactersRouteChildren = {
   ApiCharactersIdLoreRoute: ApiCharactersIdLoreRouteWithChildren,
   ApiCharactersIdMemoriesRoute: ApiCharactersIdMemoriesRouteWithChildren,
   ApiCharactersIdOpeningsRoute: ApiCharactersIdOpeningsRoute,
+  ApiCharactersIdPinRoute: ApiCharactersIdPinRoute,
   ApiCharactersIdPreferenceRoute: ApiCharactersIdPreferenceRoute,
   ApiCharactersIdPublishRoute: ApiCharactersIdPublishRoute,
   ApiCharactersIdRestoreRoute: ApiCharactersIdRestoreRoute,

@@ -5,7 +5,6 @@ import { useRef, useState } from "react";
 import { dayLabel } from "../lib/day-label";
 import { fetchConversations, requestDelete } from "../lib/delete-request";
 
-import { ConversationBulkDeleteEntry } from "./conversation-bulk-delete-sheet";
 import { DeleteConfirmSheet, DeleteTargetCard } from "./delete-confirm-sheet";
 
 import type { ConversationListItem } from "../server/conversation-list";
@@ -123,19 +122,3 @@ export const CharacterDeleteButton = ({
     </>
   );
 };
-
-// プロフィール画面の「解除」節。見出しと間隔をこちらへ寄せて、画面側の分岐を増やさない
-export const DeleteCharacterSection = ({
-  characterId,
-  name,
-}: {
-  characterId: string;
-  name?: string;
-}) => (
-  <>
-    <div className="v2-profile-spacer-24" aria-hidden="true" />
-    <h2 className="v2-profile-section">解除</h2>
-    <ConversationBulkDeleteEntry characterId={characterId} characterName={name ?? "この子"} />
-    <CharacterDeleteButton characterId={characterId} name={name ?? "この子"} />
-  </>
-);
