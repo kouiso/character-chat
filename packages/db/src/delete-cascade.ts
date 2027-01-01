@@ -159,6 +159,14 @@ const learnedPreferenceStatements = [
   `DELETE FROM v2_learned_preference WHERE ${TALK_PREFERENCE} AND value = ''`,
 ];
 
+// 会話から覚えた呼び名は「名前\n覚え元の発言の id」で持ち、発言が巻き戻されている間だけ隠れる。
+// 発言の行が先に消えると巻き戻したと分からなくなり、隠した呼び名が戻るので、消える発言のうち
+// 巻き戻した物から覚えた行を先に消す。巻き戻していない発言の呼び名は、会話を消しても残す。
+const hiddenCallNameStatement = (messageIds: string) =>
+  "DELETE FROM v2_learned_preference WHERE source = 'talk' AND \"key\" = 'callName' " +
+  "AND instr(value, char(10)) > 0 AND substr(value, instr(value, char(10)) + 1) IN " +
+  `(SELECT id FROM v2_message WHERE active = 0 AND id IN (${messageIds}))`;
+
 // 削除する全文の並び。上が先に実行される。参照されている側を後にする順:
 // 会話木の葉（chunk・generation・記憶の連結）→ 会話 → キャラ直結 → 版管理 → キャラ本体
 const characterDeleteStatements = (
@@ -172,6 +180,7 @@ const characterDeleteStatements = (
     `DELETE FROM v2_memory_source WHERE memory_id IN (${MEM_SUB})`,
     // 記憶と会話の行が在るうちに引く
     ...learnedPreferenceStatements,
+    hiddenCallNameStatement(MSG_SUB),
     `DELETE FROM v2_memory_use WHERE conversation_id IN (${CONV_SUB})`,
     `DELETE FROM v2_memory_tombstone WHERE conversation_id IN (${CONV_SUB})`,
     `DELETE FROM v2_foreshadow_unlock WHERE conversation_id IN (${CONV_SUB})`,
@@ -259,6 +268,7 @@ const conversationDeleteStatements = (
     `DELETE FROM v2_image_generation WHERE conversation_id ${match}`,
     `DELETE FROM v2_video_generation WHERE conversation_id ${match}`,
     `DELETE FROM v2_memory_job WHERE conversation_id ${match}`,
+    hiddenCallNameStatement(msgSub),
     `DELETE FROM v2_message WHERE conversation_id ${match}`,
     `DELETE FROM v2_generation WHERE conversation_id ${match}`,
     `DELETE FROM v2_memory WHERE conversation_id ${match}`,

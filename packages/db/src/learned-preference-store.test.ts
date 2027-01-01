@@ -9,7 +9,11 @@ import { userTable } from "../../../src/schema/user";
 
 import { characterContentSchema } from "./character-version";
 import { createCharacterWithVersion, MinorContentError } from "./character-version-store";
-import { deleteAccountCascade, deleteCharacterCascade } from "./delete-cascade";
+import {
+  deleteAccountCascade,
+  deleteCharacterCascade,
+  deleteConversationCascade,
+} from "./delete-cascade";
 import {
   learnPreferenceFromTalk,
   readLearnedForPrompt,
@@ -43,6 +47,8 @@ describe("おぼえた好みの読み書き", () => {
       "v2_memory",
       "v2_message",
       "v2_conversation",
+      // 消した会話の id には書けないので、次の試験で同じ id を使えるようにする
+      "v2_conversation_tombstone",
     ]) {
       await run(`DELETE FROM ${table}`);
     }
@@ -264,6 +270,33 @@ describe("おぼえた好みの読み書き", () => {
     await say("n2", "俺のことはハルって呼んで。", 20);
     await setActive("n2", 0);
     await learnFrom("n2", "俺のことはハルって呼んで。", 20);
+    await expect(callName()).resolves.toBe("ユウ");
+  });
+
+  const removals: [string, (characterId: string) => Promise<{ ok: boolean }>][] = [
+    ["会話", (characterId) => deleteConversationCascade(local.d1, "c1", characterId, "u1")],
+    ["キャラ", (characterId) => deleteCharacterCascade(local.d1, characterId, "u1")],
+  ];
+
+  it.each(removals)(
+    "巻き戻して隠れた呼び名は、覚え元の%sを消しても戻らない",
+    async (_name, remove) => {
+      const characterId = await addConversation();
+      await say("n1", "俺のことはユウって呼んで。", 10);
+      await learnFrom("n1", "俺のことはユウって呼んで。", 10);
+      await setActive("n1", 0);
+      await expect(callName()).resolves.toBeUndefined();
+      await expect(remove(characterId)).resolves.toMatchObject({ ok: true });
+      await expect(callName()).resolves.toBeUndefined();
+      await expect(readLearnedForPrompt(local.d1, "u1")).resolves.toBeUndefined();
+    },
+  );
+
+  it.each(removals)("巻き戻していない呼び名は、覚え元の%sを消しても残る", async (_name, remove) => {
+    const characterId = await addConversation();
+    await say("n1", "俺のことはユウって呼んで。", 10);
+    await learnFrom("n1", "俺のことはユウって呼んで。", 10);
+    await expect(remove(characterId)).resolves.toMatchObject({ ok: true });
     await expect(callName()).resolves.toBe("ユウ");
   });
 
