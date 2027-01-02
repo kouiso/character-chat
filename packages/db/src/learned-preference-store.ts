@@ -566,6 +566,7 @@ const isAlreadyApplied = async (
 };
 
 // 利用者の書き換え。空は行を消す。editId は「元に戻す」で指す、書き換え 1 回ごとの番号。
+// この番号の控えが残っていれば true。戻す物が無い書き換えに、画面が「元に戻す」を出さんため
 export const saveLearnedPreference = async (
   d1: D1Database,
   userId: string,
@@ -573,9 +574,14 @@ export const saveLearnedPreference = async (
   value: string,
   now: number,
   editId: string = crypto.randomUUID(),
-): Promise<void> => {
+): Promise<boolean> => {
   assertAdultOnly([value]);
-  if (await isAlreadyApplied(d1, userId, key, value, now, editId)) return;
+  const undoRow = d1
+    .prepare('SELECT 1 FROM v2_learned_preference WHERE user_id = ? AND "key" = ? AND value = ?')
+    .bind(userId, undoEditKey(key), editId);
+  if (await isAlreadyApplied(d1, userId, key, value, now, editId)) {
+    return (await undoRow.first()) !== null;
+  }
   const statements = [
     ...keepForUndo(d1, userId, key, editId, now),
     userRowStatement(d1, userId, key, value, now),
@@ -600,8 +606,10 @@ export const saveLearnedPreference = async (
       ),
     ),
     dropRetiredCopies(d1, userId),
+    undoRow,
   );
-  await d1.batch(statements);
+  const results = await d1.batch(statements);
+  return (results.at(-1)?.results.length ?? 0) > 0;
 };
 
 // 会話と出会うから覚える方の書き込み

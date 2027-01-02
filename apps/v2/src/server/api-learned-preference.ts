@@ -41,15 +41,16 @@ export const handlePreferenceWriteRequest = async (request: Request): Promise<Re
   }
   const { key, value, editId } = parsed.data;
   const { env } = await getPlatform();
+  let undoable: boolean;
   try {
-    await saveLearnedPreference(env.DB, LOCAL_USER_ID, key, value, Date.now(), editId);
+    undoable = await saveLearnedPreference(env.DB, LOCAL_USER_ID, key, value, Date.now(), editId);
   } catch (error) {
     if (!(error instanceof MinorContentError)) throw error;
     return json(422, { message: minorSaveMessage(error) });
   }
   // 先に掃除すると、送り直された書き換えの控えを失い、前の値へ戻せなくなる
   await tryPurgePreferenceUndo(env, LOCAL_USER_ID);
-  return json(200, await readLearnedPreference(env.DB, LOCAL_USER_ID));
+  return json(200, { ...(await readLearnedPreference(env.DB, LOCAL_USER_ID)), undoable });
 };
 
 export const handlePreferenceUndoRequest = async (request: Request): Promise<Response> => {

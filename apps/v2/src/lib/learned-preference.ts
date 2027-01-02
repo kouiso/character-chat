@@ -24,6 +24,9 @@ const preferenceSchema = z.object({
   voice: entrySchema,
 });
 
+// 保存の応答だけが持つ。戻す物が無い書き換えには「元に戻す」を出さない
+const savedSchema = preferenceSchema.extend({ undoable: z.boolean() });
+
 export const EMPTY_PREFERENCE: LearnedPreference = {
   callName: null,
   persona: null,
@@ -50,7 +53,7 @@ export const patchPreference = async (
   key: LearnedKey,
   value: string,
   editId: string,
-): Promise<LearnedPreference> => {
+): Promise<z.infer<typeof savedSchema>> => {
   const response = await fetch("/api/preferences", {
     method: "PATCH",
     headers: { "content-type": "application/json" },
@@ -61,7 +64,7 @@ export const patchPreference = async (
     throw new PreferenceRejectedError(body.message);
   }
   if (!response.ok) throw new Error(`preferences ${response.status}`);
-  return parsePreference(response);
+  return savedSchema.parse(await response.json());
 };
 
 // 期限が過ぎたか、後から別の書き換えが入って、もう戻せない

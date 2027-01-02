@@ -127,6 +127,54 @@ describe("/api/preferences", () => {
     }
   });
 
+  // 値が変わらん保存は控えが番号だけになるので、画面に「元に戻す」を出させない
+  it.each([{ key: "callName" }, { key: "persona" }])(
+    "手で書いた $key をそのまま別の番号で保存すると、戻せないと返して「元に戻す」は 409",
+    async ({ key }) => {
+      const first = await patch({ key, value: "見本", editId: crypto.randomUUID() });
+      await expect(first.json()).resolves.toMatchObject({ undoable: true });
+      const again = await patch({ key, value: "見本" });
+      await expect(again.json()).resolves.toMatchObject({ undoable: false });
+      expect((await undo({ key })).status).toBe(409);
+    },
+  );
+
+  // 値が同じに見えても戻す物がある書き換え
+  it.each([
+    {
+      name: "AI がおぼえた呼ばれ方をそのまま保存",
+      key: "callName",
+      before: "ユウ",
+      value: "ユウ",
+      restored: { value: "ユウ", source: "talk", updatedAt: 5 },
+    },
+    {
+      name: "まだ何も無い欄を初めて空にする",
+      key: "callName",
+      before: null,
+      value: "",
+      restored: null,
+    },
+  ])("$name と「元に戻す」が効く", async ({ key, before, value, restored }) => {
+    if (before !== null) await learned(key, before, "talk");
+    await expect((await patch({ key, value })).json()).resolves.toMatchObject({ undoable: true });
+    const response = await undo({ key });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ [key]: restored });
+  });
+
+  it("人物像の下に隠れた行がある時は、同じ文の保存でも戻せる", async () => {
+    await patch({ key: "persona", value: "見本", editId: crypto.randomUUID() });
+    await learned("persona", "隠れた行", "talk");
+    await expect((await patch({ key: "persona", value: "見本" })).json()).resolves.toMatchObject({
+      undoable: true,
+    });
+    expect((await undo({ key: "persona" })).status).toBe(200);
+    await expect(
+      local.d1.prepare("SELECT value FROM v2_learned_preference WHERE \"key\" = 'persona'").first(),
+    ).resolves.toEqual({ value: "隠れた行" });
+  });
+
   // 保存の応答が届かず「もう一度」を押すと、同じ番号で送り直す
   it.each([
     { to: "", purged: false, status: 200, shown: { value: "大事な文" } },
@@ -144,7 +192,8 @@ describe("/api/preferences", () => {
         await patch({ key: "persona", value: to });
         clock.mockReturnValue(start + 40_000);
         if (purged) await read();
-        await patch({ key: "persona", value: to });
+        const resent = await patch({ key: "persona", value: to });
+        await expect(resent.json()).resolves.toMatchObject({ undoable: status === 200 });
         expect((await undo({ key: "persona" })).status).toBe(status);
         await expect(read()).resolves.toMatchObject({ persona: shown });
       } finally {
@@ -169,9 +218,10 @@ describe("/api/preferences", () => {
         await between();
         await learned("callName", "タケ", "talk");
         const shown = { callName: { value: "タケ", source: "talk" } };
-        await expect((await patch({ key: "callName", value: "" })).json()).resolves.toMatchObject(
-          shown,
-        );
+        await expect((await patch({ key: "callName", value: "" })).json()).resolves.toMatchObject({
+          ...shown,
+          undoable: false,
+        });
         const response = await undo({ key: "callName" });
         expect(response.status).toBe(409);
         await expect(response.json()).resolves.toEqual({ message: "もう元に戻せません。" });

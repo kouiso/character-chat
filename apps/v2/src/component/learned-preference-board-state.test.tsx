@@ -32,7 +32,7 @@ const PREFS = {
   scenes: entry("夜の店・帰り道"),
   voice: null,
 };
-const SAVED = { ...PREFS, callName: entry("ユウ", "manual") };
+const SAVED = { ...PREFS, callName: entry("ユウ", "manual"), undoable: true };
 const NONE = {
   callName: null,
   persona: null,
@@ -182,6 +182,12 @@ describe("書き換えのシート", () => {
     click("保存");
     await screen.findByText("あなたの人物像を書き換えました");
     expect(screen.getByRole("button", { name: "元に戻す" })).toBeInTheDocument();
+  });
+
+  it("サーバーが戻せないと返した保存の知らせには「元に戻す」を出さない", async () => {
+    await saveName({ ...SAVED, undoable: false });
+    await screen.findByText("呼ばれ方を書き換えました");
+    expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
   });
 
   it("保存している間にシートが閉じられても開き直す", async () => {
@@ -348,7 +354,9 @@ describe("やり直しと取り消し", () => {
 
   // 送り直すまでに会話から覚えた分は、サーバーが消さずに返す
   it("空にして保存した後は、空でなくサーバーが返した値を出す", async () => {
-    await openCallName([["PATCH /api/preferences", { ...PREFS, callName: entry("タケ") }]]);
+    await openCallName([
+      ["PATCH /api/preferences", { ...PREFS, callName: entry("タケ"), undoable: true }],
+    ]);
     type("呼ばれ方", "");
     click("保存");
     await screen.findByRole("button", { name: "元に戻す" });
@@ -385,7 +393,7 @@ describe("やり直しと取り消し", () => {
   it("「…」のシートを開いている間は知らせを消さず、閉じた後に「元に戻す」を押せる", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      await saveName(PREFS);
+      await saveName({ ...PREFS, undoable: true });
       await screen.findByRole("button", { name: "元に戻す" });
       click("もっと（最初に戻す）");
       await act(() => vi.advanceTimersByTimeAsync(TOAST_MS * 2));
