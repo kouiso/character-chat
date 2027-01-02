@@ -53,6 +53,10 @@ describe("おぼえた好みの読み書き", () => {
       "v2_conversation",
       // 消した会話の id には書けないので、次の試験で同じ id を使えるようにする
       "v2_conversation_tombstone",
+      // 残すと、アカウントを消す試験が前の試験のキャラまで1体ずつ消して時間切れになる
+      "character_revision",
+      "character_version",
+      "character",
     ]) {
       await run(`DELETE FROM ${table}`);
     }
