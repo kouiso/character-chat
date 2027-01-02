@@ -1,7 +1,9 @@
-# v2 のアプリ（Android）を、main に入ったら持ち主の端末まで自動で届ける。
+# v2 のアプリ（Android）を持ち主の端末へ届ける。main への push で自動で配るのは、リポジトリ変数 NATIVE_DELIVER_ENABLED が true の時だけ。
+# 変数が無いうちに自動で配らないのは、署名鍵などの登録と本番 Worker の確認が済む前にこのファイルが main に入っても、落ちたり配ったりしないため。
+# 手で流す時（workflow_dispatch）は変数を見ない。
 #
 # 無駄に回さないための決まり:
-# - 動くのは APK に入る物が変わった時だけ。アプリは本番の画面を読むので、画面だけの変更は配り直さなくても届く
+# - 自動で動くのは下の paths が変わった時だけ（APK に入る物と、その版を決める pnpm-lock.yaml）。アプリは本番の画面を読むので、画面だけの変更は配り直さなくても届く
 # - ビルドは全部 Linux。iOS は配っていないので macOS は使わない
 # - 型・テストは PR と main の ci.yml が見ているので、ここでは繰り返さない
 # - 続けてマージした時、待ち行列に残るのは最新の 1 つだけ。配っている途中の物は止めない
@@ -21,6 +23,7 @@ on:
       - apps/v2/src/design-token.css
       - apps/v2/capacitor.config.ts
       - apps/v2/package.json
+      - pnpm-lock.yaml
       - script/native/fad-distribute.sh
       - script/native/fad-owner.ts
       - .github/workflows/native-deliver.yml
@@ -43,7 +46,7 @@ jobs:
   android:
     name: Android → FAD
     # 配るのは main に入ったコードだけ。fork では認証も鍵も無く必ず落ちるので動かさない
-    if: github.repository == 'kouiso/character-chat' && github.ref == 'refs/heads/main'
+    if: github.repository == 'kouiso/character-chat' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.NATIVE_DELIVER_ENABLED == 'true')
     runs-on: ${{ vars.RUNNER_LINUX_4VCPU || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:

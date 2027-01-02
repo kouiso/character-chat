@@ -136,7 +136,7 @@ Android だけを、Firebase App Distribution（FAD）で持ち主 1 人に配�
 | 宛先 | 持ち主 1 人だけ。リポジトリは公開なのでアドレスは書かず、`script/native/fad-distribute.sh` がハッシュ（`ALLOWED_TESTER_SHA256`）で照らす。CI では `fad-owner.ts` が Firebase のテスターの中から持ち主を選ぶ。グループは使わない。人を足す時は持ち主の言葉を受けて、スクリプトとテスト（`fad-distribute.test.ts`）を同じ PR で直す |
 | 署名 | 配布専用の鍵 1 つ。毎回同じ鍵で署名しないと、端末で上書き更新できない。鍵とパスワードは 1Password に置き、リポジトリには入れない（項目「character-chat Android FAD signing key」と、鍵のファイル「character-chat Android FAD signing keystore file」。alias は `characterchat`） |
 | 版の番号 | `versionCode` はスクリプトが秒単位の時刻を渡す。配るたびに増える |
-| CI | APK に入る物が変わって `main` に入ると、`.github/workflows/native-deliver.yml` が配る。画面だけの変更は本番の Worker の更新で届くので、配り直さない |
+| CI | リポジトリ変数 `NATIVE_DELIVER_ENABLED` が `true` の時、APK に入る物か `pnpm-lock.yaml` が変わって `main` に入ると、`.github/workflows/native-deliver.yml` が配る。手で流す時は変数を見ない。画面だけの変更は本番の Worker の更新で届くので、配り直さない |
 
 iOS は配らない。FAD で iPhone に配るには有料の Apple 開発者アカウントが要り、その作成は持ち主が決める（#462）。
 
@@ -148,6 +148,7 @@ CI に要る登録（リポジトリの Settings の Secrets and variables）。
 |---|---|---|
 | secret | `ANDROID_KEYSTORE_BASE64` | 配布用の署名鍵のファイルを base64 にした物 |
 | secret | `ANDROID_KEYSTORE_PASSWORD` | 署名鍵のパスワード |
+| variable | `NATIVE_DELIVER_ENABLED` | `true` で自動の配布が有効。無いか、ほかの値なら `main` に入っても配らない |
 
 1Password と GitHub に入れる Mac なら、値を画面に出さずに次の 2 行で登録できる:
 
@@ -156,18 +157,27 @@ base64 < "$ANDROID_KEYSTORE_FILE" | gh secret set ANDROID_KEYSTORE_BASE64 --repo
 op read "op://<保管庫>/character-chat Android FAD signing key/<パスワードの欄>" | gh secret set ANDROID_KEYSTORE_PASSWORD --repo kouiso/character-chat
 ```
 
+### 自動の配布を有効にする
+
+この workflow が `main` に入った後、次の順で行う。
+
+1. 上の表の secret 2 つを登録する。
+2. 本番の Worker のバージョンを確かめる（`apps/v2` で `pnpm exec wrangler deployments list --name character-chat`）。
+3. 手で 1 回配って、通るのを見る: `gh workflow run native-deliver.yml --ref main --repo kouiso/character-chat`
+4. 自動の配布を有効にする: `gh variable set NATIVE_DELIVER_ENABLED --body true --repo kouiso/character-chat`
+
 ### 本番の Worker を先に更新する時
 
-ログインの受け渡し（`apps/v2/src/lib/native-handoff-protocol.ts`・`apps/v2/src/server/native-handoff.ts`）やアプリの ID のように、Worker とアプリの両方が持つ取り決めを変える PR は、本番の Worker を更新してからアプリを配る。この workflow は `main` に入るとすぐ配り、Worker のバージョンを確かめないので、次の順で行う。
+ログインの受け渡し（`apps/v2/src/lib/native-handoff-protocol.ts`・`apps/v2/src/server/native-handoff.ts`）やアプリの ID のように、Worker とアプリの両方が持つ取り決めを変える PR は、本番の Worker を更新してからアプリを配る。変数が `true` だとこの workflow は `main` に入るとすぐ配り、Worker のバージョンを確かめないので、次の順で行う。
 
-1. マージの前に、自動の配布を止める: `gh workflow disable native-deliver.yml --repo kouiso/character-chat`
+1. マージの前に、自動の配布を止める: `gh variable set NATIVE_DELIVER_ENABLED --body false --repo kouiso/character-chat`
 2. PR をマージする。
 3. 手元の `main` を最新にして、本番の Worker を更新する: `cd apps/v2` の後に `pnpm run deploy`
 4. 新しいバージョンが出たことを確かめる: `pnpm exec wrangler deployments list --name character-chat`
-5. 自動の配布を戻す: `gh workflow enable native-deliver.yml --repo kouiso/character-chat`
-6. 手で配る: `gh workflow run native-deliver.yml --ref main --repo kouiso/character-chat`
+5. 手で配る: `gh workflow run native-deliver.yml --ref main --repo kouiso/character-chat`
+6. 通ったら、自動の配布を戻す: `gh variable set NATIVE_DELIVER_ENABLED --body true --repo kouiso/character-chat`（まだ有効にしていなかった時は飛ばして、上の「自動の配布を有効にする」に従う）
 
-止めている間に `main` へ入った変更は自動では配られないが、手順 6 で最新の `main` がまとめて配られる。
+止めている間に `main` へ入った変更は自動では配られないが、手順 5 で最新の `main` がまとめて配られる。
 
 手で配る時は、手元の Mac でリポジトリの直下から:
 
@@ -185,3 +195,11 @@ script/native/fad-distribute.sh
 - テスターの一覧 API はプロジェクトの直下に置く形（`projects/<番号>/testers`。プロジェクトの全アプリのテスターが返る）だけが応える。アプリの下に置く形（`apps/<id>/testers`）は 404 を返す。このプロジェクトでは、コンソールで「始める」を押さずに配布が通った（2026-12-15 の最初の配布で確かめた）。ただし初期設定の状態は確かめていない。Firebase の案内では、配布の前にアプリの App Distribution で「始める」を押す必要があり、未有効のアプリは 404 を返す。作り直した時は、先にこの操作を確かめる。
 
 `cap sync`・署名付きの release ビルド・アップロードまで 1 本で通る。できている APK を送るだけなら、引数に APK のパスを渡す。この時スクリプトは版の番号を変えないので、端末に入っている版より `versionCode` が大きい APK だけを渡す（Android Studio で作った APK は 1 のままで、上書き更新できない）。持ち主には Firebase からメールが届き、App Tester アプリかメールのリンクから入れる。
+
+### 悪い版を届けた時の戻し方
+
+原因の PR を `main` で revert する。版の番号（`versionCode`）は `script/native/fad-distribute.sh` がビルドのたびに時刻（`date +%s`）で振るので、前のコードが新しい番号で配られ、端末で上書き更新できる。前にビルドした APK を引数で送り直すと番号が古いままなので、戻す時もビルドからやり直す。
+
+- 変数が `true` で、revert が workflow の `paths` に当たる時は、`main` に入ると自動で配られる。
+- 当たらない時や、変数が `true` でない時は、手で配る: `gh workflow run native-deliver.yml --ref main --repo kouiso/character-chat`
+- Worker とアプリの両方が持つ取り決めを変えた PR を revert する時は、「本番の Worker を先に更新する時」の順に従う。
