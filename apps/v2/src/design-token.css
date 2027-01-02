@@ -232,6 +232,17 @@
   --width-story-skel-row-long: 152px;
   --width-story-skel-row-short: 72px;
   --width-story-skel-section: 120px;
+  /* 新しいストーリーの「登場する子」は、板のとおり 6 人まで送らずに見せる */
+  --height-story-choices: 312px;
+  /* ストーリーの一覧の読み込み中。行ごとに幅が違う（板 Stories） */
+  --width-story-list-skel-name-1: 152px;
+  --width-story-list-skel-note-1: 88px;
+  --width-story-list-skel-name-2: 120px;
+  --width-story-list-skel-note-2: 72px;
+  --width-story-list-skel-name-3: 136px;
+  --width-story-list-skel-note-3: 104px;
+  --width-story-list-skel-name-4: 112px;
+  --width-story-list-skel-note-4: 72px;
 
   /* クリップの画面（#328） */
   --space-clip-empty-go: 28px;

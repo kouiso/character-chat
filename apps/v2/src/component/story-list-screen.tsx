@@ -71,7 +71,7 @@ const NewStorySheet = ({
   return (
     <Sheet title="新しいストーリー" closeLabel="新しいストーリーを閉じる" onClose={onClose}>
       <form
-        className="v2-make-field"
+        className="v2-make-field v2-story-new"
         onSubmit={(event) => {
           event.preventDefault();
           void create();
@@ -105,7 +105,6 @@ const NewStorySheet = ({
             );
           })}
         </div>
-        <div className="v2-make-gap-8" aria-hidden="true" />
         <label htmlFor="story-title" className="v2-make-label">
           タイトル
         </label>
@@ -120,7 +119,6 @@ const NewStorySheet = ({
         {failed && (
           <ErrorCard message="ストーリーをつくれませんでした。" note="入れた内容は残っています。" />
         )}
-        <div className="v2-make-gap-16" aria-hidden="true" />
         {!ready && <p className="v2-make-note">タイトルを入れると、つくれます。</p>}
         <button
           type="submit"

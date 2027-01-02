@@ -147,9 +147,6 @@ const detail = (patch: Partial<StoryDetailRow> = {}): StoryDetailRow => ({
   ...patch,
 });
 
-// 板の見本は下の名前だけで呼ぶ。画面はキャラの名前をそのまま入れるので、違うのは人名だけ
-const PLACEHOLDER = "例: 日曜の夜だけ、鈴の部屋で古い映画を観る。";
-const sample = [PLACEHOLDER];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
@@ -371,13 +368,7 @@ describeBoard("StoryEdit", {
   ストーリーの編集: {
     show: async () => {
       await edit();
-      // 板の見本は下の名前で呼ぶ。sample で外した分をここで確かめる
-      expect(screen.getByLabelText("あらすじ")).toHaveAttribute(
-        "placeholder",
-        "例: 日曜の夜だけ、霜月 鈴の部屋で古い映画を観る。",
-      );
     },
-    sample,
   },
   "右上の「…」を開いた時": {
     show: async () => {
@@ -386,13 +377,11 @@ describeBoard("StoryEdit", {
       await screen.findByRole("dialog", { name: "締め切り明けの路地裏" });
       await button("ストーリーを削除");
     },
-    sample,
   },
   "つくったばかりの時（章もあらすじもまだ無い）": {
     show: async () => {
       await edit({ title: "日曜の夜の再放送", worldview: "", chapters: [] });
     },
-    sample,
   },
   "章が多い時・長い題": {
     show: async () => {
@@ -405,7 +394,6 @@ describeBoard("StoryEdit", {
       type("あらすじ", "あ".repeat(2035));
       await text("2,035 / 2,000");
     },
-    sample,
   },
   "保存している間（章を足す・並べ替えは止まる）": {
     show: async () => {
@@ -443,7 +431,6 @@ describeBoard("StoryEdit", {
       expect(getComputedStyle(add).color).toBe("var(--color-text-sub)");
       expect(getComputedStyle(add).background).toBe("var(--gradient-press)");
     },
-    sample,
   },
   保存できた時: {
     show: async () => {
@@ -488,7 +475,6 @@ describeBoard("StoryEdit", {
   },
   ストーリーを削除する前の確かめ: {
     show: () => openDelete(),
-    sample,
   },
   ストーリーを削除している間: {
     show: async () => {
@@ -513,7 +499,6 @@ describeBoard("StoryEdit", {
       // 板の背景は直す前の画面なので、題を見本の値へ戻してから文をそろえる
       type("タイトル", "締め切り明けの路地裏");
     },
-    sample,
   },
   登場する子が削除された時: {
     show: async () => {

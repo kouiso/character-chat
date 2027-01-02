@@ -6,6 +6,83 @@
   box-shadow: none;
 }
 
+/* 行の本体と「…」の間は空けない。空けると長い題が板より早く切れる */
+.v2-story-rows .v2-make-row {
+  gap: 0;
+}
+
+.v2-story-rows .v2-make-skeleton-row:nth-child(1) .hi {
+  width: var(--width-story-list-skel-name-1);
+}
+
+.v2-story-rows .v2-make-skeleton-row:nth-child(1) .lo {
+  width: var(--width-story-list-skel-note-1);
+}
+
+.v2-story-rows .v2-make-skeleton-row:nth-child(2) .hi {
+  width: var(--width-story-list-skel-name-2);
+}
+
+.v2-story-rows .v2-make-skeleton-row:nth-child(2) .lo {
+  width: var(--width-story-list-skel-note-2);
+}
+
+.v2-story-rows .v2-make-skeleton-row:nth-child(3) .hi {
+  width: var(--width-story-list-skel-name-3);
+}
+
+.v2-story-rows .v2-make-skeleton-row:nth-child(3) .lo {
+  width: var(--width-story-list-skel-note-3);
+}
+
+.v2-story-rows .v2-make-skeleton-row:nth-child(4) .hi {
+  width: var(--width-story-list-skel-name-4);
+}
+
+.v2-story-rows .v2-make-skeleton-row:nth-child(4) .lo {
+  width: var(--width-story-list-skel-note-4);
+}
+
+/* 下からのシートは、区切りごとの余白を中で持つ（板 Stories・StoryEdit） */
+.v2-story-sheet,
+.v2-make-sheet:has(> .v2-story-new) {
+  gap: 0;
+}
+
+.v2-story-sheet svg {
+  width: var(--space-5);
+  height: var(--space-5);
+}
+
+.v2-story-sheet-head svg {
+  stroke-width: 2;
+}
+
+.v2-story-new > .v2-make-choices-scroll {
+  flex: none;
+  max-height: var(--height-story-choices);
+}
+
+.v2-story-new > .v2-make-label:first-child {
+  padding-top: var(--space-1);
+}
+
+.v2-story-new > label.v2-make-label,
+.v2-story-new > .v2-make-error {
+  margin-top: var(--space-2);
+}
+
+.v2-story-new > .v2-make-primary {
+  margin-top: var(--space-4);
+}
+
+/* 入力欄は親の字間を受け継がないので、板の字間を足す */
+.v2-story-new .v2-make-input,
+.v2-story-fields .v2-make-input,
+.v2-story-fields .v2-story-textarea {
+  letter-spacing: var(--text-tracking);
+}
+
 .v2-story-none {
   padding: var(--space-story-center) 0 0;
 }

@@ -35,7 +35,7 @@ export const StoryActionSheet = ({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="v2-make-sheet"
+        className="v2-make-sheet v2-story-sheet"
         ref={ref}
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}

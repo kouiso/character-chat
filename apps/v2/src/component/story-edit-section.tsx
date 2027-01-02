@@ -1,6 +1,7 @@
 // 編集画面の区画（板 StoryEdit の「章」「ストーリーのこと」「登場する子」と下の帯）。
 import { Link, useNavigate } from "@tanstack/react-router";
 
+import { shortCharacterName } from "../lib/character-name";
 import { STORY_TITLE_MAX, STORY_WORLDVIEW_MAX } from "../lib/story-limits";
 
 import { CharCount } from "./char-count";
@@ -133,7 +134,7 @@ export const StoryFields = ({
         placeholder={
           characterName === null
             ? undefined
-            : `例: 日曜の夜だけ、${characterName}の部屋で古い映画を観る。`
+            : `例: 日曜の夜だけ、${shortCharacterName(characterName)}の部屋で古い映画を観る。`
         }
         aria-invalid={form.synopsis.length > STORY_WORLDVIEW_MAX}
         onChange={(event) => form.setSynopsis(event.target.value)}
