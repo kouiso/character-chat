@@ -24,6 +24,7 @@ import {
   useSlowFlag,
 } from "./screen-state";
 import { peekOpenings } from "./start-sheet";
+import { READY_LIFE_PATHS } from "./unfinished-features";
 
 import type { ProfileCharacter } from "../server/characters";
 import type { ConversationListItem } from "../server/conversation-list";
@@ -204,19 +205,25 @@ const LIFE_ROWS = [
   { path: "anniversary", label: "おぼえている日", beforeTalk: false },
 ] as const;
 
-const Life = ({ character, talked }: { character: ProfileCharacter; talked: boolean }) => (
-  <>
-    <h2 className="v2-profile-section">この子の暮らし</h2>
-    <nav className="v2-profile-life" aria-label={`${character.name}の暮らし`}>
-      {LIFE_ROWS.filter((row) => talked || row.beforeTalk).map((row) => (
-        <a key={row.path} href={`/characters/${encodeURIComponent(character.id)}/${row.path}`}>
-          <span>{row.label}</span>
-          <ChevronIcon />
-        </a>
-      ))}
-    </nav>
-  </>
-);
+const Life = ({ character, talked }: { character: ProfileCharacter; talked: boolean }) => {
+  const rows = LIFE_ROWS.filter(
+    (row) => READY_LIFE_PATHS.has(row.path) && (talked || row.beforeTalk),
+  );
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <h2 className="v2-profile-section">この子の暮らし</h2>
+      <nav className="v2-profile-life" aria-label={`${character.name}の暮らし`}>
+        {rows.map((row) => (
+          <a key={row.path} href={`/characters/${encodeURIComponent(character.id)}/${row.path}`}>
+            <span>{row.label}</span>
+            <ChevronIcon />
+          </a>
+        ))}
+      </nav>
+    </>
+  );
+};
 
 // 板は肩書きの最後の語と「公式」などを行で割らない
 const ProfileMeta = ({ headline, official }: { headline: string; official: boolean }) => {
