@@ -127,6 +127,32 @@ describe("/api/preferences", () => {
     }
   });
 
+  // 保存の応答が届かず「もう一度」を押すと、同じ番号で送り直す
+  it.each([
+    { to: "", purged: false, status: 200, shown: { value: "大事な文" } },
+    { to: "手書き", purged: false, status: 200, shown: { value: "大事な文" } },
+    { to: "", purged: true, status: 409, shown: null },
+    { to: "手書き", purged: true, status: 409, shown: { value: "手書き" } },
+  ])(
+    "30秒を過ぎて「$to」を送り直した後の「元に戻す」は、間に掃除が入ったか($purged)で $status",
+    async ({ to, purged, status, shown }) => {
+      const clock = vi.spyOn(Date, "now");
+      try {
+        const start = Date.now();
+        clock.mockReturnValue(start);
+        await patch({ key: "persona", value: "大事な文", editId: crypto.randomUUID() });
+        await patch({ key: "persona", value: to });
+        clock.mockReturnValue(start + 40_000);
+        if (purged) await read();
+        await patch({ key: "persona", value: to });
+        expect((await undo({ key: "persona" })).status).toBe(status);
+        await expect(read()).resolves.toMatchObject({ persona: shown });
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
+
   it.each([
     { key: "unknown" },
     { key: "callName", editId: "1" },

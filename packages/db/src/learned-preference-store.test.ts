@@ -765,6 +765,33 @@ describe("おぼえた好みの読み書き", () => {
     );
   });
 
+  it.each([
+    { key: "callName", to: "" },
+    { key: "callName", to: "ハル" },
+    { key: "likedTags", to: "" },
+    { key: "persona", to: "" },
+    { key: "persona", to: "手書き" },
+  ] as const)(
+    "控えの掃除の後に $key の「$to」を送り直しても、書き換えた後の値を前の値にしない",
+    async ({ key, to }) => {
+      await saveLearnedPreference(local.d1, "u1", key, "前", 50, "first");
+      await saveLearnedPreference(local.d1, "u1", key, to, 100, "edit");
+      await purgeExpiredPreferenceUndo(local.d1, "u1", 40_000);
+      await saveLearnedPreference(local.d1, "u1", key, to, 40_000, "edit");
+      await expect(undoRows("u1")).resolves.toEqual([]);
+      const before = await storedRows();
+      await expect(undo(key, "edit", 40_001)).resolves.toBe(false);
+      await expect(storedRows()).resolves.toEqual(before);
+    },
+  );
+
+  it("自動の札を同じ文のまま手書きにした時も、「元に戻す」で自動の札へ戻る", async () => {
+    await upsertLearnedPreference(local.d1, "u1", "likedTags", "再会", "meet", 50);
+    await saveLearnedPreference(local.d1, "u1", "likedTags", "再会", 100, "edit");
+    await expect(undo("likedTags")).resolves.toBe(true);
+    expect((await readLearnedPreference(local.d1, "u1")).likedTags?.source).toBe("meet");
+  });
+
   it("別の利用者の番号では戻らない", async () => {
     await saveLearnedPreference(local.d1, "u1", "persona", "前。", 50, "first");
     await saveLearnedPreference(local.d1, "u1", "persona", "後。", 100, "edit");

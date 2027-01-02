@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { saveLearnedPreference, undoLearnedPreference } from "@v2/db";
+
 import {
   FRESH_LOCAL_D1_TIMEOUT_MS,
   openLocalD1,
@@ -325,6 +327,40 @@ describe("readUserPersona / setUserPersona", () => {
     await setUserPersona(local.d1, userId, "あ".repeat(2500), T0);
     const value = await readUserPersona(local.d1, userId);
     expect(value.length).toBe(2000);
+  });
+
+  it("好みの画面で書き換えた後に保存すると、前の「元に戻す」で上書きされない", async () => {
+    const userId = `u-${crypto.randomUUID()}`;
+    const other = `u-${crypto.randomUUID()}`;
+    const undoKeys = async (id: string) =>
+      (
+        await local.d1
+          .prepare(
+            'SELECT "key" FROM v2_learned_preference ' +
+              'WHERE user_id = ? AND "key" LIKE \'undo%\' ORDER BY "key"',
+          )
+          .bind(id)
+          .all<{ key: string }>()
+      ).results.map((row) => row.key);
+    for (const id of [userId, other]) {
+      await setUserPersona(local.d1, id, "前の文", T0);
+      for (const key of ["persona", "reset:persona"]) {
+        await local.d1
+          .prepare("INSERT INTO v2_learned_preference VALUES (?, ?, 'x', 'talk', ?)")
+          .bind(id, key, T0)
+          .run();
+      }
+      await saveLearnedPreference(local.d1, id, "persona", "好みの画面の文", T0 + 1, "edit");
+      await saveLearnedPreference(local.d1, id, "callName", "ハル", T0 + 1, "edit");
+    }
+    const all = ["undo-edit:callName", "undo-edit:persona", "undo-text:persona"];
+    expect(await undoKeys(userId)).toEqual([...all, "undo:persona", "undo:reset:persona"]);
+
+    await setUserPersona(local.d1, userId, "設定で保存した文", T0 + 2);
+    expect(await undoKeys(userId)).toEqual(["undo-edit:callName"]);
+    expect(await undoKeys(other)).toHaveLength(5);
+    expect(await undoLearnedPreference(local.d1, userId, "persona", "edit", T0 + 3)).toBe(false);
+    expect(await readUserPersona(local.d1, userId)).toBe("設定で保存した文");
   });
 });
 

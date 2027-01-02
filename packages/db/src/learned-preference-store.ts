@@ -395,6 +395,28 @@ const undoStatement =
   (sql: string, ...rest: number[]) =>
     d1.prepare(sql).bind(userId, key, clearKey(key), undoEditKey(key), editId, ...rest);
 
+const deleteUndoRows = (d1: D1Database, userId: string, key: LearnedKey, condition: string) =>
+  d1
+    .prepare(
+      `DELETE FROM v2_learned_preference WHERE user_id = ?1 AND ${ITEM_UNDO_KEYS_SQL} AND ${condition}`,
+    )
+    .bind(userId, key, clearKey(key), undoEditKey(key));
+
+// 別の画面が人物像を書き換える時に、同じ batch で控えを消す。残すと前の「元に戻す」で上書きされる
+export const forgetPreferenceUndo = (d1: D1Database, userId: string, key: LearnedKey) =>
+  deleteUndoRows(d1, userId, key, "TRUE");
+
+const rowSql = (keySql: string) =>
+  "(SELECT json_array(value, source) FROM v2_learned_preference " +
+  `WHERE user_id = ?1 AND "key" = ${keySql})`;
+// 控えが書き換えた後と同じ。初めて空にした時は、空にした時刻の行が増えるので戻す物がある
+const NOTHING_TO_UNDO_SQL =
+  `${rowSql(`'${UNDO_PREFIX}' || ?2`)} IS ${rowSql("?2")} AND ` +
+  `${rowSql(`'${UNDO_PREFIX}' || ?3`)} IS ${rowSql("?3")} AND ` +
+  "(SELECT value FROM v2_learned_preference " +
+  `WHERE user_id = ?1 AND "key" = '${UNDO_TEXT_PREFIX}' || ?2) IS ` +
+  "(SELECT NULLIF(user_persona, '') FROM v2_user_settings WHERE user_id = ?1 AND ?2 = 'persona')";
+
 // 保存の応答が届かず同じ書き換えを送り直した時は、最初の控えを残す
 const keepForUndo = (
   d1: D1Database,
@@ -527,6 +549,9 @@ export const saveLearnedPreference = async (
       setUserPersonaText(d1, userId, value || null, now),
     );
   }
+  // 控えを掃除した後に同じ書き換えが届くと、書き換えた後の値を控えてしまう。残すと「元に戻す」が
+  // 何も戻さずに成功と出る。後から覚えた分と混ざらんよう、戻す時でなく保存の中で見る
+  statements.push(deleteUndoRows(d1, userId, key, NOTHING_TO_UNDO_SQL));
   await d1.batch(statements);
 };
 
