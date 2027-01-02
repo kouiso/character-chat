@@ -3,7 +3,7 @@
 - 対象: `claude/311-t19` の `0b13e83`（直す前は `eeb7474`。直す前の画面は一つ上の `311/`）
 - 画面: 390x844（静止画は 2 倍の解像度）。vite dev の実サーバ、`V2_FAKE_MODEL=1`、手元の D1
 - 画像・動画の生成は実行していない。行は手元の D1 に直接入れた
-- 動画の行の実体は、顔の絵から作った無音の **WebM** を `videos/dec0de00-0001.mp4` の鍵・`video/mp4` の型で手元の R2 に置いた（撮影用の Chromium は H.264 を再生できないため）
+- 動画の行の実体は、顔の絵から作った無音の **WebM** を `videos/dec0de00-0001.mp4` の鍵・`video/mp4` の型で手元の R2 に置いた（mp4 の実体での再生は確かめていない）
 - 撮ったのは変わった画面だけ
 
 | ファイル | 状態 | 差し替え |
@@ -16,6 +16,7 @@
 | video-after-reply-menu.jpg / -regenerate.jpg | 動画の行がある会話のメニューと再生成（4/4 まで成功） | なし |
 | inner-collapsed.jpg | 心の声をたたんだ時（右向きの三角は残した） | なし |
 | video-rewrite / video-flow の .webm・.gif・-frames.jpg | 書き直し、流れの行き来 | なし |
+| video-rewind / video-continue の .webm・.gif・-frames.jpg | ここから戻る、開き直して「ここから続ける」（心の声の札に「▾」が無い） | なし |
 
 ## 画面で確かめた事
 

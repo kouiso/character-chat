@@ -25,7 +25,6 @@ const showMarker = async (p, text) => {
   await p.waitForTimeout(1800);
 };
 const record = async (name, flags, steps, prepare) => {
-  if (!["rewrite", "flow"].includes(name)) return;
   const cid = seed(`v-${name}`, ...flags);
   { const { ctx, page } = await openChat(browser, cid); await prepare?.(page); await ctx.close(); }  // 録画の前に 1 回開いて温める。
   const started = Date.now();
