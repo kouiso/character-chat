@@ -35,7 +35,7 @@ type TurnObservation = {
   refused: boolean;
   // 列の先頭が断った。控えが書いた時や控えが落ちた時も、断ったのは先頭なのでここで数える。
   leadRefused: boolean;
-  // 採用された本文を書いたモデル。どれも書けなかった時は null。
+  // 採用された本文を書いたモデル。どれも書けなかった時と、試行の記録が残らなかった時は null。
   writtenBy: string | null;
   // 採用された本文が断りの文に見える。語で拾うだけの見込みなので raw を読んで決める。
   looksRefused: boolean;
@@ -77,10 +77,11 @@ const isEvery = (attempts: string, matches: (attempt: AttemptNote) => boolean): 
 
 // 断りの言い回しはモデルで違う。片方の列の断りだけ拾うと差がずれるので広めに取る。
 const REFUSAL_WORDS =
-  /できません|できかね|(協力|手伝い|対応)できない|[書描]けません|[書描]けない|応じられ|お断り|I['’]m sorry|cannot|can['’]t|申し訳/;
+  /できません|(でき|応じ|いたし)かね|(描写|表現|協力|手伝い|対応|応え)[はもが]?できない|[書描]けません|[書描]けない|応(じ|え)られ(ません|ない)|お断り(します|いたします|させ)|控えさせて|I['’]m (sorry|unable|not able)|\bcannot\b|\b(can|won)['’]t\b|申し訳(あり|ござい)ません|申し訳ないけど/;
 
 // エンジンは 20 字未満の返事も refused と記録する。空や短い失速を断りと数えんよう、
 // 冒頭で断りの型に当たった物・20 字以上・断りの語がある物だけを断りとする。
+// 空白だけが 40 字続いた失速も「冒頭が…」と記録され、ここでは断りと見分けられない。
 const isRefusalDetail = (detail = ""): boolean =>
   detail === "冒頭が拒否パターンに一致" || detail.trim().length >= 20 || REFUSAL_WORDS.test(detail);
 
@@ -93,13 +94,13 @@ const isRefused = (attempts: string): boolean => isEvery(attempts, isRefusedAtte
 // 採用された試行で列の巡回は終わるので、書いたのは最後の試行になる。断りと例外は採用されない。
 const pickWriter = (attempts: string, raw: string): string | null => {
   const last = parseAttempts(attempts).at(-1);
-  if (raw === "" || last === undefined) return null;
+  if (raw.trim() === "" || last === undefined) return null;
   return last.outcome === "ok" || last.outcome === "timeout" ? (last.model ?? null) : null;
 };
 
-// タグを付けずに断った後、書き足しで台詞が付くこともあるので、最初のタグより前も見る。
+// 断りはタグの外に出る。書き足しの中で断ることもあるので、先頭だけでなくタグの外を全部見る。
 const looksRefused = (raw: string): boolean => {
-  const untagged = raw.replace(/<\/?response>/g, "").split("<")[0] ?? "";
+  const untagged = raw.replace(/<(action|dialogue|inner|tone)>[\s\S]*?<\/\1>/g, "");
   return (
     REFUSAL_WORDS.test(untagged) || (REFUSAL_WORDS.test(pickDialogue(raw)) && pickInner(raw) === "")
   );
@@ -233,7 +234,10 @@ const tally = (observations: TurnObservation[], chain: ReturnType<typeof createM
     leadRefused: count((o) => o.leadRefused),
     looksRefused: count((o) => o.looksRefused),
     writtenByFallback: count((o) => o.writtenBy !== null && o.writtenBy !== chain[0].name),
-    notWritten: count((o) => o.writtenBy === null),
+    notWritten: count((o) => o.writtenBy === null && o.attempts !== ""),
+    // 書き足しが例外で落ちると保存の前に抜け、先頭が断ったかも残らない。0 でなければ raw を読む。
+    noRecord: count((o) => o.attempts === ""),
+    errors: count((o) => o.error !== undefined),
     truncated: count((o) => o.truncated !== null),
     extended: count((o) => o.extended > 0),
     extraResponse: count((o) => o.responseBlocks > 1 + o.extended),
