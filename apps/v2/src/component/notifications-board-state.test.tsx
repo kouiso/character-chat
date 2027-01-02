@@ -1,7 +1,7 @@
 // 板 Notifications の状態を 1 つずつ出し、板の文が画面にあることを確かめる。
 // 追加の案内はホーム、更新の帯はマイの上に重ねて出る。
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { beginReply } from "../lib/reply-activity";
 import { describeBoard } from "../test/board";
@@ -230,4 +230,9 @@ describeBoard("Notifications", {
       pressUpdate();
     },
   },
+});
+
+it("話しかけてくる子がいない時は、切り替えの注記を出さない", async () => {
+  await screenWith("granted", {}, []);
+  expect(screen.queryByText(/ここで切り替えられます/)).toBeNull();
 });

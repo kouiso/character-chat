@@ -518,11 +518,13 @@ export const NotificationsScreen = ({
                   ))}
                 </div>
               )}
-              <p className="v2-notify-note">
-                ここで切り替えられます。
-                <br />
-                回数や時刻は、その子との設定で変えます。
-              </p>
+              {characters.length > 0 && (
+                <p className="v2-notify-note">
+                  ここで切り替えられます。
+                  <br />
+                  回数や時刻は、その子との設定で変えます。
+                </p>
+              )}
             </section>
           </>
         )}

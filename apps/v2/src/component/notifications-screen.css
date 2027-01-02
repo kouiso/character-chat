@@ -524,6 +524,12 @@
   align-items: center;
 }
 
+/* 失敗の札の印は 20px（切り替えの下の 1 行は 16px のまま） */
+.v2-notify-error-line .v2-notify-error-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
 .v2-notify-error-text {
   margin: 0;
   flex: 1;
