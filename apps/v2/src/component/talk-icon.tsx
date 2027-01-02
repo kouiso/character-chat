@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 const paths = {
   back: <path d="M15 5l-7 7 7 7" />,
   next: <path d="m9 5 7 7-7 7" />,
+  arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   plus: <path d="M12 5v14M5 12h14" />,
   close: <path d="m6 6 12 12M6 18 18 6" />,
@@ -49,6 +50,7 @@ const paths = {
       <path d="M20 5v6h-6" />
     </>
   ),
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />,
   // 失敗の「!」の印（KIT の字数の超過・板 TalkError）。
   alert: (
     <>

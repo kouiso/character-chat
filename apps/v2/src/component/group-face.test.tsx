@@ -17,6 +17,7 @@ import { Route as CreateRoute } from "../routes/create";
 import { Route as GroupChatRoute } from "../routes/groups/$id";
 import { Route as GroupsRoute } from "../routes/groups/index";
 import { Route as HomeRoute } from "../routes/index";
+import { encodeGroupEvent, type GroupEvent } from "../lib/group-event";
 import { getGroupView } from "../server/groups";
 import { HistoryRow } from "./history-row";
 
@@ -26,6 +27,7 @@ vi.mock("../server/characters", () => ({
   listCharacters: vi.fn(),
   listSavedConversations: vi.fn(),
 }));
+vi.mock("../server/settings", () => ({ getUserSettings: vi.fn(async () => null) }));
 vi.mock("../server/groups", () => ({
   getGroupView: vi.fn(),
   listUserGroups: vi.fn(),
@@ -211,37 +213,69 @@ describe("削除した子がいる会話の画面", () => {
   });
 
   const open = (members: { characterId: string; name: string }[]) => {
-    vi.mocked(getGroupView).mockResolvedValue({ members, messages: [] });
+    vi.mocked(getGroupView).mockResolvedValue({
+      group: {
+        id: "g1",
+        title: "放課後の 作戦会議",
+        scene: "",
+        userRole: "",
+        lead: "auto",
+        replyCount: 1,
+        showInner: false,
+      },
+      members: members.map((member) => ({ ...member, avatar: null })),
+      messages: [],
+    });
     const root = createRootRoute();
     const route = createRoute({
       getParentRoute: (): AnyRootRoute => root,
       path: "/groups/$id",
-      loader: () => getGroupView({ data: "g1" }),
+      loader: async () => ({ view: await getGroupView({ data: "g1" }), handedness: "right" }),
       component: GroupChatRoute.options.component as RouteComponent,
     });
+    // 会話の画面は戻り先とルートの引数を読むので、一覧も並べる
+    const list = createRoute({
+      getParentRoute: (): AnyRootRoute => root,
+      path: "/groups",
+      component: () => null,
+    });
     const router = createRouter({
-      routeTree: root.addChildren([route]),
+      routeTree: root.addChildren([route, list]),
       history: createMemoryHistory({ initialEntries: ["/groups/g1"] }),
     });
     render(<RouterProvider router={router} />);
   };
 
-  it("全員削除の場は、見出しで伝えて入力欄を出さない", async () => {
+  it("全員削除の場は、顔ぶれと案内で伝えて入力欄を出さない", async () => {
     open([]);
-    expect(await screen.findByRole("heading")).toHaveTextContent(/^みんな削除されました$/);
-    expect(screen.queryByPlaceholderText("場への発言")).toBeNull();
+    expect(await screen.findByText("みんな削除されたグループです。")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
+    expect(screen.getByText("みんな削除されました")).toBeInTheDocument();
   });
 
-  it("顔ぶれに無い子の返事は「削除された子」で出す", async () => {
-    vi.stubGlobal("fetch", async () =>
-      Response.json({ replies: [{ speakerCharacterId: "internal-id", text: "ただいま" }] }),
+  it("顔ぶれに無い子の返事は「削除された子」と人の図像で出す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(
+          [
+            { type: "user", turn: 1 },
+            { type: "reply", characterId: "internal-id", turn: 2, text: "ただいま" },
+            { type: "done" },
+          ]
+            .map((event) => encodeGroupEvent(event as GroupEvent))
+            .join(""),
+        ),
     );
     open([{ characterId: "rei", name: "氷室 玲" }]);
-    fireEvent.change(await screen.findByPlaceholderText("場への発言"), {
+    fireEvent.change(await screen.findByRole("textbox", { name: "メッセージ" }), {
       target: { value: "また来たよ" },
     });
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
-    const reply = await screen.findByText("ただいま");
-    expect(reply.closest(".v2-bubble")).toHaveTextContent(/^削除された子ただいま$/);
+    const reply = (await screen.findByText("ただいま")).closest(".v2-group-talk-reply");
+    expect(reply).toHaveTextContent(/^削除された子ただいま$/);
+    expect(reply?.querySelector(".v2-gone-face svg")).not.toBeNull();
+    expect(screen.queryByText("internal-id")).toBeNull();
   });
 });

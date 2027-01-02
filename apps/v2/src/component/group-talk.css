@@ -1,0 +1,1046 @@
+/* グループの会話（板 GroupTalk）。値は design-token.css の変数だけ。 */
+.v2-group-talk {
+  height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--gradient-sheet);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+}
+
+/* 板 GroupTalk の上の段。頭は札にして、2 人の絵の帯や顔ぶれの上に載せる */
+.v2-group-talk-top {
+  position: relative;
+  flex: none;
+}
+
+.v2-group-talk-top.band,
+.v2-group-talk-top.crowd {
+  height: var(--height-group-top);
+  overflow: hidden;
+  background: var(--color-ground-mid);
+}
+
+.v2-group-talk-top .v2-make-head {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+  height: auto;
+  padding: var(--space-3);
+}
+
+.v2-group-talk-top.band .v2-make-head,
+.v2-group-talk-top.crowd .v2-make-head {
+  position: absolute;
+  inset: 0 0 auto;
+}
+
+.v2-group-talk-nameplate,
+.v2-group-talk-top .v2-make-head > button {
+  height: var(--height-touch);
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  box-shadow: var(--shadow-plate);
+}
+
+.v2-group-talk-nameplate {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: var(--space-4);
+}
+
+.v2-group-talk-nameplate h1 {
+  margin: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+
+.v2-group-talk-title {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: var(--space-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-peach);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-group-talk-band-pictures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-versions-tight);
+  height: 100%;
+}
+
+.v2-group-talk-band-pictures > div {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-ground-low);
+}
+
+/* 板は顔の大写し。顔の絵は顔が横の中央・上から 4 割に在るので、広げて顔へ寄せる */
+.v2-group-talk-band-pictures img {
+  position: absolute;
+  top: -17%;
+  left: -40%;
+  display: block;
+  width: 180%;
+  max-width: none;
+  height: auto;
+  min-height: 117%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.v2-group-talk-top.band::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--image-edge-height);
+  background: var(--gradient-image-edge);
+  pointer-events: none;
+}
+
+.v2-group-talk-lineup {
+  position: absolute;
+  top: var(--space-group-lineup-top);
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  height: var(--height-icon-button);
+}
+
+.v2-group-talk-lineup .v2-make-face,
+.v2-group-talk-you {
+  flex: none;
+  box-shadow:
+    var(--edge-top-press),
+    0 0 0 2px var(--color-ground-mid);
+}
+
+.v2-group-talk-lineup .v2-make-face {
+  width: var(--size-group-face);
+  height: var(--size-group-face);
+  font-size: var(--text-body-size);
+}
+
+.v2-group-talk-you {
+  display: grid;
+  place-items: center;
+  width: var(--height-icon-button);
+  height: var(--height-icon-button);
+  border-radius: var(--radius-pill);
+  background: var(--gradient-own);
+  box-shadow:
+    var(--edge-top-own),
+    0 0 0 2px var(--color-ground-mid);
+  font-size: var(--text-note-size);
+  font-weight: 700;
+}
+
+.v2-group-talk-stage {
+  flex: none;
+}
+
+.v2-group-talk-speakers {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding: 0 var(--space-gutter);
+}
+
+.v2-group-talk-speakers.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.v2-group-talk-speaker {
+  flex: none;
+  min-width: 0;
+  height: var(--height-touch);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v2-group-talk-scene {
+  display: flex;
+  align-items: center;
+  height: var(--height-touch);
+  margin: var(--space-2) var(--space-gutter) 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+}
+
+.v2-group-talk-place,
+.v2-group-talk-mood {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 100%;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-group-talk-place {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+  text-align: left;
+}
+
+.v2-group-talk-place > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.v2-group-talk-place svg,
+.v2-group-talk-mood svg {
+  flex: none;
+  color: var(--color-text-sub);
+}
+
+.v2-group-talk-divider {
+  flex: none;
+  width: 1px;
+  height: var(--space-5);
+  background: var(--color-divider);
+}
+
+.v2-group-talk-mood {
+  flex: none;
+  padding: 0 var(--space-3) 0 14px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-group-talk-mood-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-peach);
+  box-shadow: var(--shadow-live-dot);
+}
+
+.v2-group-talk-chips {
+  flex: none;
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding: 0 0 var(--space-3) var(--space-4);
+}
+
+.v2-group-talk-chip,
+.v2-group-talk-go {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-icon-label);
+  max-width: 100%;
+  min-height: var(--height-touch);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.v2-group-talk-go {
+  align-self: flex-start;
+  padding-right: var(--space-3);
+  font-size: var(--text-row-size);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-group-talk-go svg {
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+}
+
+.v2-group-talk svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+}
+
+.v2-group-talk-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-gutter);
+}
+
+.v2-group-talk-item,
+.v2-group-talk-reply {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+
+.v2-group-talk-item {
+  gap: var(--space-4);
+}
+
+.v2-group-talk-reply {
+  align-self: stretch;
+  gap: var(--space-1);
+}
+
+.v2-group-talk-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-group-talk-name.gone {
+  color: var(--color-text-sub);
+}
+
+.v2-group-talk-caption {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-group-talk-name .v2-make-face,
+.v2-group-talk-face {
+  width: 28px;
+  height: 28px;
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-group-talk-face {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+}
+
+.v2-group-talk-face.v2-gone-face svg {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.v2-group-talk-layer {
+  max-width: 100%;
+  white-space: pre-wrap;
+}
+
+.v2-group-talk-layer.dialogue {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-bubble-other);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-group-talk-layer.inner {
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border: 1px solid var(--color-heart-voice-border);
+  border-radius: var(--radius-card);
+}
+
+.v2-group-talk-inner-caption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-icon-label);
+  color: var(--color-peach);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-group-talk .v2-group-talk-inner-caption svg {
+  width: var(--size-story-error-icon);
+  height: var(--size-story-error-icon);
+}
+
+.v2-group-talk-layer.action,
+.v2-group-talk-layer.narration,
+.v2-group-talk-layer.scene {
+  color: var(--color-text-sub);
+}
+
+/* 板は短い台詞なら横、吹き出しが幅を使い切る時は下の右端に声の口を置く */
+.v2-group-talk-spoken {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: var(--space-1);
+}
+
+.v2-group-talk-spoken-action {
+  flex: 1 0 var(--height-touch);
+}
+
+.v2-group-talk-spoken-action > button {
+  margin-left: clamp(0px, (100% - 300px) * 999, 100% - var(--height-touch));
+}
+
+.v2-group-talk-own {
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  max-width: 100%;
+}
+
+.v2-group-talk-own-bubble {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-bubble-own);
+  background: var(--gradient-own);
+  box-shadow: var(--shadow-own);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.v2-group-talk-icon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--height-touch);
+  height: var(--height-touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-sub);
+}
+
+.v2-group-talk button:not([type="submit"]):disabled,
+.v2-make-sheet button.v2-group-talk-row:disabled {
+  opacity: 0.55;
+}
+
+.v2-group-talk-controls {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.v2-group-talk-variants {
+  display: flex;
+  align-items: center;
+  height: var(--height-touch);
+  margin-right: auto;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+}
+
+.v2-group-talk-variants .v2-group-talk-icon {
+  color: var(--color-text);
+}
+
+.v2-group-talk-variant-label {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  white-space: nowrap;
+}
+
+.v2-group-talk-variant-count {
+  padding-left: var(--space-2);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-group-talk-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-icon-label);
+  height: var(--height-touch);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-group-talk-retry svg {
+  color: var(--color-text-sub);
+}
+
+.v2-group-talk-writing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.v2-group-talk-dots {
+  display: flex;
+  align-items: center;
+  gap: var(--space-icon-label);
+  height: var(--height-setting-row);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-bubble-other);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-group-talk-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text-sub);
+  opacity: 0.9;
+}
+
+.v2-group-talk-dots span:nth-child(2) {
+  opacity: 0.6;
+}
+
+.v2-group-talk-dots span:nth-child(3) {
+  opacity: 0.35;
+}
+
+.v2-group-talk-stopped {
+  margin-top: calc(var(--space-2) - var(--space-4));
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-icon-label);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-group-talk .v2-group-talk-stopped svg {
+  flex: none;
+  width: var(--size-story-error-icon);
+  height: var(--text-note-line);
+}
+
+.v2-group-talk .v2-turn-marker-icon {
+  width: var(--size-story-error-icon);
+  height: var(--size-story-error-icon);
+}
+
+.v2-group-talk .v2-turn-failure-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.v2-group-talk .v2-turn-retry svg {
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
+}
+
+/* 板は線の太さ 1.75/24。1対1の部品は描く枠が違うので、同じ見かけの太さに直す */
+.v2-group-talk .v2-turn-failure-icon :is(circle, line) {
+  stroke-width: 1.46;
+}
+
+.v2-group-talk .v2-turn-retry svg * {
+  stroke-width: 1.31;
+}
+
+/* 点は塗りだけにする。線も乗ると板より太る */
+.v2-group-talk .v2-turn-failure-icon circle:last-child,
+.v2-group-talk .v2-turn-marker-icon circle:last-child {
+  stroke: none;
+}
+
+/* 板は返事を待つ間も、次に話す子と候補を同じ濃さで置く */
+.v2-group-talk .v2-group-talk-speakers .v2-group-talk-speaker:disabled,
+.v2-group-talk .v2-group-talk-chips .v2-group-talk-chip:disabled {
+  opacity: 1;
+}
+
+/* 失敗の枠と印は 1対1の部品。グループの会話の余白と字の太さだけ板に合わせる */
+.v2-group-talk-log .v2-turn-failure {
+  margin: 0;
+}
+
+.v2-group-talk-reply > .v2-turn-failure {
+  align-self: stretch;
+}
+
+.v2-group-talk-log .v2-turn-marker + .v2-turn-failure {
+  margin-top: calc(-1 * var(--space-1));
+}
+
+.v2-group-talk-layer:is(.action, .narration, .scene) + :is(.v2-group-talk-spoken, .dialogue) {
+  margin-top: var(--space-1);
+}
+
+.v2-group-talk-skeleton + .v2-make-error {
+  margin-top: var(--space-2);
+}
+
+/* 板のシートは見出しと札が端から 16px、上下は詰める。他の画面のシートは変えない */
+.v2-group-talk .v2-make-sheet-head {
+  margin-block: calc(-1 * var(--space-2));
+}
+
+.v2-group-talk .v2-make-sheet-head,
+.v2-group-talk .v2-group-talk-card.menu,
+.v2-group-talk .v2-group-talk-delete {
+  margin-inline: calc(-1 * var(--space-1));
+}
+
+.v2-group-talk-log .v2-turn-marker {
+  margin-top: calc(var(--space-1) - var(--space-4));
+}
+
+.v2-group-talk-log .v2-turn-withdraw {
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+}
+
+.v2-group-talk-notice,
+.v2-group-talk-empty {
+  align-self: stretch;
+  text-align: center;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-group-talk-notice {
+  margin-top: calc(-1 * var(--space-1));
+  text-align: left;
+}
+
+.v2-group-talk-empty {
+  padding-top: var(--space-group-empty-top);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+}
+
+.v2-group-talk-empty p {
+  margin: 0;
+}
+
+.v2-group-talk-empty p:first-child {
+  margin-bottom: var(--space-2);
+  color: var(--color-text);
+  line-height: var(--text-title-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+
+/* 板「みんな削除された時」。入力欄の場所に面のカードを置く */
+.v2-group-talk-closed-area {
+  flex: none;
+  padding: var(--space-4) var(--space-gutter) calc(var(--space-4) + var(--safe-bottom));
+}
+
+.v2-group-talk-closed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-group-talk-closed p {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.v2-group-talk-closed-note {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-group-talk-footer {
+  flex: none;
+  padding: var(--space-3) 0 calc(var(--space-4) + var(--safe-bottom));
+  background: var(--color-bar);
+  box-shadow: var(--edge-top);
+}
+
+.v2-group-talk-composer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+}
+
+.v2-group-talk-composer .v2-make-icon-button {
+  width: var(--height-icon-button);
+  height: var(--height-icon-button);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+}
+
+/* 板は入力が空でも送信を桃色のまま置く */
+.v2-group-talk-composer button[type="submit"],
+.v2-group-talk-composer button[type="submit"]:disabled {
+  color: var(--color-peach);
+  opacity: 1;
+}
+
+.v2-group-talk-composer .v2-group-talk-plus[aria-expanded="true"] {
+  background: var(--gradient-peach);
+  color: var(--color-on-peach);
+}
+
+.v2-group-talk-composer input {
+  flex: 1;
+  min-width: 0;
+  height: var(--height-input);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--color-well-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-well);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.v2-group-talk-composer input::placeholder {
+  color: var(--color-text-sub);
+}
+
+/* 持つ手が左の時（板 TalkLeft）: ＋と送信・止めるを左右入れ替える。 */
+.v2-group-talk-composer[data-hand="left"] input {
+  order: 2;
+}
+.v2-group-talk-composer[data-hand="left"] button[type="submit"],
+.v2-group-talk-composer[data-hand="left"] .v2-turn-stop {
+  order: 1;
+}
+.v2-group-talk-composer[data-hand="left"] .v2-group-talk-plus {
+  order: 3;
+}
+
+/* 「＋」を開いた時は、下の帯ごと下から出る面にする（板） */
+.v2-group-talk-footer[data-open="true"] {
+  padding-top: var(--space-2);
+  border-radius: var(--radius-sheet);
+  box-shadow: var(--shadow-sheet);
+}
+
+.v2-group-talk-grabber {
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 0 auto var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-grabber);
+}
+
+.v2-group-talk-tray {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.v2-group-talk-tray .v2-group-talk-caption {
+  padding: 0 var(--space-1);
+}
+
+.v2-group-talk-image {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--height-setting-row);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-group-talk-image svg {
+  color: var(--color-peach);
+}
+
+.v2-group-talk-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+.v2-group-talk-columns > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.v2-group-talk-columns p {
+  margin: 0;
+}
+
+.v2-group-talk-card {
+  margin: 0;
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  overflow: hidden;
+}
+
+.v2-group-talk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--height-setting-row);
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+}
+
+.v2-group-talk-row + .v2-group-talk-row {
+  box-shadow: var(--edge-top);
+}
+
+.v2-group-talk-tray .v2-group-talk-row {
+  min-height: var(--height-tray-row);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  white-space: nowrap;
+}
+
+.v2-group-talk-tray .v2-group-talk-value {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.v2-group-talk-tray .v2-group-talk-row.toggle[aria-pressed="true"] .v2-group-talk-value {
+  color: var(--color-peach);
+}
+
+.v2-make-sheet .v2-group-talk-row[aria-pressed="true"] {
+  box-shadow: var(--edge-selected);
+}
+
+.v2-group-talk-value {
+  min-width: 0;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.v2-group-talk-card.menu .v2-group-talk-value {
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+}
+
+.v2-group-talk-delete {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--height-touch);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--color-danger);
+  font: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-group-talk-delete svg {
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
+}
+
+.v2-group-talk-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1) var(--space-1) 0;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-group-talk-stepper {
+  display: flex;
+  align-items: center;
+  height: var(--height-touch);
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+}
+
+.v2-group-talk-stepper button {
+  width: var(--height-touch);
+  height: var(--height-touch);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.v2-group-talk-stepper output {
+  min-width: var(--space-6);
+  text-align: center;
+}
+
+/* 板「読み込みが長引いた時」の骨組み */
+.v2-group-talk-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.v2-group-talk-skeleton span {
+  display: block;
+  background: var(--color-skeleton-hi);
+}
+
+.v2-group-talk-skeleton-pictures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-versions-tight);
+}
+
+.v2-group-talk-skeleton-pictures span {
+  height: 120px;
+  border-radius: var(--radius-card);
+}
+
+.v2-group-talk-skeleton-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2-group-talk-skeleton-name span:first-child {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+}
+
+.v2-group-talk-skeleton-name span:last-child {
+  width: 64px;
+  height: 12px;
+  border-radius: var(--radius-tail);
+}
+
+.v2-group-talk-skeleton span.v2-group-talk-skeleton-line {
+  width: 220px;
+  height: var(--height-setting-row);
+  border-radius: var(--radius-card);
+  background: var(--color-skeleton-lo);
+}
+
+.v2-group-talk-skeleton span.v2-group-talk-skeleton-line.own {
+  align-self: flex-end;
+  width: 200px;
+}
+
+.v2-group-talk-scene-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.v2-group-talk-rewrite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) 0;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-group-talk-count + .v2-group-talk-caption {
+  margin-top: var(--space-1);
+  padding-inline: var(--space-1);
+}

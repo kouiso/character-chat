@@ -39,7 +39,14 @@ vi.mock("@v2/engine", async (importOriginal) => {
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
 
-import { handleCreateGroup, handleGroupMessages, loadGroupView } from "./api-group";
+import { readGroupEvents } from "../lib/group-event";
+
+import {
+  handleCreateGroup,
+  handleGroupMessages,
+  handleGroupSetting,
+  loadGroupView,
+} from "./api-group";
 
 import type * as OpenRouterLookup from "./openrouter-lookup";
 import type * as Engine from "@v2/engine";
@@ -138,7 +145,7 @@ describe("loadGroupView", () => {
     const some = await loadGroupView(local.db, groupId, userId, async (id) =>
       id === "char-b" ? "小娘" : null,
     );
-    expect(some?.members).toEqual([{ characterId: "char-b", name: "小娘" }]);
+    expect(some?.members).toEqual([{ characterId: "char-b", name: "小娘", avatar: null }]);
     expect(some?.messages.map((m) => m.speakerName)).toEqual(["削除された子"]);
     const none = await loadGroupView(local.db, groupId, userId, async () => null);
     expect(none?.members).toEqual([]);
@@ -207,7 +214,7 @@ describe("子を削除した後の場", () => {
     expect((await deleteCharacterCascade(local.d1, ids[0], "local")).ok).toBe(true);
 
     const view = await loadGroupView(local.db, groupId, "local", loadName);
-    expect(view?.members).toEqual([{ characterId: ids[1], name: ids[1] }]);
+    expect(view?.members).toEqual([{ characterId: ids[1], name: ids[1], avatar: null }]);
     expect(view?.messages.map((m) => m.speakerName)).toEqual(["削除された子"]);
     expect(await memberIdsOf(groupId)).toEqual([[ids[1]], [ids[1]]]);
   });
@@ -248,10 +255,15 @@ describe("子を削除した後の場", () => {
 
     const response = await send(groupId);
     expect(response.status).toBe(status);
-    const body = z
-      .object({ replies: z.array(z.unknown()).optional(), message: z.string().optional() })
-      .parse(await response.json());
-    expect(body.replies?.length ?? 0).toBe(replies);
+    let replied = 0;
+    if (response.ok) {
+      for await (const event of readGroupEvents(response.body!)) {
+        if (event.type === "reply") replied += 1;
+      }
+    } else {
+      expect(await response.json()).toEqual({ message: "みんな削除されたグループです。" });
+    }
+    expect(replied).toBe(replies);
     // 始めの 1 件に、受け付けた時だけ自分の発言と返事が足される
     expect(await countMessages(groupId)).toBe(stored);
   });
@@ -311,5 +323,96 @@ describe("handleCreateGroup", () => {
 
   it.each(["title", "scene", "userRole"])("%s が 18 歳未満を思わせる時は 422", async (field) => {
     expect((await post({ [field]: "17歳" })).status).toBe(422);
+  });
+});
+
+describe("グループの発言と返事", () => {
+  let local: LocalD1;
+  let groupId: string;
+
+  beforeEach(async () => {
+    local = await openLocalD1();
+    mocks.env = { DB: local.d1, APP_ENV: "test", V2_FAKE_MODEL: "1" };
+    ({ groupId } = await setup(local, "local"));
+  });
+
+  afterEach(async () => {
+    await local.dispose();
+  });
+
+  const send = (method: string, body: unknown) =>
+    handleGroupMessages(
+      new Request("https://example.com/api/groups/g/messages", {
+        method,
+        body: JSON.stringify(body),
+      }),
+      groupId,
+    );
+
+  const events = async (response: Response) => {
+    const found = [];
+    for await (const event of readGroupEvents(response.body!)) found.push(event);
+    return found;
+  };
+
+  const rows = async () =>
+    (await loadGroupView(local.db, groupId, "local", async (id) => NAMES[id] ?? null))?.messages ??
+    [];
+
+  it("返事を 1 人分ずつ流し、本文の無い送り直しは利用者の発言を増やさない", async () => {
+    const first = await events(await send("POST", { content: "ただいま" }));
+    expect(first.map((e) => e.type)).toEqual([
+      "user",
+      "speaker",
+      "reply",
+      "speaker",
+      "reply",
+      "done",
+    ]);
+    await events(await send("POST", { speakers: ["char-b"] }));
+    expect((await rows()).filter((m) => m.speakerCharacterId === null)).toHaveLength(1);
+    expect((await rows()).at(-1)?.speakerCharacterId).toBe("char-b");
+  });
+
+  it("書き直しは、その発言から後ろを差し替える", async () => {
+    await events(await send("POST", { content: "一" }));
+    await events(await send("POST", { content: "二", rewindTo: 1 }));
+    const contents = (await rows()).filter((m) => m.speakerCharacterId === null);
+    expect(contents.map((m) => m.content)).toEqual(["二"]);
+  });
+
+  it("18 歳未満を思わせる発言は保存しない", async () => {
+    expect((await send("POST", { content: "17歳" })).status).toBe(422);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("選んだ返事を直前の返事にする。古い返事は差し替えない", async () => {
+    await events(await send("POST", { content: "やあ" }));
+    const last = (await rows()).at(-1)!;
+    expect((await send("PUT", { turn: last.turn - 1, content: "別" })).status).toBe(409);
+    expect((await send("PUT", { turn: last.turn, content: "別" })).status).toBe(200);
+    expect((await rows()).at(-1)?.content).toBe("別");
+  });
+
+  it("参加していた子が全員居なくなっても場は読めて、送れない", async () => {
+    await local.d1.prepare("DELETE FROM v2_group_member WHERE group_id = ?").bind(groupId).run();
+    const read = new Request("https://example.com/api/groups/g/messages");
+    expect((await handleGroupMessages(read, groupId)).status).toBe(200);
+    expect((await send("POST", { content: "やあ" })).status).toBe(409);
+  });
+
+  it("設定を保存し、18 歳未満を思わせる立場は断る", async () => {
+    const patch = (body: unknown) =>
+      handleGroupSetting(
+        new Request("https://example.com/api/groups/g", {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+        groupId,
+      );
+    expect((await patch({ replyCount: 3, showInner: false, userRole: "先輩" })).status).toBe(200);
+    const view = await loadGroupView(local.db, groupId, "local", async () => null);
+    expect(view?.group).toMatchObject({ replyCount: 3, showInner: false, userRole: "先輩" });
+    expect((await patch({ userRole: "17歳" })).status).toBe(422);
   });
 });

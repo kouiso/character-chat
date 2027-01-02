@@ -11,6 +11,10 @@ import "./group-screen.css";
 
 const PRESETS = ["王様", "社長", "先輩", "ご主人さま"];
 
+// 保存してある自作の立場を、下書きの初めの値にするための判定
+export const initialRoleFreeText = (userRole: string) =>
+  PRESETS.includes(userRole) ? "" : userRole;
+
 export const GROUP_LEAD_LABELS: Record<GroupLead, string> = {
   auto: "おまかせ",
   user: "あなたが主導",

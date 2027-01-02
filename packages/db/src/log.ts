@@ -5,6 +5,7 @@ import type { ContextUsage } from "./turn-store";
 export type LogEventName =
   | "worker_request_failed"
   | "chat_turn_failed"
+  | "group_reply_failed"
   | "chat_stop_truncate_failed"
   | "legacy_migration_failed"
   | "context_budget_config_invalid"
