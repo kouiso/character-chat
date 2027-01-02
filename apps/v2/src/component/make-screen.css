@@ -567,12 +567,15 @@ body:has(.v2-tabbar) .v2-make-body {
 }
 
 .v2-make.has-bottom-bar {
-  padding-bottom: calc(84px + var(--safe-bottom));
+  /* 下の帯の上の余白・塗りのボタン・下の余白の和（84px） */
+  padding-bottom: calc(
+    var(--space-3) + var(--height-fill-button) + var(--space-4) + var(--safe-bottom)
+  );
 }
 
 .v2-make-gap-8 {
   flex: none;
-  height: 8px;
+  height: var(--space-2);
 }
 
 .v2-make-gap-12 {
