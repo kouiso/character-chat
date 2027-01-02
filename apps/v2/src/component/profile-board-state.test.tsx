@@ -14,6 +14,11 @@ import { ToastHost } from "./toast";
 
 import type { ProfileCharacter } from "../server/characters";
 
+// 板は画面がそろった姿なので、4 行とも出した形で確かめる (出さない形は unfinished-features の試験)
+vi.mock("./unfinished-features", () => ({
+  READY_LIFE_PATHS: new Set(["feed", "diary", "call-schedule", "anniversary"]),
+}));
+
 afterEach(() => {
   cleanup();
   dismissToast();
