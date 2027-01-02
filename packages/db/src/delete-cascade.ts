@@ -149,8 +149,10 @@ const characterWorkStatements = [
 ];
 
 // おぼえた好みの会話から写した行は、value に記憶の id を改行で並べている。キャラの欄が
-// 無いので、消える記憶の id だけを抜く。手で書いた行は触らない。
-const TALK_PREFERENCE = "source = 'talk' AND \"key\" IN ('persona', 'scenes')";
+// 無いので、消える記憶の id だけを抜く。手で書いた行は触らない。「元に戻す」の控え（undo:）も
+// 同じ形なので、消した物が戻らないよう同じに扱う。
+const TALK_PREFERENCE =
+  "source = 'talk' AND \"key\" IN ('persona', 'scenes', 'undo:persona', 'undo:scenes')";
 const learnedPreferenceStatements = [
   "UPDATE v2_learned_preference SET value = coalesce((" +
     "SELECT group_concat(line.value, char(10)) " +
@@ -163,7 +165,8 @@ const learnedPreferenceStatements = [
 // 発言の行が先に消えると巻き戻したと分からなくなり、隠した呼び名が戻るので、消える発言のうち
 // 巻き戻した物から覚えた行を先に消す。巻き戻していない発言の呼び名は、会話を消しても残す。
 const hiddenCallNameStatement = (messageIds: string) =>
-  "DELETE FROM v2_learned_preference WHERE source = 'talk' AND \"key\" = 'callName' " +
+  "DELETE FROM v2_learned_preference " +
+  "WHERE source = 'talk' AND \"key\" IN ('callName', 'undo:callName') " +
   "AND instr(value, char(10)) > 0 AND substr(value, instr(value, char(10)) + 1) IN " +
   `(SELECT id FROM v2_message WHERE active = 0 AND id IN (${messageIds}))`;
 

@@ -33,7 +33,7 @@ export const EMPTY_PREFERENCE: LearnedPreference = {
   voice: null,
 };
 
-export const parsePreference = async (response: Response): Promise<LearnedPreference> =>
+const parsePreference = async (response: Response): Promise<LearnedPreference> =>
   preferenceSchema.parse(await response.json());
 
 export const fetchPreference = async (): Promise<LearnedPreference> => {
@@ -45,24 +45,35 @@ export const fetchPreference = async (): Promise<LearnedPreference> => {
 // 断られた理由を持つ失敗。やり直しても通らんので、画面はこの文を出す。
 export class PreferenceRejectedError extends Error {}
 
+// editId は書き換え 1 回ごとの番号。「元に戻す」はこの番号だけを送り、前の行はサーバーが戻す
 export const patchPreference = async (
   key: LearnedKey,
   value: string,
-  source: "talk" | "meet" | "manual" = "manual",
-  updatedAt?: number,
-  // 書いた後の好みを読みたい呼び出しは、返した応答を parsePreference に渡す
-): Promise<Response> => {
+  editId: string,
+): Promise<void> => {
   const response = await fetch("/api/preferences", {
     method: "PATCH",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ key, value, source, updatedAt }),
+    body: JSON.stringify({ key, value, editId }),
   });
   if (response.status === 422) {
     const body = z.object({ message: z.string() }).parse(await response.json());
     throw new PreferenceRejectedError(body.message);
   }
   if (!response.ok) throw new Error(`preferences ${response.status}`);
-  return response;
+};
+
+export const undoPreference = async (
+  key: LearnedKey,
+  editId: string,
+): Promise<LearnedPreference> => {
+  const response = await fetch("/api/preferences", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ key, editId }),
+  });
+  if (!response.ok) throw new Error(`preferences ${response.status}`);
+  return parsePreference(response);
 };
 
 export const resetPreference = async (): Promise<void> => {

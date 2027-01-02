@@ -170,7 +170,8 @@ describeBoard("LearnedPrefs", {
 });
 
 describe("書き換えのシート", () => {
-  it("前の値が上限より長い時は「元に戻す」を出さない", async () => {
+  // 前の値はサーバーが持つので、書き換えの上限より長くても戻せる
+  it("前の値が上限より長くても「元に戻す」を出す", async () => {
     await ready([["PATCH /api/preferences", {}]], {
       ...PREFS,
       persona: entry("あ".repeat(501), "manual"),
@@ -179,7 +180,7 @@ describe("書き換えのシート", () => {
     type("あなたの人物像", "会社員");
     click("保存");
     await screen.findByText("あなたの人物像を書き換えました");
-    expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+    expect(screen.getByRole("button", { name: "元に戻す" })).toBeInTheDocument();
   });
 
   it("保存している間にシートが閉じられても開き直す", async () => {
@@ -214,9 +215,10 @@ describe("やり直しと取り消し", () => {
     );
     return fetchMock;
   };
-  const saveAndUndo = async (patch: unknown) => {
+  const saveAndUndo = async (undone: unknown) => {
     const fetchMock = await openWith([
-      ["PATCH /api/preferences", patch],
+      ["PATCH /api/preferences", {}],
+      ["POST /api/preferences", undone],
       ["GET /api/preferences", PREFS],
     ]);
     await screen.findByRole("button", { name: "もっと（最初に戻す）" });
@@ -278,15 +280,13 @@ describe("やり直しと取り消し", () => {
   });
 
   it("「元に戻す」の保存が終わるまで、最初に戻すと書き換えを始められない", async () => {
-    let calls = 0;
     let finish: (response: Response) => void = () => undefined;
-    await saveAndUndo(() => {
-      calls += 1;
-      if (calls === 1) return Response.json({});
-      return new Promise<Response>((resolve) => {
-        finish = resolve;
-      });
-    });
+    await saveAndUndo(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    );
     const more = screen.getByRole("button", { name: "もっと（最初に戻す）" });
     const row = screen.getByRole("button", { name: "呼ばれ方を書き換える" });
     expect(more).toBeDisabled();
@@ -319,35 +319,30 @@ describe("やり直しと取り消し", () => {
     expect(screen.getByRole("button", { name: "保存しています" })).toBeInTheDocument();
   });
 
-  it("「元に戻す」は前の値を送って一覧を戻す", async () => {
+  // 前の値は画面が知らない隠れた行を落とすので送らず、どの書き換えかだけを送る
+  it("「元に戻す」は、保存した時と同じ番号だけを送って一覧を戻す", async () => {
     const fetchMock = await saveAndUndo(PREFS);
     expect(await screen.findByText("あなた")).toBeInTheDocument();
-    expect(JSON.parse(String(sent(fetchMock, "PATCH")[1][1]?.body))).toEqual({
-      key: "callName",
-      value: "あなた",
-      source: "talk",
-      updatedAt: yesterday,
-    });
+    const [saved, undone] = ["PATCH", "POST"].map((method) =>
+      JSON.parse(String(sent(fetchMock, method)[0][1]?.body)),
+    );
+    expect(saved).toEqual({ key: "callName", value: "ユウ", editId: expect.any(String) });
+    expect(undone).toEqual({ key: "callName", editId: saved.editId });
   });
 
-  // 手で空にした時と同じ送り方だと、札の数え始めが今の時刻になる
-  it("札が空の時に書いて「元に戻す」と、出会うの空の札として送る", async () => {
-    const empty = { ...PREFS, likedTags: null };
+  it("保存の「もう一度」は、前と同じ番号で送る", async () => {
     const fetchMock = await openWith([
-      ["PATCH /api/preferences", empty],
-      ["GET /api/preferences", empty],
+      ["PATCH /api/preferences", failOnce({})],
+      ["GET /api/preferences", PREFS],
     ]);
-    await screen.findByRole("button", { name: "もっと（最初に戻す）" });
-    click("よく選ぶ札を書き換える");
-    click("職場");
+    fireEvent.click(await screen.findByRole("button", { name: "呼ばれ方を書き換える" }));
+    type("呼ばれ方", "ユウ");
     click("保存");
-    fireEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
-    await waitFor(() => expect(sent(fetchMock, "PATCH")).toHaveLength(2));
-    expect(JSON.parse(String(sent(fetchMock, "PATCH")[1][1]?.body))).toEqual({
-      key: "likedTags",
-      value: "",
-      source: "meet",
-    });
+    await screen.findByRole("alert");
+    click("もう一度");
+    await screen.findByRole("button", { name: "元に戻す" });
+    const ids = sent(fetchMock, "PATCH").map(([, init]) => JSON.parse(String(init?.body)).editId);
+    expect(ids).toEqual([expect.any(String), ids[0]]);
   });
 
   // 記憶を消した後などは、送った文とサーバーに残る値が食い違う

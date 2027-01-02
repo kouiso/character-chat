@@ -11,8 +11,12 @@ import {
 const platform = vi.hoisted(() => ({ env: {} as Record<string, unknown> }));
 vi.mock("./platform", () => ({ getPlatform: async () => platform }));
 
-const { handlePreferenceReadRequest, handlePreferenceResetRequest, handlePreferenceWriteRequest } =
-  await import("./api-learned-preference");
+const {
+  handlePreferenceReadRequest,
+  handlePreferenceResetRequest,
+  handlePreferenceUndoRequest,
+  handlePreferenceWriteRequest,
+} = await import("./api-learned-preference");
 
 let local: LocalD1;
 
@@ -34,14 +38,21 @@ afterAll(async () => {
   await local?.dispose();
 });
 
-const patch = (body: unknown) =>
-  handlePreferenceWriteRequest(
-    new Request("https://x/api/preferences", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  );
+const EDIT_ID = "00000000-0000-4000-8000-000000000001";
+const request = (method: "PATCH" | "POST", body: object) =>
+  new Request("https://x/api/preferences", {
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ editId: EDIT_ID, ...body }),
+  });
+const patch = (body: object) => handlePreferenceWriteRequest(request("PATCH", body));
+const undo = (body: object) => handlePreferenceUndoRequest(request("POST", body));
+// 会話や出会うから覚えた行は、この API では書けないので直に入れる
+const learned = (key: string, value: string, source: "talk" | "meet") =>
+  local.d1
+    .prepare("INSERT INTO v2_learned_preference VALUES ('local', ?, ?, ?, 5)")
+    .bind(key, value, source)
+    .run();
 const read = async () => (await handlePreferenceReadRequest()).json();
 const EMPTY = {
   callName: null,
@@ -71,19 +82,39 @@ describe("/api/preferences", () => {
     await expect(read()).resolves.toEqual(EMPTY);
   });
 
-  it("「元に戻す」は前の日時のまま戻す", async () => {
-    await patch({ key: "callName", value: "ユウ", source: "talk", updatedAt: 5 });
-    await expect(read()).resolves.toMatchObject({
+  it("「元に戻す」は前の値と日時のまま戻し、戻した後の好みを返す", async () => {
+    await learned("callName", "ユウ", "talk");
+    await patch({ key: "callName", value: "ハル" });
+    const response = await undo({ key: "callName" });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      ...EMPTY,
       callName: { value: "ユウ", source: "talk", updatedAt: 5 },
     });
+  });
+
+  it("「最初に戻す」の後に遅れて届いた「元に戻す」は 409 で、古い好みは戻らない", async () => {
+    await learned("callName", "ユウ", "talk");
+    await patch({ key: "callName", value: "" });
+    expect((await handlePreferenceResetRequest()).status).toBe(200);
+    expect((await undo({ key: "callName" })).status).toBe(409);
+    await expect(read()).resolves.toEqual(EMPTY);
+  });
+
+  it.each([
+    { key: "unknown" },
+    { key: "callName", editId: "1" },
+    { key: "callName", editId: undefined },
+  ])("「元に戻す」の形が違えば 400: %o", async (body) => {
+    expect((await undo(body)).status).toBe(400);
   });
 
   it("DELETE の後の GET は、手で書いた項目だけが残る", async () => {
     await patch({ key: "callName", value: "ユウ" });
     await patch({ key: "persona", value: "会社員" });
-    await patch({ key: "scenes", value: "夜の店", source: "talk" });
+    await learned("scenes", "夜の店", "talk");
     await patch({ key: "voice", value: "低め" });
-    await patch({ key: "likedTags", value: "再会", source: "meet" });
+    await learned("likedTags", "再会", "meet");
     expect((await handlePreferenceResetRequest()).status).toBe(200);
     await expect(read()).resolves.toMatchObject({
       ...EMPTY,

@@ -7,6 +7,7 @@ import {
   ensureLocalUser,
   saveLearnedPreference,
   v2ConversationTable,
+  upsertLearnedPreference,
 } from "@v2/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -135,8 +136,8 @@ describe("出会う", () => {
     const id = crypto.randomUUID();
     // 元の並びでは中ほどに来る子にして、並べ替えだけで端へ動くことを見る
     await seedCharacter(local, { id, userId: "local", name: "札の子", tags: ["職場", "年上"] });
-    await saveLearnedPreference(local.d1, "local", "likedTags", liked, "manual", now);
-    await saveLearnedPreference(local.d1, "local", "avoidedTags", avoided, "manual", now);
+    await saveLearnedPreference(local.d1, "local", "likedTags", liked, now);
+    await saveLearnedPreference(local.d1, "local", "avoidedTags", avoided, now);
     try {
       const ids = (await listMeetCharacters(local.d1)).map((item) => item.id);
       expect(ids.indexOf(id)).toBe(at === "first" ? 0 : ids.length - 1);
@@ -157,7 +158,9 @@ describe("出会う", () => {
     async ({ source, expected }) => {
       const id = crypto.randomUUID();
       await seedCharacter(local, { id, userId: "local", name: "札の子", tags: ["職場", "年上"] });
-      await saveLearnedPreference(local.d1, "local", "likedTags", "職場・年上", source, now);
+      const tags = ["local", "likedTags", "職場・年上"] as const;
+      if (source === "manual") await saveLearnedPreference(local.d1, ...tags, now);
+      else await upsertLearnedPreference(local.d1, ...tags, source, now);
       try {
         const found = (await listMeetCharacters(local.d1)).find((item) => item.id === id);
         expect({ liked: found?.liked, likedAt: found?.likedAt }).toEqual(expected);

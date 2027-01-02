@@ -113,12 +113,10 @@ const isInPeriod = (line: DatedLine, today: string): boolean =>
 const readUserWideLines = async (
   d1: D1Database,
   userId: string,
-  by: "id" | "content",
-  keys: string[],
+  ids: string[],
   category: TalkCategory,
 ): Promise<DatedLine[]> => {
-  if (keys.length === 0) return [];
-  const column = by === "id" ? v2MemoryTable.id : v2MemoryTable.content;
+  if (ids.length === 0) return [];
   const rows = await createDb(d1)
     .select({
       id: v2MemoryTable.id,
@@ -139,7 +137,7 @@ const readUserWideLines = async (
       and(
         userWideMemoryConditions(userId),
         eq(v2MemoryTable.category, category),
-        inArray(column, keys),
+        inArray(v2MemoryTable.id, ids),
       ),
     );
   if (rows.length === 0) return [];
@@ -153,13 +151,10 @@ const readUserWideLines = async (
       (category !== "long" ||
         isAboutUserOnly(row.content, [...names, versionName(row.versionJson)])),
   );
-  const today = todayKey();
-  // 同じ文の記憶が複数ある時は、期間内の行に引き当てる
-  lines.sort((a, b) => Number(isInPeriod(b, today)) - Number(isInPeriod(a, today)));
-  return keys.flatMap((key) => {
-    const line = lines.find((row) => row[by] === key);
+  return ids.flatMap((id) => {
+    const line = lines.find((row) => row.id === id);
     if (!line) return [];
-    const { id, content, validFrom, validUntil } = line;
+    const { content, validFrom, validUntil } = line;
     return [{ id, content, validFrom, validUntil }];
   });
 };
@@ -183,7 +178,7 @@ const readStoredLines = (
   userId: string,
   value: string,
   category: TalkCategory,
-): Promise<DatedLine[]> => readUserWideLines(d1, userId, "id", value.split("\n"), category);
+): Promise<DatedLine[]> => readUserWideLines(d1, userId, value.split("\n"), category);
 
 // 巻き戻し中か、新しい記憶に置き換わっている間だけ隠れる行の id。どちらも後で見えるように戻る。
 // 消した記憶は戻らないので含めない。
@@ -219,25 +214,6 @@ const readTalkCallName = async (d1: D1Database, stored: string): Promise<string 
     .bind(messageId)
     .first();
   return inactive ? null : name;
-};
-
-// 「元に戻す」で届くのは名前だけなので、覚え元の発言を日時から引き直す
-const storedTalkCallName = async (
-  d1: D1Database,
-  userId: string,
-  name: string,
-  createdAt: number,
-): Promise<string> => {
-  const source = await d1
-    .prepare(
-      "SELECT m.id FROM v2_message m " +
-        "JOIN v2_conversation c ON c.id = m.conversation_id " +
-        "WHERE c.user_id = ? AND m.role = 'user' AND m.created_at = ? " +
-        "AND instr(m.content, ?) > 0 ORDER BY m.active DESC LIMIT 1",
-    )
-    .bind(userId, createdAt, name)
-    .first<{ id: string }>();
-  return source ? `${name}\n${source.id}` : name;
 };
 
 export const readLearnedPreference = async (
@@ -308,7 +284,7 @@ const isTalkLearned = (key: LearnedKey): boolean =>
 const writeRow = (
   d1: D1Database,
   userId: string,
-  key: LearnedKey | typeof RESET_KEY | ReturnType<typeof clearKey>,
+  key: LearnedKey | typeof RESET_KEY | ReturnType<typeof clearKey | typeof undoEditKey>,
   value: string,
   source: LearnedSource,
   now: number,
@@ -320,8 +296,6 @@ const writeRow = (
 ) => {
   // 戻す前や空にする前の発言の抽出が後から終わっても覚え直さん。抽出の間にアカウントや会話が
   // 消えた時も書かん。判定と書き込みの間に変わらんよう 1 文で行う。
-  // 「元に戻す」（overwrite）は利用者の操作なので通す
-  const cutByReset = source === "talk" && mode !== "overwrite";
   return d1
     .prepare(
       'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
@@ -341,7 +315,7 @@ const writeRow = (
       value,
       source,
       now,
-      cutByReset ? 1 : 0,
+      source === "talk" ? 1 : 0,
       userId,
       RESET_KEY,
       `${RESET_KEY}:${key}`,
@@ -362,28 +336,6 @@ const likedTagsMarker = (
   mode: WriteMode = "overwrite",
 ) => writeRow(d1, userId, "likedTags", "", "meet", now, mode);
 
-// 手で書く前の目印の時刻を残す行。「元に戻す」で、書く前と同じ所から数え直すために使う。
-// 手で書いた札を書き直す時は、最初に書く前の時刻をそのまま残す。最初に戻すと一緒に消える。
-const keepLikedTagsMarker = (d1: D1Database, userId: string) =>
-  d1
-    .prepare(
-      'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
-        "SELECT ?1, ?2, '', 'meet', COALESCE(MAX(updated_at), 0) FROM v2_learned_preference " +
-        "WHERE user_id = ?1 AND \"key\" = 'likedTags' " +
-        "HAVING COALESCE(MAX(source), '') <> 'manual' " +
-        'ON CONFLICT(user_id, "key") DO UPDATE SET updated_at = excluded.updated_at',
-    )
-    .bind(userId, clearKey("likedTags"));
-
-const restoreLikedTagsMarker = (d1: D1Database, userId: string, now: number) =>
-  d1
-    .prepare(
-      "UPDATE v2_learned_preference SET value = '', source = 'meet', updated_at = COALESCE((" +
-        'SELECT updated_at FROM v2_learned_preference WHERE user_id = ?1 AND "key" = ?2), ?3) ' +
-        "WHERE user_id = ?1 AND \"key\" = 'likedTags'",
-    )
-    .bind(userId, clearKey("likedTags"), now);
-
 const setUserPersonaText = (d1: D1Database, userId: string, value: string | null, now: number) =>
   d1
     .prepare("UPDATE v2_user_settings SET user_persona = ?, updated_at = ? WHERE user_id = ?")
@@ -394,73 +346,132 @@ const insertSettingsRow = (d1: D1Database, userId: string, now: number) =>
     .prepare("INSERT OR IGNORE INTO v2_user_settings (user_id, updated_at) VALUES (?, ?)")
     .bind(userId, now);
 
-const emptyRowStatement = (
+// 「元に戻す」の控え。書き換える直前の行を、key の頭に印を付けた別の行へそのまま写す。
+// 画面に出た文から引き直すと、巻き戻しや開始日などで隠れている行を失うので、行ごと持つ。
+const UNDO_PREFIX = "undo:";
+// 手書きの人物像は別の表にあるので、控えの行を分ける
+const UNDO_TEXT_PREFIX = "undo-text:";
+// どの書き換えの控えかを残す行。別の端末の書き換えを、前の書き換えの「元に戻す」で消さんため
+const undoEditKey = (key: LearnedKey) => `undo-edit:${key}` as const;
+// ?1=利用者 ?2=値の行 ?3=空にした時刻の行 ?4=書き換えの番号の行 ?5=書き換えの番号
+const SAME_EDIT_SQL =
+  "EXISTS (SELECT 1 FROM v2_learned_preference " +
+  'WHERE user_id = ?1 AND "key" = ?4 AND value = ?5)';
+const ITEM_UNDO_KEYS_SQL =
+  `"key" IN ('${UNDO_PREFIX}' || ?2, '${UNDO_PREFIX}' || ?3, ` + `'${UNDO_TEXT_PREFIX}' || ?2, ?4)`;
+
+const undoStatement =
+  (d1: D1Database, userId: string, key: LearnedKey, editId: string) =>
+  (sql: string, ...rest: number[]) =>
+    d1.prepare(sql).bind(userId, key, clearKey(key), undoEditKey(key), editId, ...rest);
+
+// 保存の応答が届かず同じ書き換えを送り直した時は、最初の控えを残す
+const keepForUndo = (
   d1: D1Database,
   userId: string,
   key: LearnedKey,
-  source: LearnedSource,
+  editId: string,
   now: number,
-) => {
-  if (key !== "likedTags") return deleteRow(d1, userId, key);
-  // 手で空にした時はここから数え直す。「元に戻す」で空に戻す時は source が meet で届く
-  return source === "manual"
-    ? likedTagsMarker(d1, userId, now)
-    : restoreLikedTagsMarker(d1, userId, now);
+): D1PreparedStatement[] => {
+  const statement = undoStatement(d1, userId, key, editId);
+  return [
+    statement(
+      `DELETE FROM v2_learned_preference WHERE user_id = ?1 AND ${ITEM_UNDO_KEYS_SQL} ` +
+        `AND NOT ${SAME_EDIT_SQL}`,
+    ),
+    statement(
+      'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
+        `SELECT user_id, '${UNDO_PREFIX}' || "key", value, source, updated_at ` +
+        `FROM v2_learned_preference WHERE user_id = ?1 AND "key" IN (?2, ?3) AND NOT ${SAME_EDIT_SQL}`,
+    ),
+    statement(
+      'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
+        `SELECT user_id, '${UNDO_TEXT_PREFIX}' || ?2, user_persona, 'manual', updated_at ` +
+        "FROM v2_user_settings WHERE user_id = ?1 AND ?2 = 'persona' AND user_persona <> '' " +
+        `AND NOT ${SAME_EDIT_SQL}`,
+    ),
+    writeRow(d1, userId, undoEditKey(key), editId, "manual", now, "overwrite"),
+  ];
 };
 
-const userRowStatement = async (
+// 控えの行を丸ごと戻し、控えは消す。書き換えた後に別の書き換えや「最初に戻す」が入っていたら
+// 何もせず false を返す。
+export const undoLearnedPreference = async (
+  d1: D1Database,
+  userId: string,
+  key: LearnedKey,
+  editId: string,
+  now: number,
+): Promise<boolean> => {
+  const statement = undoStatement(d1, userId, key, editId);
+  const statements = [
+    statement(
+      'DELETE FROM v2_learned_preference WHERE user_id = ?1 AND "key" IN (?2, ?3) ' +
+        `AND ${SAME_EDIT_SQL}`,
+    ),
+    statement(
+      'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
+        `SELECT user_id, substr("key", ${UNDO_PREFIX.length + 1}), value, source, updated_at ` +
+        "FROM v2_learned_preference WHERE user_id = ?1 " +
+        `AND "key" IN ('${UNDO_PREFIX}' || ?2, '${UNDO_PREFIX}' || ?3) AND ${SAME_EDIT_SQL}`,
+    ),
+  ];
+  if (key === "persona") {
+    statements.push(
+      statement(
+        "UPDATE v2_user_settings SET updated_at = ?6, user_persona = (" +
+          "SELECT value FROM v2_learned_preference " +
+          `WHERE user_id = ?1 AND "key" = '${UNDO_TEXT_PREFIX}' || ?2) ` +
+          `WHERE user_id = ?1 AND ${SAME_EDIT_SQL}`,
+        now,
+      ),
+    );
+  }
+  const results = await d1.batch([
+    ...statements,
+    statement(
+      `DELETE FROM v2_learned_preference WHERE user_id = ?1 AND ${ITEM_UNDO_KEYS_SQL} ` +
+        `AND ${SAME_EDIT_SQL}`,
+    ),
+  ]);
+  return (results.at(-1)?.meta.changes ?? 0) > 0;
+};
+
+const userRowStatement = (
   d1: D1Database,
   userId: string,
   key: LearnedKey,
   value: string,
-  source: LearnedSource,
   now: number,
-  // 行に残す日時。「元に戻す」は前の日時のまま戻す
-  at: number,
 ) => {
-  if (!value) return emptyRowStatement(d1, userId, key, source, now);
+  // 札を手で空にした時は、ここから数え直す
+  if (!value && key === "likedTags") return likedTagsMarker(d1, userId, now);
   // 手書きの人物像は user_persona が持つ
-  if (key === "persona" && source === "manual") return deleteRow(d1, userId, key);
-  if (key === "callName" && source === "talk") {
-    const stored = await storedTalkCallName(d1, userId, value, at);
-    return writeRow(d1, userId, key, stored, source, at, "overwrite");
-  }
-  const category = source === "talk" ? talkCategory(key) : undefined;
-  if (!category) {
-    return writeRow(d1, userId, key, value, source, at, "overwrite");
-  }
-  // 「元に戻す」で届くのは文なので、元の記憶の id に引き直す
-  const lines = await readUserWideLines(d1, userId, "content", value.split("\n"), category);
-  return lines.length === 0
-    ? deleteRow(d1, userId, key)
-    : writeRow(d1, userId, key, lines.map((line) => line.id).join("\n"), source, at, "overwrite");
+  if (!value || key === "persona") return deleteRow(d1, userId, key);
+  return writeRow(d1, userId, key, value, "manual", now, "overwrite");
 };
 
-// 利用者の書き換え。空は行を消す。source と updatedAt は「元に戻す」で前の行へ戻すために受ける。
-// よく選ぶ札の日時は数え始めの目印なので、戻した時に進めると前の履歴が数えられなくなる。
+// 利用者の書き換え。空は行を消す。editId は「元に戻す」で指す、書き換え 1 回ごとの番号。
 export const saveLearnedPreference = async (
   d1: D1Database,
   userId: string,
   key: LearnedKey,
   value: string,
-  source: LearnedSource,
   now: number,
-  updatedAt?: number,
+  editId: string = crypto.randomUUID(),
 ): Promise<void> => {
   assertAdultOnly([value]);
-  const at = source === "manual" ? now : Math.min(updatedAt ?? now, now);
-  const statements = [await userRowStatement(d1, userId, key, value, source, now, at)];
-  if (key === "likedTags" && source === "manual") {
-    statements.unshift(keepLikedTagsMarker(d1, userId));
-  }
+  const statements = [
+    ...keepForUndo(d1, userId, key, editId, now),
+    userRowStatement(d1, userId, key, value, now),
+  ];
   if (!value && isTalkLearned(key)) {
     statements.push(writeRow(d1, userId, clearKey(key), "", "manual", now, "overwrite"));
   }
   if (key === "persona") {
-    const written = source === "manual" && value ? value : null;
     statements.push(
       insertSettingsRow(d1, userId, now),
-      setUserPersonaText(d1, userId, written, now),
+      setUserPersonaText(d1, userId, value || null, now),
     );
   }
   await d1.batch(statements);
@@ -480,7 +491,8 @@ export const upsertLearnedPreference = async (
   await writeRow(d1, userId, key, value, source, now, "newer", conversationId).run();
 };
 
-// 会話と記憶は消さん。手で書いた項目は AI がおぼえた物でないので残す
+// 会話と記憶は消さん。手で書いた項目は AI がおぼえた物でないので残す。
+// 「元に戻す」の控えは、消した内容が残らんよう全部消す
 export const resetLearnedPreference = async (
   d1: D1Database,
   userId: string,
@@ -488,7 +500,10 @@ export const resetLearnedPreference = async (
 ): Promise<void> => {
   await d1.batch([
     d1
-      .prepare("DELETE FROM v2_learned_preference WHERE user_id = ? AND source <> 'manual'")
+      .prepare(
+        "DELETE FROM v2_learned_preference WHERE user_id = ? " +
+          "AND (source <> 'manual' OR \"key\" LIKE 'undo%')",
+      )
       .bind(userId),
     likedTagsMarker(d1, userId, now, "newer"),
     writeRow(d1, userId, RESET_KEY, "", "manual", now, "overwrite"),
@@ -556,7 +571,7 @@ const copyMemoryLines = async (d1: D1Database, job: TalkJob): Promise<void> => {
       .map((memory) => memory.id);
     // 期限切れは上限の枠を食うので写さん。開始前の行は、開始日が来たら出せるように残す
     const today = todayKey();
-    const fresh = (await readUserWideLines(d1, job.userId, "id", ids, category)).filter(
+    const fresh = (await readUserWideLines(d1, job.userId, ids, category)).filter(
       (line) => !isExpired(line, today),
     );
     if (fresh.length === 0) continue;
