@@ -13,6 +13,7 @@ import {
   listRedactPendingSummaries,
   loadMemoryExtractionSource,
   readLearnedPreference,
+  saveLearnedPreference,
   userTable,
   v2CharacterKeepTable,
   v2ConversationTable,
@@ -507,6 +508,19 @@ describe("memory queue publisher", () => {
     } finally {
       errorLog.mockRestore();
     }
+  });
+
+  it("発言を受け取ると、期限の過ぎた「元に戻す」の控えを消す", async () => {
+    const id = crypto.randomUUID();
+    await addTalk(id, 94, "x");
+    await saveLearnedPreference(local.d1, userId, "callName", "見本", 1);
+    await saveLearnedPreference(local.d1, userId, "callName", "", 2);
+    await deliver(id, 1);
+    const { results } = await local.d1
+      .prepare("SELECT value FROM v2_learned_preference WHERE user_id = ? AND \"key\" LIKE 'undo%'")
+      .bind(userId)
+      .all();
+    expect(results).toEqual([]);
   });
 
   it("記憶を保存した後に落ちても、再配送で好みだけを覚える", async () => {

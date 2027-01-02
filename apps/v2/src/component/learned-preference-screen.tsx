@@ -8,6 +8,7 @@ import {
   fetchPreference,
   resetPreference,
   undoPreference,
+  PreferenceUndoExpiredError,
   type LearnedEntry,
   type LearnedKey,
   type LearnedPreference,
@@ -353,7 +354,13 @@ const usePreference = () => {
     try {
       // 消した記憶の行などは戻らないので、前に出ていた値でなくサーバーに残った値を出す
       replace(key, (await undoPreference(key, editId))[key]);
-    } catch {
+    } catch (error) {
+      if (error instanceof PreferenceUndoExpiredError) {
+        showToast({ text: "もう元に戻せません。" });
+        // 別の端末の書き換えなどで、出ている値が古いかもしれない
+        await reload();
+        return;
+      }
       showToast({ text: `${PREFERENCE_NAMES[key]}を保存できませんでした。` });
     } finally {
       setUndoing(false);

@@ -6,6 +6,7 @@ import { characterTable } from "../../../src/schema/character";
 import { storedCharacterContentSchema } from "./character-version";
 import { assertAdultOnly } from "./character-version-store";
 import { createDb } from "./client";
+import { MEMORY_RESTORE_WINDOW_MS } from "./memory-crud-store";
 import { loadMemoryExtractionPolicy } from "./memory-extraction-store";
 import { isAboutUserOnly, sourceOnActiveBranch, userWideMemoryConditions } from "./memory-scope";
 import { findV2MinorViolation } from "./minor-wording";
@@ -281,6 +282,41 @@ const clearKey = (key: LearnedKey) => `${RESET_KEY}:${key}` as const;
 const isTalkLearned = (key: LearnedKey): boolean =>
   key === "callName" || talkCategory(key) !== undefined;
 
+// 「元に戻す」の控え。書き換える直前の行を、key の頭に印を付けた別の行へそのまま写す。
+// 画面に出た文から引き直すと、巻き戻しや開始日などで隠れている行を失うので、行ごと持つ。
+const UNDO_PREFIX = "undo:";
+// 会話から覚える時の書き先。今の行か、「元に戻す」で戻る控えの行か
+type Slot = "" | typeof UNDO_PREFIX;
+// 手書きの人物像は別の表にあるので、控えの行を分ける
+const UNDO_TEXT_PREFIX = "undo-text:";
+// どの書き換えの控えかを残す行。別の端末の書き換えを、前の書き換えの「元に戻す」で消さんため
+const undoEditKey = (key: LearnedKey) => `undo-edit:${key}` as const;
+
+const STORED_VALUE_SQL =
+  '(SELECT value FROM v2_learned_preference WHERE user_id = ? AND "key" = ?)';
+
+// 読んだ時の値と書き換えの番号。間に別の書き込みが入っていたら書かない
+type ReadState = { value: string | null; editId: string | null };
+const readStateValues = (userId: string, slot: Slot, key: string, read?: ReadState) => [
+  read ? 1 : 0,
+  userId,
+  `${slot}${key}`,
+  read?.value ?? null,
+  userId,
+  `undo-edit:${key}`,
+  read?.editId ?? null,
+];
+
+// 会話から覚える時だけ付ける、書いてよいかの条件
+type TalkGuard = {
+  // 覚え元の会話。消えていたら書かない
+  conversationId?: string;
+  // 覚え元の発言。巻き戻されていたら書かない
+  messageId?: string;
+  slot?: Slot;
+  read?: ReadState;
+};
+
 const writeRow = (
   d1: D1Database,
   userId: string,
@@ -289,10 +325,7 @@ const writeRow = (
   source: LearnedSource,
   now: number,
   mode: WriteMode,
-  // 覚え元の会話。消えていたら書かない
-  conversationId: string | null = null,
-  // 覚え元の発言。巻き戻されていたら書かない
-  messageId: string | null = null,
+  { conversationId, messageId, slot = "", read }: TalkGuard = {},
 ) =>
   // 戻す前や空にする前の発言の抽出が後から終わっても覚え直さん。抽出の間にアカウントや会話が
   // 消えた時も書かん。判定と書き込みの間に変わらんよう 1 文で行う。
@@ -305,25 +338,27 @@ const writeRow = (
         "AND (? IS NULL OR EXISTS (" +
         "SELECT 1 FROM v2_conversation WHERE id = ? AND user_id = ?)) " +
         "AND NOT EXISTS (SELECT 1 FROM v2_message WHERE id = ? AND active = 0) " +
+        `AND (? = 0 OR (${STORED_VALUE_SQL} IS ? AND ${STORED_VALUE_SQL} IS ?)) ` +
         'ON CONFLICT(user_id, "key") DO UPDATE SET ' +
         "value = excluded.value, source = excluded.source, " +
         ON_CONFLICT[mode],
     )
     .bind(
       userId,
-      key,
+      `${slot}${key}`,
       value,
       source,
       now,
       source === "talk" ? 1 : 0,
       userId,
       RESET_KEY,
-      `${RESET_KEY}:${key}`,
+      `${slot}${RESET_KEY}:${key}`,
       now,
-      conversationId,
-      conversationId,
+      conversationId ?? null,
+      conversationId ?? null,
       userId,
-      messageId,
+      messageId ?? null,
+      ...readStateValues(userId, slot, key, read),
     );
 
 // よく選ぶ札の空の行は「ここより後だけ数える」目印。過去の履歴から札が戻らんため。
@@ -345,17 +380,14 @@ const insertSettingsRow = (d1: D1Database, userId: string, now: number) =>
     .prepare("INSERT OR IGNORE INTO v2_user_settings (user_id, updated_at) VALUES (?, ?)")
     .bind(userId, now);
 
-// 「元に戻す」の控え。書き換える直前の行を、key の頭に印を付けた別の行へそのまま写す。
-// 画面に出た文から引き直すと、巻き戻しや開始日などで隠れている行を失うので、行ごと持つ。
-const UNDO_PREFIX = "undo:";
-// 手書きの人物像は別の表にあるので、控えの行を分ける
-const UNDO_TEXT_PREFIX = "undo-text:";
-// どの書き換えの控えかを残す行。別の端末の書き換えを、前の書き換えの「元に戻す」で消さんため
-const undoEditKey = (key: LearnedKey) => `undo-edit:${key}` as const;
 // ?1=利用者 ?2=値の行 ?3=空にした時刻の行 ?4=書き換えの番号の行 ?5=書き換えの番号
 const SAME_EDIT_SQL =
   "EXISTS (SELECT 1 FROM v2_learned_preference " +
   'WHERE user_id = ?1 AND "key" = ?4 AND value = ?5)';
+// ?6=これより前の書き換えは戻せない時刻
+const UNDOABLE_SQL =
+  "EXISTS (SELECT 1 FROM v2_learned_preference " +
+  'WHERE user_id = ?1 AND "key" = ?4 AND value = ?5 AND updated_at >= ?6)';
 const ITEM_UNDO_KEYS_SQL = `"key" IN ('${UNDO_PREFIX}' || ?2, '${UNDO_PREFIX}' || ?3, '${UNDO_TEXT_PREFIX}' || ?2, ?4)`;
 
 const undoStatement =
@@ -393,7 +425,7 @@ const keepForUndo = (
 };
 
 // 控えの行を丸ごと戻し、控えは消す。書き換えた後に別の書き換えや「最初に戻す」が入っていたら
-// 何もせず false を返す。
+// 何もせず false を返す。期限は記憶の復元とそろえ、消した文を後から戻せないようにする。
 export const undoLearnedPreference = async (
   d1: D1Database,
   userId: string,
@@ -401,26 +433,28 @@ export const undoLearnedPreference = async (
   editId: string,
   now: number,
 ): Promise<boolean> => {
-  const statement = undoStatement(d1, userId, key, editId);
+  const undoable = undoStatement(d1, userId, key, editId);
+  const since = now - MEMORY_RESTORE_WINDOW_MS;
+  const statement = (sql: string, ...rest: number[]) => undoable(sql, since, ...rest);
   const statements = [
     statement(
       'DELETE FROM v2_learned_preference WHERE user_id = ?1 AND "key" IN (?2, ?3) ' +
-        `AND ${SAME_EDIT_SQL}`,
+        `AND ${UNDOABLE_SQL}`,
     ),
     statement(
       'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
         `SELECT user_id, substr("key", ${UNDO_PREFIX.length + 1}), value, source, updated_at ` +
         "FROM v2_learned_preference WHERE user_id = ?1 " +
-        `AND "key" IN ('${UNDO_PREFIX}' || ?2, '${UNDO_PREFIX}' || ?3) AND ${SAME_EDIT_SQL}`,
+        `AND "key" IN ('${UNDO_PREFIX}' || ?2, '${UNDO_PREFIX}' || ?3) AND ${UNDOABLE_SQL}`,
     ),
   ];
   if (key === "persona") {
     statements.push(
       statement(
-        "UPDATE v2_user_settings SET updated_at = ?6, user_persona = (" +
+        "UPDATE v2_user_settings SET updated_at = ?7, user_persona = (" +
           "SELECT value FROM v2_learned_preference " +
           `WHERE user_id = ?1 AND "key" = '${UNDO_TEXT_PREFIX}' || ?2) ` +
-          `WHERE user_id = ?1 AND ${SAME_EDIT_SQL}`,
+          `WHERE user_id = ?1 AND ${UNDOABLE_SQL}`,
         now,
       ),
     );
@@ -429,10 +463,31 @@ export const undoLearnedPreference = async (
     ...statements,
     statement(
       `DELETE FROM v2_learned_preference WHERE user_id = ?1 AND ${ITEM_UNDO_KEYS_SQL} ` +
-        `AND ${SAME_EDIT_SQL}`,
+        `AND ${UNDOABLE_SQL}`,
     ),
   ]);
   return (results.at(-1)?.meta.changes ?? 0) > 0;
+};
+
+// 期限を過ぎた控えを消す。空にした文を、画面の約束どおり残さないため
+export const purgeExpiredPreferenceUndo = async (
+  d1: D1Database,
+  userId: string,
+  now: number,
+): Promise<void> => {
+  await d1
+    .prepare(
+      'DELETE FROM v2_learned_preference WHERE user_id = ?1 AND "key" IN (' +
+        'SELECT prefix.value || substr(edit."key", 11) ' +
+        "FROM v2_learned_preference AS edit, json_each(?3) AS prefix " +
+        "WHERE edit.user_id = ?1 AND edit.\"key\" LIKE 'undo-edit:%' AND edit.updated_at < ?2)",
+    )
+    .bind(
+      userId,
+      now - MEMORY_RESTORE_WINDOW_MS,
+      JSON.stringify([UNDO_PREFIX, `${UNDO_PREFIX}${RESET_KEY}:`, UNDO_TEXT_PREFIX, "undo-edit:"]),
+    )
+    .run();
 };
 
 const userRowStatement = (
@@ -486,7 +541,7 @@ export const upsertLearnedPreference = async (
   conversationId?: string,
 ): Promise<void> => {
   if (!value || findV2MinorViolation([value])) return;
-  await writeRow(d1, userId, key, value, source, now, "newer", conversationId).run();
+  await writeRow(d1, userId, key, value, source, now, "newer", { conversationId }).run();
 };
 
 // 会話と記憶は消さん。手で書いた項目は AI がおぼえた物でないので残す。
@@ -531,23 +586,88 @@ type TalkJob = {
   sourceMessageId?: string;
 };
 
+type Learning = {
+  key: LearnedKey;
+  mode: WriteMode;
+  messageId?: string;
+  // 今ある値に足した後の値
+  next: (current: string | null) => Promise<string>;
+};
+const rowOf = (rows: Row[], key: string) => rows.find((row) => row.key === key);
+
+const isHandwritten = async (
+  d1: D1Database,
+  userId: string,
+  key: LearnedKey,
+  rows: Row[],
+  slot: Slot,
+): Promise<boolean> => {
+  if (rowOf(rows, `${slot}${key}`)?.source === "manual") return true;
+  if (slot) return rowOf(rows, `${UNDO_TEXT_PREFIX}${key}`) !== undefined;
+  return key === "persona" && (await readUserPersonaText(d1, userId)) !== "";
+};
+
+// 手で書いた物がある方には書かない
+const learnInto = async (
+  d1: D1Database,
+  job: TalkJob,
+  { key, mode, messageId, next }: Learning,
+  rows: Row[],
+  slot: Slot,
+): Promise<D1PreparedStatement[]> => {
+  if (await isHandwritten(d1, job.userId, key, rows, slot)) return [];
+  const value = rowOf(rows, `${slot}${key}`)?.value ?? null;
+  const editId = rowOf(rows, undoEditKey(key))?.value ?? null;
+  return [
+    writeRow(d1, job.userId, key, await next(value), "talk", job.createdAt, mode, {
+      conversationId: job.conversationId,
+      messageId,
+      slot,
+      read: { value, editId },
+    }),
+  ];
+};
+
+// 読んでから書くまでに別の書き込みが続いた時に、読み直す回数
+const LEARN_ROUNDS = 5;
+
+// 「元に戻す」を押せる間は、今の行と控えの行の両方に覚える。片方だけだと、書き換えてから
+// 元に戻すまでに覚えた事が消える。前が空だと控えの行は無いので、書き換えの番号の有無で見る。
+const learnRow = async (d1: D1Database, job: TalkJob, learning: Learning): Promise<void> => {
+  const { key } = learning;
+  const readRows = d1
+    .prepare(
+      'SELECT "key", value, source FROM v2_learned_preference ' +
+        'WHERE user_id = ? AND "key" IN (?, ?, ?, ?) ORDER BY "key"',
+    )
+    .bind(job.userId, key, `${UNDO_PREFIX}${key}`, `${UNDO_TEXT_PREFIX}${key}`, undoEditKey(key));
+  let { results: rows } = await readRows.all<Row>();
+  for (let round = 0; round < LEARN_ROUNDS; round += 1) {
+    const writes = await learnInto(d1, job, learning, rows, "");
+    if (rowOf(rows, undoEditKey(key))) {
+      writes.push(...(await learnInto(d1, job, learning, rows, UNDO_PREFIX)));
+    }
+    if (writes.length === 0) return;
+    // 書く瞬間の行も同じ batch で読む。読んだ時と同じなら、書けなかった分は覚えない決まりの物
+    const [before] = await d1.batch<Row>([readRows, ...writes]);
+    if (JSON.stringify(before.results) === JSON.stringify(rows)) return;
+    rows = before.results;
+  }
+  throw new Error("好みの書き込みが重なり続けた");
+};
+
 const learnCallName = async (d1: D1Database, job: TalkJob): Promise<void> => {
   const match = CALL_NAME_PATTERN.exec(job.content);
   const callName = match?.[1] ?? match?.[2];
   if (!callName || [...callName].length > CALL_NAME_MAX_CHARS) return;
   if (findV2MinorViolation([callName])) return;
   const value = job.sourceMessageId ? `${callName}\n${job.sourceMessageId}` : callName;
-  await writeRow(
-    d1,
-    job.userId,
-    "callName",
-    value,
-    "talk",
-    job.createdAt,
-    "newer",
-    job.conversationId,
-    job.sourceMessageId,
-  ).run();
+  await learnRow(d1, job, {
+    key: "callName",
+    mode: "newer",
+    messageId: job.sourceMessageId,
+    next: async () => value,
+  });
 };
 
 // 抽出が残した記憶を、区分ごとに人物像とおすすめの場面へ写す
@@ -556,14 +676,7 @@ const copyMemoryLines = async (d1: D1Database, job: TalkJob): Promise<void> => {
     .select({ id: v2MemoryTable.id, category: v2MemoryTable.category })
     .from(v2MemoryTable)
     .where(like(v2MemoryTable.id, `${job.id}:%`));
-  const { results } = await d1
-    .prepare('SELECT "key", value, source FROM v2_learned_preference WHERE user_id = ?')
-    .bind(job.userId)
-    .all<Row>();
-  const written = await readUserPersonaText(d1, job.userId);
   for (const [key, category] of TALK_LINE_KEYS) {
-    const row = results.find((entry) => entry.key === key);
-    if (row?.source === "manual" || (key === "persona" && written)) continue;
     const ids = memories
       .filter((memory) => memory.category === category)
       .map((memory) => memory.id);
@@ -573,31 +686,22 @@ const copyMemoryLines = async (d1: D1Database, job: TalkJob): Promise<void> => {
       (line) => !isExpired(line, today),
     );
     if (fresh.length === 0) continue;
-    const current = row
-      ? (await readStoredLines(d1, job.userId, row.value, category)).filter(
-          (line) => !isExpired(line, today),
-        )
-      : [];
-    // 隠れた行を落とすと、進み直しても戻らない。見える行の枠は食わせず、並びは前のまま残す
-    const stored = row?.value.split("\n") ?? [];
-    const hidden = await readHiddenIds(d1, job.userId, stored, category);
-    const place = (id: string) => (stored.includes(id) ? stored.indexOf(id) : stored.length);
-    const value = [
-      ...hidden.sort((a, b) => place(a) - place(b)).slice(-TALK_LINE_LIMIT),
-      ...mergeLines(current, fresh).map((line) => line.id),
-    ]
-      .sort((a, b) => place(a) - place(b))
-      .join("\n");
-    await writeRow(
-      d1,
-      job.userId,
-      key,
-      value,
-      "talk",
-      job.createdAt,
-      "merge",
-      job.conversationId,
-    ).run();
+    const next = async (value: string | null) => {
+      const stored = value?.split("\n") ?? [];
+      const current = (await readUserWideLines(d1, job.userId, stored, category)).filter(
+        (line) => !isExpired(line, today),
+      );
+      // 隠れた行を落とすと、進み直しても戻らない。見える行の枠は食わせず、並びは前のまま残す
+      const hidden = await readHiddenIds(d1, job.userId, stored, category);
+      const place = (id: string) => (stored.includes(id) ? stored.indexOf(id) : stored.length);
+      return [
+        ...hidden.sort((a, b) => place(a) - place(b)).slice(-TALK_LINE_LIMIT),
+        ...mergeLines(current, fresh).map((line) => line.id),
+      ]
+        .sort((a, b) => place(a) - place(b))
+        .join("\n");
+    };
+    await learnRow(d1, job, { key, mode: "merge", next });
   }
 };
 

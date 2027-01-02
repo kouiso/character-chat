@@ -101,6 +101,32 @@ describe("/api/preferences", () => {
     await expect(read()).resolves.toEqual(EMPTY);
   });
 
+  it("30秒を過ぎた「元に戻す」は 409 で、控えの本文は好みを読むだけでも消える", async () => {
+    const undoRows = async () =>
+      (
+        await local.d1
+          .prepare("SELECT value FROM v2_learned_preference WHERE \"key\" LIKE 'undo%'")
+          .all<{ value: string }>()
+      ).results.map((row) => row.value);
+    const clock = vi.spyOn(Date, "now");
+    try {
+      const start = Date.now();
+      clock.mockReturnValue(start);
+      await patch({ key: "persona", value: "本名は見本太郎。", editId: crypto.randomUUID() });
+      await patch({ key: "persona", value: "" });
+      clock.mockReturnValue(start + 30_000);
+      await read();
+      expect(await undoRows()).toContain("本名は見本太郎。");
+      clock.mockReturnValue(start + 30_001);
+      await expect(read()).resolves.toEqual(EMPTY);
+      await expect(undoRows()).resolves.toEqual([]);
+      expect((await undo({ key: "persona" })).status).toBe(409);
+      await expect(read()).resolves.toEqual(EMPTY);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it.each([
     { key: "unknown" },
     { key: "callName", editId: "1" },

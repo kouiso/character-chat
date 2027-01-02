@@ -63,6 +63,9 @@ export const patchPreference = async (
   if (!response.ok) throw new Error(`preferences ${response.status}`);
 };
 
+// 期限が過ぎたか、後から別の書き換えが入って、もう戻せない
+export class PreferenceUndoExpiredError extends Error {}
+
 export const undoPreference = async (
   key: LearnedKey,
   editId: string,
@@ -72,6 +75,7 @@ export const undoPreference = async (
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ key, editId }),
   });
+  if (response.status === 409) throw new PreferenceUndoExpiredError();
   if (!response.ok) throw new Error(`preferences ${response.status}`);
   return parsePreference(response);
 };

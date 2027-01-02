@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 
 import { LOCAL_USER_ID } from "./identity";
+import { tryPurgePreferenceUndo } from "./memory-purge";
 import { MinorContentError, minorSaveMessage } from "./minor-guard";
 import { getPlatform } from "./platform";
 
@@ -29,6 +30,7 @@ const patchSchema = undoSchema
 
 export const handlePreferenceReadRequest = async (): Promise<Response> => {
   const { env } = await getPlatform();
+  await tryPurgePreferenceUndo(env, LOCAL_USER_ID);
   return json(200, await readLearnedPreference(env.DB, LOCAL_USER_ID));
 };
 
@@ -39,6 +41,7 @@ export const handlePreferenceWriteRequest = async (request: Request): Promise<Re
   }
   const { key, value, editId } = parsed.data;
   const { env } = await getPlatform();
+  await tryPurgePreferenceUndo(env, LOCAL_USER_ID);
   try {
     await saveLearnedPreference(env.DB, LOCAL_USER_ID, key, value, Date.now(), editId);
   } catch (error) {
@@ -55,8 +58,9 @@ export const handlePreferenceUndoRequest = async (request: Request): Promise<Res
   }
   const { key, editId } = parsed.data;
   const { env } = await getPlatform();
+  await tryPurgePreferenceUndo(env, LOCAL_USER_ID);
   const undone = await undoLearnedPreference(env.DB, LOCAL_USER_ID, key, editId, Date.now());
-  // 後から別の書き換えや「最初に戻す」が入った。遅れて届いた取り消しで、古い好みを戻さん
+  // 期限が過ぎたか、後から別の書き換えや「最初に戻す」が入った。遅れて届いた取り消しで、古い好みを戻さん
   if (!undone) return json(409, { message: "もう元に戻せません。" });
   return json(200, await readLearnedPreference(env.DB, LOCAL_USER_ID));
 };

@@ -31,7 +31,7 @@ import {
 import { buildSummaryRedactInstruction } from "@v2/prompt";
 
 import { indexMemoryJob } from "./memory-rag";
-import { purgeExpiredMemories } from "./memory-purge";
+import { purgeExpiredMemories, tryPurgePreferenceUndo } from "./memory-purge";
 import { memoryVectorReady, type MemoryVectorBindings } from "./memory-vector";
 import { reportFailure } from "./log";
 import { readSafeMode } from "./user-settings";
@@ -286,6 +286,7 @@ const consumeOneMemoryJob = async (
     const source = await loadMemoryExtractionSource(db, jobId);
     if (source) {
       await tryPurgeExpiredMemories(db, env, source.conversationId);
+      await tryPurgePreferenceUndo(env, source.userId);
       await runMemoryExtraction(db, env, source);
       await tryLearnPreference(env, source);
     } else if (message.attempts > 1) {

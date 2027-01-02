@@ -352,6 +352,25 @@ describe("やり直しと取り消し", () => {
     expect(screen.queryByText("あなた")).toBeNull();
   });
 
+  it("もう戻せない時はそう知らせて、今の好みを読み直す", async () => {
+    let reads = 0;
+    await openWith([
+      ["PATCH /api/preferences", {}],
+      ["POST /api/preferences", failed(409)],
+      [
+        "GET /api/preferences",
+        () => Response.json(++reads === 1 ? PREFS : { ...PREFS, callName: entry("ハル") }),
+      ],
+    ]);
+    fireEvent.click(await screen.findByRole("button", { name: "呼ばれ方を書き換える" }));
+    type("呼ばれ方", "ユウ");
+    click("保存");
+    fireEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
+    expect(await screen.findByText("もう元に戻せません。")).toBeInTheDocument();
+    expect(await screen.findByText("ハル")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "もっと（最初に戻す）" })).toBeEnabled();
+  });
+
   // シートの裏の知らせは押せないので、開いている間に消えると取り消せなくなる
   it("「…」のシートを開いている間は知らせを消さず、閉じた後に「元に戻す」を押せる", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

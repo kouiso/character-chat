@@ -5,6 +5,7 @@ import {
   hashMemorySource,
   loadExpiredMemories,
   MEMORY_RESTORE_WINDOW_MS,
+  purgeExpiredPreferenceUndo,
   removeMemories,
   type MemoryScope,
   type V2Db,
@@ -51,4 +52,21 @@ export const purgeExpiredMemories = async (
     expired.map((row) => row.id),
   );
   return expired.length;
+};
+
+// 好みの「元に戻す」の控えも同じ期限で消す。失敗しても呼び出し側は止めん — 期限の外の控えは
+// 戻せないので、次の要求でまた消す。
+export const tryPurgePreferenceUndo = async (
+  env: Pick<Cloudflare.Env, "DB">,
+  userId: string,
+): Promise<void> => {
+  try {
+    await purgeExpiredPreferenceUndo(env.DB, userId, Date.now());
+  } catch (error) {
+    reportFailure(env, {
+      event: "memory_purge_failed",
+      level: "error",
+      reason: describeError(error),
+    });
+  }
 };

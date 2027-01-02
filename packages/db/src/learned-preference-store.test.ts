@@ -21,10 +21,12 @@ import {
   refreshLikedTags,
   resetLearnedPreference,
   saveLearnedPreference,
+  purgeExpiredPreferenceUndo,
   undoLearnedPreference,
   upsertLearnedPreference,
   type LearnedKey,
 } from "./learned-preference-store";
+import { MEMORY_RESTORE_WINDOW_MS } from "./memory-crud-store";
 import { FRESH_LOCAL_D1_TIMEOUT_MS, openLocalD1, type LocalD1 } from "./test/local-d1";
 import { v2ConversationTable } from "./v2-schema";
 
@@ -580,6 +582,230 @@ describe("おぼえた好みの読み書き", () => {
     },
   );
 
+  // 好みの表への最初の書き込みの直前に別の処理を 1 回挟み、遅れて終わる書き込みを作る
+  const interrupted = (interfere: () => Promise<unknown>): D1Database => {
+    let done = false;
+    const interfereOnce = async () => {
+      if (done) return;
+      done = true;
+      await interfere();
+    };
+    const originals = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
+    const wrap = (statement: D1PreparedStatement): D1PreparedStatement => {
+      const proxy = new Proxy(statement, {
+        get: (target, name) => {
+          if (name === "bind") {
+            return (...values: unknown[]) => wrap(target.bind(...values));
+          }
+          if (name === "run") {
+            return async () => {
+              await interfereOnce();
+              return target.run();
+            };
+          }
+          const member = Reflect.get(target, name);
+          return typeof member === "function" ? member.bind(target) : member;
+        },
+      });
+      originals.set(proxy, statement);
+      return proxy;
+    };
+    return new Proxy(local.d1, {
+      get: (target, name) => {
+        if (name === "prepare") {
+          return (sql: string) => {
+            const statement = target.prepare(sql);
+            return /(INSERT INTO|UPDATE) v2_learned_preference/.test(sql)
+              ? wrap(statement)
+              : statement;
+          };
+        }
+        if (name === "batch") {
+          return async (statements: D1PreparedStatement[]) => {
+            if (statements.some((statement) => originals.has(statement))) await interfereOnce();
+            return target.batch(statements.map((one) => originals.get(one) ?? one));
+          };
+        }
+        const member = Reflect.get(target, name);
+        return typeof member === "function" ? member.bind(target) : member;
+      },
+    });
+  };
+
+  const shownLine = async (key: LearnedKey) =>
+    (await readLearnedPreference(local.d1, "u1"))[key]?.value;
+  const learnedBetween = talkLines.flatMap(([key, a, b]) =>
+    edits.map(([edit, text]) => ({ key, a, b, edit, text })),
+  );
+
+  it.each(edits)(
+    "呼び名を%sから新しく名乗ると、「元に戻す」の後も新しい呼び名が残る",
+    async (_how, text) => {
+      await addConversation();
+      await say("n1", "俺のことはユウって呼んで。", 10);
+      await learnFrom("n1", "俺のことはユウって呼んで。", 10);
+      await saveLearnedPreference(local.d1, "u1", "callName", text, 100, "edit");
+      await say("n2", "俺のことはタケって呼んで。", 150);
+      await learnFrom("n2", "俺のことはタケって呼んで。", 150);
+      await expect(undo("callName", "edit", 160)).resolves.toBe(true);
+      await expect(callName()).resolves.toBe("タケ");
+    },
+  );
+
+  it.each(learnedBetween)(
+    "$key を$editから別の会話で覚えた行も、「元に戻す」の後に残る",
+    async ({ key, a, b, text }) => {
+      await addConversation("c1");
+      await addConversation("c2");
+      await learnMemory("c1", "a", ["会社員です", "教室の話/relation"], 10);
+      await saveLearnedPreference(local.d1, "u1", key, text, 100, "edit");
+      await learnMemory("c2", "b", ["趣味は読書です", "夜の店/relation"], 150);
+      await expect(shownLine(key)).resolves.toBe(text || b);
+      await expect(undo(key, "edit", 160)).resolves.toBe(true);
+      await expect(shownLine(key)).resolves.toBe(`${a}\n${b}`);
+    },
+  );
+
+  it.each(learnedBetween)(
+    "おぼえた行が無い $key を$editから覚えた行も、「元に戻す」の後に残る",
+    async ({ key, b, text }) => {
+      await addConversation("c1");
+      await saveLearnedPreference(local.d1, "u1", key, text, 100, "edit");
+      await learnMemory("c1", "b", ["趣味は読書です", "夜の店/relation"], 150);
+      await expect(undo(key, "edit", 160)).resolves.toBe(true);
+      await expect(shownLine(key)).resolves.toBe(b);
+    },
+  );
+
+  it("書き換えた後に言い直して置き換わった行も、「元に戻す」で新しい行が出る", async () => {
+    await addConversation("c1");
+    await addConversation("c2");
+    await learnMemory("c1", "a", ["教室の話/relation"], 10);
+    await saveLearnedPreference(local.d1, "u1", "scenes", "手書き", 100, "edit");
+    await run("UPDATE v2_memory SET superseded_by = 'b:0' WHERE id = 'a:0'");
+    await learnMemory("c2", "b", ["夜の教室の話/relation"], 150);
+    await undo("scenes", "edit", 160);
+    await expect(shownLine("scenes")).resolves.toBe("夜の教室の話");
+  });
+
+  it("空にする前の発言の抽出が空の間に終わっても、「元に戻す」と覚えている", async () => {
+    await addConversation("c1");
+    await addConversation("c2");
+    await learnMemory("c1", "a", ["会社員です"], 10);
+    await saveLearnedPreference(local.d1, "u1", "persona", "", 100, "edit");
+    await learnMemory("c2", "b", ["趣味は読書です"], 90);
+    await expect(persona()).resolves.toBeUndefined();
+    await undo("persona", "edit", 110);
+    await expect(persona()).resolves.toBe("会社員です\n趣味は読書です");
+  });
+
+  it("書き換える前に空にした時刻と手書きは、後から覚えた行より勝つ", async () => {
+    await addConversation("c1");
+    await saveLearnedPreference(local.d1, "u1", "scenes", "", 50, "first");
+    await saveLearnedPreference(local.d1, "u1", "scenes", "手書き", 100, "edit");
+    await saveLearnedPreference(local.d1, "u1", "persona", "前の手書き", 50, "first");
+    await saveLearnedPreference(local.d1, "u1", "persona", "", 100, "edit");
+    await learnMemory("c1", "a", ["会社員です", "教室の話/relation"], 40);
+    await undo("scenes");
+    await expect(shownLine("scenes")).resolves.toBeUndefined();
+    await addConversation("c2");
+    await learnMemory("c2", "b", ["趣味は読書です"], 150);
+    await expect(persona()).resolves.toBe("趣味は読書です");
+    await undo("persona", "edit", 160);
+    await expect(persona()).resolves.toBe("前の手書き");
+  });
+
+  // 抽出は行を読んでから書く。その間に入った操作を古い値で上書きしない
+  it.each([
+    { name: "元に戻す", before: true, shown: "会社員です\n趣味は読書です" },
+    { name: "書き換えて元に戻す", before: false, shown: "会社員です\n趣味は読書です" },
+  ])("抽出の読みと書きの間に「$name」が入っても、行を失わない", async ({ before, shown }) => {
+    await addConversation("c1");
+    await learnMemory("c1", "a", ["会社員です"], 10);
+    await addMemory("b:0", "趣味は読書です");
+    const edit = () => saveLearnedPreference(local.d1, "u1", "persona", "手書き", 100, "edit");
+    if (before) await edit();
+    const db = interrupted(() => (before ? undo("persona") : edit()));
+    await learnPreferenceFromTalk(db, {
+      id: "b",
+      userId: "u1",
+      conversationId: "c1",
+      content: "x",
+      createdAt: 150,
+    });
+    if (!before) await expect(undo("persona", "edit", 160)).resolves.toBe(true);
+    await expect(persona()).resolves.toBe(shown);
+  });
+
+  const undoRows = async (userId: string) => rows(userId, `"key" LIKE 'undo%'`);
+
+  it("「元に戻す」は30秒までで、過ぎた控えは掃除で本文ごと消える", async () => {
+    const limit = 100 + MEMORY_RESTORE_WINDOW_MS;
+    for (const userId of ["u1", "u2"]) {
+      await saveLearnedPreference(local.d1, userId, "persona", "本名は見本太郎。", 50, "first");
+      await saveLearnedPreference(local.d1, userId, "persona", "", 100, "edit");
+      await saveLearnedPreference(local.d1, userId, "callName", "ユウ", 101, "edit");
+    }
+    await purgeExpiredPreferenceUndo(local.d1, "u1", limit);
+    expect(await undoRows("u1")).toContainEqual({
+      key: "undo-text:persona",
+      value: "本名は見本太郎。",
+    });
+    await expect(undo("persona", "edit", limit + 1)).resolves.toBe(false);
+    await expect(persona()).resolves.toBeUndefined();
+
+    // 欄ごとに測り、期限の内の欄と別の利用者の控えは残す
+    await purgeExpiredPreferenceUndo(local.d1, "u1", limit + 1);
+    await expect(undoRows("u1")).resolves.toEqual([{ key: "undo-edit:callName", value: "edit" }]);
+    await purgeExpiredPreferenceUndo(local.d1, "u1", limit + 2);
+    await expect(undoRows("u1")).resolves.toEqual([]);
+    await expect(callName()).resolves.toBe("ユウ");
+    await expect(undoLearnedPreference(local.d1, "u2", "persona", "edit", limit)).resolves.toBe(
+      true,
+    );
+  });
+
+  it("別の利用者の番号では戻らない", async () => {
+    await saveLearnedPreference(local.d1, "u1", "persona", "前。", 50, "first");
+    await saveLearnedPreference(local.d1, "u1", "persona", "後。", 100, "edit");
+    await expect(undoLearnedPreference(local.d1, "u2", "persona", "edit", 110)).resolves.toBe(
+      false,
+    );
+    await expect(persona()).resolves.toBe("後。");
+  });
+
+  it("2台の端末が同時に書き換えたら、残った方の番号だけで、その直前へ戻る", async () => {
+    const devices = ["端末1", "端末2"];
+    await Promise.all(
+      devices.map((name) => saveLearnedPreference(local.d1, "u1", "persona", name, 100, name)),
+    );
+    const last = await persona();
+    const first = devices.find((name) => name !== last) ?? "";
+    await expect(undo("persona", first)).resolves.toBe(false);
+    await expect(persona()).resolves.toBe(last);
+    await expect(undo("persona", last)).resolves.toBe(true);
+    await expect(persona()).resolves.toBe(first);
+  });
+
+  it("戻す途中で失敗したら何も変わらず、もう一度戻せる", async () => {
+    await saveLearnedPreference(local.d1, "u1", "persona", "前。", 50, "first");
+    await saveLearnedPreference(local.d1, "u1", "persona", "後。", 100, "edit");
+    const before = await rows("u1");
+    await run(
+      "CREATE TRIGGER broken BEFORE UPDATE ON v2_user_settings " +
+        "BEGIN SELECT RAISE(ABORT, 'broken'); END",
+    );
+    try {
+      await expect(undo("persona")).rejects.toThrow("broken");
+    } finally {
+      await run("DROP TRIGGER broken");
+    }
+    await expect(rows("u1")).resolves.toEqual(before);
+    await expect(persona()).resolves.toBe("後。");
+    await expect(undo("persona")).resolves.toBe(true);
+    await expect(persona()).resolves.toBe("前。");
+  });
+
   it("「元に戻す」で会話の呼び名を戻しても、巻き戻すと隠れる", async () => {
     await addConversation();
     await say("n1", "俺のことはユウって呼んで。", 10);
@@ -617,43 +843,6 @@ describe("おぼえた好みの読み書き", () => {
     expect((await readLearnedPreference(local.d1, "u1")).likedTags?.value).toBe("再会・甘々");
   });
 
-  // 好みの表への最初の書き込みの直前に別の処理を 1 回挟み、遅れて終わる集計を作る
-  const interrupted = (interfere: () => Promise<void>): D1Database => {
-    let done = false;
-    const wrap = (statement: D1PreparedStatement): D1PreparedStatement =>
-      new Proxy(statement, {
-        get: (target, name) => {
-          if (name === "bind") {
-            return (...values: unknown[]) => wrap(target.bind(...values));
-          }
-          if (name === "run") {
-            return async () => {
-              if (!done) {
-                done = true;
-                await interfere();
-              }
-              return target.run();
-            };
-          }
-          const member = Reflect.get(target, name);
-          return typeof member === "function" ? member.bind(target) : member;
-        },
-      });
-    return new Proxy(local.d1, {
-      get: (target, name) => {
-        if (name === "prepare") {
-          return (sql: string) => {
-            const statement = target.prepare(sql);
-            return /(INSERT INTO|UPDATE) v2_learned_preference/.test(sql)
-              ? wrap(statement)
-              : statement;
-          };
-        }
-        const member = Reflect.get(target, name);
-        return typeof member === "function" ? member.bind(target) : member;
-      },
-    });
-  };
   const liked = async () => (await readLearnedPreference(local.d1, "u1")).likedTags?.value;
 
   it("手で書いた札は、数え直しても会話の札に置き換わらない", async () => {
