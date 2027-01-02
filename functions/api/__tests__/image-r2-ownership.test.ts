@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 // /api/image/r2/:key の IDOR 防止（所有者チェック）を検証する。
 // 所有判定は message / group_message / character_sub_image を横断する。
@@ -91,8 +92,8 @@ const OWNED_KEY = "images/11111111-1111-1111-1111-111111111111.jpg";
 describe("GET /api/image/r2/:key ownership (IDOR)", () => {
   it("returns 200 for an image owned via the user's message", async () => {
     const fx = emptyFixtures();
-    fx.message.push({ image_key: OWNED_KEY, user_id: "sukererion@gmail.com" });
-    const res = await requestImage(fx, "sukererion@gmail.com", OWNED_KEY);
+    fx.message.push({ image_key: OWNED_KEY, user_id: LOCAL_USER_EMAIL });
+    const res = await requestImage(fx, LOCAL_USER_EMAIL, OWNED_KEY);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/jpeg");
   });
@@ -100,17 +101,17 @@ describe("GET /api/image/r2/:key ownership (IDOR)", () => {
   it("returns 404 when another user requests an image they do not own", async () => {
     const fx = emptyFixtures();
     fx.message.push({ image_key: OWNED_KEY, user_id: "other@example.com" });
-    const res = await requestImage(fx, "sukererion@gmail.com", OWNED_KEY);
+    const res = await requestImage(fx, LOCAL_USER_EMAIL, OWNED_KEY);
     expect(res.status).toBe(404);
   });
 
   it("returns 404 for a well-formed key that exists for nobody", async () => {
-    const res = await requestImage(emptyFixtures(), "sukererion@gmail.com", OWNED_KEY);
+    const res = await requestImage(emptyFixtures(), LOCAL_USER_EMAIL, OWNED_KEY);
     expect(res.status).toBe(404);
   });
 
   it("rejects malformed keys with 400 before any ownership lookup", async () => {
-    const res = await requestImage(emptyFixtures(), "sukererion@gmail.com", "images/not-a-key");
+    const res = await requestImage(emptyFixtures(), LOCAL_USER_EMAIL, "images/not-a-key");
     expect(res.status).toBe(400);
   });
 });

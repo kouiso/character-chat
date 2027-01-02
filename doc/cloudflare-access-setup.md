@@ -1,4 +1,4 @@
-# Cloudflare Access — 本番 sukererion@gmail.com 限定セットアップ
+# Cloudflare Access — 本番を持ち主だけに限る設定
 
 ## 前提
 
@@ -13,7 +13,7 @@
 Browser ──► https://本番ドメイン
             ↓ (CF Access 未認証なら 302)
             CF Access ログイン画面 (Google SSO)
-            ↓ (sukererion@gmail.com で通過)
+            ↓ (持ち主のアドレスで通過)
             CF Access が CF-Access-Authenticated-User-Email を付与
             ↓
             Cloudflare Pages (本アプリ)
@@ -32,13 +32,13 @@ Browser ──► https://本番ドメイン
 1. **Login methods** タブ → **Add new**
 2. プロバイダとして **Google** を選択
 3. 表示される手順に従って Google Cloud Console で OAuth client を作成
-   - **OAuth consent screen**: User Type = External, App name = `Cloudflare Access`, User support email = sukererion@gmail.com, Developer contact = sukererion@gmail.com
+   - **OAuth consent screen**: User Type = External, App name = `Cloudflare Access`, User support email = 持ち主のアドレス, Developer contact = 持ち主のアドレス
    - **Credentials > Create credentials > OAuth client ID**: Application type = Web application, Authorized redirect URI = CF が表示する `https://<team>.cloudflareaccess.com/cdn-cgi/access/callback`
 4. 発行された Client ID / Client Secret を Cloudflare 側に貼り付け
 5. **Save**
 6. Cloudflare 側で「Test connection」を実行して成功すること
 
-> ⚠️ Google Cloud Console で **Publishing status** を `Testing` のままにしておけば、Test users に sukererion@gmail.com を追加するだけで使える。`In production` に上げる必要なし → Google の審査・規約チェックを回避できる
+> ⚠️ Google Cloud Console で **Publishing status** を `Testing` のままにしておけば、Test users に持ち主のアドレスを追加するだけで使える。`In production` に上げる必要なし → Google の審査・規約チェックを回避できる
 
 ### 3. Access Application を作成
 
@@ -54,7 +54,7 @@ Browser ──► https://本番ドメイン
 4. **Identity providers**: Google にチェック (他を全部 OFF)
 5. **Next**
 
-### 4. Policy を作成 (sukererion@gmail.com のみ許可)
+### 4. Policy を作成 (持ち主のアドレスのみ許可)
 
 1. **Add a policy**
 2. フォーム入力:
@@ -63,7 +63,7 @@ Browser ──► https://本番ドメイン
    - **Session Duration**: アプリ設定と同じ
    - **Configure rules > Include**:
      - Selector = **Emails**
-     - Value = `sukererion@gmail.com`
+     - Value = 持ち主のアドレス
    - Require / Exclude は空のまま
 3. **Next** → **Add application** で保存
 
@@ -77,7 +77,7 @@ bash script/sync-claude-session-secret.sh
 
 1. ブラウザの incognito ウィンドウで本番ドメインを開く
 2. CF Access のログイン画面が出る → **Google** を選ぶ
-3. `sukererion@gmail.com` でログイン → アプリ画面に到達
+3. 持ち主のアドレスでログイン → アプリ画面に到達
 4. 試しに別のメアドでログインしてみる → 「Access denied」画面が出ること
 
 CLI で DNS と Access 前段を確認:
@@ -101,7 +101,7 @@ https://<team>.cloudflareaccess.com/cdn-cgi/access/logout
 
 ### 7. ローカル開発時の挙動
 
-Cloudflare Access は本番ドメインだけ前段に置かれる。ローカル (`localhost:5173` / `localhost:8788`) は通らない。`getUserEmail()` のローカル fallback (`sukererion@gmail.com`) がそのまま効くので、ローカル開発は変わらず動く。
+Cloudflare Access は本番ドメインだけ前段に置かれる。ローカル (`localhost:5173` / `localhost:8788`) は通らない。`getUserEmail()` のローカル fallback (持ち主のアドレス) がそのまま効くので、ローカル開発は変わらず動く。
 
 ### 8. もし「ログインループ」になったら
 
@@ -125,7 +125,7 @@ Cloudflare Access は本番ドメインだけ前段に置かれる。ローカ�
 - [ ] Application `adult-ai-app (production)` 作成
 - [ ] Policy `allow-owner-only` 作成
 - [ ] `CLAUDE_SESSION_TOKEN` を Cloudflare Pages secret に設定済
-- [ ] sukererion@gmail.com でアクセス可能
+- [ ] 持ち主のアドレスでアクセス可能
 - [ ] 別メアドで `Access denied` を確認
 - [ ] アプリ側のログアウトリンクが正しいログアウトURLになっている
 - [ ] ローカル開発 (localhost) が引き続き通る

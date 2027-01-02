@@ -4,6 +4,7 @@
 // 同じ会話の眠った枝。
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createDb } from "./client";
 import { hashMemorySource, listPendingMemoryJobs } from "./memory-extraction-store";
 import { loadMemoryCandidates, loadUnindexedMemoryJob } from "./memory-index-store";
 import { listConversationMemories, loadOwnedMemory, loadPinnedMemories } from "./memory-crud-store";
@@ -380,22 +381,42 @@ describe("memoryReadScope", () => {
     expect(details).toMatch(/SEARCH\s+\w+\s+USING.*\(id=\?\)/);
   });
 
-  it("固定 + 候補の読みは手元の D1 で 50 ms 以内（NFR-1）", async () => {
-    // miniflare は最初の呼び出しで準備に時間が掛かるので、温めてから5回の中央値を見る
-    const measure = async () => {
-      const started = performance.now();
-      await loadPinnedMemories(local.db, primary);
-      await loadMemoryCandidates(local.db, primary, allMemoryIds);
-      return performance.now() - started;
-    };
-    await measure();
-    const samples = [
-      await measure(),
-      await measure(),
-      await measure(),
-      await measure(),
-      await measure(),
-    ].sort((a, b) => a - b);
-    expect(samples[2]).toBeLessThan(50);
+  // NFR-1 の条件は「固定 + 候補の読みが手元の D1 で 50 ms 以内」。経過時間は機械の混み具合で変わるので、
+  // ここでは 50 ms を測らず、重くなる原因（問い合わせが増える・表を全走査する）を実際に出る SQL で見る。
+  it("固定 + 候補の読みは問い合わせ 2 回で、どの表も全走査せん（NFR-1）", async () => {
+    const issued: { query: string; params: unknown[] }[] = [];
+    const recordingD1 = new Proxy(local.d1, {
+      get: (d1, property) => {
+        if (property !== "prepare") return Reflect.get(d1, property);
+        return (query: string) => {
+          const statement = d1.prepare(query);
+          return new Proxy(statement, {
+            get: (target, key) => {
+              if (key !== "bind") return Reflect.get(target, key);
+              return (...params: unknown[]) => {
+                issued.push({ query, params });
+                return target.bind(...params);
+              };
+            },
+          });
+        };
+      },
+    });
+    const recordingDb = createDb(recordingD1);
+
+    await loadPinnedMemories(recordingDb, primary);
+    await loadMemoryCandidates(recordingDb, primary, allMemoryIds);
+
+    // 記憶 1 件ごとに引き直す作りになると、ここが件数に比例して増える。
+    expect(issued).toHaveLength(2);
+    for (const { query, params } of issued) {
+      const plan = await local.d1
+        .prepare(`EXPLAIN QUERY PLAN ${query}`)
+        .bind(...params)
+        .all<{ detail: string }>();
+      const details = (plan.results ?? []).map((row) => row.detail).join("\n");
+      expect(details).toMatch(/SEARCH/);
+      expect(details).not.toMatch(/SCAN/);
+    }
   });
 });

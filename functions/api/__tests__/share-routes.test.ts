@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { isValidShareId } from "../../../src/lib/conversation-share";
 import { MAX_RESPONSE_PLAIN_CHARS } from "../../../src/lib/quality-guard";
 import { app } from "../[[route]]";
-import { SHARED_PAYLOAD_MESSAGE_LIMIT } from "../lib/route-context";
+import { LOCAL_USER_EMAIL, SHARED_PAYLOAD_MESSAGE_LIMIT } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -21,7 +21,7 @@ try {
 // モックではなく実 SQLite に書かせて、保存された行そのものを読み返して検証する。
 const AUTH_TOKEN = "test-token";
 // ensureUser は userId としてメールをそのまま返す。
-const OWNER_ID = "sukererion@gmail.com";
+const OWNER_ID = LOCAL_USER_EMAIL;
 const STRANGER_ID = "stranger@example.com";
 const CHARACTER_ID = "char-1";
 // payload へ漏れてはいけないキャラの非公開フィールド。本文検索の番兵にする。

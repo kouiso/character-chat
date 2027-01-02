@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -17,7 +18,7 @@ try {
 // 検証したいのは「行が実際に残るか / 消えるか」なので、書き込みも実行する実SQLiteに繋ぐ。
 // SQL文字列を見るモックでは、DELETE が別会話の行まで巻き込む事実を観測できない。
 const AUTH_TOKEN = "test-token";
-const USER_EMAIL = "sukererion@gmail.com";
+const USER_EMAIL = LOCAL_USER_EMAIL;
 // ensureUser は userId としてメールをそのまま返す。
 const USER_ID = USER_EMAIL;
 const CHARACTER_ID = "char-1";

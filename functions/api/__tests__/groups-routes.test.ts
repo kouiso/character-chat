@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -18,7 +19,7 @@ try {
 // DELETE の WHERE から user_id が落ちても気付けんので、書き込みも走る実SQLiteに繋ぐ。
 const AUTH_TOKEN = "test-token";
 // getUserEmail は Bearer 一致で LOCAL_USER_EMAIL を返し、ensureUser はそれをそのまま userId にする。
-const OWNER_ID = "sukererion@gmail.com";
+const OWNER_ID = LOCAL_USER_EMAIL;
 const INTRUDER_ID = "attacker@example.com";
 const AUTH_HEADERS = { Authorization: `Bearer ${AUTH_TOKEN}` };
 const JSON_HEADERS = { ...AUTH_HEADERS, "Content-Type": "application/json" };

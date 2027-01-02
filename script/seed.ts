@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { existsSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { LOCAL_USER_EMAIL } from "./lib/local-user";
 import {
   CLIMAX_ESCALATION_CANDIDATE_BODY,
   PROMPT_VARIANT_DEFAULT_BODY,
@@ -11,7 +12,7 @@ import {
 } from "../src/lib/prompt-variant-defaults";
 
 const DB_NAME = "adult-ai-db";
-// wrangler pages dev (localhost) では getUserEmail() が "sukererion@gmail.com" を返す
+// wrangler pages dev (localhost) では getUserEmail() が LOCAL_USER_EMAIL を返す
 // seedデータもこのIDで作成しないとAPIから見えない
 const getArgValue = (name: string): string | undefined => {
   const equalsPrefix = `${name}=`;
@@ -23,7 +24,7 @@ const getArgValue = (name: string): string | undefined => {
 
 const isRemote = process.argv.includes("--remote");
 const isReset = process.argv.includes("--reset");
-const USER_EMAIL = getArgValue("--user-email") ?? getArgValue("--user") ?? "sukererion@gmail.com";
+const USER_EMAIL = getArgValue("--user-email") ?? getArgValue("--user") ?? LOCAL_USER_EMAIL;
 const USER_ID = getArgValue("--user-id") ?? USER_EMAIL;
 const persistTo = getArgValue("--persist-to") ?? process.env["WRANGLER_PERSIST_DIR"];
 
