@@ -237,6 +237,23 @@ export const writeActiveConversation = (characterId: string, conversationId: str
   );
 };
 
+// 消した会話を「次に開く会話」に残すと、開き直して送った時に 404 になる。
+// 子を省くと全部の子、会話を省くとその子が覚えている会話を忘れる
+export const forgetActiveConversation = (characterId?: string, conversationId?: string): void => {
+  try {
+    const keys = characterId
+      ? [activeKey(characterId)]
+      : Object.keys(localStorage).filter((key) => key.startsWith(activeKey("")));
+    for (const key of keys) {
+      const active = parseStored(sessionSchema, localStorage.getItem(key));
+      if (conversationId && active?.conversationId !== conversationId) continue;
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // 端末の保存が使えなければ、覚えている物も無い
+  }
+};
+
 export const writeChatSession = (characterId: string, session: ChatSession): void => {
   if (!session.conversationId) return;
   writePendingTurn(characterId, session.conversationId, session.pending);

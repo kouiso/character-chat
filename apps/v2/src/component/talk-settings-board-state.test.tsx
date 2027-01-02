@@ -7,6 +7,9 @@ import { describeBoard } from "../test/board";
 import { renderAt } from "../test/render-at";
 import { TalkSettingsScreen } from "./talk-settings-screen";
 
+// 板は欄がそろった姿なので、画像の欄を出した形で確かめる (出さない形は unfinished-features の試験)
+vi.mock("./unfinished-features", () => ({ IMAGE_SETTINGS_READY: true }));
+
 const settings = {
   enabled: true,
   dailyLimit: 3,

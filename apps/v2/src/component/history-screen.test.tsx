@@ -1,4 +1,7 @@
 // 履歴（板 History の 19 状態）。状態ごとに出る文と操作を確かめる。
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import {
   createMemoryHistory,
   createRootRoute,
@@ -8,7 +11,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { dismissToast } from "../lib/toast";
 import type { HistoryItem } from "../server/api-history";
@@ -209,6 +212,10 @@ describe("履歴", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(await screen.findByText("名前を保存できませんでした。")).toBeInTheDocument();
     expect(screen.getByText("入れた内容は残っています。")).toBeInTheDocument();
+    // 欄の下の案内は、失敗の札に席を譲る
+    expect(
+      screen.queryByText("空にして保存すると「無題の会話」になります。"),
+    ).not.toBeInTheDocument();
     expect(input).toHaveValue("雨の夜のカフェで");
     expectAddedCopy("名前を保存できなかった時");
     write = { body: {} };
@@ -287,6 +294,24 @@ describe("履歴", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: "すべて削除する" }));
     await waitFor(() => expect(listCalls()).toBe(2));
     expect(calls.some((c) => c.url === "/api/conversations" && c.method === "DELETE")).toBe(true);
+  });
+
+  it("すべて削除しても、グループの会話は一覧に残る", async () => {
+    write = { body: { deleted: 1, failed: [], pending: 0 } };
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "もっと（履歴をすべて削除）" }));
+    fireEvent.click(screen.getByRole("button", { name: "履歴をすべて削除" }));
+    // 取り直しが落ちても、手元で外すのは 1 対 1 だけ
+    list = { status: 500, body: {} };
+    fireEvent.click(screen.getByRole("button", { name: "すべて削除する" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("link", { name: "さくら「閉店まぎわのカフェで」のつづきを話す" }),
+      ).toBeNull(),
+    );
+    expect(
+      screen.getByRole("link", { name: "ひなた・さくら「夜勤明けの朝ごはん」のつづきを話す" }),
+    ).toBeInTheDocument();
   });
 
   it("グループだけの時は、消す物の無い「履歴をすべて削除」を出さない", async () => {
@@ -432,5 +457,54 @@ describe("履歴", () => {
     expect(
       screen.getByRole("link", { name: "ひなた「夜勤明けの朝ごはん」のつづきを話す" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("履歴の見た目の決まり", () => {
+  // 画面が読む CSS を画面と同じ順で全部入れる。jsdom は指定の強さを比べないので、
+  // 先に読むファイルの強い指定による上書きは見つけられない
+  const screenCss = [
+    "../design-token.css",
+    "../style.css",
+    "app-tab-bar.css",
+    "screen-state.css",
+    "toast.css",
+    "gone-face.css",
+    "home-screen.css",
+    "confirm-sheet.css",
+    "make-screen.css",
+    "char-count.css",
+    "talk-screen.css",
+    "talk-menu.css",
+    "history-screen.css",
+  ];
+  const useScreenCss = () => {
+    for (const file of screenCss) {
+      const style = document.createElement("style");
+      style.textContent = readFileSync(path.join(import.meta.dirname, file), "utf8");
+      document.head.appendChild(style);
+      onTestFinished(() => {
+        style.remove();
+      });
+    }
+  };
+
+  it("見つからない時の説明は、控えめな色にする", async () => {
+    useScreenCss();
+    mount();
+    await type("プラネタリウム");
+    const note = await screen.findByText("名前・会話の名前・本文から探しました。");
+    expect(getComputedStyle(note.closest("p") as Element).color).toBe("var(--color-text-sub)");
+  });
+
+  it("共通のシートは、頭の高さと閉じるの色を板の値にする", async () => {
+    useScreenCss();
+    mount();
+    await openRename();
+    const close = screen.getByRole("button", { name: "名前を変えるのをやめる" });
+    expect(getComputedStyle(close).color).toBe("var(--color-text-sub)");
+    expect(getComputedStyle(close.closest("header") as Element).minHeight).toBe(
+      "var(--height-setting-row)",
+    );
   });
 });

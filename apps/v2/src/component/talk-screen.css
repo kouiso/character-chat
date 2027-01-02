@@ -5,7 +5,6 @@
   overflow: hidden;
   background: var(--gradient-sheet);
   font-weight: 500;
-  -webkit-font-smoothing: antialiased;
 }
 
 .v2-chat button,
@@ -207,6 +206,13 @@
 .v2-talk-footer .v2-chat-form button:disabled {
   color: var(--color-text-sub);
   opacity: 1;
+}
+
+/* 板は入力が空の送信も桃色にする。押せない事は影を外して色を薄めて示す。
+   字数超えなどの押せない時は板どおり灰色のまま */
+.v2-talk-footer .v2-chat-form:has(textarea:placeholder-shown) button[type="submit"]:disabled {
+  color: color-mix(in srgb, var(--color-peach) 65%, transparent);
+  box-shadow: none;
 }
 
 .v2-talk-footer .v2-chat-form .v2-talk-plus[aria-expanded="true"] {
@@ -454,6 +460,12 @@
   background: var(--color-well-border);
 }
 
+/* シートのつまみと頭はどの板も同じ寸法（中身は上端から 64px で始まる） */
+.v2-talk-sheet .v2-talk-handle {
+  margin-bottom: 0;
+  background: var(--color-grabber);
+}
+
 .v2-talk-caption {
   margin: 12px 4px 8px;
   color: var(--color-text-sub);
@@ -624,8 +636,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 44px;
-  margin-bottom: 16px;
+  min-height: var(--height-setting-row);
+  padding-left: var(--space-1);
+}
+
+.v2-talk-sheet header button {
+  color: var(--color-text-sub);
+}
+
+.v2-talk-sheet header button svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: var(--icon-stroke-strong);
 }
 
 .v2-talk-sheet h2 {
@@ -633,6 +655,11 @@
   font-size: var(--text-title-size);
   line-height: var(--text-title-line);
   letter-spacing: var(--text-tracking-title);
+}
+
+/* しおりの文は板の題と左をそろえる */
+.v2-talk-bookmarks > p {
+  padding-left: var(--space-1);
 }
 
 .v2-talk-sheet .v2-proactive-toggle {
@@ -742,6 +769,23 @@
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
+}
+
+/* 発言の「…」の中身は、札の行や枝の操作向けの指定に負けて 44px の角丸が重なるので、
+   板 TalkMore・TalkRewrite の行へ戻す */
+.v2-message-actions .v2-talk-sheet .v2-talk-action-list button {
+  gap: var(--space-2);
+  min-height: var(--height-setting-row);
+  padding: 0 var(--space-4);
+  border-radius: 0;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+}
+
+.v2-message-actions .v2-talk-sheet .v2-talk-action-list button:not([aria-pressed="true"]) {
+  color: var(--color-text);
 }
 
 .v2-talk-feedback {
@@ -921,27 +965,73 @@
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
 }
+/* 印の場所は選ぶ前から取る。選んだ時に文が折り返して札の高さが変わらないように */
+.v2-talk-sheet .v2-start-card[aria-pressed] {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+.v2-talk-sheet .v2-start-card[aria-pressed="false"] svg {
+  visibility: hidden;
+}
 .v2-talk-sheet .v2-start-card[aria-pressed="true"] {
   background: linear-gradient(180deg, var(--color-selected-from), var(--color-selected-to));
+  box-shadow: var(--edge-selected);
+}
+.v2-start-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.v2-start-card svg {
+  flex: none;
+  color: var(--color-peach);
 }
 .v2-start-card-title {
+  /* 印の場所を取った分だけ狭いので、題も最後の1字だけを落とさない */
+  text-wrap: balance;
   font-weight: 700;
 }
 .v2-start-card-note {
+  /* 狭い幅で最後の1字だけが次の行へ落ちないようにする */
+  text-wrap: balance;
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
 }
+.v2-start-card-note span {
+  /* 分けて置いた語句は、語の途中ではなく切れ目で次の行へ送る */
+  display: inline-block;
+}
+/* 字を大きくしても語の途中で切らない。対応しないブラウザはこの指定を読み飛ばす */
+.v2-start-card-title,
+.v2-start-card-note,
+.v2-start-status,
+.v2-start-field [role="alert"] {
+  word-break: auto-phrase;
+}
 .v2-talk-sheet .v2-start-submit {
+  /* シートの button の共通指定は左寄せの行なので、板の中央寄せへ戻す */
+  justify-content: center;
+  gap: var(--space-2);
   width: 100%;
-  min-height: 48px;
+  min-height: var(--height-fill-button);
   margin-top: 4px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, var(--color-peach-from), var(--color-peach-to));
+  background: var(--gradient-peach);
+  box-shadow: var(--shadow-peach);
   color: var(--color-on-peach);
-  font-size: var(--text-row-size);
+  font-size: var(--text-body-size);
+  line-height: var(--text-title-line);
   font-weight: 700;
+  letter-spacing: var(--text-tracking-title);
+}
+/* 始まり方の状態の文は板の題と左をそろえる */
+.v2-talk-sheet .v2-start-status {
+  padding-left: var(--space-1);
 }
 .v2-talk-sheet .v2-start-submit:disabled {
   opacity: 0.6;
@@ -1024,22 +1114,6 @@
   max-height: calc(100dvh - var(--height-header));
 }
 
-/* このシートだけ、頭の寸法を板にそろえる（中身は上端から 64px で始まる） */
-.v2-talk-sheet:has(.v2-scene) .v2-talk-handle {
-  margin-bottom: 0;
-  background: var(--color-grabber);
-}
-
-.v2-talk-sheet:has(.v2-scene) header {
-  min-height: var(--height-setting-row);
-  margin-bottom: 0;
-  padding-left: var(--space-1);
-}
-
-.v2-talk-sheet:has(.v2-scene) header button {
-  color: var(--color-text-sub);
-}
-
 .v2-scene {
   /* 一覧の見出しの列。読み込み中の骨組みもそろえる */
   --scene-label-width: 56px;
@@ -1074,13 +1148,6 @@
 .v2-scene .v2-talk-notice-note,
 .v2-scene .v2-scene-pair-stacked > span + span {
   letter-spacing: var(--text-tracking);
-}
-
-/* 図像は板の寸法と線の太さ。TalkIcon の既定（22px・1.8）はトーク本体の寸法 */
-.v2-talk-sheet:has(.v2-scene) header button svg {
-  width: 20px;
-  height: 20px;
-  stroke-width: 2;
 }
 
 .v2-scene svg {
