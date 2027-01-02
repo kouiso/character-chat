@@ -3,6 +3,7 @@ import {
   attachChatTurn,
   connectChatTurn,
   parseEventBlock,
+  readChatTurnState,
 } from "./chat-session";
 import { beginReply } from "./reply-activity";
 
@@ -178,9 +179,34 @@ export async function* followTurn(
   try {
     yield* followConnections(pending, options);
   } finally {
-    end();
+    if (options.signal.aborted) void endAfterDetachedReply(pending, end);
+    else end();
   }
 }
+
+const DETACHED_POLL_MS = 2_000;
+
+// 画面を離れて読むのをやめても、返事は部屋で作られ続ける。作り終わるまで受信中のままにする。
+const endAfterDetachedReply = async (pending: PendingTurn, end: () => void) => {
+  const deadline = Date.now() + GAVE_UP_MS;
+  try {
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, DETACHED_POLL_MS));
+      const state = await readChatTurnState(
+        pending.characterId,
+        pending.conversationId,
+        AbortSignal.timeout(DETACHED_POLL_MS * 5),
+        pending.requestId,
+      );
+      const status = state.request?.status;
+      if (status !== "queued" && status !== "running") return;
+    }
+  } catch {
+    // 確かめられない時は、更新を止め続けない。
+  } finally {
+    end();
+  }
+};
 
 async function* followConnections(
   pending: PendingTurn,

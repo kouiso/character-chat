@@ -179,6 +179,31 @@ export const InstallNotice = () => {
 const inConversation = (path: string) =>
   path === "/chat" || path.startsWith("/chat/") || /^\/groups\/[^/]+/.test(path);
 
+// この画面の版。build を通らない場（dev・試験）には無い。
+declare const __APP_BUILD_ID__: string | undefined;
+
+const BUILD_ASK_MS = 500;
+
+// 待っている Service Worker に版を聞く。答えない古い版は null。
+const buildIdOf = (worker: ServiceWorker) =>
+  new Promise<string | null>((resolve) => {
+    const channel = new MessageChannel();
+    const done = (id: string | null) => {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(id);
+    };
+    const timer = setTimeout(() => done(null), BUILD_ASK_MS);
+    channel.port1.onmessage = (event) => done(typeof event.data === "string" ? event.data : null);
+    worker.postMessage({ type: "BUILD_ID" }, [channel.port2]);
+  });
+
+// 通知を使わない人にも更新が届くように、開いた時に登録する。
+const registrationOf = (container: ServiceWorkerContainer) =>
+  "register" in container && !Capacitor.isNativePlatform()
+    ? container.register("/sw.js")
+    : container.getRegistration();
+
 // 入れ替えを待っている Service Worker を見張る。
 const useWaitingWorker = () => {
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
@@ -188,17 +213,34 @@ const useWaitingWorker = () => {
     if (!container) return;
     const stop = new AbortController();
     const watch = async () => {
-      const registration = await container.getRegistration();
+      const registration = await registrationOf(container);
       if (!registration || stop.signal.aborted) return;
       registrationRef.current = registration;
-      // 初回の登録（まだ何も受け持っていない）は更新ではない。
-      const check = () => setWaiting(Boolean(registration.waiting && container.controller));
-      const follow = () => {
-        registration.installing?.addEventListener("statechange", check, { signal: stop.signal });
+      const check = async () => {
+        const worker = registration.waiting;
+        // 初回の登録（まだ何も受け持っていない）は更新ではない。
+        if (!worker || !container.controller) return setWaiting(false);
+        const own = typeof __APP_BUILD_ID__ === "string" ? __APP_BUILD_ID__ : null;
+        // 読み込み直した画面はもう新しい版。待っているのが同じ版なら知らせない。
+        const same = own !== null && (await buildIdOf(worker)) === own;
+        if (!stop.signal.aborted) setWaiting(!same);
       };
-      check();
+      const follow = () => {
+        registration.installing?.addEventListener("statechange", () => void check(), {
+          signal: stop.signal,
+        });
+      };
+      void check();
       follow();
       registration.addEventListener("updatefound", follow, { signal: stop.signal });
+      // ホーム画面から開いたままの端末は読み直さないので、戻った時に新しい版を確かめる。
+      document.addEventListener(
+        "visibilitychange",
+        () => {
+          if (document.visibilityState === "visible") void registration.update?.().catch(() => {});
+        },
+        { signal: stop.signal },
+      );
     };
     // 見張れなくても画面の操作には影響しないので、帯を出さないだけにする。
     void watch().catch(() => {});

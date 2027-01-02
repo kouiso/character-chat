@@ -10,11 +10,13 @@ import { followTurn, type TurnStreamSignal } from "./turn-stream";
 
 const connect = vi.hoisted(() => vi.fn());
 const attach = vi.hoisted(() => vi.fn());
+const turnState = vi.hoisted(() => vi.fn(async () => ({ active: null, request: null })));
 
 vi.mock("./chat-session", async (importOriginal) => ({
   ...(await importOriginal<typeof Session>()),
   connectChatTurn: connect,
   attachChatTurn: attach,
+  readChatTurnState: turnState,
 }));
 
 const pending = {
@@ -74,8 +76,10 @@ describe("followTurn", () => {
     attach.mockReset();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
+    // 中断した試験は、返事の作り終わりを確かめる分だけ受信中が残る。次の試験へ持ち越さない。
+    await vi.waitFor(() => expect(replyInFlight()).toBe(false), { timeout: 5_000 });
   });
 
   it("POST でつなぎ、done が来たら終わる", async () => {
@@ -252,6 +256,22 @@ describe("followTurn", () => {
     await gen.next();
     expect(replyInFlight()).toBe(true);
     await gen.return(undefined);
+    expect(replyInFlight()).toBe(false);
+  });
+
+  it("画面を離れて読むのをやめても、返事が作り終わるまで受信中のまま", async () => {
+    vi.useFakeTimers();
+    turnState.mockResolvedValueOnce({ active: null, request: { status: "running" } } as never);
+    connect.mockResolvedValue(streamOf(block(1, chunkEvent(0, "やあ"))));
+    const controller = new AbortController();
+    const gen = followTurn(pending, { attach: false, signal: controller.signal });
+    await gen.next();
+    controller.abort();
+    await gen.return(undefined);
+    expect(replyInFlight()).toBe(true);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(replyInFlight()).toBe(true);
+    await vi.advanceTimersByTimeAsync(2_000);
     expect(replyInFlight()).toBe(false);
   });
 

@@ -1,4 +1,6 @@
 // パーティモードのクライアント（RIT-216）。
+import { beginReply } from "./reply-activity";
+
 // 上限は画面とサーバで同じ値を使う（WORDING「文字数の上限」）。
 export const GROUP_TITLE_MAX = 100;
 export const GROUP_SCENE_MAX = 2000;
@@ -42,14 +44,20 @@ export const postGroupMessage = async (
   groupId: string,
   content: string,
 ): Promise<{ replies: GroupReply[] }> => {
-  const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}/messages`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ content }),
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw new Error(body?.message ?? "送信できませんでした。");
+  // 会話を離れても受け取りは続くので、その間は更新の読み直しを止める。
+  const end = beginReply();
+  try {
+    const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content }),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { message?: string } | null;
+      throw new Error(body?.message ?? "送信できませんでした。");
+    }
+    return await res.json();
+  } finally {
+    end();
   }
-  return await res.json();
 };

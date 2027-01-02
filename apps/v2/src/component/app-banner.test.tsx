@@ -103,6 +103,46 @@ describe("更新の帯", () => {
   );
 });
 
+describe("版の見分けと登録", () => {
+  const stubRegister = (workerBuild: string) => {
+    const update = vi.fn(async () => {});
+    const postMessage = vi.fn((_message: unknown, ports?: MessagePort[]) =>
+      ports?.[0]?.postMessage(workerBuild),
+    );
+    const registration = Object.assign(new EventTarget(), {
+      waiting: { postMessage },
+      installing: null,
+      update,
+    });
+    const register = vi.fn(async () => registration);
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: Object.assign(new EventTarget(), { controller: {}, register }),
+    });
+    vi.stubGlobal("__APP_BUILD_ID__", "now");
+    return { register, update, postMessage };
+  };
+
+  it("通知を使わなくても開いた時に登録し、画面に戻ったら新しい版を確かめる", async () => {
+    const worker = stubRegister("next");
+    await openAt("/my");
+    await screen.findByRole("button", { name: "今すぐ更新" });
+    expect(worker.register).toHaveBeenCalledWith("/sw.js");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(worker.update).toHaveBeenCalled();
+  });
+
+  it("待っているのが画面と同じ版なら知らせない", async () => {
+    const worker = stubRegister("now");
+    await openAt("/my");
+    await waitFor(() => expect(worker.postMessage).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
 describe("追加の案内", () => {
   const ios = (over: Record<string, unknown> = {}) =>
     vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone)", ...over });

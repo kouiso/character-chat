@@ -27,6 +27,13 @@ describe("sw.js", () => {
     expect(self.skipWaiting).toHaveBeenCalledTimes(1);
   });
 
+  it("版を聞かれたら、build が書いた印を返す", () => {
+    const { emit } = load();
+    const port = { postMessage: vi.fn() };
+    emit("message", { data: { type: "BUILD_ID" }, ports: [port] });
+    expect(port.postMessage).toHaveBeenCalledWith("__BUILD_ID__");
+  });
+
   it("届いた payload の文だけを通知に出す", () => {
     const { self, emit } = load();
     const payload = { title: "燈", body: "新しいメッセージがあります", url: "/chat/c1", tag: "x" };

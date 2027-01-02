@@ -1,7 +1,12 @@
 // 話しかけの Web Push 受け手。通知本文と遷移先 URL は payload に乗ってくる。
+// build が版の印を書き込む。中身が毎回変わるので、ブラウザが新しい版に気づける。
+const BUILD_ID = "__BUILD_ID__";
+
 // 更新は画面の帯の「今すぐ更新」で受ける。勝手に入れ替えない。
 self.addEventListener("message", (event) => {
-  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+  if (!event.data) return;
+  if (event.data.type === "SKIP_WAITING") self.skipWaiting();
+  if (event.data.type === "BUILD_ID") event.ports[0]?.postMessage(BUILD_ID);
 });
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
