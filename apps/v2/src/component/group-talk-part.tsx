@@ -1,6 +1,7 @@
 // 板 GroupTalk の見出し・話者の札・知らせ・入力欄。
 import { Link } from "@tanstack/react-router";
 
+import { avatarUrl } from "../lib/avatar-url";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
 import { shortCharacterName } from "../lib/character-name";
 
@@ -19,7 +20,7 @@ import type { GroupViewMember } from "../server/api-group";
 const OPENERS = ["ただいま", "乾杯する", "おじゃまします"];
 const FOLLOWERS = ["隣に座る", "話を聞く", "今日のこと話す"];
 
-export const Lineup = ({ members }: { members: GroupViewMember[] }) => (
+const Lineup = ({ members }: { members: GroupViewMember[] }) => (
   <div
     role="img"
     aria-label={`顔ぶれ あなたと ${members.length} 人 ${members.map((m) => m.name).join("・")}`}
@@ -37,9 +38,34 @@ export const Lineup = ({ members }: { members: GroupViewMember[] }) => (
   </div>
 );
 
-const Waiting = ({ name, slow }: { name: string; slow: boolean }) => (
+const Band = ({ members }: { members: GroupViewMember[] }) => (
+  <div className="v2-group-talk-band-pictures">
+    {members.map((member) => (
+      <div key={member.characterId}>
+        <img
+          src={avatarUrl(member.characterId, member.avatar) ?? undefined}
+          alt={member.name}
+          onError={(e) => e.currentTarget.remove()}
+        />
+      </div>
+    ))}
+  </div>
+);
+
+const Waiting = ({
+  name,
+  member,
+  slow,
+}: {
+  name: string;
+  member?: GroupViewMember;
+  slow: boolean;
+}) => (
   <div className="v2-group-talk-reply">
-    <div className="v2-group-talk-name">{name}</div>
+    <div className="v2-group-talk-name">
+      {member && <Face id={member.characterId} name={name} avatar={member.avatar} />}
+      {name}
+    </div>
     <div
       role="status"
       aria-label={
@@ -122,12 +148,14 @@ export const PhaseNotice = ({
   phase,
   slow,
   nameOf,
+  memberOf,
   onRetry,
   onWithdraw,
 }: {
   phase: TalkPhase;
   slow: boolean;
   nameOf: (id: string) => string;
+  memberOf: (id: string) => GroupViewMember | undefined;
   onRetry: () => void;
   onWithdraw: () => void;
 }) => {
@@ -135,7 +163,9 @@ export const PhaseNotice = ({
     case "idle":
       return null;
     case "waiting":
-      return phase.speakerId ? <Waiting name={nameOf(phase.speakerId)} slow={slow} /> : null;
+      return phase.speakerId ? (
+        <Waiting name={nameOf(phase.speakerId)} member={memberOf(phase.speakerId)} slow={slow} />
+      ) : null;
     case "stopped":
       return <StoppedNotice name={phase.speakerId ? nameOf(phase.speakerId) : null} />;
     case "reply_failed":
@@ -201,28 +231,44 @@ export const ReplyControls = ({
   </div>
 );
 
-export const Header = ({
-  title,
-  count,
-  onMenu,
-}: {
-  title: string;
-  count: number;
-  onMenu: () => void;
-}) => (
+const Header = ({ title, count, onMenu }: { title: string; count: number; onMenu: () => void }) => (
   <header className="v2-make-head">
-    <Link to="/groups" aria-label="戻る" className="v2-make-icon-button">
-      <TalkIcon name="back" />
-    </Link>
-    <div className="v2-group-talk-title">
-      {count > 0 && <span>あなたと {count} 人</span>}
-      <h1>{title}</h1>
+    <div className="v2-group-talk-nameplate">
+      <Link to="/groups" aria-label="戻る" className="v2-make-icon-button">
+        <TalkIcon name="back" />
+      </Link>
+      <div className="v2-group-talk-title">
+        {count > 0 && <span>あなたと {count} 人</span>}
+        <h1>{title}</h1>
+      </div>
     </div>
     <button type="button" className="v2-make-icon-button" aria-label="メニュー" onClick={onMenu}>
       <TalkIcon name="menu" />
     </button>
   </header>
 );
+
+// 絵を並べる帯は 2 人とも絵がある時だけ。3 人からと、絵の無い子が居る時は顔ぶれにする
+export const Top = ({
+  title,
+  members,
+  onMenu,
+}: {
+  title: string;
+  members: GroupViewMember[];
+  onMenu: () => void;
+}) => {
+  const band = members.length === 2 && members.every((m) => m.avatar);
+  return (
+    <>
+      <div className={band ? "v2-group-talk-band" : "v2-group-talk-top"}>
+        {band && <Band members={members} />}
+        <Header title={title} count={members.length} onMenu={onMenu} />
+      </div>
+      {members.length > 1 && !band && <Lineup members={members} />}
+    </>
+  );
+};
 
 export const SceneChips = ({
   members,

@@ -3,7 +3,10 @@ import { GoneFace } from "./gone-face";
 import { messageLayers } from "../lib/message-layers";
 import { splitVoiceSegments } from "../lib/voice-segments";
 
+import { Face } from "./make-screen";
 import { TalkIcon } from "./talk-icon";
+
+import type { GroupViewMember } from "../server/api-group";
 
 export const GroupMessageBody = ({
   content,
@@ -42,6 +45,7 @@ export const OwnMessage = ({ content, onAction }: { content: string; onAction?: 
 
 export const MemberMessage = ({
   name,
+  member,
   content,
   showInner,
   gone,
@@ -49,6 +53,8 @@ export const MemberMessage = ({
   children,
 }: {
   name: string;
+  // 居る子は、名前の前に顔を置く
+  member?: GroupViewMember;
   // 削除した子は、名前の前に人の図像を置く
   gone: boolean;
   content: string;
@@ -60,6 +66,7 @@ export const MemberMessage = ({
   <div className="v2-group-talk-reply">
     <div className="v2-group-talk-name">
       {gone && <GoneFace className="v2-group-talk-face" />}
+      {member && <Face id={member.characterId} name={name} avatar={member.avatar} />}
       {name}
     </div>
     <GroupMessageBody content={content} showInner={showInner} />
