@@ -1,4 +1,4 @@
-import { CharacterConflictError, CharacterVersionNotFoundError } from "@v2/db";
+import { CharacterConflictError, CharacterVersionNotFoundError, MinorContentError } from "@v2/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -425,5 +425,14 @@ describe("public character display DTO", () => {
     });
     expect(display).toEqual({ id: "character-1", name: "表示名" });
     expect(JSON.stringify(display)).not.toContain("秘密");
+  });
+
+  it("18 歳未満の内容の保存は 422 と理由を返す", async () => {
+    mocks.createCharacterWithVersion.mockRejectedValue(new MinorContentError("17歳"));
+    const response = await handleCharactersRequest(jsonRequest("POST", validContent()));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      message: "未成年を思わせる表現「17歳」が含まれているため保存できません",
+    });
   });
 });

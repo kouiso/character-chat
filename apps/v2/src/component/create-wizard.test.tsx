@@ -1,17 +1,20 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { characterDraftKey, readCharacterDraft } from "../lib/character-draft";
 
 import { composeWizardFields, CreateWizard } from "./create-wizard";
 
+const navigate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
 }));
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  navigate.mockReset();
+  vi.unstubAllGlobals();
 });
 
 const wizardKey = (owner: string) => `v2-create-wizard-draft:${encodeURIComponent(owner)}`;
@@ -117,6 +120,102 @@ describe("CreateWizard 2 段め", () => {
     fireEvent.click(screen.getByRole("button", { name: "自分の画像を使う" }));
     expect(screen.getByRole("button", { name: "画像を選ぶ" })).toBeTruthy();
     expect(screen.getByText("顔がはっきり写った画像が向いています。")).toBeTruthy();
+  });
+});
+
+describe("CreateWizard 顔：画像を選んだあと", () => {
+  const avatarRef = "local/00000000-0000-4000-8000-000000000001.png";
+  const uploaded = () => Response.json({ avatarRef });
+  const pickFace = () => {
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: () => "blob:face", revokeObjectURL: () => {} }),
+    );
+    const view = render(<CreateWizard ownerUserId="u" />);
+    fireEvent.click(screen.getByRole("button", { name: "ツンデレ" }));
+    fireEvent.click(screen.getByRole("button", { name: "つぎへ" }));
+    fireEvent.click(screen.getByRole("button", { name: "自分の画像を使う" }));
+    const fileInput = view.container.querySelector('input[type="file"]');
+    if (!fileInput) throw new Error("ファイル入力がありません");
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["face"], "face.png", { type: "image/png" })] },
+    });
+    return view;
+  };
+  const create = () => fireEvent.click(screen.getByRole("button", { name: "つくる" }));
+  const savedDraft = () => readCharacterDraft(characterDraftKey("u"));
+
+  it("つくるで画像を取り込み、確認画面の下書きの顔にする", async () => {
+    const fetchMock = vi.fn(async () => uploaded());
+    vi.stubGlobal("fetch", fetchMock);
+    pickFace();
+    create();
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/characters/new" }));
+    expect(fetchMock).toHaveBeenCalledWith("/api/characters/new/avatar", expect.anything());
+    expect(savedDraft()?.content.avatarRef).toBe(avatarRef);
+  });
+
+  it("送っている間は二重に送らず、入力と削除を止める", () => {
+    const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetchMock);
+    pickFace();
+    create();
+    create();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status").textContent).toBe("顔を送っています");
+    expect(screen.getByRole("button", { name: "つくる" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "替える" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "もっと（つくりかけを削除）" })).toBeDisabled();
+  });
+
+  it("送れなかった時は理由を出して残り、もう一度で続けられる", async () => {
+    const fetchMock = vi.fn(async () => uploaded()).mockRejectedValueOnce(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    pickFace();
+    create();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "顔を送れませんでした。接続を確認して、もう一度試してください。",
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    expect(savedDraft()).toBeNull();
+    expect(localStorage.getItem(wizardKey("u"))).toContain("ツンデレ");
+    expect(screen.getByText("この画像を顔にします")).toBeTruthy();
+    create();
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    expect(savedDraft()?.content.avatarRef).toBe(avatarRef);
+  });
+
+  it("送れなかった後に描いてもらうへ替えると、画像なしで進める", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    pickFace();
+    create();
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "描いてもらう" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    create();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(savedDraft()?.content.avatarRef).toBeNull();
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("送っている途中で画面を離れたら、後から届いた応答で移らない", async () => {
+    let respond: (response: Response) => void = () => {};
+    const response = new Promise<Response>((resolve) => {
+      respond = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => response),
+    );
+    const view = pickFace();
+    create();
+    view.unmount();
+    respond(uploaded());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(savedDraft()).toBeNull();
+    expect(localStorage.getItem(wizardKey("u"))).toContain("ツンデレ");
   });
 });
 

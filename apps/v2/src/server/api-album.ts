@@ -54,8 +54,9 @@ const listImageRows = async (db: D1Database, userId: string): Promise<ImageRow[]
 const listClipRows = async (db: D1Database, userId: string): Promise<ClipRow[]> => {
   const { results } = await db
     .prepare(
-      "SELECT cl.id, cl.character_id AS characterId, c.name AS characterName, cl.created_at AS createdAt " +
-        "FROM v2_clip cl JOIN character c ON c.id = cl.character_id " +
+      "SELECT cl.id, cl.character_id AS characterId, COALESCE(c.name, '削除された子') AS characterName, " +
+        "cl.created_at AS createdAt " +
+        "FROM v2_clip cl LEFT JOIN character c ON c.id = cl.character_id " +
         "WHERE cl.user_id = ? AND cl.status = 'ok' AND cl.video_key IS NOT NULL " +
         "ORDER BY cl.created_at DESC LIMIT 200",
     )

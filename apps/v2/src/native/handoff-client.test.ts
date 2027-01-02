@@ -76,9 +76,9 @@ describe("アプリ側の受け取り", () => {
 
   it.each([
     ["戻り先が違う", "com.example.other://handoff#state=aaaaaaaaaaaaaaaaaaaaaaaa&epk=a&iv=a&ct=a"],
-    ["値が欠けている", "com.kouiso.characterchat://handoff#state=aaaaaaaaaaaaaaaaaaaaaaaa&epk=a"],
-    ["フラグメントが無い", "com.kouiso.characterchat://handoff?state=aaaaaaaaaaaaaaaaaaaaaaaa"],
-    ["state の形が違う", "com.kouiso.characterchat://handoff#state=short&epk=a&iv=a&ct=a"],
+    ["値が欠けている", "com.characterchat.app://handoff#state=aaaaaaaaaaaaaaaaaaaaaaaa&epk=a"],
+    ["フラグメントが無い", "com.characterchat.app://handoff?state=aaaaaaaaaaaaaaaaaaaaaaaa"],
+    ["state の形が違う", "com.characterchat.app://handoff#state=short&epk=a&iv=a&ct=a"],
   ])("%s戻りは受け取らん", (_label, url) => {
     expect(readCallback(url)).toBeUndefined();
   });

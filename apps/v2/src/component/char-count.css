@@ -1,0 +1,25 @@
+.v2-char-count {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+}
+
+.v2-char-count.over {
+  color: var(--color-danger);
+}
+
+.v2-char-count-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-char-count-num {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

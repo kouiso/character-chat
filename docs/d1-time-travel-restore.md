@@ -23,7 +23,7 @@ export は実行中に他の D1 リクエストを止めることがある。vir
 
 ## 2. bookmark を確認する
 
-migration workflow の `Record D1 Time Travel bookmark` のログに、apply 前の bookmark が出る。bookmark が無い run では restore の根拠を作れないので、戻す判断をしない。
+migration workflow の `Record D1 Time Travel bookmark` のログに、apply 前の bookmark が出る。`task deploy`（`task deploy:migrations`）で当てた時は、適用の直前にターミナルへ bookmark が出るので控えておく。bookmark が無い run では restore の根拠を作れないので、戻す判断をしない。
 
 ## 3. bookmark で戻す
 

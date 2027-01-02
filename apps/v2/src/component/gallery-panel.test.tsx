@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { currentToast } from "../lib/toast";
 import { GalleryPanel } from "./gallery-panel";
 
 const IMAGES = [
@@ -56,6 +57,7 @@ const renderPanel = (props?: { onJumpToMessage?: (url: string) => void; onChange
   render(
     <GalleryPanel
       characterId="char"
+      characterName="さくら"
       getConversationId={() => "conv"}
       onJumpToMessage={props?.onJumpToMessage ?? vi.fn()}
       onChanged={props?.onChanged ?? vi.fn()}
@@ -125,14 +127,16 @@ describe("画像履歴ギャラリー", () => {
     expect(onJumpToMessage).toHaveBeenCalledWith("/api/media/m2", 4);
   });
 
-  it("「消す」→「本当に消す」で DELETE が飛び一覧から消え、親へ変更が伝わる", async () => {
+  it("画像: 確かめのシートで削除すると DELETE が飛び、知らせを出して一覧から消える", async () => {
     let removed = false;
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "DELETE") {
         removed = true;
         return Response.json({ deleted: true }, { status: 200 });
       }
-      // 削除後の一覧読み直しでは残り1件を返す。
+      if (String(input).endsWith("/conversations")) {
+        return Response.json({ conversations: [{ id: "conv", name: "朝の散歩", updatedAt: 1 }] });
+      }
       return Response.json({ images: removed ? [IMAGES[0]] : IMAGES }, { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -140,9 +144,13 @@ describe("画像履歴ギャラリー", () => {
     renderPanel({ onChanged });
 
     fireEvent.click(screen.getByRole("button", { name: "画像履歴" }));
-    const deleteButtons = await screen.findAllByRole("button", { name: "消す" });
+    const deleteButtons = await screen.findAllByRole("button", { name: "削除" });
     fireEvent.click(deleteButtons[1]);
-    fireEvent.click(await screen.findByRole("button", { name: "本当に消す" }));
+    const sheet = screen.getByRole("alertdialog", { name: "この画像を削除しますか？" });
+    expect(sheet.textContent).toContain("アルバムと会話の両方から消えます。元に戻せません。");
+    expect(sheet.textContent).toContain("さくら");
+    await waitFor(() => expect(sheet.textContent).toContain("朝の散歩 ・ "));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
 
     await waitFor(() => {
       const call = fetchMock.mock.calls.find(([, init]) => init?.method === "DELETE");
@@ -152,6 +160,7 @@ describe("画像履歴ギャラリー", () => {
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "ターン2の画像を開く" })).not.toBeInTheDocument();
     });
+    expect(currentToast()?.text).toBe("画像を削除しました");
     expect(onChanged).toHaveBeenCalled();
   });
 

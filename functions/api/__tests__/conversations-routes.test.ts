@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -18,7 +19,7 @@ try {
 // 覗くモックやのうて実 SQLite に繋ぐ。外部キーは張らん。cascade で消えると
 // ルート自身が消しとるのか SQLite が消したのかを区別でけへんなる。
 const AUTH_TOKEN = "test-token";
-const USER_EMAIL = "sukererion@gmail.com";
+const USER_EMAIL = LOCAL_USER_EMAIL;
 // ensureUser は userId としてメールをそのまま返す。
 const OWNER_ID = USER_EMAIL;
 const OTHER_ID = "intruder@example.com";

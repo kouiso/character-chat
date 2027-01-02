@@ -1,84 +1,83 @@
-// #171: 会話削除の入口。確認の文言・DELETE の宛先・失敗時の行き止まり回避を固定する。
+// #171/#309: 会話削除の入口。板の文言・DELETE の宛先・待ちと失敗を固定する。
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConversationDeleteButton } from "./conversation-delete-button";
 
+const DELETE_URL = "/api/chat/char-1/conversation?conversationId=conv-1";
+
+const deleteCalls = () =>
+  vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "DELETE");
+
+const stubFetch = (remove: () => Promise<Response>) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "DELETE"
+        ? remove()
+        : Response.json({ conversations: [{ id: "conv-1", name: "朝の散歩", updatedAt: 1 }] }),
+    ),
+  );
+};
+
 describe("ConversationDeleteButton", () => {
-  beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ deleted: true })));
-  });
+  beforeEach(() => stubFetch(async () => Response.json({ deleted: true })));
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
   });
 
-  const renderButton = (onDeleted = vi.fn()) => {
+  const openSheet = () => {
+    const onDeleted = vi.fn();
+    const onOpenChange = vi.fn();
     render(
       <ConversationDeleteButton
         characterId="char-1"
         characterName="鈴"
         conversationId="conv-1"
         onDeleted={onDeleted}
+        onOpenChange={onOpenChange}
       />,
     );
-    return onDeleted;
+    fireEvent.click(screen.getByRole("button", { name: "会話を削除" }));
+    return { onDeleted, onOpenChange };
   };
 
-  it("入口から確認を開き、板の文言を出す", () => {
-    renderButton();
-    fireEvent.click(screen.getByRole("button", { name: "会話を削除" }));
-    expect(screen.getByText("この会話を削除しますか？")).toBeDefined();
-    expect(screen.getByText(/やり取りと、この会話の記憶・アルバムが消えます。/)).toBeDefined();
-    expect(screen.getByText("元に戻せません。")).toBeDefined();
-    expect(screen.getByRole("button", { name: "やめる" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "削除する" })).toBeDefined();
-  });
-
-  it("やめるでは消えず、削除するで会話の DELETE を出す", async () => {
-    const onDeleted = renderButton();
-    fireEvent.click(screen.getByRole("button", { name: "会話を削除" }));
+  it("会話: 会話の名前を引用して確かめる", async () => {
+    const { onOpenChange } = openSheet();
+    const sheet = screen.getByRole("alertdialog", { name: "この会話を削除しますか？" });
+    expect(sheet.textContent).toContain("この会話の記憶・アルバムが消えます。元に戻せません。");
+    await waitFor(() => expect(sheet.textContent).toContain("「朝の散歩」のやり取りと、"));
+    expect(onOpenChange).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByRole("button", { name: "やめる" }));
-    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    expect(deleteCalls()).toHaveLength(0);
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "会話を削除" }));
+  it("削除するで会話の DELETE を出す", async () => {
+    const { onDeleted } = openSheet();
     fireEvent.click(screen.getByRole("button", { name: "削除する" }));
-    await waitFor(() => {
-      expect(vi.mocked(fetch)).toHaveBeenCalledWith(
-        "/api/chat/char-1/conversation?conversationId=conv-1",
-        { method: "DELETE" },
-      );
-    });
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    expect(deleteCalls()).toEqual([[DELETE_URL, { method: "DELETE" }]]);
   });
 
-  it("失敗では板の文を出し、確認を開いたままやり直せる", async () => {
-    vi.mocked(fetch).mockResolvedValue(Response.json({ message: "failed" }, { status: 500 }));
-    renderButton();
-    fireEvent.click(screen.getByRole("button", { name: "会話を削除" }));
+  it("消せなかった時: 「会話は残っています。」を出し、もう一度でやり直せる", async () => {
+    stubFetch(async () => Response.json({ message: "server text" }, { status: 500 }));
+    const { onDeleted } = openSheet();
     fireEvent.click(screen.getByRole("button", { name: "削除する" }));
-
-    await waitFor(() => {
-      expect(screen.getByText("failed")).toBeDefined();
-    });
-    expect(screen.getByText("削除をやり直せます。")).toBeDefined();
-    expect(screen.queryByText("会話は残っています。")).toBeNull();
-    expect(screen.getByRole("button", { name: "削除する" })).toBeDefined();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("会話を削除できませんでした。");
+    expect(alert.textContent).toContain("会話は残っています。");
+    expect(screen.queryByText("server text")).toBeNull();
+    expect(screen.getByRole("button", { name: "もう一度" })).toBeEnabled();
+    expect(onDeleted).not.toHaveBeenCalled();
   });
 
-  it("busy の間は二重に DELETE を出さない", async () => {
-    let release: (value: Response) => void = () => undefined;
-    vi.mocked(fetch).mockImplementation(
-      () =>
-        new Promise<Response>((resolve) => {
-          release = resolve;
-        }),
-    );
-    renderButton();
-    fireEvent.click(screen.getByRole("button", { name: "会話を削除" }));
+  it("消している間: 「削除しています」で二重に DELETE を出さない", async () => {
+    stubFetch(() => new Promise<Response>(() => undefined));
+    openSheet();
     fireEvent.click(screen.getByRole("button", { name: "削除する" }));
     fireEvent.click(screen.getByRole("button", { name: "削除しています" }));
-    release(Response.json({ deleted: true }));
-    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1));
+    expect(deleteCalls()).toHaveLength(1);
   });
 });

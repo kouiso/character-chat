@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 import type { DatabaseSync } from "node:sqlite";
 
@@ -18,7 +19,7 @@ try {
 // SQL 文字列を見るモックでは「行が本当に残ったか」を観測でけへんので実 SQLite に繋ぐ。
 const AUTH_TOKEN = "test-token";
 // ensureUser は userId としてメールをそのまま返す。
-const USER_EMAIL = "sukererion@gmail.com";
+const USER_EMAIL = LOCAL_USER_EMAIL;
 const USER_ID = USER_EMAIL;
 const OTHER_USER_ID = "intruder@example.com";
 const CHARACTER_ID = "char-mine";

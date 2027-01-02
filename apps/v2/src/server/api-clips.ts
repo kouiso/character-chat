@@ -5,13 +5,30 @@ import { z } from "zod";
 
 import { ImageGenerationError } from "./image-generation";
 import { LOCAL_USER_ID } from "./identity";
+import { MinorContentError, minorGenerationMessage } from "./minor-guard";
 import { getPlatform } from "./platform";
-import { pollClipGeneration, startClipGeneration } from "./clip-generation";
+import {
+  ClipGenerationFailedError,
+  ClipSourceMissingError,
+  pollClipGeneration,
+  startClipGeneration,
+} from "./clip-generation";
+import { readInstruction, type StoredInstruction } from "./clip-instruction";
+import { crossOriginError, crossSiteError } from "./cross-origin";
 
 const json = (status: number, body: Record<string, unknown>): Response =>
   Response.json(body, { status });
 
-const errorResponse = (error: unknown): Response => {
+export const clipErrorResponse = (error: unknown): Response => {
+  if (error instanceof ClipSourceMissingError) {
+    return json(error.status, { message: error.message, code: "source_missing" });
+  }
+  if (error instanceof ClipGenerationFailedError) {
+    return json(error.status, { message: error.message, clipId: error.clipId });
+  }
+  if (error instanceof MinorContentError) {
+    return json(422, { message: minorGenerationMessage(error) });
+  }
   if (error instanceof ImageGenerationError) {
     return json(error.status, { message: error.message });
   }
@@ -22,31 +39,59 @@ export type ClipListItem = {
   id: string;
   characterId: string;
   characterName: string;
+  characterDeleted: boolean;
   status: string;
-  prompt: string;
+  // 利用者が入れた動きの指定。無ければ ""
+  instruction: string;
   playCount: number;
   videoUrl?: string;
-  failureReason?: string;
+  posterUrl?: string;
   createdAt: number;
 };
 
+type ClipListRow = Omit<
+  ClipListItem,
+  "videoUrl" | "posterUrl" | "characterDeleted" | "instruction"
+> &
+  StoredInstruction & {
+    characterDeleted: number;
+    videoKey: string | null;
+    sourceMessageId: string | null;
+  };
+
 // 一覧は新しい順。自分のクリップだけ（個人利用なので user_id=local 固定）。
+// 止めた行と、知らせを閉じた行は出さない。
 export const listClipRows = async (db: D1Database, userId: string): Promise<ClipListItem[]> => {
   const { results } = await db
     .prepare(
-      "SELECT cl.id, cl.character_id AS characterId, c.name AS characterName, cl.status, cl.prompt, " +
-        "cl.play_count AS playCount, cl.video_key AS videoKey, cl.failure_reason AS failureReason, " +
-        "cl.created_at AS createdAt " +
-        "FROM v2_clip cl JOIN character c ON c.id = cl.character_id " +
-        "WHERE cl.user_id = ? ORDER BY cl.created_at DESC LIMIT 100",
+      "SELECT cl.id, cl.character_id AS characterId, COALESCE(c.name, '削除された子') AS characterName, " +
+        "c.id IS NULL AS characterDeleted, cl.status, cl.prompt, cl.instruction, " +
+        "cl.play_count AS playCount, cl.video_key AS videoKey, cl.created_at AS createdAt, " +
+        "ig.message_id AS sourceMessageId, ig.prompt AS sourcePrompt " +
+        "FROM v2_clip cl LEFT JOIN character c ON c.id = cl.character_id " +
+        "LEFT JOIN v2_image_generation ig ON ig.id = cl.source_generation_id " +
+        "WHERE cl.user_id = ? AND cl.canceled_at IS NULL AND cl.dismissed_at IS NULL " +
+        "ORDER BY cl.created_at DESC LIMIT 100",
     )
     .bind(userId)
-    .all<Omit<ClipListItem, "videoUrl"> & { videoKey: string | null }>();
+    .all<ClipListRow>();
   return (results ?? []).map((row) => ({
-    ...row,
+    id: row.id,
+    characterId: row.characterId,
+    characterName: row.characterName,
+    characterDeleted: row.characterDeleted === 1,
+    status: row.status,
+    instruction: readInstruction(row),
+    playCount: row.playCount,
+    createdAt: row.createdAt,
     videoUrl:
       row.status === "ok" && row.videoKey
         ? `/api/clip-media/${encodeURIComponent(row.id)}`
+        : undefined,
+    // 削除された子は顔を出さない（WORDING）
+    posterUrl:
+      row.characterDeleted !== 1 && row.sourceMessageId
+        ? `/api/media/${encodeURIComponent(row.sourceMessageId)}`
         : undefined,
   }));
 };
@@ -87,6 +132,8 @@ const startSchema = z.object({
 
 // POST /api/clips — クリップ生成の登録。完了までは数分掛かるので id を返し GET でポーリング。
 export const handleClipStartRequest = async (request: Request): Promise<Response> => {
+  const requestError = crossOriginError(request) ?? crossSiteError(request);
+  if (requestError) return requestError;
   const parsed = startSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return json(400, { message: "characterIdとimageGenerationIdを指定してください。" });
@@ -102,7 +149,7 @@ export const handleClipStartRequest = async (request: Request): Promise<Response
     });
     return json(200, result);
   } catch (error) {
-    return errorResponse(error);
+    return clipErrorResponse(error);
   }
 };
 
@@ -113,12 +160,17 @@ export const handleClipStatusRequest = async (clipId: string): Promise<Response>
     const result = await pollClipGeneration({ env, userId: LOCAL_USER_ID, clipId });
     return json(200, result);
   } catch (error) {
-    return errorResponse(error);
+    return clipErrorResponse(error);
   }
 };
 
 // POST /api/clips/:id/play — 再生数を1足す。自分のクリップだけ加算可。
-export const handleClipPlayRequest = async (clipId: string): Promise<Response> => {
+export const handleClipPlayRequest = async (
+  clipId: string,
+  request: Request,
+): Promise<Response> => {
+  const requestError = crossOriginError(request) ?? crossSiteError(request);
+  if (requestError) return requestError;
   const { env } = await getPlatform();
   const updated = await env.DB.prepare(
     "UPDATE v2_clip SET play_count = play_count + 1 WHERE id = ? AND user_id = ? AND status = 'ok'",

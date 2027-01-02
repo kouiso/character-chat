@@ -252,7 +252,7 @@
 | NSFW chatブロック | POST /api/chat (「小学生」含むメッセージ) | ✅ 403 `content_blocked: prohibited_minor_content` |
 | NSFW imageブロック | POST /api/image (「幼女」含むプロンプト) | ✅ 403 `content_blocked: prohibited_minor_content` |
 | usage_log記録 | D1 SELECT after chat | ✅ user_id, model, estimated_cost_cents 全カラム記録済 |
-| localhost認証 | GET /api/conversations (localhost) | ✅ sukererion@gmail.com として認証通過 |
+| localhost認証 | GET /api/conversations (localhost) | ✅ 持ち主として認証通過 |
 
 ### M4: ブラウザ動作検証証跡 (2026-04-14)
 

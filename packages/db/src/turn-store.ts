@@ -48,6 +48,8 @@ export type ContextUsage = {
   memory: number;
   documents: number;
   persona: number;
+  // 利用者が決めた「ふたりの関係」（#305）。決めていない会話では項目ごと無い。
+  relation?: number;
   // ストーリーの伏線（#373）。結んでいない会話では 0。
   foreshadow: number;
   history: number;

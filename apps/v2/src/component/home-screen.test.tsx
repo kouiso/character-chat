@@ -9,6 +9,8 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -38,6 +40,7 @@ const conversation = (characterId: string, over: Record<string, unknown> = {}) =
   id: crypto.randomUUID(),
   characterId,
   title: "",
+  createdAt: Date.UTC(2026, 11, 1, 3),
   updatedAt: Date.now() - day,
   lastMessage: "…起きてる？ 鍵、開けといた",
   ...over,
@@ -94,7 +97,7 @@ const renderHome = async (node: React.ReactNode, path = "/") => {
 afterEach(cleanup);
 
 describe("ホーム（いつもの子が迎える）", () => {
-  it("さいきん話した子の札・新着・名前・吹き出し・主ボタンを板どおり出す", async () => {
+  it("留めた子がいない時（話した子は 1 人だけ）: さいきん話した子の札・新着・名前・吹き出し・主ボタンを板どおり出す", async () => {
     const hero = character({ name: "霜月 鈴", tags: ["夜型のイラストレーター"] });
     const latest = conversation(hero.id);
     await renderHome(
@@ -130,7 +133,7 @@ describe("ホーム（いつもの子が迎える）", () => {
     expect(screen.getByText("いつもの子")).toBeInTheDocument();
   });
 
-  it("つづきからに会話とグループを新しい順に並べ、行き先へ送る", async () => {
+  it("つづきからにグループがある時: 会話とグループを新しい順に並べ、行き先へ送る", async () => {
     const hero = character({ name: "霜月 鈴" });
     const latest = conversation(hero.id, { updatedAt: Date.now() - day });
     const other = character({ name: "さくら" });
@@ -169,7 +172,7 @@ describe("ホーム（いつもの子が迎える）", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "つづきから" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "履歴" })).toHaveAttribute("href", "/my");
+    expect(screen.getByRole("link", { name: "履歴" })).toHaveAttribute("href", "/history");
     const groupRow = screen.getByRole("link", { name: "宅飲みの夜との会話をつづきから話す" });
     expect(groupRow).toHaveAttribute("href", "/groups/group-1");
     expect(
@@ -198,6 +201,45 @@ describe("ホーム（いつもの子が迎える）", () => {
     ).toBeTruthy();
   });
 
+  it.each([
+    ["名付けた会話は、その名前", "朝の散歩", "朝の散歩"],
+    ["名付けていない会話は、キャラの名前と始めた日", "", "さくら 12月1日"],
+  ])("発言がまだ無い行は、%s", async (_label, title, shown) => {
+    const other = character({ name: "さくら" });
+    await renderHome(
+      <HomeScreen
+        hero={{ character: other, pinned: false, latest: conversation(other.id) }}
+        continuations={[
+          {
+            kind: "chat",
+            conversation: { ...conversation(other.id), title, lastMessage: null },
+            character: other,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText(shown)).toBeInTheDocument();
+  });
+
+  it("つづきからにグループがある時: 削除した子の発言は「削除された子」で出す", async () => {
+    const member = character({ name: "ひなた" });
+    const group = {
+      id: "group-removed",
+      title: "宅飲みの夜",
+      updatedAt: Date.now() - day,
+      speakerCharacterId: "removed-character",
+      lastMessage: "また明日",
+      memberIds: [member.id],
+    };
+    await renderHome(
+      <HomeScreen
+        hero={undefined}
+        continuations={[{ kind: "group", group, speaker: undefined, faces: [member] }]}
+      />,
+    );
+    expect(screen.getByText("削除された子「また明日」")).toBeInTheDocument();
+  });
+
   it("1 対 1 が無く場だけある時は主役無しで「つづきから」を出す", async () => {
     const member = character({ name: "ひなた" });
     const group = {
@@ -222,7 +264,7 @@ describe("ホーム（いつもの子が迎える）", () => {
     ).toHaveAttribute("href", "/groups/group-only");
   });
 
-  it("長い名前と長い文（絵が無い子）でも収める: 頭文字の頭・省略・2 行止め", async () => {
+  it("長い名前と長い文（絵が無い子）: 頭文字の頭・省略・2 行止め", async () => {
     const hero = character({
       name: "エレオノーラ・ヴァレンティーナ",
       avatar: null,
@@ -246,7 +288,7 @@ describe("ホーム（いつもの子が迎える）", () => {
 });
 
 describe("ホーム（いつもの子がまだいない時）", () => {
-  it("灯の図像・題・文・「出会うへ」を出す", async () => {
+  it("いつもの子がまだいない時: 灯の図像・題・文・「出会うへ」を出す", async () => {
     await renderHome(<HomeEmptyScreen />);
     expect(screen.getByRole("heading", { name: "まだ、いつもの子はいません" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "設定を開く" })).toHaveAttribute("href", "/settings");
@@ -284,6 +326,29 @@ describe("ホーム（読み込み・失敗）", () => {
     expect(within(alert).getByRole("heading", { name: "オフラインです" })).toBeInTheDocument();
     expect(within(alert).getByText("つながったら、もう一度読み込めます。")).toBeInTheDocument();
     expect(within(alert).getByRole("button", { name: "もう一度" })).toBeInTheDocument();
+  });
+});
+
+describe("上の安全域（切り欠きのある端末）", () => {
+  const read = (path: string) => readFileSync(resolve(__dirname, path), "utf8");
+  const rule = (css: string, selector: string) =>
+    css.match(new RegExp(`\\n${selector.replace(".", "\\.")} \\{[^}]*\\}`))?.[0] ?? "";
+
+  // jsdom は重なりを測れないので、二重取りになる書き方を CSS の上で止める
+  it("body が空けた分を、絵の頭の札と設定で重ねて取らない", () => {
+    expect(rule(read("../style.css"), "body")).toContain("padding-top: var(--safe-top)");
+    const css = read("home-screen.css");
+    for (const selector of [".v2-home-plate", ".v2-home-settings"]) {
+      expect(rule(css, selector)).toContain("top: var(--space-edge);");
+    }
+  });
+
+  // 余白へはみ出した押し枠は、前後の絵や名前より前に置かないと 44px を押せない
+  it("新しい会話は 44px の押し枠を前に出す", () => {
+    const secondary = rule(read("home-screen.css"), ".v2-home-secondary");
+    expect(secondary).toContain("min-height: 44px");
+    expect(secondary).toContain("position: relative");
+    expect(secondary).toContain("z-index: 1");
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 type StreamingChunkRow = {
   stream_id: string;
@@ -85,22 +86,22 @@ describe("GET /api/chat/stream ownership", () => {
           seq: 0,
           raw_data: "event: message\n",
           is_done: 0,
-          user_id: "sukererion@gmail.com",
+          user_id: LOCAL_USER_EMAIL,
         },
         {
           stream_id: "abc",
           seq: 1,
           raw_data: "data: hello\n\n",
           is_done: 1,
-          user_id: "sukererion@gmail.com",
+          user_id: LOCAL_USER_EMAIL,
         },
       ],
-      "sukererion@gmail.com",
+      LOCAL_USER_EMAIL,
     );
 
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("event: message\ndata: hello\n\n");
-    expect(db.calls.some((call) => call.binds.includes("sukererion@gmail.com"))).toBe(true);
+    expect(db.calls.some((call) => call.binds.includes(LOCAL_USER_EMAIL))).toBe(true);
   });
 
   it("returns 404 for another user's stream_id", async () => {
@@ -114,7 +115,7 @@ describe("GET /api/chat/stream ownership", () => {
           user_id: "other@example.com",
         },
       ],
-      "sukererion@gmail.com",
+      LOCAL_USER_EMAIL,
     );
 
     expect(response.status).toBe(404);
@@ -132,7 +133,7 @@ describe("GET /api/chat/stream ownership", () => {
           user_id: null,
         },
       ],
-      "sukererion@gmail.com",
+      LOCAL_USER_EMAIL,
       "legacy-stream",
     );
 
@@ -148,10 +149,10 @@ describe("GET /api/chat/stream ownership", () => {
           seq: 0,
           raw_data: "data: partial",
           is_done: 0,
-          user_id: "sukererion@gmail.com",
+          user_id: LOCAL_USER_EMAIL,
         },
       ],
-      "sukererion@gmail.com",
+      LOCAL_USER_EMAIL,
     );
 
     expect(response.status).toBe(409);

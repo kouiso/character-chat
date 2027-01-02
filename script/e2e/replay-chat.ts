@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { hardRefusalDetect } from "../../functions/api/lib/refusal-detect";
+import { LOCAL_USER_EMAIL } from "../lib/local-user";
 import { getDefaultModelForPhase } from "../../src/lib/model";
 import { describeChatSseFailure, readChatSseResponse } from "../lib/read-chat-sse";
 import s1MidnightMeeting from "./scenario/s1-midnight-meeting";
@@ -39,7 +40,7 @@ const SCENARIOS: Record<string, ScenarioDefinition> = {
 };
 
 const BASE = process.env.BASE ?? "http://127.0.0.1:8788";
-const EMAIL = process.env.EMAIL ?? "sukererion@gmail.com";
+const EMAIL = process.env.EMAIL ?? LOCAL_USER_EMAIL;
 const DEFAULT_SCENARIOS = "s1-midnight-meeting,s6-rinka-lab,s7-saya-rain,s8-reina-reversal";
 const requestedScenarioNames = (process.env.SCENARIOS ?? DEFAULT_SCENARIOS)
   .split(",")

@@ -165,16 +165,13 @@ const finishRoomDeletion = async (
   }
 };
 
-export const handleConversationDeleteRequest = async (
-  characterId: string,
-  request: Request,
-): Promise<Response> => {
-  const requestError = crossOriginError(request) ?? crossSiteError(request);
-  if (requestError) return requestError;
-  const ids = parseIds(characterId, new URL(request.url).searchParams.get("conversationId"));
-  if (ids instanceof Response) return ids;
+export type ConversationDeleteResult = { r2Keys: number } | Response;
 
-  const { env } = await getPlatform();
+// 1 件ぶんの墓標の手順。まとめて消す口も同じ道を通す。失敗は返事のまま返す
+export const deleteOneConversation = async (
+  env: Cloudflare.Env,
+  ids: TargetIds,
+): Promise<ConversationDeleteResult> => {
   const existing = await env.DB.prepare(
     "SELECT id, user_id, character_id FROM v2_conversation WHERE id = ?",
   )
@@ -195,11 +192,25 @@ export const handleConversationDeleteRequest = async (
   const cascade = await runCascade(env, room, ids, beganHere);
   if (cascade instanceof Response) return cascade;
   const roomError = await finishRoomDeletion(env, room, ids.conversationId);
-  if (roomError) return roomError;
+  return roomError ?? { r2Keys: cascade.r2Keys.length };
+};
+
+export const handleConversationDeleteRequest = async (
+  characterId: string,
+  request: Request,
+): Promise<Response> => {
+  const requestError = crossOriginError(request) ?? crossSiteError(request);
+  if (requestError) return requestError;
+  const ids = parseIds(characterId, new URL(request.url).searchParams.get("conversationId"));
+  if (ids instanceof Response) return ids;
+
+  const { env } = await getPlatform();
+  const result = await deleteOneConversation(env, ids);
+  if (result instanceof Response) return result;
 
   return privateJson({
     deleted: true,
-    r2Keys: cascade.r2Keys.length,
+    r2Keys: result.r2Keys,
     r2Failures: 0,
     vectorDeleteFailed: false,
   });

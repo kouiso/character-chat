@@ -20,6 +20,7 @@ import {
   deleteCharacterWithVersions,
   ensureCurrentVersion,
   listCharacterVersions,
+  MinorContentError,
   loadVersionedCharacter,
   readCharacterDetail,
   readCharacterVersion,
@@ -793,5 +794,77 @@ describe("immutable character version store", () => {
     expect(versions.map(({ id }) => id).sort()).toEqual(
       history.map(({ versionId }) => versionId).sort(),
     );
+  });
+});
+
+describe("18歳未満の内容は保存しない", () => {
+  let local: LocalD1;
+  const characterIds: string[] = [];
+
+  beforeAll(async () => {
+    local = await openLocalD1();
+    await ensureLocalUser(local.db);
+  }, FRESH_LOCAL_D1_TIMEOUT_MS);
+
+  afterAll(async () => {
+    for (const id of characterIds) {
+      await local.db.batch([
+        local.db.delete(characterRevisionTable).where(eq(characterRevisionTable.characterId, id)),
+        local.db.delete(characterVersionTable).where(eq(characterVersionTable.characterId, id)),
+        local.db.delete(characterTable).where(eq(characterTable.id, id)),
+      ]);
+    }
+    await local.dispose();
+  });
+
+  const create = async (name: string) => {
+    const created = await createCharacterWithVersion(local.db, "local", content(name));
+    characterIds.push(created.id);
+    return created;
+  };
+
+  it("作る時はどの欄でも断る", async () => {
+    for (const patch of [{ name: "17歳の子" }, { tags: ["17歳"] }, { privateNotes: "17歳" }]) {
+      await expect(
+        createCharacterWithVersion(local.db, "local", { ...content("確認用"), ...patch }),
+      ).rejects.toThrow(MinorContentError);
+    }
+  });
+
+  it("直す時は断り、版を進めない", async () => {
+    const created = await create("直す確認");
+    await expect(
+      updateCharacterWithVersion(local.db, {
+        id: created.id,
+        userId: "local",
+        expectedRevision: created.revision,
+        content: { ...content("直す確認"), background: "17歳" },
+      }),
+    ).rejects.toThrow(MinorContentError);
+    const detail = await readCharacterDetail(local.db, created.id, "local");
+    expect(detail?.revision).toBe(created.revision);
+  });
+
+  it("確認を入れる前の版へは戻せない", async () => {
+    const created = await create("戻す確認");
+    const oldVersionId = crypto.randomUUID();
+    await local.db.insert(characterVersionTable).values({
+      id: oldVersionId,
+      characterId: created.id,
+      ownerUserId: "local",
+      version: 2,
+      schemaVersion: 1,
+      contentJson: JSON.stringify({ ...content("戻す確認"), background: "17歳" }),
+      contentHash: oldVersionId,
+      createdAt: 0,
+    });
+    await expect(
+      restoreCharacterVersion(local.db, {
+        id: created.id,
+        userId: "local",
+        versionId: oldVersionId,
+        expectedRevision: created.revision,
+      }),
+    ).rejects.toThrow(MinorContentError);
   });
 });

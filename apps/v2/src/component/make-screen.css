@@ -310,6 +310,12 @@ body:has(.v2-tabbar) .v2-make-body {
   white-space: nowrap;
 }
 
+.v2-make-row-button {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+}
+
 /* 押せる面の行（つくりかけ） */
 .v2-make-press-row {
   flex: none;
@@ -471,6 +477,12 @@ body:has(.v2-tabbar) .v2-make-body {
 }
 
 .v2-make-error-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.v2-make-error-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -760,6 +772,10 @@ body:has(.v2-tabbar) .v2-make-body {
 }
 
 /* こだわってつくる（板 CreateWizard） */
+/* 送っている間にまとめて押せなくする枠。並びは親のまま変えない */
+.v2-wizard-fields {
+  display: contents;
+}
 .v2-wizard-steps {
   font-size: 13px;
   color: var(--color-text-sub);

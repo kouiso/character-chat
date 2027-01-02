@@ -9,11 +9,7 @@ import {
 import { useCallback } from "react";
 import { z } from "zod";
 
-import {
-  ChatErrorState,
-  ChatLoadingState,
-  ChatUnavailableState,
-} from "../../component/chat-route-state";
+import { TalkRouteError, TalkRouteGone, TalkRouteLoading } from "../../component/talk-route-state";
 import { ChatView } from "../../component/chat-view";
 import { useCallRoute } from "../../hook/use-call-route";
 import { TalkIcon } from "../../component/talk-icon";
@@ -22,6 +18,8 @@ import { getCharacter } from "../../server/characters";
 import { getUserSettings } from "../../server/settings";
 
 const routeApi = getRouteApi("/chat/$id");
+
+class CharacterGoneError extends Error {}
 
 const ChatPage = () => {
   const { character, handedness, replyStyle } = routeApi.useLoaderData();
@@ -32,6 +30,12 @@ const ChatPage = () => {
     () => void navigate({ search: (prev) => ({ ...prev, call: undefined }), replace: true }),
     [navigate],
   );
+  // 移る前に子を読めることを確かめる。先に移ると、読めなかった時に今の会話の画面まで失う。
+  const restart = async () => {
+    const found = await getCharacter({ data: character.id });
+    if (!found) throw new CharacterGoneError();
+    await navigate({ search: { newChat: crypto.randomUUID() } });
+  };
   const callRoute = useCallRoute({
     call: call === true,
     push: () => void navigate({ search: (prev) => ({ ...prev, call: true }) }),
@@ -51,9 +55,11 @@ const ChatPage = () => {
         characterName={character.name}
         characterAvatar={avatarUrl(character.id, character.avatar)}
         characterGreeting={character.greeting}
+        characterTags={character.tags}
         initialConversationId={conversationId}
         newConversationKey={newChat}
         storyId={storyId}
+        onRestart={restart}
         handedness={handedness}
         replyStyle={replyStyle}
         callOpen={callRoute.open}
@@ -84,8 +90,8 @@ export const Route = createFileRoute("/chat/$id")({
       replyStyle: settings?.replyStyle ?? ("normal" as const),
     };
   },
-  pendingComponent: ChatLoadingState,
-  errorComponent: ChatErrorState,
-  notFoundComponent: ChatUnavailableState,
+  pendingComponent: TalkRouteLoading,
+  errorComponent: TalkRouteError,
+  notFoundComponent: TalkRouteGone,
   component: ChatPage,
 });

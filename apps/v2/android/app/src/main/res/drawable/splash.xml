@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 以前の起動の絵。Android 12 以降は styles.xml の windowSplashScreen* が同じ絵を出す。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/ground" />
+    <item
+        android:drawable="@drawable/flame"
+        android:gravity="center" />
+</layer-list>

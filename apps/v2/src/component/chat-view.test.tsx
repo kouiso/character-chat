@@ -476,8 +476,8 @@ describe("ChatView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
     fireEvent.click(screen.getByRole("button", { name: "画像履歴" }));
-    fireEvent.click(await screen.findByRole("button", { name: "消す" }));
-    fireEvent.click(screen.getByRole("button", { name: "本当に消す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
 
     await screen.findByText("この会話で生成した画像はまだありません。");
     expect(screen.getByRole("button", { name: "前の発言を読む" })).toBeInTheDocument();
@@ -1149,9 +1149,11 @@ describe("ChatView", () => {
     const first = render(
       <ChatView characterId="a" characterName="案内役" newConversationKey="fresh" />,
     );
-    // 開いた時に呼ぶのは、この子の始まり方を読む口（板 Start）だけ。前の会話の履歴や送信は呼ばない。
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
+    // 開いた時に呼ぶのは、始まり方を読む口（板 Start）と、「ゆうべのつづき」を出すための
+    // 会話の一覧だけ。前の会話の再開も送信もしない。
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.method]).sort()).toEqual([
+      ["/api/characters/a/conversations", undefined],
       ["/api/characters/a/openings", "POST"],
     ]);
     fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
@@ -2324,7 +2326,12 @@ describe("ChatView", () => {
           turn: 2,
           history: [
             { id: "m1", turn: 1, role: "user", content: "途中で止める質問" },
-            { id: "m2", turn: 1, role: "assistant", content: "保存済みの返事" },
+            {
+              id: "m2",
+              turn: 1,
+              role: "assistant",
+              content: "一つ目の返事二つ目の返事三つ目の返事",
+            },
           ],
         });
       }),
@@ -2344,8 +2351,9 @@ describe("ChatView", () => {
     fireEvent.click(screen.getByRole("button", { name: "返事を止める" }));
 
     // 届かんかったので、残りを全部出して入力へ戻る（作成中の「…」も消える）。
-    await screen.findByText("三つ目の返事");
-    expect(screen.getByText("二つ目の返事")).toBeInTheDocument();
+    // 出し切った返事は保存済みの 1 行になる。
+    await screen.findByText(/三つ目の返事/);
+    expect(screen.getByText(/二つ目の返事/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "送信" })).toBeInTheDocument();
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
   });
@@ -2635,6 +2643,7 @@ describe("ChatView", () => {
   });
 });
 
+// 出し切った後は保存済みの 1 行へ差し替わるので、塊の文は部分一致で探す。
 describe("ChatView 小出しの最中の送信（#196）", () => {
   afterEach(() => {
     clearOpeningsCache();
@@ -2743,7 +2752,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
 
     sendMessage("次の発言");
     // 返事が返る前の時点で、残りの塊は新しい発言より前に出し切られている。
-    await screen.findByText("前三");
+    await screen.findByText(/前三/);
     expectOrder(["前一", "前二", "前三", "次の発言"]);
     gate.release();
     await screen.findByText("次の返事");
@@ -2761,8 +2770,8 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "全部表示" }));
 
-    expect(screen.getByText("前二")).toBeInTheDocument();
-    expect(screen.getByText("前三")).toBeInTheDocument();
+    expect(screen.getByText(/前二/)).toBeInTheDocument();
+    expect(screen.getByText(/前三/)).toBeInTheDocument();
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "返事を止める" })).not.toBeInTheDocument();
   });
@@ -2778,7 +2787,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "全部表示" }));
 
-    expect(screen.getByText("前三")).toBeInTheDocument();
+    expect(screen.getByText(/前三/)).toBeInTheDocument();
     expect(document.querySelectorAll(".v2-message-turn.assistant.pending")).toHaveLength(0);
   });
 
@@ -2818,7 +2827,7 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
     await screen.findByText("前一");
     sendMessage("発言2");
     // 2 回目の返事が返る前に、1 つ目の返信の残り（2 つ）が発言2 の前に出し切られている。
-    await screen.findByText("前三");
+    await screen.findByText(/前三/);
     expectOrder(["前一", "前二", "前三", "発言2"]);
     gate2.release();
     await screen.findByText("中一");
@@ -3143,8 +3152,8 @@ describe("ChatView 小出しの最中の送信（#196）", () => {
       render(
         <ChatView characterId="a" characterName="案内役" initialConversationId="conversation-a" />,
       );
-      await waitFor(() => expect(screen.getByText("前三")).toBeInTheDocument(), { timeout: 1000 });
-      expect(screen.getByText("前二")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText(/前三/)).toBeInTheDocument(), { timeout: 1000 });
+      expect(screen.getByText(/前二/)).toBeInTheDocument();
     });
 
     it("保存の直後に配られた done なら、予定どおり後の塊は待たされる", async () => {
@@ -3242,6 +3251,28 @@ describe("始まり方を選ぶシートの配線（板 Start）", () => {
     await waitFor(() => expect(screen.queryByText("始まり方を選ぶ")).toBeNull());
     // 1 回の「話す」で送る初手は 1 つだけ。
     expect(posts).toHaveLength(1);
+  });
+
+  it("選んだ始まり方の関係を、会話の「ふたりの関係」の最初の値にする", async () => {
+    const patches: string[] = [];
+    stubChatFetch([]);
+    const inner = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method === "PATCH") {
+        patches.push(`${String(url)} ${String(init.body)}`);
+        return Response.json({});
+      }
+      if (!inner) throw new Error("fetch の身代わりが無い");
+      return inner(url, init);
+    });
+    render(
+      <ChatView characterId="a" characterName="ひなた" newConversationKey={crypto.randomUUID()} />,
+    );
+    await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
+    fireEvent.click(screen.getByText("話す"));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toContain("/api/chat/a/conversation?conversationId=");
+    expect(patches[0]).toContain('{"relation":"初めて会う人"}');
   });
 
   it("ふつうに話しかける: シートは閉じるが初手は送らない", async () => {

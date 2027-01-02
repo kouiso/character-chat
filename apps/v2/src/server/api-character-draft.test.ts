@@ -29,6 +29,7 @@ vi.mock("@v2/engine", async (importOriginal) => ({
 }));
 
 const { handleCharacterDraftRequest, parseDraft } = await import("./api-character-draft");
+const { MINOR_PROMPT_LINE } = await import("./minor-guard");
 
 const post = (body: unknown) =>
   new Request("https://example.com/api/characters/draft", {
@@ -53,6 +54,24 @@ beforeEach(() => {
 });
 
 describe("POST /api/characters/draft", () => {
+  it("18 歳未満の入力はどこに在っても 422 で、モデルを呼ばない", async () => {
+    for (const body of [
+      { keywords: "17歳" },
+      { keywords: "", story: "17歳の話" },
+      { keywords: "", interview: [{ question: "年は？", answer: "17歳" }] },
+    ]) {
+      expect((await handleCharacterDraftRequest(post(body))).status).toBe(422);
+    }
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("指示文に 18 歳未満を出さない行がある", async () => {
+    mocks.invoke.mockResolvedValue({ content: JSON.stringify(validDraft) });
+    await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
+    expect(messages[0]?.content).toContain(MINOR_PROMPT_LINE);
+  });
+
   it("キーワードが欠けている・501字以上だと 400", async () => {
     for (const body of [{}, { keywords: "あ".repeat(501) }]) {
       const response = await handleCharacterDraftRequest(post(body));

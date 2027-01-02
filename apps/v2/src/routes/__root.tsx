@@ -4,6 +4,7 @@ import { AppErrorState, AppLoadingState, AppNotFoundState } from "../component/a
 import { AppTabBar } from "../component/app-tab-bar";
 import { NativeBackButton } from "../component/native-back-button";
 import { NativeSessionGuard } from "../component/native-session-guard";
+import { ToastHost } from "../component/toast";
 import appCss from "../style.css?url";
 import tokenCss from "../design-token.css?url";
 
@@ -15,6 +16,7 @@ const RootDocument = ({ children }: { children: React.ReactNode }) => (
     <body>
       <div id="root">{children}</div>
       <AppTabBar />
+      <ToastHost />
       <NativeBackButton />
       <NativeSessionGuard />
       <Scripts />

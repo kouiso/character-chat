@@ -109,7 +109,10 @@ export const loadGroupView = async (
     })),
     messages: history.map((row) => ({
       ...row,
-      speakerName: row.speakerCharacterId ? (names.get(row.speakerCharacterId) ?? null) : null,
+      // null はユーザーの発言。居なくなった子の発言をユーザーに化けさせない
+      speakerName: row.speakerCharacterId
+        ? (names.get(row.speakerCharacterId) ?? "削除された子")
+        : null,
     })),
   };
 };

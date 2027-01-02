@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { app } from "../[[route]]";
+import { LOCAL_USER_EMAIL } from "../lib/route-context";
 
 // functions/api/routes/avatar.ts の POST /avatar/upload を検証する。
 // 守るのは「誰が上げられるか」「何を受け付けるか」「R2 に何が落ちるか」の3点。
@@ -197,7 +198,7 @@ describe("POST /api/avatar/upload", () => {
     // キーは userEmail/<uuid>.<ext> 形式。配信側 GET /avatar/:key はこのまま使う。
     const parts = payload.avatarKey.split("/");
     expect(parts.length).toBe(2);
-    expect(parts[0]).toBe("sukererion@gmail.com");
+    expect(parts[0]).toBe(LOCAL_USER_EMAIL);
     const fileName = parts[1];
     const [uuid, ext] = fileName.split(".");
     expect(ext).toBe("png");

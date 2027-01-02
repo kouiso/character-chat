@@ -18,6 +18,8 @@ export type BranchControlsProps = {
   turn: number;
   busy: boolean;
   onChanged: () => Promise<void>;
+  // 作り直しを親が持つ（待ちの表示と「止める」のため）。止めた時は null。
+  onRegenerate?: (turn: number) => Promise<BranchSibling[] | null>;
   onRewound: (fromTurn: number) => void;
 };
 
@@ -28,6 +30,7 @@ const AssistantControls = ({
   busy,
   siblings,
   onChanged,
+  onRegenerate,
   onError,
   onSiblings,
 }: BranchControlsProps & {
@@ -54,7 +57,10 @@ const AssistantControls = ({
   };
   const regenerate = async () => {
     try {
-      onSiblings(await regenerateBranch(characterId, conversationId, turn));
+      const next = onRegenerate
+        ? await onRegenerate(turn)
+        : await regenerateBranch(characterId, conversationId, turn);
+      if (next) onSiblings(next);
       await onChanged();
     } catch (error) {
       onError(error as Error);

@@ -203,6 +203,35 @@ describe("DELETE /api/chat/:id/conversation", () => {
     ).toEqual({ n: 1 });
   });
 
+  it("他の利用者の会話 id は 404 で拒否し、行を残す", async () => {
+    const character = await createCharacterWithVersion(local.db, "local", content("他人"));
+    const conversationId = `conv-foreign-${character.id}`;
+    await seedConversation(character.id, conversationId);
+    // キャラは同じにする。なぜ: 別キャラだと持ち主を見なくても 404 になり認可を試せない
+    await local.d1
+      .prepare("INSERT OR IGNORE INTO user (id, email, created_at) VALUES ('other-user', 'x@x', 1)")
+      .run();
+    await local.d1
+      .prepare("UPDATE v2_conversation SET user_id = 'other-user' WHERE id = ?")
+      .bind(conversationId)
+      .run();
+
+    const response = await handleConversationDeleteRequest(
+      character.id,
+      requestFor(character.id, conversationId),
+    );
+
+    expect(response.status).toBe(404);
+    expect(room.beginDelete).not.toHaveBeenCalled();
+    expect(bucketDelete).not.toHaveBeenCalled();
+    expect(
+      await local.d1
+        .prepare("SELECT COUNT(*) AS n FROM v2_conversation WHERE id = ?")
+        .bind(conversationId)
+        .first<{ n: number }>(),
+    ).toEqual({ n: 1 });
+  });
+
   it("D1 だけ消えたやり直しでも、墓標が残る部屋を片付けて成功する", async () => {
     const character = await createCharacterWithVersion(local.db, "local", content("再試行"));
     room.state.deleting = true;

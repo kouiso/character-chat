@@ -15,7 +15,7 @@ export const LAYER_LABELS: Record<LayerKind, string> = {
 };
 
 // tone は層ではなく直後の台詞へのしるし。中身（「whisper」等）を画面に出さんよう札として読む。
-const RESPONSE_TAGS = ["response", "tone", ...Object.keys(LAYER_LABELS)];
+export const RESPONSE_TAGS = ["response", "tone", ...Object.keys(LAYER_LABELS)];
 
 const isLayerKind = (tag: string): tag is LayerKind => Object.hasOwn(LAYER_LABELS, tag);
 

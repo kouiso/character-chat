@@ -253,4 +253,58 @@ describe("MemoryScreen", () => {
       ).toBeTruthy(),
     );
   });
+
+  it("記憶: 確かめの文は「この記憶だけが消えます。」で、失敗しても閉じない", async () => {
+    const row = memory({ content: "消す記憶" });
+    stubFetch((_input, init) =>
+      init?.method === "DELETE" ? okJson({ message: "x" }, 500) : okJson(listBody([row])),
+    );
+    await renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /消す記憶/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "この記憶を削除" }));
+    const sheet = screen.getByRole("alertdialog", { name: "この記憶を削除しますか？" });
+    expect(sheet.textContent).toContain("この記憶だけが消えます。");
+    expect(sheet.textContent).not.toContain("元に戻せません。");
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("記憶は残っています。");
+    expect(screen.getByRole("button", { name: "もう一度" })).toBeInTheDocument();
+  });
+
+  it("記憶をすべて: 会話を指定せずに消し、一覧を読み直す", async () => {
+    let removed = false;
+    const calls = stubFetch((_input, init) => {
+      if (init?.method === "DELETE") {
+        removed = true;
+        return okJson({ conversations: 2 });
+      }
+      return okJson(listBody(removed ? [] : [memory()]));
+    });
+    await renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "もっと（記憶の削除）" }));
+    fireEvent.click(screen.getByRole("button", { name: "鈴の記憶をすべて削除" }));
+    const sheet = screen.getByRole("alertdialog", { name: "鈴の記憶をすべて削除しますか？" });
+    expect(sheet.textContent).toContain(
+      "ほかの会話で覚えた事も、すべて消えます。やり取りは残ります。元に戻せません。",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "すべて削除する" }));
+    expect(await screen.findByText("まだ、記憶はありません")).toBeInTheDocument();
+    expect(calls.find((call) => call.method === "DELETE")?.url).toBe("/api/chat/char-1/memory");
+  });
+
+  it("この会話の記憶: 会話を指定して消す", async () => {
+    const calls = stubFetch((_input, init) =>
+      init?.method === "DELETE" ? okJson({ conversations: 1 }) : okJson(listBody([memory()])),
+    );
+    await renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "もっと（記憶の削除）" }));
+    fireEvent.click(screen.getByRole("button", { name: "この会話の記憶を削除" }));
+    const sheet = screen.getByRole("alertdialog", { name: "この会話の記憶を削除しますか？" });
+    expect(sheet.textContent).toContain("やり取りと、ほかの会話の記憶は残ります。");
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "DELETE")?.url).toBe(
+        "/api/chat/char-1/memory?conversationId=conv-1",
+      ),
+    );
+  });
 });

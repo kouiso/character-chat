@@ -5,6 +5,7 @@ import { createModelChain } from "@v2/engine";
 import { z } from "zod";
 
 import { LOCAL_USER_ID } from "./identity";
+import { minorGenerationMessage, MINOR_PROMPT_LINE, rejectMinorInput } from "./minor-guard";
 import { getPlatform } from "./platform";
 import { readChatMode, readSafeMode } from "./user-settings";
 
@@ -37,6 +38,7 @@ const INTERVIEW_SYSTEM = [
   "すでに聞いた事と重なる質問はしない。既存の作品・実在の人物は使わない。",
   "次の JSON オブジェクト1つだけを返す。説明やコードブロックは付けない。",
   '{"question":"質問の文","choices":["答えの例1","答えの例2","答えの例3"]}',
+  MINOR_PROMPT_LINE,
 ].join("\n");
 
 const contentToText = (content: unknown): string => {
@@ -156,6 +158,11 @@ export const handleCharacterInterviewRequest = async (request: Request): Promise
   if (rejected) return rejected;
   const body = await readInterviewBody(request);
   if (!body.ok) return body.response;
+  const minor = rejectMinorInput(
+    [body.keywords, ...body.answers.flatMap((item) => [item.question, item.answer])],
+    minorGenerationMessage,
+  );
+  if (minor) return minor;
   const { env } = await getPlatform();
 
   // テストの固定経路（draft API と同じ守り）。

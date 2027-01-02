@@ -1,0 +1,54 @@
+.v2-toast {
+  position: fixed;
+  z-index: 50;
+  /* popover の既定の位置と枠を打ち消す */
+  top: auto;
+  width: auto;
+  border: 0;
+  left: var(--space-edge);
+  right: var(--space-edge);
+  bottom: calc(var(--space-4) + var(--safe-bottom));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--height-setting-row);
+  max-width: 448px;
+  margin: 0 auto;
+  padding: 0 var(--space-1) 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  box-shadow: var(--shadow-plate);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+}
+
+/* 板: 下のタブのすぐ上（12px 空ける） */
+body:has(.v2-tabbar) .v2-toast {
+  bottom: calc(var(--tab-bar-total) + var(--space-3));
+}
+
+.v2-toast-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.v2-toast-action {
+  flex: none;
+  height: var(--height-touch);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-peach);
+  font-family: inherit;
+  font-size: var(--text-row-size);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
