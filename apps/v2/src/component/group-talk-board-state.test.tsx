@@ -165,6 +165,45 @@ const route = async (part: "pendingComponent" | "errorComponent") => {
   await renderAt(<Component error={new Error("x")} reset={() => {}} />, "/groups/g1", ["/groups"]);
 };
 
+// 板の文の照合は絵の alt を外すので、絵が出る事はここで確かめる
+describe("絵の帯と顔", () => {
+  const pictured = (m: ReturnType<typeof member>) => ({ ...m, avatar: `${m.characterId}.jpg` });
+  const bandImage = (name: string) => screen.queryByRole("img", { name });
+  const lineup = () => screen.queryByRole("img", { name: /^顔ぶれ/ });
+  const faces = () => [...document.querySelectorAll(".v2-group-talk-name .v2-make-face")];
+
+  it("2 人とも絵があれば帯に 2 人の絵を出し、返事の名前の前に顔を出す", async () => {
+    await open(makeView({ members: [pictured(RIN), pictured(HINATA)] }));
+
+    expect(bandImage("霜月 鈴")).toHaveAttribute(
+      "src",
+      expect.stringContaining("/api/characters/rin/avatar"),
+    );
+    expect(bandImage("ひなた")).toBeInTheDocument();
+    expect(lineup()).toBeNull();
+    expect(faces().map((face) => face.querySelector("img")?.getAttribute("src"))).toEqual([
+      expect.stringContaining("/api/characters/rin/avatar"),
+      expect.stringContaining("/api/characters/hinata/avatar"),
+    ]);
+  });
+
+  it("絵の無い子が居る 2 人は顔ぶれにし、その子の顔は頭文字の札にする", async () => {
+    await open(makeView({ members: [pictured(RIN), HINATA] }));
+
+    expect(bandImage("霜月 鈴")).toBeNull();
+    expect(lineup()).toBeInTheDocument();
+    expect(faces()[1]).toHaveTextContent("ひ");
+    expect(faces()[1]?.querySelector("img")).toBeNull();
+  });
+
+  it("返事を待つ表示にも、書いている子の顔を出す", async () => {
+    await startSending(rinReplied, { open: true });
+    const dots = await screen.findByRole("status", { name: "ひなたが書いています" });
+
+    expect(dots.parentElement?.querySelector(".v2-make-face")).toHaveTextContent("ひ");
+  });
+});
+
 describeBoard("GroupTalk", {
   会話: { show: () => openWithVariants() },
   返事を待っている間: {

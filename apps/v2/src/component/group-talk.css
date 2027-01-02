@@ -13,6 +13,72 @@
   line-height: var(--text-body-line);
 }
 
+/* 帯の無い時は、頭の並びを今の形のままにする */
+.v2-group-talk-top,
+.v2-group-talk-top .v2-group-talk-nameplate {
+  display: contents;
+}
+
+/* 板 GroupTalk の 2 人の絵の帯。頭は絵の上の札にする */
+.v2-group-talk-band {
+  position: relative;
+  flex: none;
+  height: 204px;
+  overflow: hidden;
+  background: var(--color-ground-mid);
+}
+
+.v2-group-talk-band-pictures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-versions-tight);
+  height: 100%;
+}
+
+.v2-group-talk-band-pictures > div {
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-ground-low);
+}
+
+.v2-group-talk-band-pictures img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.v2-group-talk-band-pictures::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--image-edge-height);
+  background: var(--gradient-image-edge);
+}
+
+.v2-group-talk-band .v2-make-head {
+  position: absolute;
+  inset: var(--space-3) var(--space-3) auto;
+  justify-content: space-between;
+  height: var(--height-touch);
+  padding: 0;
+}
+
+.v2-group-talk-band .v2-group-talk-nameplate,
+.v2-group-talk-band .v2-make-head > button {
+  border-radius: var(--radius-pill);
+  background: var(--color-plate);
+  box-shadow: var(--shadow-plate);
+}
+
+.v2-group-talk-band .v2-group-talk-nameplate {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: var(--space-4);
+}
+
 .v2-group-talk-title {
   flex: 1;
   min-width: 0;
@@ -117,6 +183,13 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+.v2-group-talk-name .v2-make-face {
+  width: 28px;
+  height: 28px;
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
 }
 
 .v2-group-talk-face {

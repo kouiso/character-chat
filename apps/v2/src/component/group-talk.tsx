@@ -18,13 +18,12 @@ import {
   Composer,
   DeletedNotice,
   EmptyTalk,
-  Header,
-  Lineup,
   PhaseNotice,
   ReplyControls,
   RewriteBar,
   SceneChips,
   Suggestions,
+  Top,
 } from "./group-talk-part";
 import { GroupTray } from "./group-talk-sheet";
 import { GroupSheets, type SheetName } from "./group-talk-sheet-switch";
@@ -33,7 +32,7 @@ import { VoiceErrorCard } from "./voice-error-card";
 
 import "./group-talk.css";
 
-import type { GroupView } from "../server/api-group";
+import type { GroupView, GroupViewMember } from "../server/api-group";
 
 const DELETED_NAME = "削除された子";
 
@@ -85,22 +84,24 @@ const Reply = ({
   groupId,
   message,
   name,
-  present,
+  member,
   showInner,
   children,
 }: {
   groupId: string;
   message: TalkMessage;
   name: string;
-  present: boolean;
+  member?: GroupViewMember;
   showInner: boolean;
   children?: React.ReactNode;
 }) => {
   const voice = useVoicePlayer();
+  const present = member !== undefined;
   return (
     <>
       <MemberMessage
         name={name}
+        member={member}
         content={message.content}
         showInner={showInner}
         gone={!present}
@@ -203,6 +204,7 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
   const readOnly = members.length === 0;
   const byId = new Map(members.map((m) => [m.characterId, shortCharacterName(m.name)]));
   const nameOf = (id: string) => byId.get(id) ?? DELETED_NAME;
+  const memberOf = (id: string) => members.find((m) => m.characterId === id);
   const waiting = talk.phase.kind === "waiting";
   const empty = talk.messages.length === 0;
   const lastDeleted = talk.messages.findLast((m) => m.speakerId && !byId.has(m.speakerId));
@@ -236,8 +238,7 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
 
   return (
     <main className="v2-group-talk">
-      <Header title={view.group.title} count={members.length} onMenu={() => setSheet("menu")} />
-      {members.length > 2 && <Lineup members={members} />}
+      <Top title={view.group.title} members={members} onMenu={() => setSheet("menu")} />
       {members.length > 0 && (
         <SceneChips
           members={members}
@@ -258,7 +259,7 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
                 groupId={groupId}
                 message={message}
                 name={nameOf(message.speakerId)}
-                present={byId.has(message.speakerId)}
+                member={memberOf(message.speakerId)}
                 showInner={setting.showInner}
               >
                 {controls(message)}
@@ -278,6 +279,7 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
           phase={talk.phase}
           slow={talk.slow}
           nameOf={nameOf}
+          memberOf={memberOf}
           onRetry={() => void talk.retry()}
           onWithdraw={() => void draft.withdraw()}
         />
