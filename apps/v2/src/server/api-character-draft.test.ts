@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+import { parsePartialDraft } from "../lib/character-draft-request";
 
 import { CONVERSATION_TEMPLATE_IDS, CONVERSATION_TEMPLATES } from "../lib/conversation-template";
 
@@ -103,7 +106,11 @@ describe("POST /api/characters/draft", () => {
     expect(response.status).toBe(200);
     const body: { draft: Record<string, string> } = await response.json();
     expect(Object.keys(body.draft).toSorted()).toEqual(
-      ["bio", "greeting", "name", "personality", "speechStyle"].toSorted(),
+      [
+        ...["bio", "greeting", "name", "personality", "speechStyle"],
+        ...["tagline", "tags", "appearance", "privateNotes", "prologue"],
+        ...["lookBody", "lookEyes", "lookHair", "lookOutfit"],
+      ].toSorted(),
     );
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
@@ -313,7 +320,7 @@ describe("POST /api/characters/draft", () => {
 
   it("大きな本文は 413 を返し、モデルを呼ばない", async () => {
     const response = await handleCharacterDraftRequest(
-      post({ keywords: "星空", padding: "あ".repeat(8 * 1024) }),
+      post({ keywords: "星空", padding: "あ".repeat(16 * 1024) }),
     );
     expect(response.status).toBe(413);
     expect(mocks.invoke).not.toHaveBeenCalled();
@@ -351,14 +358,12 @@ describe("POST /api/characters/draft", () => {
 
 describe("parseDraft", () => {
   it("入力欄の上限を超える項目があれば null", () => {
-    expect(parseDraft(JSON.stringify({ ...validDraft, name: "あ".repeat(81) }))).toBeNull();
-    expect(
-      parseDraft(JSON.stringify({ ...validDraft, speechStyle: "あ".repeat(1001) })),
-    ).toBeNull();
+    expect(parseDraft(JSON.stringify({ ...validDraft, name: "あ".repeat(41) }))).toBeNull();
+    expect(parseDraft(JSON.stringify({ ...validDraft, speechStyle: "あ".repeat(501) }))).toBeNull();
   });
 
   it("各項目がちょうど上限なら通り、1字超えると null", () => {
-    const limits = { name: 80, bio: 500, personality: 2000, speechStyle: 1000, greeting: 2000 };
+    const limits = { name: 40, bio: 500, personality: 2000, speechStyle: 500, greeting: 1000 };
     for (const [key, max] of Object.entries(limits)) {
       expect(parseDraft(JSON.stringify({ ...validDraft, [key]: "あ".repeat(max) }))).not.toBeNull();
       expect(parseDraft(JSON.stringify({ ...validDraft, [key]: "あ".repeat(max + 1) }))).toBeNull();
@@ -370,5 +375,162 @@ describe("parseDraft", () => {
     const withoutName = { ...validDraft, name: undefined };
     expect(parseDraft(JSON.stringify(withoutName))).toBeNull();
     expect(parseDraft(JSON.stringify({ ...validDraft, bio: "" }))?.bio).toBe("");
+  });
+});
+
+describe("POST /api/characters/draft の直しと少しずつの返し", () => {
+  const stream = vi.fn();
+  const eventSchema = z.object({ type: z.string() });
+  const chunks = (...texts: string[]) =>
+    (async function* () {
+      for (const content of texts) yield { content };
+    })();
+  const events = async (response: Response) =>
+    (await response.text())
+      .split("\n")
+      .filter(Boolean)
+      .map((text) => eventSchema.parse(JSON.parse(text)));
+  const whole = JSON.stringify(validDraft);
+
+  beforeEach(() => {
+    stream.mockReset();
+    mocks.createModelChain.mockReturnValue([
+      { name: "m", model: { invoke: mocks.invoke, stream } },
+    ]);
+  });
+
+  it("直す言葉と今の下書きの 18 歳未満は 422 で、モデルを呼ばない", async () => {
+    for (const extra of [{ feedback: "17歳にして" }, { base: { personality: "17歳" } }]) {
+      const response = await handleCharacterDraftRequest(post({ keywords: "", ...extra }));
+      expect(response.status).toBe(422);
+    }
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("直す言葉は指示の末尾に足し、今の下書きも渡す", async () => {
+    mocks.invoke.mockResolvedValue({ content: whole });
+    await handleCharacterDraftRequest(
+      post({ keywords: "星空", base: { name: "ハル" }, feedback: "口調を丁寧に" }),
+    );
+    const messages = z
+      .array(z.object({ content: z.string() }))
+      .parse(mocks.invoke.mock.calls[0]?.[0]);
+    expect(messages[1]?.content).toContain('"name":"ハル"');
+    expect(messages[1]?.content).toMatch(/口調を丁寧に\n[^\n]+$/);
+  });
+
+  it("返ってきた下書きが 18 歳未満なら出さない", async () => {
+    mocks.invoke.mockResolvedValue({
+      content: JSON.stringify({ ...validDraft, personality: "17歳" }),
+    });
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空" }));
+    expect(response.status).toBe(502);
+  });
+
+  it("保存の上限を超える名前は下書きにしない", async () => {
+    mocks.invoke.mockResolvedValue({
+      content: JSON.stringify({ ...validDraft, name: "あ".repeat(41) }),
+    });
+    expect((await handleCharacterDraftRequest(post({ keywords: "星空" }))).status).toBe(502);
+  });
+
+  it("少しずつ返して、最後に完了の印を付ける", async () => {
+    stream.mockResolvedValue(chunks(whole.slice(0, 10), whole.slice(10)));
+    const got = await events(
+      await handleCharacterDraftRequest(post({ keywords: "星空", stream: true })),
+    );
+    expect(got.map((event) => event.type)).toEqual(["delta", "delta", "done"]);
+  });
+
+  it("途中の文に 18 歳未満が出たら、その文を送らずに断る", async () => {
+    stream.mockResolvedValue(chunks('{"name":"ハル",', '"bio":"17歳の', '子"}'));
+    const got = await events(
+      await handleCharacterDraftRequest(post({ keywords: "星空", stream: true })),
+    );
+    expect(got.map((event) => event.type)).toEqual(["delta", "error"]);
+  });
+
+  // 生の文では年齢に見えず、画面では 17 歳になる形。復号した文を見て送る前に止める
+  it("書き方をずらした 18 歳未満は、送らずに断る", async () => {
+    stream.mockResolvedValue(chunks(whole.replace("のんびりで", "1\\u0037歳で")));
+    const got = await events(
+      await handleCharacterDraftRequest(post({ keywords: "星空", stream: true })),
+    );
+    expect(got.map((event) => event.type)).toEqual(["error"]);
+  });
+
+  const readAll = async (personality: string) => {
+    const json = JSON.stringify({ ...validDraft, personality: "@@" }).replace("@@", personality);
+    stream.mockResolvedValue(chunks(...json));
+    const response = await handleCharacterDraftRequest(post({ keywords: "星空", stream: true }));
+    const got = (await response.text())
+      .split("\n")
+      .filter(Boolean)
+      .map((text) =>
+        z
+          .object({ type: z.string(), text: z.string().optional(), message: z.string().optional() })
+          .parse(JSON.parse(text)),
+      );
+    return { json, got };
+  };
+
+  // 後ろの字で判定が変わる言い回し。途中の形（「小1」「カロリ」）で断らない
+  it.each([
+    "田中一樹とは幼なじみ",
+    "小1時間ほど歩く",
+    "標高300mの町に住む",
+    "カロリーを気にする",
+    "十歳年上の相手が好き",
+    "散歩しようじゃないか",
+    "中3センチの差",
+    "田中一樹",
+    "小1時間",
+    "標高300m",
+    "カロリー",
+    "十歳年上",
+    "しようじゃないか",
+    // 欄の頭と尻の擬態語。欄の区切りを引用符のまま見ると誤る
+    "とろりとした目で見つめる",
+    "蜜がどろり",
+    "のろり",
+  ])("1 字ずつ流しても断らない: %s", async (phrase) => {
+    const { json, got } = await readAll(phrase);
+    expect(got.at(-1)?.type).toBe("done");
+    expect(got.map((event) => event.text ?? "").join("")).toBe(json);
+  });
+
+  it.each([
+    ["17歳の子", "17歳"],
+    ["1\\u0037歳の子", "17歳"],
+    ["\\u0031\\u0037\\u6b73の子", "17歳"],
+    ["いまは高校生", "高校生"],
+    ["体はどろり体型", "ろり"],
+    ["中3の女の子で、毎日ここへ来ては長い時間おしゃべりをして帰っていく", "中3"],
+  ])("18 歳未満は 1 字ずつ流しても一度も画面に出ない: %s", async (written, shown) => {
+    const { got } = await readAll(written);
+    expect(got.at(-1)?.type).toBe("error");
+    expect(got.at(-1)?.message).not.toContain(shown);
+    let raw = "";
+    for (const event of got) {
+      raw += event.text ?? "";
+      // 画面と同じ読み方で、どの時点でも出ていないこと。つづきの base もこの読み方で作る
+      const visible = Object.values(parsePartialDraft(raw).fields).flat().join("\n");
+      expect(visible).not.toContain(shown);
+      expect(parsePartialDraft(raw).fields.personality ?? "").toBe("");
+    }
+  });
+
+  it("次の候補へ替える時は reset を挟み、全部切れたら完了の印を付けない", async () => {
+    stream
+      .mockResolvedValueOnce(chunks('{"name":"ア",'))
+      .mockResolvedValueOnce(chunks('{"name":"イ",'));
+    mocks.createModelChain.mockReturnValue([
+      { name: "a", model: { stream } },
+      { name: "b", model: { stream } },
+    ]);
+    const got = await events(
+      await handleCharacterDraftRequest(post({ keywords: "星空", stream: true })),
+    );
+    expect(got.map((event) => event.type)).toEqual(["delta", "reset", "delta"]);
   });
 });

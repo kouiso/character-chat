@@ -257,6 +257,27 @@
   /* キャラの編集の画面（#323）。札の文の頭。図像の幅 20px と間 8px の和 */
   --space-edit-card-indent: 28px;
 
+  /* できあがりの画面（#322） */
+  --size-result-icon: 20px;
+  --space-result-inline: 6px;
+  --space-result-choose: 2px;
+  --space-result-face-state: 96px;
+  --width-result-skeleton: 240px;
+  --height-result-skeleton: 12px;
+  --width-result-mark: 18px;
+  --size-result-dot: 8px;
+  --height-result-divider: 20px;
+  /* ここから下は板 CreateResult の寸法。回る顔の札は失敗の札より下に置く */
+  --space-result-face-drawing: 132px;
+  --size-result-icon-small: 18px;
+  --size-result-icon-large: 22px;
+  --stroke-result-more: 2.2;
+  --space-result-mark-check: 2px;
+  --space-result-skeleton: 10px;
+  --width-result-skeleton-short: 168px;
+  --shadow-result-dot: 0 0 0 4px rgba(255, 170, 125, 0.16), 0 0 10px rgba(255, 170, 125, 0.6);
+  --edge-bottom-result: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+
   /* プロフィールの画面（#308） */
   --space-profile-restart: 2px;
   --space-profile-toast: 128px;

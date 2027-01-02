@@ -3,8 +3,11 @@ import { useEffect, useState } from "react";
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 
 import { CreateCharacterEntry } from "../../component/create-character-entry";
+import { CreateResultFlow } from "../../component/create-result-flow";
 import { ChevronIcon, PencilIcon } from "../../component/make-screen";
 import { characterDraftKey, readCharacterDraft } from "../../lib/character-draft";
+
+import type { CharacterDraftInput } from "../../lib/character-draft-request";
 
 // 話しながら決めるの途中。2 つめの質問まで行っていれば 2、答えだけあれば 1。
 const readInterviewProgress = (ownerUserId: string): number | null => {
@@ -27,10 +30,25 @@ export const CreateCharacterPage = () => {
   const { ownerUserId } = routeApi.useLoaderData();
   const [hasDraft, setHasDraft] = useState(false);
   const [interviewStep, setInterviewStep] = useState<number | null>(null);
+  const [request, setRequest] = useState<CharacterDraftInput | null>(null);
+  const [showResult, setShowResult] = useState(false);
   useEffect(() => {
     setHasDraft(readCharacterDraft(characterDraftKey(ownerUserId)) !== null);
     setInterviewStep(readInterviewProgress(ownerUserId));
-  }, [ownerUserId]);
+  }, [ownerUserId, showResult]);
+  if (request && showResult) {
+    return (
+      <CreateResultFlow
+        ownerUserId={ownerUserId}
+        input={request}
+        onBack={() => setShowResult(false)}
+        onDiscard={() => {
+          setRequest(null);
+          setShowResult(false);
+        }}
+      />
+    );
+  }
   return (
     <main className="v2-make">
       <div className="v2-make-head">
@@ -73,7 +91,14 @@ export const CreateCharacterPage = () => {
           <ChevronIcon />
         </Link>
       )}
-      <CreateCharacterEntry ownerUserId={ownerUserId} />
+      <CreateCharacterEntry
+        ownerUserId={ownerUserId}
+        initial={request ?? undefined}
+        onGenerate={(keywords, template) => {
+          setRequest(template ? { keywords, template } : { keywords });
+          setShowResult(true);
+        }}
+      />
     </main>
   );
 };

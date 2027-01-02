@@ -85,7 +85,7 @@ const decrypt = async (privateKey: CryptoKey, fragment: URLSearchParams, state: 
 
 const fragmentOf = (response: Response): URLSearchParams => {
   const location = response.headers.get("location") ?? "";
-  expect(location.startsWith("com.kouiso.characterchat://handoff#")).toBe(true);
+  expect(location.startsWith("com.characterchat.app://handoff#")).toBe(true);
   return new URLSearchParams(location.slice(location.indexOf("#") + 1));
 };
 

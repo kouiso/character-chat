@@ -94,7 +94,7 @@ jobs:
 
       - name: Shared CI entry contracts
         if: matrix.check-type == 'lint'
-        run: node --test .github/ci/check.test.mjs
+        run: node --test .github/ci/check.test.mjs .github/ci/deploy-migration.test.mjs
 
       - name: Adult terms guard
         if: matrix.check-type == 'lint'

@@ -2,7 +2,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { characterContentSchema } from "@v2/db/character-version";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { characterDraftKey, writeGeneratedCharacterDraft } from "../lib/character-draft";
+import {
+  characterDraftKey,
+  readCharacterDraft,
+  writeGeneratedCharacterDraft,
+} from "../lib/character-draft";
+import { renderAt } from "../test/render-at";
 
 import { CharacterForm } from "./character-form";
 import { CharacterRequestError } from "../lib/character-editor";
@@ -14,6 +19,7 @@ const content = characterContentSchema.parse({
   greeting: "こんにちは。",
 });
 const submitName = "保存";
+type CharacterFormProps = React.ComponentProps<typeof CharacterForm>;
 
 const openAll = () => {
   for (const toggle of document.querySelectorAll<HTMLElement>(
@@ -177,7 +183,11 @@ describe("CharacterForm", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: submitName }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ tags: expected }), 0);
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tags: expected }),
+      0,
+      expect.any(String),
+    );
   });
 
   it("札にした後の下書きは、足したタグを開き直しても戻す", async () => {
@@ -200,7 +210,11 @@ describe("CharacterForm", () => {
     show(form);
     fireEvent.click(screen.getByRole("button", { name: submitName }));
     await waitFor(() => expect(save).toHaveBeenCalled());
-    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ["案内"] }), 0);
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tags: ["案内"] }),
+      0,
+      expect.any(String),
+    );
   });
 
   it("保存失敗で入力を保持し、成功した時だけ下書きを消す", async () => {
@@ -227,7 +241,11 @@ describe("CharacterForm", () => {
     expect(localStorage.getItem(key)).toContain("旅行");
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
-    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ["案内", "旅行"] }), 0);
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tags: ["案内", "旅行"] }),
+      0,
+      expect.any(String),
+    );
   });
 
   it("18歳未満の確認などで断られた時は理由を出し、入力を残す", async () => {
@@ -348,6 +366,7 @@ describe("CharacterForm", () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({ name: "改名", voiceRef: "voice-ref-123" }),
         1,
+        expect.any(String),
       ),
     );
   });
@@ -368,7 +387,11 @@ describe("CharacterForm", () => {
     fireEvent.change(input, { target: { value: "先輩" } });
     fireEvent.click(screen.getByRole("button", { name: submitName }));
     await waitFor(() =>
-      expect(save).toHaveBeenCalledWith(expect.objectContaining({ userCallName: "先輩" }), 1),
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({ userCallName: "先輩" }),
+        1,
+        expect.any(String),
+      ),
     );
   });
 
@@ -391,6 +414,7 @@ describe("CharacterForm", () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({ userRelationship: "幼なじみで同じ大学の先輩後輩" }),
         1,
+        expect.any(String),
       ),
     );
   });
@@ -442,6 +466,7 @@ describe("CharacterForm", () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({ avatarRef: "local/face.png" }),
         1,
+        expect.any(String),
       ),
     );
     vi.unstubAllGlobals();
@@ -520,6 +545,7 @@ describe("CharacterForm", () => {
       expect(save).toHaveBeenCalledWith(
         expect.objectContaining({ avatarRef: "local/face.png" }),
         1,
+        expect.any(String),
       ),
     );
     vi.unstubAllGlobals();
@@ -572,5 +598,67 @@ describe("CharacterForm の入力欄の一覧", () => {
     for (const name of ["自分の画像を使う", "描き直す", "アルバムから選ぶ"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
+  });
+});
+
+describe("CharacterForm の作成の送り直し", () => {
+  const key = characterDraftKey("owner");
+  const storedId = () => readCharacterDraft(key)?.createId;
+  const showCreating = async (onSubmit: CharacterFormProps["onSubmit"]) => {
+    await renderAt(
+      <CharacterForm
+        onReload={vi.fn()}
+        initial={content}
+        revision={0}
+        draftKey={key}
+        onSubmit={onSubmit}
+      />,
+      "/characters/new",
+      ["/characters/$id"],
+    );
+    openAll();
+  };
+  const save = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("顔が見つからない 409 は版の食い違いにせず、理由を出す", async () => {
+    await showCreating(
+      vi.fn().mockRejectedValue(new CharacterRequestError(409, "顔の画像がない", "avatar_missing")),
+    );
+    save(submitName);
+    await screen.findByText("顔の画像がない");
+    expect(screen.queryByRole("button", { name: "読み直す" })).toBeNull();
+    expect(screen.getByRole("button", { name: submitName })).toBeEnabled();
+  });
+
+  it("応答を待つ前に、作成 ID を端末へ残す", async () => {
+    const onSubmit = vi.fn(() => new Promise<number>(() => {}));
+    await showCreating(onSubmit);
+    save(submitName);
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(storedId()).toBeTruthy();
+    expect(onSubmit).toHaveBeenCalledWith(expect.anything(), 0, storedId());
+  });
+
+  it("すでに作られていた時は、打ち直しても 2 つの操作を出し、新しい ID で送る", async () => {
+    const onSubmit = vi
+      .fn<CharacterFormProps["onSubmit"]>()
+      .mockRejectedValueOnce(new CharacterRequestError(409, "作成済み", "already_created"))
+      .mockReturnValue(new Promise(() => {}));
+    await showCreating(onSubmit);
+    save(submitName);
+    await screen.findByText("この子はすでに作られています。");
+    const first = storedId();
+    fireEvent.change(screen.getByLabelText("名前"), { target: { value: "直した名前" } });
+    expect(screen.getByRole("link", { name: "作られた子を開く" })).toHaveAttribute(
+      "href",
+      `/characters/${first}`,
+    );
+    expect(screen.queryByRole("button", { name: "読み直す" })).toBeNull();
+    save("新しい子として保存");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect(storedId()).not.toBe(first);
+    expect(onSubmit.mock.calls[1]?.[2]).toBe(storedId());
+    expect(onSubmit.mock.calls[1]?.[0].name).toBe("直した名前");
+    expect(screen.getByLabelText("名前")).toHaveValue("直した名前");
   });
 });

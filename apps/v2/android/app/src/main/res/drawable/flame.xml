@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 起動の絵に出す燈の印。同梱の最初の画面（native-shell/index.html）の印と同じ形・大きさにして、起動の絵から途切れずにつながって見えるようにする。
+     288dp は Android 12 以降の起動の絵の決まった大きさで、見えるのは中央の直径 192dp の円だけ。炎の高さは 96dp。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="105"
+    android:viewportHeight="105">
+    <!-- 炎の中心（32, 29.5）を板の中央（52.5, 52.5）へ移す。 -->
+    <group android:translateX="20.5" android:translateY="23">
+        <path
+            android:fillType="evenOdd"
+            android:pathData="M32,12C37,21 44,25.5 44,35A12,12 0,1 1,20 35C20,25.5 27,21 32,12ZM32,26C34.4,30.5 37.6,32.8 37.6,37.4A5.6,5.6 0,1 1,26.4 37.4C26.4,32.8 29.6,30.5 32,26Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endColor="#D6A054"
+                    android:endX="32"
+                    android:endY="47"
+                    android:startColor="#F4DFA4"
+                    android:startX="32"
+                    android:startY="12"
+                    android:type="linear" />
+            </aapt:attr>
+        </path>
+        <path
+            android:fillColor="#F4DFA4"
+            android:pathData="M32,38.6m-2.1,0a2.1,2.1 0,1 1,4.2 0a2.1,2.1 0,1 1,-4.2 0" />
+    </group>
+</vector>

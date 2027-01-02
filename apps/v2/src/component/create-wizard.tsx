@@ -1,13 +1,12 @@
 // 板 CreateWizard「こだわってつくる」（2 段）。態度・仕事・性格・体型と始まり方を選んで
-// 下書きを組み立て、確認画面（/characters/new）へ送る。途中の入力は端末に残し、
+// できあがりの画面でつくる。途中の入力は端末に残し、保存できるまで消さない。
 // 「…」のメニューから削除できる。顔は描いてもらう（初期値）か自分の画像を使う。
 import { useEffect, useId, useRef, useState } from "react";
 
-import { useNavigate } from "@tanstack/react-router";
-
-import { characterDraftKey, EMPTY_CHARACTER_CONTENT } from "../lib/character-draft";
-
+import { CreateResultFlow } from "./create-result-flow";
 import { useWizardFaceUpload } from "./create-wizard-face-upload";
+
+import type { CharacterDraftInput } from "../lib/character-draft-request";
 
 const DETAIL_MAX = 1000;
 
@@ -97,6 +96,17 @@ export const composeWizardFields = (input: WizardInput) => {
     speechStyle: input.detail.trim(),
     prologue: beginning === "" ? "" : `${beginning}。`,
   };
+};
+
+// 選んだ語はキーワードに、組み立てた文は「いまの下書き」として渡す。こだわりは 1,000 字まで
+// 書けて、キーワードの 500 字には入らないため。
+export const composeWizardRequest = (input: WizardInput): CharacterDraftInput => {
+  const fields = composeWizardFields(input);
+  const base = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ""));
+  const keywords = [input.job, ...input.personalities, input.attitude, input.bodyType]
+    .filter(Boolean)
+    .join("、");
+  return Object.keys(base).length > 0 ? { keywords, base } : { keywords };
 };
 
 const ChoiceChips = ({
@@ -193,6 +203,7 @@ const StageOne = ({
         id={extraId}
         className="v2-make-input"
         value={input.extra}
+        maxLength={500}
         placeholder="例: 眼鏡、関西弁、ほくろ"
         onChange={(event) => patch({ extra: event.target.value })}
       />
@@ -309,6 +320,7 @@ const StageTwo = ({
         id={freeId}
         className="v2-make-input"
         value={input.beginningFree}
+        maxLength={500}
         placeholder="自由に書く"
         onChange={(event) => patch({ beginningFree: event.target.value })}
       />
@@ -407,7 +419,10 @@ const DeleteConfirm = ({
 );
 
 export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
-  const navigate = useNavigate();
+  const [result, setResult] = useState<{
+    request: CharacterDraftInput;
+    avatarRef: string | null;
+  } | null>(null);
   const [stage, setStage] = useState<1 | 2>(1);
   const [input, setInput] = useState<WizardInput>(() => readWizardInput(ownerUserId));
   const [menuOpen, setMenuOpen] = useState(false);
@@ -448,37 +463,17 @@ export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
     setImageState({ kind: "picked", file, previewUrl: URL.createObjectURL(file) });
   };
 
-  const openConfirm = (avatarRef: string | null) => {
-    const fields = composeWizardFields(input);
-    const draft = {
-      schemaVersion: 1 as const,
-      expectedRevision: 0,
-      content: {
-        ...EMPTY_CHARACTER_CONTENT,
-        personality: fields.personality,
-        appearance: fields.appearance,
-        speechStyle: fields.speechStyle,
-        prologue: fields.prologue,
-        avatarRef,
-      },
-    };
-    try {
-      localStorage.setItem(characterDraftKey(ownerUserId), JSON.stringify(draft));
-    } catch {
-      // 端末へ残せない時も確認画面は開けるので、そのまま送る。
-    }
-    clearWizardInput(ownerUserId);
-    void navigate({ to: "/characters/new" });
-  };
+  const openResult = (avatarRef: string | null) =>
+    setResult({ request: composeWizardRequest(input), avatarRef });
 
   const finish = () => {
     if (input.faceChoice !== "upload" || imageState.kind !== "picked") {
-      openConfirm(null);
+      openResult(null);
       return;
     }
     setMenuOpen(false);
     setDeleteState("closed");
-    void face.upload(imageState.file).then((avatarRef) => avatarRef && openConfirm(avatarRef));
+    void face.upload(imageState.file).then((avatarRef) => avatarRef && openResult(avatarRef));
   };
 
   const confirmDelete = () => {
@@ -495,6 +490,25 @@ export const CreateWizard = ({ ownerUserId }: { ownerUserId: string }) => {
   };
 
   const detailLength = input.detail.length;
+
+  if (result) {
+    return (
+      <CreateResultFlow
+        ownerUserId={ownerUserId}
+        input={result.request}
+        avatarRef={result.avatarRef}
+        onBack={() => setResult(null)}
+        onFinished={() => clearWizardInput(ownerUserId)}
+        onDiscard={() => {
+          clearWizardInput(ownerUserId);
+          setInput(EMPTY_INPUT);
+          setImageState({ kind: "none" });
+          setStage(1);
+          setResult(null);
+        }}
+      />
+    );
+  }
 
   return (
     <main className="v2-make">

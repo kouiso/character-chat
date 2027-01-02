@@ -1,11 +1,10 @@
 // 板 CreateCharacter の入口（ひとこと か おまかせ）。500 字まで、空ならぜんぶおまかせで生成する。
 // 会話の型の札は板には無いが、型を選ぶ機能（#360 系）を消さないよう入力の下に残す。
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 
-import { characterDraftKey, writeGeneratedCharacterDraft } from "../lib/character-draft";
-import { requestCharacterDraft } from "../lib/character-draft-request";
+import { characterDraftKey } from "../lib/character-draft";
 import { CONVERSATION_TEMPLATES, type ConversationTemplateId } from "../lib/conversation-template";
 
 import { ArrowIcon, ChevronIcon } from "./make-screen";
@@ -38,68 +37,41 @@ const OTHER_WAYS = [
   },
 ] as const;
 
-export const CreateCharacterEntry = ({ ownerUserId }: { ownerUserId: string }) => {
-  const navigate = useNavigate();
+export const CreateCharacterEntry = ({
+  ownerUserId,
+  initial,
+  onGenerate,
+}: {
+  ownerUserId: string;
+  // できあがりの画面から戻った時に、入れた内容を残す
+  initial?: { keywords: string; template?: ConversationTemplateId };
+  // つくる所はできあがりの画面に任せる
+  onGenerate: (keywords: string, template?: ConversationTemplateId) => void;
+}) => {
   const inputId = useId();
-  const [keywords, setKeywords] = useState("");
-  const [template, setTemplate] = useState<ConversationTemplateId | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [keywords, setKeywords] = useState(initial?.keywords ?? "");
+  const [template, setTemplate] = useState<ConversationTemplateId | null>(
+    initial?.template ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
-  const controller = useRef<AbortController | null>(null);
   const draftKey = characterDraftKey(ownerUserId);
   const length = keywords.length;
-  // 置き換えを案内した時点の下書き。別タブや生成中に変わっていたら、書く前にもう一度確かめる。
+  // 置き換えを案内した時点の下書き。別タブで変わっていたら、書く前にもう一度確かめる。
   const warnedDraft = useRef<string | null | undefined>(undefined);
   if (warnedDraft.current === undefined) warnedDraft.current = readStoredDraft(draftKey);
 
-  useEffect(
-    () => () => {
-      controller.current?.abort();
-    },
-    [],
-  );
-
-  const generate = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    const current = new AbortController();
-    controller.current = current;
-    const result = await requestCharacterDraft(
-      keywords.trim(),
-      current.signal,
-      template ?? undefined,
-    );
-    if (current.signal.aborted) return;
-    if (!result.ok) {
-      setError(result.message);
-      setBusy(false);
-      return;
-    }
+  const replacesOtherDraft = (): boolean => {
     const stored = readStoredDraft(draftKey);
-    if (stored !== null && stored !== warnedDraft.current) {
-      warnedDraft.current = stored;
-      setError(
-        "別のところでつくりかけができています。もう一度押すと、その下書きをこの子で置き換えます。",
-      );
-      setBusy(false);
-      return;
-    }
-    try {
-      writeGeneratedCharacterDraft(draftKey, result.draft);
-    } catch {
-      setError("下書きを端末へ残せませんでした。入力はそのままです。");
-      setBusy(false);
-      return;
-    }
-    // 自分が書いた下書きを、次の押下で別タブのものと誤判定しないよう、比較の基準へ入れる。
-    warnedDraft.current = readStoredDraft(draftKey);
-    try {
-      await navigate({ to: "/characters/new" });
-    } catch {
-      setError("確認画面へ移れませんでした。下書きは端末に残っています。もう一度試してください。");
-      setBusy(false);
-    }
+    if (stored === null || stored === warnedDraft.current) return false;
+    warnedDraft.current = stored;
+    setError(
+      "別のところでつくりかけができています。もう一度押すと、その下書きをこの子で置き換えます。",
+    );
+    return true;
+  };
+
+  const handOff = () => {
+    if (!replacesOtherDraft()) onGenerate(keywords.trim(), template ?? undefined);
   };
 
   return (
@@ -108,7 +80,7 @@ export const CreateCharacterEntry = ({ ownerUserId }: { ownerUserId: string }) =
         className="v2-make-field"
         onSubmit={(event) => {
           event.preventDefault();
-          void generate();
+          handOff();
         }}
       >
         <label className="v2-make-label" htmlFor={inputId}>
@@ -121,7 +93,6 @@ export const CreateCharacterEntry = ({ ownerUserId }: { ownerUserId: string }) =
           value={keywords}
           maxLength={KEYWORDS_MAX}
           placeholder="カフェで働いてる、花が好きな子。"
-          disabled={busy}
           onChange={(event) => setKeywords(event.target.value)}
         />
         <p className="v2-make-note">
@@ -139,7 +110,6 @@ export const CreateCharacterEntry = ({ ownerUserId }: { ownerUserId: string }) =
               type="button"
               className="v2-make-chip"
               aria-pressed={template === candidate.id}
-              disabled={busy}
               onClick={() => setTemplate((prev) => (prev === candidate.id ? null : candidate.id))}
             >
               <span>{candidate.label}</span>
@@ -156,8 +126,8 @@ export const CreateCharacterEntry = ({ ownerUserId }: { ownerUserId: string }) =
             {error}
           </p>
         )}
-        <button type="submit" className="v2-make-primary" disabled={busy}>
-          <span>{busy ? "考え中…" : "つくる"}</span>
+        <button type="submit" className="v2-make-primary">
+          <span>つくる</span>
           <ArrowIcon />
         </button>
       </form>

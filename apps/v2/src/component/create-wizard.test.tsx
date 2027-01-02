@@ -1,7 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { characterDraftKey, readCharacterDraft } from "../lib/character-draft";
 
 import { composeWizardFields, CreateWizard } from "./create-wizard";
 
@@ -92,7 +90,11 @@ describe("CreateWizard 2 段め", () => {
     expect(screen.getByRole("button", { name: "つくる" })).toBeDisabled();
   });
 
-  it("つくるで選んだ物が確認画面の下書きへ組み立てられる", () => {
+  it("つくるで選んだ物が下書きの要求へ組み立てられる", () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+      () => new Promise<Response>(() => {}),
+    );
+    vi.stubGlobal("fetch", fetchMock);
     render(<CreateWizard ownerUserId="u" />);
     fireEvent.click(screen.getByRole("button", { name: "ツンデレ" }));
     fireEvent.click(screen.getByRole("button", { name: "お店の人" }));
@@ -104,14 +106,16 @@ describe("CreateWizard 2 段め", () => {
       target: { value: "仕事中はていねい。" },
     });
     fireEvent.click(screen.getByRole("button", { name: "つくる" }));
-    const draft = readCharacterDraft(characterDraftKey("u"));
-    expect(draft).not.toBeNull();
-    expect(draft?.content.personality).toContain("お店の人");
-    expect(draft?.content.personality).toContain("明るい");
-    expect(draft?.content.personality).toContain("ツンデレ");
-    expect(draft?.content.appearance).toContain("小柄");
-    expect(draft?.content.speechStyle).toBe("仕事中はていねい。");
-    expect(draft?.content.prologue).toContain("カフェで隣に座った");
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1].body))).toEqual({
+      keywords: "お店の人、明るい、ツンデレ、小柄",
+      base: {
+        personality: "お店の人をしている。明るいな性格。接し方はツンデレ",
+        appearance: "小柄",
+        speechStyle: "仕事中はていねい。",
+        prologue: "カフェで隣に座った。",
+      },
+      stream: true,
+    });
   });
 
   it("「自分の画像を使う」を選ぶと画像を選ぶ導線が出る", () => {
@@ -143,16 +147,44 @@ describe("CreateWizard 顔：画像を選んだあと", () => {
     return view;
   };
   const create = () => fireEvent.click(screen.getByRole("button", { name: "つくる" }));
-  const savedDraft = () => readCharacterDraft(characterDraftKey("u"));
-
-  it("つくるで画像を取り込み、確認画面の下書きの顔にする", async () => {
-    const fetchMock = vi.fn(async () => uploaded());
+  // 下書きの要求は返さず、できあがりへ渡る中身だけを見る
+  const api = (avatar: () => Promise<Response> = async () => uploaded()) => {
+    const fetchMock = vi.fn((url: string) =>
+      url === "/api/characters/draft" ? new Promise<Response>(() => {}) : avatar(),
+    );
     vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+  const draftBody = (fetchMock: ReturnType<typeof api>): unknown => {
+    const call = fetchMock.mock.calls.find((args) => args[0] === "/api/characters/draft");
+    const init: unknown = call ? Reflect.get(call, "1") : null;
+    return init && typeof init === "object" && "body" in init
+      ? JSON.parse(String(init.body))
+      : null;
+  };
+  const generating = () => screen.findByRole("heading", { name: "つくっています" });
+
+  it("つくるで画像を取り込み、できあがりの画面へ進む", async () => {
+    const fetchMock = api();
     pickFace();
     create();
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/characters/new" }));
+    await generating();
     expect(fetchMock).toHaveBeenCalledWith("/api/characters/new/avatar", expect.anything());
-    expect(savedDraft()?.content.avatarRef).toBe(avatarRef);
+    expect(draftBody(fetchMock)).toMatchObject({
+      keywords: "ツンデレ",
+      base: { personality: "接し方はツンデレ" },
+    });
+    // 保存できるまで、入れた内容は端末に残す
+    expect(localStorage.getItem(wizardKey("u"))).toContain("ツンデレ");
+  });
+
+  it("止めると入力の画面へ戻り、内容は残っている", async () => {
+    api();
+    pickFace();
+    create();
+    await generating();
+    fireEvent.click(screen.getByRole("button", { name: "止める" }));
+    expect(screen.getByText("この画像を顔にします")).toBeTruthy();
   });
 
   it("送っている間は二重に送らず、入力と削除を止める", () => {
@@ -169,34 +201,33 @@ describe("CreateWizard 顔：画像を選んだあと", () => {
   });
 
   it("送れなかった時は理由を出して残り、もう一度で続けられる", async () => {
-    const fetchMock = vi.fn(async () => uploaded()).mockRejectedValueOnce(new TypeError("offline"));
-    vi.stubGlobal("fetch", fetchMock);
+    api(vi.fn(async () => uploaded()).mockRejectedValueOnce(new TypeError("offline")));
     pickFace();
     create();
     expect((await screen.findByRole("alert")).textContent).toBe(
       "顔を送れませんでした。接続を確認して、もう一度試してください。",
     );
-    expect(navigate).not.toHaveBeenCalled();
-    expect(savedDraft()).toBeNull();
+    expect(screen.queryByRole("heading", { name: "つくっています" })).toBeNull();
     expect(localStorage.getItem(wizardKey("u"))).toContain("ツンデレ");
     expect(screen.getByText("この画像を顔にします")).toBeTruthy();
     create();
-    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
-    expect(savedDraft()?.content.avatarRef).toBe(avatarRef);
+    await generating();
   });
 
   it("送れなかった後に描いてもらうへ替えると、画像なしで進める", async () => {
-    const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = api(() => Promise.reject(new TypeError("offline")));
     pickFace();
     create();
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: "描いてもらう" }));
     expect(screen.queryByRole("alert")).toBeNull();
     create();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(savedDraft()?.content.avatarRef).toBeNull();
-    expect(navigate).toHaveBeenCalledTimes(1);
+    await generating();
+    // 画像は送り直さない。顔は下書きが届いてから描く
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/characters/new/avatar",
+      "/api/characters/draft",
+    ]);
   });
 
   it("送っている途中で画面を離れたら、後から届いた応答で移らない", async () => {
@@ -213,8 +244,8 @@ describe("CreateWizard 顔：画像を選んだあと", () => {
     view.unmount();
     respond(uploaded());
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(navigate).not.toHaveBeenCalled();
-    expect(savedDraft()).toBeNull();
+    // 画面を離れた後の応答では、つくり始めない
+    expect(screen.queryByRole("heading", { name: "つくっています" })).toBeNull();
     expect(localStorage.getItem(wizardKey("u"))).toContain("ツンデレ");
   });
 });
@@ -285,5 +316,37 @@ describe("composeWizardFields", () => {
     expect(fields.appearance).toBe("");
     expect(fields.prologue).toBe("");
     expect(fields.speechStyle).toBe("");
+  });
+});
+
+describe("CreateWizard できあがりからの削除", () => {
+  it("選んだ内容も消えて、1 段めへ戻る", async () => {
+    const line = (event: unknown) => `${JSON.stringify(event)}\n`;
+    const draft = {
+      name: "ハル",
+      bio: "紹介",
+      personality: "人格",
+      speechStyle: "口調",
+      greeting: "ひとこと",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/characters/draft"
+          ? new Response(line({ type: "done", draft }))
+          : new Response(null, { status: 500 }),
+      ),
+    );
+    render(<CreateWizard ownerUserId="u" />);
+    fireEvent.click(screen.getByRole("button", { name: "ツンデレ" }));
+    fireEvent.click(screen.getByRole("button", { name: "つぎへ" }));
+    fireEvent.click(screen.getByRole("button", { name: "つくる" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^もっと（自分の画像/ }));
+    fireEvent.click(screen.getByRole("button", { name: "つくりかけを削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    expect(screen.getByRole("button", { name: "ツンデレ" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    expect(localStorage.getItem(wizardKey("u"))).not.toContain("ツンデレ");
   });
 });

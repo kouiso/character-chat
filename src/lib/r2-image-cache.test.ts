@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  LOCAL_USER_EMAIL,
   app,
   resolveStoredMessageImageUrl,
   validateAllowedImageUrl,
@@ -10,8 +11,6 @@ const AUTH_TOKEN = "test-token";
 
 // drizzle-orm の D1 セッションが呼ぶ prepare → bind → run/all/raw を最低限実装したモック
 // SELECT クエリは values() → raw() の経路を通るため raw も必要。
-// LOCAL_USER_EMAIL = "sukererion@gmail.com"（getUserEmail が bearer token 認証で返す値）
-const LOCAL_USER_EMAIL = "sukererion@gmail.com";
 // SELECT { userId } に対して raw() が正しい値を返すよう userId のみを持つ行をデフォルトにする。
 const makeD1Mock = (rows: Record<string, unknown>[] = [{ userId: LOCAL_USER_EMAIL }]) => ({
   prepare: () => ({

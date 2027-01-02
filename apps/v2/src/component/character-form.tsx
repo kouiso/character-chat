@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { Link } from "@tanstack/react-router";
 import { characterContentSchema, type CharacterContent } from "@v2/db/character-version";
 
 import {
@@ -177,10 +178,16 @@ const overSections = (content: CharacterFormValue): Section[] => [
 const missingFields = (content: CharacterFormValue) =>
   FIELDS.filter((field) => field.required && !(content[field.key] ?? "").trim());
 
-type Failure = { kind: "conflict" } | { kind: "failed" } | { kind: "rejected"; message: string };
+type Failure =
+  // taken は、この作成 ID の子が違う中身ですでに作られている
+  | { kind: "conflict" }
+  | { kind: "taken" }
+  | { kind: "failed" }
+  | { kind: "rejected"; message: string };
 
 const failureOf = (error: unknown): Failure => {
   if (!(error instanceof CharacterRequestError)) return { kind: "failed" };
+  if (error.code === "already_created") return { kind: "taken" };
   if (error.status === 409 && error.code !== "avatar_missing") return { kind: "conflict" };
   // 422 は 18 歳未満の確認など、直せる理由がサーバの文にある
   return error.status === 422 || error.status === 409
@@ -208,7 +215,12 @@ const SaveButton = ({
       </button>
     );
   }
-  const idle = failure?.kind === "failed" ? "もう一度" : "保存";
+  const idle =
+    failure?.kind === "taken"
+      ? "新しい子として保存"
+      : failure?.kind === "failed"
+        ? "もう一度"
+        : "保存";
   return (
     <button type="submit" form={formId} className="v2-edit-save" disabled={saving || blocked}>
       {saving ? "保存しています" : idle}
@@ -216,7 +228,7 @@ const SaveButton = ({
   );
 };
 
-const FailureCard = ({ failure }: { failure: Failure | null }) => {
+const FailureCard = ({ failure, createId }: { failure: Failure | null; createId: string }) => {
   // 断られた理由は入力欄の上に出すので、下の帯には出さない
   if (!failure || failure.kind === "rejected") return null;
   if (failure.kind === "conflict") {
@@ -224,6 +236,19 @@ const FailureCard = ({ failure }: { failure: Failure | null }) => {
       <EditorCard
         title="ほかの画面で変えた内容があります。"
         note="読み直してから保存してください。"
+      />
+    );
+  }
+  if (failure.kind === "taken") {
+    return (
+      <EditorCard
+        title="この子はすでに作られています。"
+        note="入れた内容は残っています。"
+        action={
+          <Link to="/characters/$id" params={{ id: createId }} className="v2-edit-surface">
+            作られた子を開く
+          </Link>
+        }
       />
     );
   }
@@ -259,23 +284,49 @@ const readSavedDraft = (draftKey: string): CharacterDraft | null => {
 };
 
 // 入力中の値と、端末に残すつくりかけ。
-const useFormDraft = (draftKey: string, revision: number, initial: CharacterFormValue) => {
+const useFormDraft = (
+  draftKey: string,
+  revision: number,
+  initial: CharacterFormValue,
+  creating: boolean,
+) => {
   const [restored] = useState(() => readSavedDraft(draftKey));
+  const [createId, setCreateId] = useState(() => restored?.createId ?? crypto.randomUUID());
   const [baseline, setBaseline] = useState(initial);
   const [draft, setDraft] = useState(() => initialDraft(restored, revision, baseline));
   const [savedRevision, setSavedRevision] = useState(revision);
   const [storageError, setStorageError] = useState(false);
   const [persist, setPersist] = useState(false);
 
+  const write = useCallback(
+    (id: string = createId) => {
+      try {
+        const next = creating ? { ...draft, createId: id } : draft;
+        localStorage.setItem(draftKey, JSON.stringify(next));
+        setStorageError(false);
+      } catch {
+        setStorageError(true);
+      }
+    },
+    [draftKey, draft, creating, createId],
+  );
+
   useEffect(() => {
-    if (!persist) return;
-    try {
-      localStorage.setItem(draftKey, JSON.stringify(draft));
-      setStorageError(false);
-    } catch {
-      setStorageError(true);
-    }
-  }, [draftKey, draft, persist]);
+    if (persist) write();
+  }, [write, persist]);
+
+  // 送る前に作成 ID を端末へ残す。応答を失って読み込み直しても同じ子になる
+  const reserve = (id: string) => {
+    if (!creating) return;
+    write(id);
+    setPersist(true);
+  };
+
+  const renewId = () => {
+    const next = crypto.randomUUID();
+    setCreateId(next);
+    return next;
+  };
 
   const change = (next: Partial<CharacterFormValue>) => {
     setPersist(true);
@@ -296,6 +347,9 @@ const useFormDraft = (draftKey: string, revision: number, initial: CharacterForm
 
   return {
     content: draft.content,
+    createId,
+    reserve,
+    renewId,
     expectedRevision: draft.expectedRevision,
     // 別の画面で保存された後の古い下書きは、送る前に分かる
     stale: draft.expectedRevision !== savedRevision,
@@ -323,7 +377,11 @@ const useOpenSections = (content: CharacterFormValue) => {
 
 const useSave = (
   form: ReturnType<typeof useFormDraft>,
-  onSubmit: (value: CharacterFormValue, expectedRevision: number) => Promise<number>,
+  onSubmit: (
+    value: CharacterFormValue,
+    expectedRevision: number,
+    createId: string,
+  ) => Promise<number>,
   onInvalid: () => void,
 ) => {
   const [saving, setSaving] = useState(false);
@@ -339,9 +397,12 @@ const useSave = (
     }
     submitting.current = true;
     setSaving(true);
+    // 違う中身で使われた ID は送り直さず、新しい子として作る
+    const createId = failure?.kind === "taken" ? form.renewId() : form.createId;
     setFailure(null);
     try {
-      form.markSaved(parsed.data, await onSubmit(parsed.data, form.expectedRevision));
+      form.reserve(createId);
+      form.markSaved(parsed.data, await onSubmit(parsed.data, form.expectedRevision, createId));
     } catch (cause) {
       setFailure(failureOf(cause));
     } finally {
@@ -352,7 +413,9 @@ const useSave = (
 
   // 打ち直したら前の失敗の札は下ろす。版の食い違いは読み直すまで残る。
   const clearFailure = () =>
-    setFailure((current) => (current?.kind === "conflict" ? current : null));
+    setFailure((current) =>
+      current?.kind === "conflict" || current?.kind === "taken" ? current : null,
+    );
   const shown: Failure | null = failure ?? (form.stale ? { kind: "conflict" } : null);
 
   return { saving, failure: shown, submit, clearFailure };
@@ -588,6 +651,7 @@ const FaceRow = ({
 
 const SaveBar = ({
   formId,
+  createId,
   storageError,
   failure,
   saving,
@@ -597,6 +661,7 @@ const SaveBar = ({
   onReload,
 }: {
   formId: string;
+  createId: string;
   storageError: boolean;
   failure: Failure | null;
   saving: boolean;
@@ -609,7 +674,7 @@ const SaveBar = ({
     {storageError && (
       <EditorCard title="入れた内容をとっておけません。" note="閉じる前に保存してください。" />
     )}
-    <FailureCard failure={failure} />
+    <FailureCard failure={failure} createId={createId} />
     {blocked && <EditorCard title="まだ保存できません。" note="印のある所を直してください。" />}
     <SaveButton
       formId={formId}
@@ -641,14 +706,18 @@ export const CharacterForm = ({
   draftKey: string;
   disabled?: boolean;
   // 保存できたら新しい版の番号を返す。失敗は投げる。
-  onSubmit: (value: CharacterFormValue, expectedRevision: number) => Promise<number>;
+  onSubmit: (
+    value: CharacterFormValue,
+    expectedRevision: number,
+    createId: string,
+  ) => Promise<number>;
   onReload: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   // 「ほか」の節に足す行（資料・声・前の設定など）
   other?: ReactNode;
 }) => {
   const formId = useId();
-  const form = useFormDraft(draftKey, revision, initialContent(initial, initialName));
+  const form = useFormDraft(draftKey, revision, initialContent(initial, initialName), !characterId);
   const { content, dirty } = form;
   const { open, toggle, reveal } = useOpenSections(content);
   const [pendingTag, setPendingTag] = useState("");
@@ -705,6 +774,7 @@ export const CharacterForm = ({
       <OtherSlot shown={!characterId || open.has("other")}>{other}</OtherSlot>
       <SaveBar
         formId={formId}
+        createId={form.createId}
         storageError={form.storageError}
         failure={save.failure}
         saving={save.saving}

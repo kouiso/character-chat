@@ -8,13 +8,14 @@
 # オプション:
 #   --dry-run        件数確認のみ（バックアップも削除もしない）
 #   --yes            確認プロンプトをスキップして即実行
-#   --email addr     削除対象のuser_id（デフォルト: sukererion@gmail.com）
+#   --email addr     削除対象のuser_id（デフォルト: route-context.ts の LOCAL_USER_EMAIL）
 #   --skip-r2-backup R2オブジェクトのローカルバックアップをスキップ（高速化）
 
 set -euo pipefail
 
 # ── デフォルト値 ──────────────────────────────────────────────────────────────
-TARGET_EMAIL="sukererion@gmail.com"
+# アドレスは LOCAL_USER_EMAIL の1か所だけに置き、ここへ写さない。
+TARGET_EMAIL="$(sed -n 's/^export const LOCAL_USER_EMAIL = "\(.*\)";$/\1/p' "$(dirname "$0")/../../functions/api/lib/route-context.ts")"
 DRY_RUN=false
 AUTO_YES=false
 SKIP_R2_BACKUP=false
@@ -33,6 +34,11 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+
+if [[ -z "$TARGET_EMAIL" ]]; then
+  echo "❌ 削除対象のアドレスを読めません。--email で指定してください" >&2
+  exit 1
+fi
 
 # ── ユーティリティ ────────────────────────────────────────────────────────────
 WRANGLER="${WRANGLER:-$(command -v wrangler 2>/dev/null || echo 'npx wrangler')}"

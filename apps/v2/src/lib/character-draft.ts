@@ -33,6 +33,8 @@ const draftSchema = z.object({
   schemaVersion: z.literal(1),
   expectedRevision: z.number().int().nonnegative(),
   content: draftContentSchema,
+  // まだ作っていない子の作成 ID。読み込み直した後の保存でも同じ子になるように残す
+  createId: z.uuid().optional(),
   // 札にする前の下書きだけが持つ。今の形では書かない。
   tagsText: z.string().optional(),
 });

@@ -1,7 +1,10 @@
 import {
+  CharacterAlreadyCreatedError,
   CharacterConflictError,
+  CharacterIdTakenError,
   CharacterVersionNotFoundError,
   characterContentSchema,
+  createCharacterOnce,
   createCharacterWithVersion,
   createDb,
   deleteCharacterCascade,
@@ -43,6 +46,7 @@ const editorContentSchema = characterContentSchema.extend({
 
 const idSchema = z.string().min(1).max(120);
 const revisionSchema = z.number().int().nonnegative();
+const createIdSchema = z.uuid().nullable();
 const updateSchema = z.object({
   expectedRevision: revisionSchema,
   content: z.unknown(),
@@ -103,6 +107,11 @@ const handleError = (error: unknown): Response => {
   if (error instanceof CharacterVersionNotFoundError) {
     return message(404, "キャラクターまたは指定された版が見つかりません。");
   }
+  if (error instanceof CharacterIdTakenError) return message(403, error.message);
+  // 版の食い違いと同じ 409 なので、画面が見分けられるように code を付ける
+  if (error instanceof CharacterAlreadyCreatedError) {
+    return privateJson({ code: "already_created", message: error.message }, 409);
+  }
   return message(503, "保存先を利用できません。再試行してください。");
 };
 
@@ -133,12 +142,17 @@ const cleanupAfterWrite = (result: unknown): void => {
 
 type CharacterContentInput = z.infer<typeof characterContentSchema>;
 
-const createCharacter = async (content: CharacterContentInput): Promise<Response> => {
+const createCharacter = async (
+  content: CharacterContentInput,
+  createId: string | null,
+): Promise<Response> => {
   const database = await db();
   const { env } = await getPlatform();
   if (await missingUploadedAvatar(env, content.avatarRef)) return missingAvatarResponse();
   await ensureLocalUser(database);
-  const result = await createCharacterWithVersion(database, LOCAL_USER_ID, content);
+  const result = createId
+    ? await createCharacterOnce(database, LOCAL_USER_ID, createId, content)
+    : await createCharacterWithVersion(database, LOCAL_USER_ID, content);
   cleanupAfterWrite(result);
   return privateJson(result, 201);
 };
@@ -156,8 +170,10 @@ export const handleCharactersRequest = async (request: Request): Promise<Respons
   if (requestError) return requestError;
   const content = await readBody(request, editorContentSchema);
   if (content instanceof Response) return content;
+  const createId = createIdSchema.safeParse(request.headers.get("idempotency-key"));
+  if (!createId.success) return message(422, "入力内容を確認してください。");
   try {
-    return await createCharacter(content);
+    return await createCharacter(content, createId.data);
   } catch (error) {
     return handleError(error);
   }
