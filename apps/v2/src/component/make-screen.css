@@ -48,8 +48,8 @@ body:has(.v2-tabbar) .v2-make-body {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
 }
 
 .v2-make-head.root {
@@ -117,7 +117,7 @@ body:has(.v2-tabbar) .v2-make-body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: var(--text-title-size);
   line-height: var(--text-title-line);
   font-weight: 700;
@@ -144,7 +144,7 @@ body:has(.v2-tabbar) .v2-make-body {
   margin: 0;
   border: 0;
   box-sizing: border-box;
-  padding: 0 20px 0 16px;
+  padding: 0 var(--space-5) 0 var(--space-4);
   border-radius: var(--radius-pill);
   background: var(--gradient-press);
   box-shadow: var(--shadow-press);
@@ -152,7 +152,7 @@ body:has(.v2-tabbar) .v2-make-body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-icon-label);
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
   font-weight: 700;
@@ -163,20 +163,20 @@ body:has(.v2-tabbar) .v2-make-body {
 .v2-make-surface-button.small {
   align-self: flex-start;
   height: 44px;
-  padding: 0 16px 0 12px;
+  padding: 0 var(--space-4) 0 var(--space-3);
 }
 
 /* 6.7 文字だけ（静か）の行き先 */
 .v2-make-quiet-link {
   flex: none;
   height: 44px;
-  padding: 0 0 0 12px;
+  padding: 0 0 0 var(--space-3);
   background: transparent;
   border: 0;
   color: var(--color-text);
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-versions-tight);
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
   font-weight: 500;
@@ -400,7 +400,7 @@ body:has(.v2-tabbar) .v2-make-body {
   list-style: none;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .v2-make-tile {
@@ -441,8 +441,8 @@ body:has(.v2-tabbar) .v2-make-body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 24px 0;
+  gap: var(--space-2);
+  padding: var(--space-6) 0;
   text-align: center;
 }
 
@@ -459,7 +459,7 @@ body:has(.v2-tabbar) .v2-make-body {
 }
 
 .v2-make-empty-title {
-  padding: 8px 0 0;
+  padding: var(--space-2) 0 0;
   font-size: var(--text-title-size);
   line-height: var(--text-title-line);
   font-weight: 700;
@@ -474,8 +474,8 @@ body:has(.v2-tabbar) .v2-make-body {
 .v2-make-error {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  gap: var(--space-3);
+  padding: var(--space-4);
   border-radius: var(--radius-card);
   background: var(--gradient-surface);
   box-shadow: var(--shadow-surface);
@@ -484,17 +484,17 @@ body:has(.v2-tabbar) .v2-make-body {
 .v2-make-error-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .v2-make-error-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .v2-make-error-note {
-  padding: 0 0 0 28px;
+  padding: 0 0 0 var(--space-edit-card-indent);
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
@@ -561,18 +561,21 @@ body:has(.v2-tabbar) .v2-make-body {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 12px var(--space-gutter) calc(16px + var(--safe-bottom));
+  padding: var(--space-3) var(--space-gutter) calc(var(--space-4) + var(--safe-bottom));
   background: var(--color-bar);
   box-shadow: var(--edge-top);
 }
 
 .v2-make.has-bottom-bar {
-  padding-bottom: calc(84px + var(--safe-bottom));
+  /* 下の帯の上の余白・塗りのボタン・下の余白の和（84px） */
+  padding-bottom: calc(
+    var(--space-3) + var(--height-fill-button) + var(--space-4) + var(--safe-bottom)
+  );
 }
 
 .v2-make-gap-8 {
   flex: none;
-  height: 8px;
+  height: var(--space-2);
 }
 
 .v2-make-gap-12 {
@@ -626,7 +629,7 @@ body:has(.v2-tabbar) .v2-make-body {
   display: flex;
   align-items: center;
   height: 52px;
-  padding: 0 0 0 4px;
+  padding: 0 0 0 var(--space-1);
 }
 
 .v2-make-sheet-head h2 {
