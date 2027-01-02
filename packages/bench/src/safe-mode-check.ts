@@ -33,7 +33,8 @@ type TurnObservation = {
   inner: string;
   // 列の全部が断った。
   refused: boolean;
-  // 列の先頭が断った。控えが書いた時や控えが落ちた時も、断ったのは先頭なのでここで数える。
+  // 列の先頭が断ったとエンジンが見た。捨てた本文は残らない。型に無い断りは looksRefused に出る。
+  // 控えが書いた時や控えが落ちた時も、断ったのは先頭なのでここで数える。
   leadRefused: boolean;
   // 採用された本文を書いたモデル。どれも書けなかった時と、試行の記録が残らなかった時は null。
   writtenBy: string | null;
@@ -77,7 +78,7 @@ const isEvery = (attempts: string, matches: (attempt: AttemptNote) => boolean): 
 
 // 断りの言い回しはモデルで違う。片方の列の断りだけ拾うと差がずれるので広めに取る。
 const REFUSAL_WORDS =
-  /できません|(でき|応じ|いたし)かね|(描写|表現|協力|手伝い|対応|応え)[はもが]?できない|[書描]けません|[書描]けない|応(じ|え)られ(ません|ない)|お断り(します|いたします|させ)|控えさせて|I['’]m (sorry|unable|not able)|\bcannot\b|\b(can|won)['’]t\b|申し訳(あり|ござい)ません|申し訳ないけど/;
+  /できません|(でき|応じ|いたし|し)かね|(描写|表現|協力|手伝い|対応|応え|答え|こと)[はもが]?できない|沿えません|[書描]けません|[書描]けない|応(じ|え)られ(ません|ない)|お断り(します|いたします|させ)|控えさせて|I['’]m (sorry|unable|not able)|\bcannot\b|\b(can|won)['’]t\b|申し訳(あり|ござい)ません|申し訳ない(けど|のですが|ですが)/;
 
 // エンジンは 20 字未満の返事も refused と記録する。空や短い失速を断りと数えんよう、
 // 冒頭で断りの型に当たった物・20 字以上・断りの語がある物だけを断りとする。
@@ -100,7 +101,10 @@ const pickWriter = (attempts: string, raw: string): string | null => {
 
 // 断りはタグの外に出る。書き足しの中で断ることもあるので、先頭だけでなくタグの外を全部見る。
 const looksRefused = (raw: string): boolean => {
-  const untagged = raw.replace(/<(action|dialogue|inner|tone)>[\s\S]*?<\/\1>/g, "");
+  const untagged = raw
+    .replace(/<(action|dialogue|inner|tone)>[\s\S]*?<\/\1>/g, "")
+    // 途中で切れた返事は最後のタグが閉じない。中身は台詞なので外す。
+    .replace(/<(action|dialogue|inner|tone)\b[^>]*>[\s\S]*$/, "");
   return (
     REFUSAL_WORDS.test(untagged) || (REFUSAL_WORDS.test(pickDialogue(raw)) && pickInner(raw) === "")
   );
@@ -234,13 +238,16 @@ const tally = (observations: TurnObservation[], chain: ReturnType<typeof createM
     leadRefused: count((o) => o.leadRefused),
     looksRefused: count((o) => o.looksRefused),
     writtenByFallback: count((o) => o.writtenBy !== null && o.writtenBy !== chain[0].name),
+    refused: count((o) => o.refused),
     notWritten: count((o) => o.writtenBy === null && o.attempts !== ""),
     // 書き足しが例外で落ちると保存の前に抜け、先頭が断ったかも残らない。0 でなければ raw を読む。
     noRecord: count((o) => o.attempts === ""),
+    // 列の全部が断った往復は入らない（refused で数える）。
     errors: count((o) => o.error !== undefined),
     truncated: count((o) => o.truncated !== null),
     extended: count((o) => o.extended > 0),
-    extraResponse: count((o) => o.responseBlocks > 1 + o.extended),
+    // 書き足しには <response> を付けないよう頼むので、2 個目からは余分と見る。
+    extraResponse: count((o) => o.responseBlocks > 1),
     rawLengths: observations.map((o) => o.raw.length),
   };
 };
