@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# v2 のアプリ（Android）を Firebase App Distribution（FAD）で持ち主の端末へ配る。手元の Mac で動かす。
+# v2 のアプリ（Android）を Firebase App Distribution（FAD）で持ち主の端末へ配る。native-deliver.yml（main に入った時の自動の配布はリポジトリ変数 NATIVE_DELIVER_ENABLED が true の時だけ）か、手元の Mac で動かす。
 #
 # 使い方（リポジトリの直下から）:
 #   script/native/fad-distribute.sh          # ビルド・署名・アップロードまで
@@ -9,8 +9,9 @@
 #   FAD_APP_ID                  Firebase の Android アプリの ID（1:<番号>:android:<英数字>）
 #   FIREBASE_TOKEN か GOOGLE_APPLICATION_CREDENTIALS   firebase-tools の認証
 #   ANDROID_KEYSTORE_FILE       配布用の署名鍵のパス（ビルドする時だけ）
-#   ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD   同上
-#   FAD_TESTERS                 任意。カンマ区切り。ALLOWED_TESTERS の中だけ
+#   ANDROID_KEYSTORE_PASSWORD   同上
+#   ANDROID_KEY_PASSWORD        任意。鍵のパスワードがファイルの物と違う時だけ
+#   FAD_TESTERS                 持ち主のアドレス。ほかの人は断る（CI では fad-owner.ts が Firebase から引く）
 #   FAD_RELEASE_NOTES           任意。既定は今の commit の短い SHA
 #   FAD_DRY_RUN=1               アップロードせず、firebase-tools へ渡す引数を出すだけ（テスト用）
 set -euo pipefail
@@ -19,7 +20,11 @@ cd "$(dirname "$0")/../.."
 # なぜ宛先をここで固定するか: このアプリは持ち主 1 人用。呼ぶ側の環境変数で宛先を変えられると、
 # 打ち間違いで他人に届く（R2 Gallery で 2026-10-07 に別の人へ届いた事故がある）。
 # 人を足す時は持ち主の言葉を受けてここと fad-distribute.test.ts を同じ PR で直す。
-ALLOWED_TESTERS=("kouiso@ritmo.co.jp")
+# リポジトリは公開なので、アドレスは書かず小文字にした物の sha256 で照らす。
+ALLOWED_TESTER_SHA256="a0b21ea3a8b178b252e57ae5ddfdd978211fba7d4ff439b6b4dbbffb55c61be4"
+
+# 署名鍵のファイルの中での、鍵の名前。秘密ではない。
+ANDROID_KEY_ALIAS="characterchat"
 
 # なぜ firebase-tools の版を固定するか: dlx で毎回最新を取ると、上流の変更で配布が急に壊れる。
 FIREBASE_TOOLS_VERSION="15.39.0"
@@ -40,7 +45,7 @@ if [ -z "${FIREBASE_TOKEN:-}" ] && [ -z "${GOOGLE_APPLICATION_CREDENTIALS:-}" ];
 fi
 
 testers=()
-requested="${FAD_TESTERS:-$(IFS=,; printf '%s' "${ALLOWED_TESTERS[*]}")}"
+requested="${FAD_TESTERS:-}"
 # なぜ改行を断るか: read は 1 行目しか読まないので、2 行目以降の宛先が照らされずに抜ける。
 case "$requested" in
   *$'\n'* | *$'\r'*) fail "FAD_TESTERS に改行は使えない。宛先はカンマで区切る" ;;
@@ -50,14 +55,10 @@ IFS=',' read -r -a raw_testers <<<"$requested"
 for raw in ${raw_testers[@]+"${raw_testers[@]}"}; do
   t="$(printf '%s' "$raw" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
   [ -n "$t" ] || continue
-  allowed=0
-  for a in "${ALLOWED_TESTERS[@]}"; do
-    [ "$t" = "$a" ] && allowed=1
-  done
-  [ "$allowed" -eq 1 ] || fail "許可していない宛先: $t"
+  [ "$(printf '%s' "$t" | openssl dgst -sha256 -r | cut -d' ' -f1)" = "$ALLOWED_TESTER_SHA256" ] || fail "許可していない宛先: $t"
   testers+=("$t")
 done
-[ "${#testers[@]}" -gt 0 ] || fail "宛先が空"
+[ "${#testers[@]}" -gt 0 ] || fail "宛先が空。FAD_TESTERS に持ち主のアドレスを入れる"
 
 release_notes="${FAD_RELEASE_NOTES:-$(git rev-parse --short HEAD)}"
 
@@ -65,9 +66,10 @@ if [ "$#" -ge 1 ]; then
   apk="$1"
   [ -f "$apk" ] || fail "APK が無い: $apk"
 else
-  for v in ANDROID_KEYSTORE_FILE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+  for v in ANDROID_KEYSTORE_FILE ANDROID_KEYSTORE_PASSWORD; do
     [ -n "${!v:-}" ] || fail "$v が無い"
   done
+  export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
   [ -f "$ANDROID_KEYSTORE_FILE" ] || fail "署名鍵が無い: $ANDROID_KEYSTORE_FILE"
 
   # 最初の画面（native-shell/dist）を作ってから cap sync する（apps/v2 の cap:sync と同じ）。

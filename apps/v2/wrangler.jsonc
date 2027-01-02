@@ -50,7 +50,7 @@
         // AI Gateway ができたら https://gateway.ai.cloudflare.com/v1/<acct>/<gw>/openrouter を置く。空は OpenRouter 直（RIT-100）。
         "V2_OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
         "VAPID_PUBLIC_KEY": "BHlCOMkST-7w3VDvwjNMWEcxFXWcf_6plP4H--WcgCLuGt8LgNjbbCAL3tdCKfD-t_SB-WjFqP513fLnD0I2MM8",
-        "VAPID_SUBJECT": "mailto:kouiso@ritmo.co.jp"
+        "VAPID_SUBJECT": "mailto:info@ritmo.co.jp"
       },
       "secrets": {
         "required": [
@@ -128,7 +128,7 @@
         // AI Gateway ができたら https://gateway.ai.cloudflare.com/v1/<acct>/<gw>/openrouter を置く。空は OpenRouter 直（RIT-100）。
         "V2_OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
         "VAPID_PUBLIC_KEY": "BHlCOMkST-7w3VDvwjNMWEcxFXWcf_6plP4H--WcgCLuGt8LgNjbbCAL3tdCKfD-t_SB-WjFqP513fLnD0I2MM8",
-        "VAPID_SUBJECT": "mailto:kouiso@ritmo.co.jp"
+        "VAPID_SUBJECT": "mailto:info@ritmo.co.jp"
       },
       "secrets": {
         "required": [
@@ -217,7 +217,7 @@
     "V2_TTS_VOICE_PRESETS": "{\"calm\":{\"engine\":\"voicevox\",\"speakerId\":\"8\"},\"soft\":{\"engine\":\"voicevox\",\"speakerId\":\"14\"},\"bright\":{\"engine\":\"voicevox\",\"speakerId\":\"3\"},\"low\":{\"engine\":\"voicevox\",\"speakerId\":\"13\"},\"crisp\":{\"engine\":\"voicevox\",\"speakerId\":\"2\"}}",
     "V2_OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1",
     "VAPID_PUBLIC_KEY": "BHlCOMkST-7w3VDvwjNMWEcxFXWcf_6plP4H--WcgCLuGt8LgNjbbCAL3tdCKfD-t_SB-WjFqP513fLnD0I2MM8",
-    "VAPID_SUBJECT": "mailto:kouiso@ritmo.co.jp"
+    "VAPID_SUBJECT": "mailto:info@ritmo.co.jp"
   },
   "observability": {
     "enabled": false

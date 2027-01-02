@@ -1,0 +1,106 @@
+# v2 のアプリ（Android）を持ち主の端末へ届ける。main への push で自動で配るのは、リポジトリ変数 NATIVE_DELIVER_ENABLED が true の時だけ。
+# 変数が無いうちに自動で配らないのは、署名鍵などの登録と本番 Worker の確認が済む前にこのファイルが main に入っても、落ちたり配ったりしないため。
+# 手で流す時（workflow_dispatch）は変数を見ない。
+#
+# 無駄に回さないための決まり:
+# - 自動で動くのは下の paths が変わった時だけ（APK に入る物と、その版を決める pnpm-lock.yaml）。アプリは本番の画面を読むので、画面だけの変更は配り直さなくても届く
+# - ビルドは全部 Linux。iOS は配っていないので macOS は使わない
+# - 型・テストは PR と main の ci.yml が見ているので、ここでは繰り返さない
+# - 続けてマージした時、待ち行列に残るのは最新の 1 つだけ。配っている途中の物は止めない
+#
+# 宛先・署名・版の番号の決め方は script/native/fad-distribute.sh にある（手元から配る時と同じ物）。
+name: Native Deliver
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/v2/android/**
+      - apps/v2/native-shell/**
+      - apps/v2/src/native/**
+      - "!apps/v2/src/native/**/*.test.ts"
+      - apps/v2/src/lib/native-handoff-protocol.ts
+      - apps/v2/src/design-token.css
+      - apps/v2/capacitor.config.ts
+      - apps/v2/package.json
+      - pnpm-lock.yaml
+      - script/native/fad-distribute.sh
+      - script/native/fad-owner.ts
+      - .github/workflows/native-deliver.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  # Firebase に登録した com.characterchat.app（Android）の番号。秘密ではない
+  FAD_APP_ID: 1:641462547947:android:786278f1f6d4ac87bdd5ae
+
+permissions:
+  contents: read
+  # Google に身分証を見せるため
+  id-token: write
+
+jobs:
+  android:
+    name: Android → FAD
+    # 配るのは main に入ったコードだけ。fork では認証も鍵も無く必ず落ちるので動かさない
+    if: github.repository == 'kouiso/character-chat' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.NATIVE_DELIVER_ENABLED == 'true')
+    runs-on: ${{ vars.RUNNER_LINUX_4VCPU || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore signing key
+        # ビルドの前に確かめる。足りない物があれば、時間を使う前にここで止まる
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::ANDROID_KEYSTORE_BASE64 が未登録（doc/v2/native-app.md の「持ち主の端末へ配る」）"; exit 1; }
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/fad.keystore"
+
+      # 鍵は持たない。GitHub が発行する短い身分証を、Google がその場で確かめる（doc/v2/native-app.md）。
+      # 下の2つは名前で、秘密ではない。通らなければ、ビルドの前にここで止まる
+      - id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: projects/318538396032/locations/global/workloadIdentityPools/github/providers/github
+          service_account: app-delivery@equus-anatomy.iam.gserviceaccount.com
+          token_format: access_token
+
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Look up the owner
+        # 宛先は持ち主だけ。アドレスは公開の場所に書かず、Firebase から引いて伏せる
+        id: owner
+        env:
+          FAD_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: |
+          OWNER=$(node script/native/fad-owner.ts "$(cut -d: -f2 <<<"$FAD_APP_ID")")
+          echo "::add-mask::$OWNER"
+          echo "address=$OWNER" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build, sign and distribute
+        # APK は成果物に上げない。届け先は FAD だけにする
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/fad.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FAD_TESTERS: ${{ steps.owner.outputs.address }}
+        run: script/native/fad-distribute.sh
