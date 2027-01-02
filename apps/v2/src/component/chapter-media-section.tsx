@@ -39,7 +39,7 @@ const NoVisualCard = ({ characterId }: { characterId: string }) => (
       </div>
     </div>
     <Link
-      to="/characters/$id"
+      to="/characters/$id/edit"
       params={{ id: characterId }}
       className="v2-make-surface-button small"
     >

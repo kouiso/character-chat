@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 
 import { characterDraftKey } from "../lib/character-draft";
 import {
@@ -104,7 +104,15 @@ const LastVersionDay = ({ characterId }: { characterId: string }) => {
   return createdAt === null ? null : <span>{versionDay.format(createdAt)}</span>;
 };
 
-const EditLinks = ({ characterId, onReload }: { characterId: string; onReload: () => void }) => (
+const EditLinks = ({
+  characterId,
+  onReload,
+  children,
+}: {
+  characterId: string;
+  onReload: () => void;
+  children?: React.ReactNode;
+}) => (
   <div className="v2-edit-other">
     <Link to="/chat/$id/documents" params={{ id: characterId }} className="v2-edit-row">
       資料
@@ -122,6 +130,7 @@ const EditLinks = ({ characterId, onReload }: { characterId: string; onReload: (
       変更を捨てて読み直す
     </button>
     <CharacterLoreSection characterId={characterId} />
+    {children}
   </div>
 );
 
@@ -239,12 +248,33 @@ const LeaveGuard = ({ dirty, draftKey }: { dirty: boolean; draftKey: string }) =
   );
 };
 
+// プロフィールから来た時は履歴で戻る。置き換えると同じプロフィールが 2 つ並び、次の「戻る」が空振りする
+const EditorBack = ({ characterId }: { characterId: string }) => {
+  const router = useRouter();
+  const fromProfile = useRouterState({
+    select: (state) => state.location.state.fromProfile === true,
+  });
+  return (
+    <Link
+      to="/characters/$id"
+      params={{ id: characterId }}
+      replace
+      aria-label="戻る"
+      onClick={(event) => {
+        if (!fromProfile) return;
+        event.preventDefault();
+        router.history.back();
+      }}
+    >
+      <BackIcon />
+    </Link>
+  );
+};
+
 const EditorHeader = ({ characterId }: { characterId?: string }) => (
   <header className="v2-edit-header">
     {characterId ? (
-      <Link to="/characters/$id" params={{ id: characterId }} aria-label="戻る">
-        <BackIcon />
-      </Link>
+      <EditorBack characterId={characterId} />
     ) : (
       <Link to="/characters/create" aria-label="戻る">
         <BackIcon />
@@ -305,14 +335,18 @@ const OtherRows = ({
   characterId,
   draftKey,
   onReload,
+  children,
 }: {
   characterId?: string;
   draftKey: string;
   onReload: () => void;
+  children?: React.ReactNode;
 }) => {
   const navigate = useNavigate();
   return characterId ? (
-    <EditLinks characterId={characterId} onReload={onReload} />
+    <EditLinks characterId={characterId} onReload={onReload}>
+      {children}
+    </EditLinks>
   ) : (
     <DiscardDraft draftKey={draftKey} onDone={() => void navigate({ to: "/characters/create" })} />
   );
@@ -323,6 +357,7 @@ export const CharacterEditor = ({
   initialName,
   ownerUserId,
   copied = false,
+  otherRows,
   onSaved,
 }: {
   characterId?: string;
@@ -330,6 +365,8 @@ export const CharacterEditor = ({
   ownerUserId: string;
   // 公開の子を自分用にコピーして着いた直後
   copied?: boolean;
+  // 「その他」の節の末尾に足す行。公開の切り替えは編集の道だけが持つ
+  otherRows?: React.ReactNode;
   // 作った時はすぐ、直した時は「新しい会話を始める」を押した時に呼ぶ
   onSaved: (id: string) => Promise<void>;
 }) => {
@@ -384,7 +421,9 @@ export const CharacterEditor = ({
               characterId={characterId}
               draftKey={draftKey}
               onReload={() => setReload("asking")}
-            />
+            >
+              {otherRows}
+            </OtherRows>
           }
         />
       )}

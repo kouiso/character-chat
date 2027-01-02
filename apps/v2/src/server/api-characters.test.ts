@@ -451,4 +451,16 @@ describe("public character display DTO", () => {
       message: "未成年を思わせる表現「17歳」が含まれているため保存できません",
     });
   });
+
+  it("18 歳未満の版へ戻すと 422 と理由を返す", async () => {
+    mocks.restoreCharacterVersion.mockRejectedValue(new MinorContentError("17歳"));
+    const response = await handleCharacterRestoreRequest(
+      "character-1",
+      jsonRequest("POST", { versionId: "v1", expectedRevision: 1 }),
+    );
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      message: "未成年を思わせる表現「17歳」が含まれているため保存できません",
+    });
+  });
 });

@@ -10,8 +10,8 @@ import {
 } from "../component/home-screen";
 import { ScreenBand, useSlowFlag } from "../component/screen-state";
 import { useChatOnline } from "../lib/chat-online";
-import { listCharacters, listSavedConversations } from "../server/characters";
 import { presentMembers } from "../lib/group-face";
+import { getPinnedCharacterId, listCharacters, listSavedConversations } from "../server/characters";
 import { listSavedGroups } from "../server/groups";
 
 import "../component/home-screen.css";
@@ -59,17 +59,21 @@ const HomeErrorState = () => {
 };
 
 const HomePage = () => {
-  const { characters, conversations, groups } = routeApi.useLoaderData();
+  const { characters, conversations, groups, pinnedId } = routeApi.useLoaderData();
   const online = useChatOnline();
   const retry = useRetryShownHome();
   const byId = new Map(characters.map((c) => [c.id, c]));
 
-  // 「いつもの子」に留める枠はまだ無いので、いちばん新しく話した子を主役にする
+  // プロフィールで留めた「いつもの子」を主役にする。居らん時だけ、いちばん新しく話した子
   // （板 HomeEmpty「留めた子がいない時」の「さいきん話した子」）。
-  const latest = conversations.find((conversation) => byId.has(conversation.characterId));
-  const heroCharacter = latest ? byId.get(latest.characterId) : undefined;
-  const hero: HomeHeroData | undefined =
-    heroCharacter && latest ? { character: heroCharacter, pinned: false, latest } : undefined;
+  const pinned = pinnedId ? byId.get(pinnedId) : undefined;
+  const latest = conversations.find((conversation) =>
+    pinned ? conversation.characterId === pinned.id : byId.has(conversation.characterId),
+  );
+  const heroCharacter = pinned ?? (latest ? byId.get(latest.characterId) : undefined);
+  const hero: HomeHeroData | undefined = heroCharacter
+    ? { character: heroCharacter, pinned: pinned !== undefined, latest }
+    : undefined;
 
   // つづきからは会話と場を新しい順に混ぜる。主役にした会話は除く（板 Main）。
   const continuations: HomeContinuation[] = [
@@ -110,12 +114,13 @@ export const Route = createFileRoute("/")({
   pendingComponent: HomePendingState,
   errorComponent: HomeErrorState,
   loader: async ({ abortController }) => {
-    const [characters, conversations, groups] = await Promise.all([
+    const [characters, conversations, groups, pinnedId] = await Promise.all([
       listCharacters({ signal: abortController.signal }),
       listSavedConversations({ signal: abortController.signal }),
       listSavedGroups({ signal: abortController.signal }),
+      getPinnedCharacterId({ signal: abortController.signal }),
     ]);
-    return { characters, conversations, groups };
+    return { characters, conversations, groups, pinnedId };
   },
   component: HomePage,
 });

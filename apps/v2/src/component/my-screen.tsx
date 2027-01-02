@@ -174,7 +174,7 @@ const CharRow = ({
     </Link>
     {character.canEdit && (
       <Link
-        to="/characters/$id"
+        to="/characters/$id/edit"
         params={{ id: character.id }}
         aria-label={`${character.name}を編集`}
         className="v2-my-char-edit"

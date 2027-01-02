@@ -74,6 +74,7 @@ describe("クリップをつくる", () => {
     await fill();
     expect(screen.getByRole("radio", { name: "案内役" })).toBeChecked();
     expect(screen.getByText("新しい順")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "もとにする画像" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "クリップをつくる" })).toBeEnabled();
   });
 

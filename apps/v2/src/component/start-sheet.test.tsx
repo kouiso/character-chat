@@ -35,7 +35,10 @@ describe("StartSheet（板 Start）", () => {
     renderSheet();
     expect(screen.getByRole("status")).toBeTruthy();
     await waitFor(() => screen.getByText("夜勤明けの朝、駅前のベンチで"));
-    expect(screen.getByText("ふたりの関係 初めて会う人")).toBeTruthy();
+    // 見出しと関係は折り返しの単位を分けるために別の要素なので、札の説明全体で読む
+    expect(screen.getByText("初めて会う人").parentElement?.textContent).toBe(
+      "ふたりの関係　初めて会う人",
+    );
     expect(screen.getByText("ふつうに話しかける")).toBeTruthy();
     expect(screen.getByText("自分で決める")).toBeTruthy();
   });
@@ -58,7 +61,7 @@ describe("StartSheet（板 Start）", () => {
     );
     renderSheet();
     await waitFor(() => screen.getByText("ふつうに話しかける"));
-    expect(screen.queryByText("ふたりの関係 初めて会う人")).toBeNull();
+    expect(screen.queryByText("ふたりの関係")).toBeNull();
   });
 
   it("開いた時: 最初の場面が選ばれている（板 Start）", async () => {

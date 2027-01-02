@@ -241,9 +241,9 @@ const GroupContinuationRow = ({
 
 export type HomeHeroData = {
   character: CharacterListItem;
-  // 「いつもの子」に留める枠はまだ無い（Profile 板の「いつもの子にする」が着いたら繋ぐ）。
   pinned: boolean;
-  latest: ConversationSummaryRow;
+  // まだ話していない子をいつもの子にした時は会話が無い
+  latest: ConversationSummaryRow | undefined;
 };
 
 // 板のホームに無い入口。段組みを板とそろえるため、右上に浮かせて場所を取らせない
@@ -280,28 +280,30 @@ const HomeHeroSection = ({ hero }: { hero: HomeHeroData }) => {
 const HomeHeroSheetTop = ({ hero }: { hero: HomeHeroData }) => {
   const { character, latest } = hero;
   const subtitle = character.tags?.[0];
-  const bubble = latest.lastMessage ? quoteLine(latest.lastMessage) : null;
+  const bubble = latest?.lastMessage ? quoteLine(latest.lastMessage) : null;
   return (
     <>
-      <div className="v2-home-arrival">
-        <span className="v2-home-arrival-dot" aria-hidden="true" />
-        <span className="v2-home-arrival-new">新着</span>
-        <span>
-          <LocalStamp
-            text={() => `${formatHomeDay(latest.updatedAt)} ${formatHomeTime(latest.updatedAt)}`}
-          />
-        </span>
-        <Link
-          to="/chat/$id"
-          params={{ id: character.id }}
-          search={{ newChat: crypto.randomUUID() }}
-          suppressHydrationWarning
-          className="v2-home-secondary"
-          aria-label={`${character.name}と新しい会話を始める`}
-        >
-          新しい会話
-        </Link>
-      </div>
+      {latest && (
+        <div className="v2-home-arrival">
+          <span className="v2-home-arrival-dot" aria-hidden="true" />
+          <span className="v2-home-arrival-new">新着</span>
+          <span>
+            <LocalStamp
+              text={() => `${formatHomeDay(latest.updatedAt)} ${formatHomeTime(latest.updatedAt)}`}
+            />
+          </span>
+          <Link
+            to="/chat/$id"
+            params={{ id: character.id }}
+            search={{ newChat: crypto.randomUUID() }}
+            suppressHydrationWarning
+            className="v2-home-secondary"
+            aria-label={`${character.name}と新しい会話を始める`}
+          >
+            新しい会話
+          </Link>
+        </div>
+      )}
       <div className="v2-home-name">
         <h1>{character.name}</h1>
         {subtitle && <span className="v2-home-name-sub">{subtitle}</span>}
@@ -311,16 +313,28 @@ const HomeHeroSheetTop = ({ hero }: { hero: HomeHeroData }) => {
           <span className="v2-home-bubble-text">{bubble}</span>
         </div>
       )}
-      <Link
-        to="/chat/$id"
-        params={{ id: character.id }}
-        search={{ conversationId: latest.id }}
-        className="v2-fill-btn v2-home-primary"
-        aria-label={`${character.name}と、ゆうべのつづきを話す`}
-      >
-        <span>ゆうべのつづき</span>
-        <ArrowRightIcon />
-      </Link>
+      {latest ? (
+        <Link
+          to="/chat/$id"
+          params={{ id: character.id }}
+          search={{ conversationId: latest.id }}
+          className="v2-fill-btn v2-home-primary"
+          aria-label={`${character.name}と、ゆうべのつづきを話す`}
+        >
+          <span>ゆうべのつづき</span>
+          <ArrowRightIcon />
+        </Link>
+      ) : (
+        <Link
+          to="/chat/$id"
+          params={{ id: character.id }}
+          className="v2-fill-btn v2-home-primary"
+          aria-label={`${character.name}と、すぐ話しはじめる`}
+        >
+          <span>話す</span>
+          <ArrowRightIcon />
+        </Link>
+      )}
     </>
   );
 };
