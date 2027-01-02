@@ -34,6 +34,29 @@ describe("ChatMessageLog", () => {
     expect(log.scrollTop).toBe(100);
   });
 
+  // ブラウザは wheel の通知より先に送り終えることがあり、その時の位置は 0。
+  it.each(["wheel", "keyboard", "touch"])(
+    "%sで一気に先頭まで送っても、下へ引き戻さない",
+    (input) => {
+      const { rerender } = render(<ChatMessageLog busy={false}>合成の履歴</ChatMessageLog>);
+      const log = screen.getByRole("log");
+      Object.defineProperties(log, {
+        scrollHeight: { configurable: true, value: 1200 },
+        clientHeight: { value: 400 },
+      });
+      rerender(<ChatMessageLog busy={false}>合成の履歴を表示</ChatMessageLog>);
+      log.scrollTop = 0;
+      if (input === "wheel") fireEvent.wheel(log, { deltaY: -2000 });
+      if (input === "keyboard") fireEvent.keyDown(log, { key: "Home" });
+      if (input === "touch") {
+        fireEvent.touchStart(log, { touches: [{ clientY: 100 }] });
+        fireEvent.touchMove(log, { touches: [{ clientY: 700 }] });
+      }
+      fireEvent.scroll(log);
+      expect(log.scrollTop).toBe(0);
+    },
+  );
+
   it("回転のscrollがresize通知より先でも、操作なしの位置変更で末尾追従を解除しない", () => {
     let resize: (() => void) | undefined;
     vi.stubGlobal(

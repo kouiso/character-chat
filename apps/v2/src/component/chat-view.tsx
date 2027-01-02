@@ -34,6 +34,7 @@ import {
 } from "../lib/chat-session";
 import { revealBaseAt, revealChunk, scheduleReveal } from "../lib/chunk-reveal";
 import { useChatOnline } from "../lib/chat-online";
+import { isMediaRow, isPlaceholderRow } from "../lib/media-row";
 import { messageLayers } from "../lib/message-layers";
 import { splitVoiceSegments } from "../lib/voice-segments";
 import {
@@ -113,7 +114,10 @@ import type { ReplyStyle } from "../server/user-settings";
 
 // 直近の確定アシスタント発話（自動再生・通話ループの発話対象）。
 const isPlayableAssistant = (bubble: ChatBubble): boolean =>
-  bubble.role === "assistant" && !bubble.pending && Boolean(bubble.text);
+  bubble.role === "assistant" && !bubble.pending && Boolean(bubble.text) && !isMediaRow(bubble);
+
+// コピーや共有で外へ出す文。仮の本文は返事ではないので空にし、その操作を出さない。
+const outwardText = (bubble: ChatBubble): string => (isPlaceholderRow(bubble) ? "" : bubble.text);
 
 const hasSpokenLine = (text: string): boolean => splitVoiceSegments(text).length > 0;
 
@@ -984,6 +988,7 @@ const BubbleBody = ({
   trailing?: React.ReactNode;
 }) => {
   const edit = bubble.role === "user" && bubble.turn === rewrite.edit?.turn ? rewrite.edit : null;
+  if (isPlaceholderRow(bubble)) return null;
   if (edit?.stage === "editing") {
     return (
       <RewriteEditor
@@ -1010,6 +1015,7 @@ const BubbleBody = ({
 // 台詞のある返事は、声と操作を吹き出しの右隣に置く。台詞が無ければ下の行に残す。
 const hasDialogueBubble = (bubble: ChatBubble) =>
   bubble.role === "assistant" &&
+  !isPlaceholderRow(bubble) &&
   messageLayers(bubble.text, bubble.pending === true).some((layer) => layer.kind === "dialogue");
 
 // 最新の返事の「もっと」は「再生成」の行に残し、それ以外は声の隣に並べる。
@@ -1874,7 +1880,7 @@ const ChatViewInner = ({
   // 台詞の在る返事だけ「声で聞く」を出す（台詞が無ければ鳴らす物が無い）。
   const listenFor = (bubble: ChatBubble, targetConversationId: string) => {
     const replyKey = bubbleReplyKey(targetConversationId, bubble);
-    if (bubble.role !== "assistant" || replyKey === null || !hasSpokenLine(bubble.text)) {
+    if (!isPlayableAssistant(bubble) || replyKey === null || !hasSpokenLine(bubble.text)) {
       return undefined;
     }
     return () => voice.listen(replyKey, bubble.text);
@@ -1943,7 +1949,7 @@ const ChatViewInner = ({
         inRow={inRow}
         messageId={id}
         role={role}
-        text={bubble.text}
+        text={outwardText(bubble)}
         marks={marks}
         onToggle={(kind, value, onFailed) => toggleMessage(id, kind, value, onFailed)}
         onCopyFailed={reportCopyFailure}
@@ -2488,7 +2494,7 @@ const ChatViewInner = ({
     else await sendText(text);
   };
 
-  // 画像が足されると直近の返事が変わるので、読み直せた所で止めた印を消す。
+  // 画像をもらった後は止めた所の続きではないので、読み直せた所で止めた印を消す。
   const reloadForImage = async (targetConversationId: string, signal: AbortSignal) => {
     await loadVisibleHistory(targetConversationId, signal);
     setStoppedNotice(null);
@@ -2642,7 +2648,12 @@ const ChatViewInner = ({
   // リンクごと作り直して問い直させる。index は描画に使う visibleBubbles の番号。
   const lastAssistantIndex = visibleBubbles.reduce(
     (last, bubble, index) =>
-      bubble.role === "assistant" && !bubble.pending && bubble.turn !== undefined ? index : last,
+      bubble.role === "assistant" &&
+      !bubble.pending &&
+      bubble.turn !== undefined &&
+      !isMediaRow(bubble)
+        ? index
+        : last,
     -1,
   );
   const latestAssistantTurn =

@@ -27,11 +27,11 @@ export const RewriteEditor = ({
 }) => {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
+  const over = draft.length > MAX_MESSAGE_LENGTH;
   // 下のほうの発言で開くと欄やボタンが画面の外になるので、開いた時と注意文が増えた時に寄せる。
   useEffect(() => {
     root.current?.scrollIntoView?.({ block: "nearest" });
-  }, [empty]);
-  const over = draft.length > MAX_MESSAGE_LENGTH;
+  }, [empty, over]);
   return (
     <div className="v2-rewrite" ref={root}>
       <label htmlFor={id}>発言を書き直す</label>

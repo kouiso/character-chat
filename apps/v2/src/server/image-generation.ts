@@ -25,6 +25,8 @@ import {
 import { stripToneTags } from "@v2/judge";
 import { PROMPT_VERSION } from "@v2/prompt";
 
+import { IMAGE_PLACEHOLDER } from "../lib/media-row";
+
 import { listOwnerIds, LOCAL_USER_ID } from "./identity";
 import {
   createNovitaClient,
@@ -701,7 +703,7 @@ const persistSuccess = async (input: {
         conversationId: input.base.conversationId,
         turn: input.turn,
         role: "assistant",
-        content: input.content ?? "（画像を生成した）",
+        content: input.content ?? IMAGE_PLACEHOLDER,
         imageKey,
         createdAt: Date.now(),
       }),

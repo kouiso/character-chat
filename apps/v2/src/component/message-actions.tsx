@@ -145,9 +145,11 @@ export const MessageActions = ({
             onRewind={onRewind && choose(onRewind)}
           />
           <div className="v2-talk-action-list">
-            <button type="button" onClick={copy}>
-              <RowLabel done={copied} on="コピーしました" off="コピー" />
-            </button>
+            {text && (
+              <button type="button" onClick={copy}>
+                <RowLabel done={copied} on="コピーしました" off="コピー" />
+              </button>
+            )}
             {messageId !== undefined && (
               <button
                 type="button"
@@ -157,9 +159,11 @@ export const MessageActions = ({
                 <RowLabel done={bookmarked} on="しおり済み" off="しおりを付ける" />
               </button>
             )}
-            <button type="button" onClick={() => reportCopy(shareText)}>
-              ほかのアプリに送る
-            </button>
+            {text && (
+              <button type="button" onClick={() => reportCopy(shareText)}>
+                ほかのアプリに送る
+              </button>
+            )}
           </div>
           {messageId !== undefined && role === "assistant" && (
             <FeedbackRow

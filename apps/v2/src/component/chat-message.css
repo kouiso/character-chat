@@ -131,10 +131,6 @@
   cursor: pointer;
 }
 
-.v2-inner-toggle::after {
-  content: "▾";
-}
-
 .v2-inner-toggle[aria-expanded="false"]::after {
   content: "▸";
 }

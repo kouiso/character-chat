@@ -4,6 +4,8 @@
 // 完了・失敗へ終端化する。失敗行は理由を残す。
 import { createDb, describeError, loadCharacter, logEvent, v2VideoGenerationTable } from "@v2/db";
 
+import { VIDEO_PLACEHOLDER } from "../lib/media-row";
+
 import { listOwnerIds } from "./identity";
 import { ImageGenerationError } from "./image-generation";
 import { assertAdultOnly } from "./minor-guard";
@@ -298,7 +300,7 @@ const finishVideo = async (input: {
           // 戻して眠った行の番号に重ねると、続けた時にどちらかが表示から消える。
           "VALUES (?1,?2,(SELECT COALESCE(MAX(turn), 0) + 1 FROM v2_message " +
           "WHERE conversation_id = ?2),'assistant',?3,?4,?5)",
-      ).bind(messageId, row.conversationId, "（動画を生成した）", videoKey, Date.now()),
+      ).bind(messageId, row.conversationId, VIDEO_PLACEHOLDER, videoKey, Date.now()),
       env.DB.prepare(
         "UPDATE v2_video_generation SET status = 'ok', message_id = ?, video_key = ?, " +
           "cost_usd = ?, finished_at = ? WHERE id = ?",

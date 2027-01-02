@@ -39,7 +39,8 @@ describe("ChatMessage", () => {
     await flushSettings();
     expect(
       [...container.querySelectorAll(".v2-message-layer")].map((el) => el.textContent).join(""),
-    ).toBe(" \n手を振る。\n\n「こんにちは」 \t");
+      // 台詞の頭の改行だけは落とす。吹き出しの上に空行が出るため。
+    ).toBe(" \n手を振る。「こんにちは」 \t");
     expect(screen.queryByRole("group", { name: "心の声" })).not.toBeInTheDocument();
   });
 
