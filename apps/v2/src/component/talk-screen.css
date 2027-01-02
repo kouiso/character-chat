@@ -1590,7 +1590,8 @@
 }
 
 .v2-message-sheet .v2-talk-action-list button[aria-pressed="true"],
-.v2-message-sheet .v2-talk-action-list button:has(> svg) {
+/* 印だけの行（コピーした直後）も太くする。取り込んだ行の指定に勝つ強さが要る。 */
+.v2-message-actions .v2-message-sheet .v2-talk-action-list button:has(> svg) {
   color: var(--color-text);
   font-weight: 700;
 }
