@@ -586,14 +586,33 @@
   height: var(--size-story-error-icon);
 }
 
-.v2-group-talk .v2-turn-failure-icon svg,
+.v2-group-talk .v2-turn-failure-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
 .v2-group-talk .v2-turn-retry svg {
   width: var(--size-button-icon);
   height: var(--size-button-icon);
 }
 
+/* 板は線の太さ 1.75/24。1対1の部品は描く枠が違うので、同じ見かけの太さに直す */
+.v2-group-talk .v2-turn-failure-icon :is(circle, line) {
+  stroke-width: 1.46;
+}
+
+.v2-group-talk .v2-turn-retry svg * {
+  stroke-width: 1.31;
+}
+
+/* 点は塗りだけにする。線も乗ると板より太る */
+.v2-group-talk .v2-turn-failure-icon circle:last-child,
+.v2-group-talk .v2-turn-marker-icon circle:last-child {
+  stroke: none;
+}
+
 /* 板は返事を待つ間も、次に話す子と候補を同じ濃さで置く */
-.v2-group-talk .v2-group-talk-speaker:disabled,
+.v2-group-talk .v2-group-talk-speakers .v2-group-talk-speaker:disabled,
 .v2-group-talk .v2-group-talk-chips .v2-group-talk-chip:disabled {
   opacity: 1;
 }
@@ -601,6 +620,33 @@
 /* 失敗の枠と印は 1対1の部品。グループの会話の余白と字の太さだけ板に合わせる */
 .v2-group-talk-log .v2-turn-failure {
   margin: 0;
+}
+
+.v2-group-talk-reply > .v2-turn-failure {
+  align-self: stretch;
+}
+
+.v2-group-talk-log .v2-turn-marker + .v2-turn-failure {
+  margin-top: calc(-1 * var(--space-1));
+}
+
+.v2-group-talk-layer:is(.action, .narration, .scene) + :is(.v2-group-talk-spoken, .dialogue) {
+  margin-top: var(--space-1);
+}
+
+.v2-group-talk-skeleton + .v2-make-error {
+  margin-top: var(--space-2);
+}
+
+/* 板のシートは見出しと札が端から 16px、上下は詰める。他の画面のシートは変えない */
+.v2-group-talk .v2-make-sheet-head {
+  margin-block: calc(-1 * var(--space-2));
+}
+
+.v2-group-talk .v2-make-sheet-head,
+.v2-group-talk .v2-group-talk-card.menu,
+.v2-group-talk .v2-group-talk-delete {
+  margin-inline: calc(-1 * var(--space-1));
 }
 
 .v2-group-talk-log .v2-turn-marker {
@@ -622,6 +668,7 @@
 }
 
 .v2-group-talk-notice {
+  margin-top: calc(-1 * var(--space-1));
   text-align: left;
 }
 
@@ -991,4 +1038,9 @@
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
+}
+
+.v2-group-talk-count + .v2-group-talk-caption {
+  margin-top: var(--space-1);
+  padding-inline: var(--space-1);
 }
