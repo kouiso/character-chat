@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { saveLearnedPreference, undoLearnedPreference } from "@v2/db";
+import { purgeExpiredPreferenceUndo, saveLearnedPreference, undoLearnedPreference } from "@v2/db";
 
 import {
   FRESH_LOCAL_D1_TIMEOUT_MS,
@@ -360,6 +360,19 @@ describe("readUserPersona / setUserPersona", () => {
     expect(await undoKeys(userId)).toEqual(["undo-edit:callName"]);
     expect(await undoKeys(other)).toHaveLength(5);
     expect(await undoLearnedPreference(local.d1, userId, "persona", "edit", T0 + 3)).toBe(false);
+    expect(await readUserPersona(local.d1, userId)).toBe("設定で保存した文");
+  });
+
+  it("控えの掃除と設定の保存の後に送り直した書き換えは、「元に戻す」で設定の文へ戻る", async () => {
+    const userId = `u-${crypto.randomUUID()}`;
+    await setUserPersona(local.d1, userId, "前の文", T0);
+    await saveLearnedPreference(local.d1, userId, "persona", "", T0 + 1, "edit");
+    await purgeExpiredPreferenceUndo(local.d1, userId, T0 + 40_000);
+    await setUserPersona(local.d1, userId, "設定で保存した文", T0 + 40_001);
+    await saveLearnedPreference(local.d1, userId, "persona", "", T0 + 40_002, "edit");
+    expect(await undoLearnedPreference(local.d1, userId, "persona", "edit", T0 + 40_003)).toBe(
+      true,
+    );
     expect(await readUserPersona(local.d1, userId)).toBe("設定で保存した文");
   });
 });

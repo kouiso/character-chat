@@ -291,6 +291,9 @@ type Slot = "" | typeof UNDO_PREFIX;
 const UNDO_TEXT_PREFIX = "undo-text:";
 // どの書き換えの控えかを残す行。別の端末の書き換えを、前の書き換えの「元に戻す」で消さんため
 const undoEditKey = (key: LearnedKey) => `undo-edit:${key}` as const;
+// 控えを掃除した書き換えの番号だけを残す行。同じ書き換えが送り直された時に、途中で覚えた分を
+// 書き換える前の値と取り違えんため。本文は持たず、次の書き換えで消える
+const PURGED_EDIT_PREFIX = "purged-edit:";
 
 const STORED_VALUE_SQL =
   '(SELECT value FROM v2_learned_preference WHERE user_id = ? AND "key" = ?)';
@@ -390,21 +393,21 @@ const UNDOABLE_SQL =
   'WHERE user_id = ?1 AND "key" = ?4 AND value = ?5 AND updated_at >= ?6)';
 const ITEM_UNDO_KEYS_SQL = `"key" IN ('${UNDO_PREFIX}' || ?2, '${UNDO_PREFIX}' || ?3, '${UNDO_TEXT_PREFIX}' || ?2, ?4)`;
 
+const PURGED_EDIT_SQL = `user_id = ?1 AND "key" = '${PURGED_EDIT_PREFIX}' || ?2`;
+
 const undoStatement =
   (d1: D1Database, userId: string, key: LearnedKey, editId: string) =>
   (sql: string, ...rest: number[]) =>
     d1.prepare(sql).bind(userId, key, clearKey(key), undoEditKey(key), editId, ...rest);
 
-const deleteUndoRows = (d1: D1Database, userId: string, key: LearnedKey, condition: string) =>
-  d1
-    .prepare(
-      `DELETE FROM v2_learned_preference WHERE user_id = ?1 AND ${ITEM_UNDO_KEYS_SQL} AND ${condition}`,
-    )
-    .bind(userId, key, clearKey(key), undoEditKey(key));
-
 // 別の画面が人物像を書き換える時に、同じ batch で控えを消す。残すと前の「元に戻す」で上書きされる
 export const forgetPreferenceUndo = (d1: D1Database, userId: string, key: LearnedKey) =>
-  deleteUndoRows(d1, userId, key, "TRUE");
+  d1
+    .prepare(
+      `DELETE FROM v2_learned_preference WHERE (user_id = ?1 AND ${ITEM_UNDO_KEYS_SQL}) ` +
+        `OR (${PURGED_EDIT_SQL})`,
+    )
+    .bind(userId, key, clearKey(key), undoEditKey(key));
 
 const rowSql = (keySql: string) =>
   "(SELECT json_array(value, source) FROM v2_learned_preference " +
@@ -431,6 +434,7 @@ const keepForUndo = (
       `DELETE FROM v2_learned_preference WHERE user_id = ?1 AND ${ITEM_UNDO_KEYS_SQL} ` +
         `AND NOT ${SAME_EDIT_SQL}`,
     ),
+    statement(`DELETE FROM v2_learned_preference WHERE ${PURGED_EDIT_SQL} AND value <> ?5`),
     statement(
       'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
         `SELECT user_id, '${UNDO_PREFIX}' || "key", value, source, updated_at ` +
@@ -497,18 +501,23 @@ export const purgeExpiredPreferenceUndo = async (
   userId: string,
   now: number,
 ): Promise<void> => {
+  // 番号を先に付け替える。間で止まっても「元に戻す」は断られ、残った本文は次の掃除で消える
+  await d1
+    .prepare(
+      "UPDATE OR REPLACE v2_learned_preference " +
+        `SET "key" = '${PURGED_EDIT_PREFIX}' || substr("key", 11) ` +
+        "WHERE user_id = ?1 AND \"key\" LIKE 'undo-edit:%' AND updated_at < ?2",
+    )
+    .bind(userId, now - MEMORY_RESTORE_WINDOW_MS)
+    .run();
   await d1
     .prepare(
       'DELETE FROM v2_learned_preference WHERE user_id = ?1 AND "key" IN (' +
-        'SELECT prefix.value || substr(edit."key", 11) ' +
-        "FROM v2_learned_preference AS edit, json_each(?3) AS prefix " +
-        "WHERE edit.user_id = ?1 AND edit.\"key\" LIKE 'undo-edit:%' AND edit.updated_at < ?2)",
+        `SELECT prefix.value || substr(purged."key", ${PURGED_EDIT_PREFIX.length + 1}) ` +
+        "FROM v2_learned_preference AS purged, json_each(?2) AS prefix " +
+        `WHERE purged.user_id = ?1 AND purged."key" LIKE '${PURGED_EDIT_PREFIX}%')`,
     )
-    .bind(
-      userId,
-      now - MEMORY_RESTORE_WINDOW_MS,
-      JSON.stringify([UNDO_PREFIX, `${UNDO_PREFIX}${RESET_KEY}:`, UNDO_TEXT_PREFIX, "undo-edit:"]),
-    )
+    .bind(userId, JSON.stringify([UNDO_PREFIX, `${UNDO_PREFIX}${RESET_KEY}:`, UNDO_TEXT_PREFIX]))
     .run();
 };
 
@@ -551,7 +560,14 @@ export const saveLearnedPreference = async (
   }
   // 控えを掃除した後に同じ書き換えが届くと、書き換えた後の値を控えてしまう。残すと「元に戻す」が
   // 何も戻さずに成功と出る。後から覚えた分と混ざらんよう、戻す時でなく保存の中で見る
-  statements.push(deleteUndoRows(d1, userId, key, NOTHING_TO_UNDO_SQL));
+  const statement = undoStatement(d1, userId, key, editId);
+  statements.push(
+    statement(
+      `DELETE FROM v2_learned_preference WHERE user_id = ?1 AND ${ITEM_UNDO_KEYS_SQL} AND (` +
+        `(${NOTHING_TO_UNDO_SQL}) OR EXISTS (` +
+        `SELECT 1 FROM v2_learned_preference WHERE ${PURGED_EDIT_SQL} AND value = ?5))`,
+    ),
+  );
   await d1.batch(statements);
 };
 

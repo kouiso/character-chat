@@ -759,6 +759,12 @@ describe("おぼえた好みの読み書き", () => {
     await expect(undoRows("u1")).resolves.toEqual([{ key: "undo-edit:callName", value: "edit" }]);
     await purgeExpiredPreferenceUndo(local.d1, "u1", limit + 2);
     await expect(undoRows("u1")).resolves.toEqual([]);
+    // 残すのは書き換えの番号だけ
+    await expect(rows("u1", `"key" LIKE 'purged-edit:%'`)).resolves.toEqual([
+      { key: "purged-edit:callName", value: "edit" },
+      { key: "purged-edit:persona", value: "edit" },
+    ]);
+    expect(JSON.stringify(await rows("u1"))).not.toContain("見本太郎");
     await expect(callName()).resolves.toBe("ユウ");
     await expect(undoLearnedPreference(local.d1, "u2", "persona", "edit", limit)).resolves.toBe(
       true,
@@ -784,6 +790,51 @@ describe("おぼえた好みの読み書き", () => {
       await expect(storedRows()).resolves.toEqual(before);
     },
   );
+
+  // 保存の応答が届かず、控えの掃除の後に会話から覚えてから、同じ番号の保存が届く
+  const relearn = {
+    callName: (at: number) => learnFrom("n2", "俺のことはタケって呼んで。", at),
+    persona: (at: number) => learnMemory("c1", "b", ["会社員です"], at),
+    scenes: (at: number) => learnMemory("c1", "b", ["教室の話/relation"], at),
+    likedTags: async (at: number) => {
+      await run("UPDATE v2_conversation SET updated_at = ?", at);
+      await refreshLikedTags(local.d1, "u1");
+    },
+  };
+  it.each([
+    { key: "callName", resends: [40_000] },
+    { key: "callName", resends: [40_000, 80_000] },
+    { key: "persona", resends: [40_000] },
+    { key: "scenes", resends: [40_000] },
+    { key: "likedTags", resends: [40_000] },
+  ] as const)(
+    "控えの掃除の後に $key を覚えてから送り直す($resends)と、「元に戻す」は戻せたと返さない",
+    async ({ key, resends }) => {
+      await addConversation();
+      await saveLearnedPreference(local.d1, "u1", key, "前", 50, "first");
+      await saveLearnedPreference(local.d1, "u1", key, "", 100, "edit");
+      for (const now of resends) {
+        await purgeExpiredPreferenceUndo(local.d1, "u1", now - 2);
+        await relearn[key](now - 1);
+        expect((await readLearnedPreference(local.d1, "u1"))[key]?.value).toBeTruthy();
+        await saveLearnedPreference(local.d1, "u1", key, "", now, "edit");
+      }
+      const before = await storedRows();
+      await expect(undo(key, "edit", resends[resends.length - 1] + 1)).resolves.toBe(false);
+      await expect(storedRows()).resolves.toEqual(before);
+      await expect(undoRows("u1")).resolves.toEqual([]);
+    },
+  );
+
+  it("控えの掃除の後に別の書き換えが入ってから送り直すと、「元に戻す」はその書き換えへ戻す", async () => {
+    await saveLearnedPreference(local.d1, "u1", "persona", "前", 50, "first");
+    await saveLearnedPreference(local.d1, "u1", "persona", "", 100, "edit");
+    await purgeExpiredPreferenceUndo(local.d1, "u1", 40_000);
+    await saveLearnedPreference(local.d1, "u1", "persona", "別の端末の文", 40_001, "other");
+    await saveLearnedPreference(local.d1, "u1", "persona", "", 40_002, "edit");
+    await expect(undo("persona", "edit", 40_003)).resolves.toBe(true);
+    await expect(persona()).resolves.toBe("別の端末の文");
+  });
 
   it("自動の札を同じ文のまま手書きにした時も、「元に戻す」で自動の札へ戻る", async () => {
     await upsertLearnedPreference(local.d1, "u1", "likedTags", "再会", "meet", 50);

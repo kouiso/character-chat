@@ -153,6 +153,25 @@ describe("/api/preferences", () => {
     },
   );
 
+  it("掃除の後に会話から覚え、30秒を過ぎて送り直した後の「元に戻す」は 409", async () => {
+    const clock = vi.spyOn(Date, "now");
+    try {
+      const start = Date.now();
+      clock.mockReturnValue(start);
+      await patch({ key: "callName", value: "ユウ", editId: crypto.randomUUID() });
+      await patch({ key: "callName", value: "" });
+      clock.mockReturnValue(start + 40_000);
+      await read();
+      await learned("callName", "タケ", "talk");
+      await patch({ key: "callName", value: "" });
+      const response = await undo({ key: "callName" });
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toEqual({ message: "もう元に戻せません。" });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it.each([
     { key: "unknown" },
     { key: "callName", editId: "1" },
