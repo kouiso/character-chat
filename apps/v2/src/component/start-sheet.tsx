@@ -228,7 +228,10 @@ export const StartSheet = ({
             >
               <span className="v2-start-card-text">
                 <span className="v2-start-card-title">ふつうに話しかける</span>
-                <span className="v2-start-card-note">関係は決めずに。あとから決められます</span>
+                <span className="v2-start-card-note">
+                  <span>関係は決めずに。</span>
+                  <span>あとから決められます</span>
+                </span>
               </span>
               <CheckIcon />
             </button>

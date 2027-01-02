@@ -935,6 +935,10 @@
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
 }
+.v2-start-card-note span {
+  /* 句点で分けた文は、語の途中ではなく文の切れ目で次の行へ送る */
+  display: inline-block;
+}
 .v2-talk-sheet .v2-start-submit {
   /* シートの button の共通指定は左寄せの行なので、板の中央寄せへ戻す */
   justify-content: center;
