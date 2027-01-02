@@ -24,6 +24,8 @@ body {
   font-family: var(--font-body);
   letter-spacing: var(--text-tracking);
   padding-top: var(--safe-top);
+  /* 板はどの画面もこの描き方。body 直下へ出る確かめと知らせにも届くよう、ここで指定する */
+  -webkit-font-smoothing: antialiased;
 }
 
 .v2-group-messages {

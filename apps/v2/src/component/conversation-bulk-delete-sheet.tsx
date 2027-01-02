@@ -1,8 +1,8 @@
 // #309 板 DeleteConfirm「この子との会話をすべて」「履歴をすべて」「一部が残った時」。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 
-import { deleteConversations, fetchConversations } from "../lib/delete-request";
-import { showToast } from "../lib/toast";
+import { forgetActiveConversation } from "../lib/chat-session";
+import { deleteConversations } from "../lib/delete-request";
 
 import { DeleteConfirmSheet } from "./delete-confirm-sheet";
 
@@ -94,7 +94,12 @@ export const ConversationBulkDeleteSheet = ({
       failure={{ message: "会話を削除できませんでした。", note: "会話は残っています。" }}
       onConfirm={async () => {
         const attemptedIds = remaining.current;
-        remaining.current = await deleteConversations(url, attemptedIds);
+        try {
+          remaining.current = await deleteConversations(url, attemptedIds);
+        } finally {
+          // 区切りの途中で失敗しても、前の区切りの会話はもう消えている
+          forgetActiveConversation(scope.kind === "character" ? scope.characterId : undefined);
+        }
         writeFailedIds(url, attemptedIds, remaining.current);
         const count = remaining.current.length;
         if (count === 0) return;
@@ -107,49 +112,5 @@ export const ConversationBulkDeleteSheet = ({
       onDone={onDone}
       onClose={onClose}
     />
-  );
-};
-
-// プロフィールの入口。会話が無い時と数えられない時は出さない
-export const ConversationBulkDeleteEntry = ({
-  characterId,
-  characterName,
-}: {
-  characterId: string;
-  characterName: string;
-}) => {
-  const [count, setCount] = useState(0);
-  const [open, setOpen] = useState(false);
-
-  const reload = useCallback(() => {
-    void fetchConversations(characterId)
-      .then((list) => setCount(list.length))
-      .catch(() => setCount(0));
-  }, [characterId]);
-  useEffect(reload, [reload]);
-
-  return (
-    <>
-      {count > 0 && (
-        <button type="button" className="v2-profile-delete-entry" onClick={() => setOpen(true)}>
-          会話をすべて削除（{count} 件）
-        </button>
-      )}
-      {open && (
-        <ConversationBulkDeleteSheet
-          scope={{ kind: "character", characterId, characterName, count }}
-          onDone={() => {
-            setOpen(false);
-            showToast({ text: "会話を削除しました" });
-            reload();
-          }}
-          onClose={() => {
-            setOpen(false);
-            // 一部だけ消えた後に閉じても件数を合わせる
-            reload();
-          }}
-        />
-      )}
-    </>
   );
 };

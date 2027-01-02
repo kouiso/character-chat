@@ -3,8 +3,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { loadLedger, saveLedgerPhase, type LedgerData } from "../lib/ledger";
+import { CheckIcon } from "./meet-icon";
 import { TalkIcon } from "./talk-icon";
 import { TalkSheet } from "./talk-sheet";
+
+import "./talk-menu.css";
 
 const MOODS: { phase: LedgerData["phase"]; label: string }[] = [
   { phase: "conversation", label: "ふだん" },
@@ -161,16 +164,18 @@ export const TalkMood = ({
                 {error}
               </div>
             )}
-            <div className="v2-talk-action-list">
+            <div className="v2-talk-menu-card">
               {MOODS.map((mood) => (
                 <button
                   key={mood.phase}
                   type="button"
+                  className="v2-talk-menu-item"
                   aria-pressed={current === mood.phase}
                   disabled={saving || ledger === null}
                   onClick={() => void pick(mood.phase)}
                 >
-                  {mood.label}
+                  <span className="v2-talk-menu-label">{mood.label}</span>
+                  {current === mood.phase && <CheckIcon />}
                 </button>
               ))}
             </div>

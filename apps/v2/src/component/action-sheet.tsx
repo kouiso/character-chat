@@ -1,8 +1,6 @@
 // 一覧の行の「…」で下から出る操作。閉じ込めと Esc は native の modal dialog に任せる。
 import { useEffect, useRef, type ReactNode } from "react";
 
-import { ArrowIcon } from "./make-screen";
-
 import "./action-sheet.css";
 
 export const ActionSheet = ({
@@ -64,7 +62,9 @@ export const ActionSheet = ({
 // シートの中の行き先の行に添える矢羽
 export const ActionSheetRowArrow = () => (
   <span className="v2-action-sheet-arrow">
-    <ArrowIcon size={18} />
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M9 5l7 7-7 7" />
+    </svg>
   </span>
 );
 

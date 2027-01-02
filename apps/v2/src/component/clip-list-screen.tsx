@@ -30,9 +30,9 @@ import type { CharacterListItem } from "../server/characters";
 
 const MoreIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
-    <circle cx="6" cy="12" r="1.5" />
-    <circle cx="12" cy="12" r="1.5" />
-    <circle cx="18" cy="12" r="1.5" />
+    <circle cx="6" cy="12" r="1.1" />
+    <circle cx="12" cy="12" r="1.1" />
+    <circle cx="18" cy="12" r="1.1" />
   </svg>
 );
 
@@ -233,10 +233,12 @@ const ClipSheets = ({
         onClose={() => onSheet(null)}
       >
         {!clip.characterDeleted && (
-          <Link to="/chat/$id" params={{ id: clip.characterId }} className="v2-action-sheet-row">
-            <span>{clip.characterName}と話す</span>
-            <ActionSheetRowArrow />
-          </Link>
+          <div className="v2-action-sheet-card">
+            <Link to="/chat/$id" params={{ id: clip.characterId }} className="v2-action-sheet-row">
+              <span>{clip.characterName}と話す</span>
+              <ActionSheetRowArrow />
+            </Link>
+          </div>
         )}
         <ActionSheetDelete
           label="クリップを削除"

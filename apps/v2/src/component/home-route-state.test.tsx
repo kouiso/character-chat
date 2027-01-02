@@ -29,7 +29,11 @@ const { listCharacters, listSavedConversations, listSavedGroups } = vi.hoisted((
   listSavedConversations: vi.fn(),
   listSavedGroups: vi.fn(),
 }));
-vi.mock("../server/characters", () => ({ listCharacters, listSavedConversations }));
+vi.mock("../server/characters", () => ({
+  listCharacters,
+  listSavedConversations,
+  getPinnedCharacterId: async () => null,
+}));
 vi.mock("../server/groups", () => ({ listSavedGroups }));
 
 const fixture = [{ id: "synthetic-character", name: "合成のいつもの子", avatar: null, tags: [] }];
@@ -320,7 +324,11 @@ describe("ホームを囲む画面まるごとの状態（板 HomeStates「ほ�
 
   // 子の経路は自分の pendingComponent が無いと root の物を使わないので、router の既定が要る
   it.each([
-    ["/characters/synthetic-character", true],
+    ["/my", true],
+    // 声の画面は自分の戻るを持ち、下タブを出さない
+    ["/characters/synthetic-character/voice", false],
+    // プロフィールは下タブを出さないので、帯は画面の下端に置く
+    ["/characters/synthetic-character", false],
     ["/stories", false],
   ])(
     "ほかの画面：読み込みが長引いた時: %s への移動でも出し、帯は下タブに重ねない",
