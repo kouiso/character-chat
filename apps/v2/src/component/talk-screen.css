@@ -936,8 +936,15 @@
   line-height: var(--text-note-line);
 }
 .v2-start-card-note span {
-  /* 句点で分けた文は、語の途中ではなく文の切れ目で次の行へ送る */
+  /* 分けて置いた語句は、語の途中ではなく切れ目で次の行へ送る */
   display: inline-block;
+}
+/* 字を大きくしても語の途中で切らない。対応しないブラウザはこの指定を読み飛ばす */
+.v2-start-card-title,
+.v2-start-card-note,
+.v2-start-status,
+.v2-start-field [role="alert"] {
+  word-break: auto-phrase;
 }
 .v2-talk-sheet .v2-start-submit {
   /* シートの button の共通指定は左寄せの行なので、板の中央寄せへ戻す */

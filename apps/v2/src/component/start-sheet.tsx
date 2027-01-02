@@ -210,7 +210,10 @@ export const StartSheet = ({
                   <span className="v2-start-card-text">
                     <span className="v2-start-card-title">{opening.scene}</span>
                     {opening.relation && (
-                      <span className="v2-start-card-note">ふたりの関係　{opening.relation}</span>
+                      <span className="v2-start-card-note">
+                        <span>ふたりの関係　</span>
+                        <span>{opening.relation}</span>
+                      </span>
                     )}
                   </span>
                   <CheckIcon />
