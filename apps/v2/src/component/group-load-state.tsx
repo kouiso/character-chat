@@ -6,6 +6,7 @@ import { useSlowFlag } from "./screen-state";
 
 import "./clip-screen.css";
 import "./group-screen.css";
+import "./group-talk.css";
 
 type Back = "/create" | "/groups";
 
@@ -31,12 +32,45 @@ export const GroupLoadError = ({
   );
 };
 
+const ListSkeleton = () => (
+  <div role="status" aria-label="読み込んでいます" className="v2-clip-skeleton">
+    {[0, 1, 2].map((key) => (
+      <span key={key} className="v2-clip-skeleton-row">
+        <span className="v2-group-skeleton-faces" />
+        <span className="v2-clip-skeleton-lines">
+          <span className="v2-clip-skeleton-line name" />
+          <span className="v2-clip-skeleton-line" />
+        </span>
+      </span>
+    ))}
+  </div>
+);
+
+// 板 GroupTalk「読み込みが長引いた時」の骨組み
+const TalkSkeleton = () => (
+  <div role="status" aria-label="読み込んでいます" className="v2-group-talk-skeleton">
+    <div className="v2-group-talk-skeleton-pictures">
+      <span />
+      <span />
+    </div>
+    <div className="v2-group-talk-skeleton-name">
+      <span />
+      <span />
+    </div>
+    <span className="v2-group-talk-skeleton-line" />
+    <span className="v2-group-talk-skeleton-line own" />
+  </div>
+);
+
 export const GroupLoading = ({
   onRetry,
   back = "/create",
+  talk = false,
 }: {
   onRetry: () => void;
   back?: Back;
+  // 会話の画面の骨組み。指定が無ければ一覧の形
+  talk?: boolean;
 }) => {
   const online = useChatOnline();
   const slow = useSlowFlag();
@@ -45,17 +79,7 @@ export const GroupLoading = ({
     <main className="v2-make">
       <SubHeader title="グループ" back={back} />
       <div className="v2-clip-body">
-        <div role="status" aria-label="読み込んでいます" className="v2-clip-skeleton">
-          {[0, 1, 2].map((key) => (
-            <span key={key} className="v2-clip-skeleton-row">
-              <span className="v2-group-skeleton-faces" />
-              <span className="v2-clip-skeleton-lines">
-                <span className="v2-clip-skeleton-line name" />
-                <span className="v2-clip-skeleton-line" />
-              </span>
-            </span>
-          ))}
-        </div>
+        {talk ? <TalkSkeleton /> : <ListSkeleton />}
         {slow && (
           <div role="status" className="v2-make-error">
             <span>時間がかかっています。</span>

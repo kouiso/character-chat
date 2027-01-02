@@ -384,8 +384,16 @@ export const useGroupTalk = (groupId: string, view: GroupView) => {
   // 送れなかった発言を引っ込めて、打った文を返す
   const withdraw = async () => {
     const pending = messages.find((m) => m.turn === null);
-    const state = await settlePending();
-    if (!pending || state === "saved" || state === "busy") return null;
+    // 圏外で送る前に止まった文と、保存の前に断られた文は、サーバに無いので確かめない
+    const unsent = phase.kind === "offline" || phase.kind === "rejected";
+    if (!pending || running.current) return null;
+    const state = unsent ? "unsaved" : await settlePending();
+    if (state === "unknown") {
+      // 戻して送り直すと二重になり得るので、1対1と同じく戻さずに知らせる
+      showToast({ text: "入力を戻せませんでした。再試行してください。" });
+      return null;
+    }
+    if (state !== "unsaved") return null;
     setMessages((prev) => prev.filter((m) => m.turn !== null));
     setPhase({ kind: "idle" });
     return { content: pending.content, rewindTo: lastRequest.current.rewindTo };

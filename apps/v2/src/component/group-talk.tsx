@@ -28,6 +28,7 @@ import {
 import { GroupTray } from "./group-talk-sheet";
 import { GroupSheets, type SheetName } from "./group-talk-sheet-switch";
 import { SubHeader } from "./make-screen";
+import { TalkIcon } from "./talk-icon";
 import { VoiceErrorCard } from "./voice-error-card";
 
 import "./group-talk.css";
@@ -53,14 +54,22 @@ const NotFound = () => (
   <main className="v2-make">
     <SubHeader title="グループ" back="/groups" />
     <div className="v2-clip-body">
-      <div role="alert" className="v2-group-talk-missing">
-        このグループが
-        <br />
-        見つかりませんでした。
+      <div role="alert" className="v2-make-error">
+        <div className="v2-make-error-line">
+          <span className="v2-make-error-icon">
+            <TalkIcon name="alert" />
+          </span>
+          <span>
+            このグループが
+            <br />
+            見つかりませんでした。
+          </span>
+        </div>
+        <Link to="/groups" className="v2-group-talk-go">
+          一覧へ
+          <TalkIcon name="arrow" />
+        </Link>
       </div>
-      <Link to="/groups" className="v2-group-talk-chip">
-        一覧へ
-      </Link>
     </div>
   </main>
 );
@@ -187,7 +196,17 @@ const useScrollToEnd = (messages: TalkMessage[], phase: TalkPhase) => {
   return log;
 };
 
-const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) => {
+type Handedness = "right" | "left";
+
+const Conversation = ({
+  groupId,
+  view,
+  handedness,
+}: {
+  groupId: string;
+  view: GroupView;
+  handedness: Handedness;
+}) => {
   const talk = useGroupTalk(groupId, view);
   const settings = useGroupSetting(groupId, view.group);
   const { setting, save } = settings;
@@ -206,6 +225,7 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
   const nameOf = (id: string) => byId.get(id) ?? DELETED_NAME;
   const memberOf = (id: string) => members.find((m) => m.characterId === id);
   const waiting = talk.phase.kind === "waiting";
+  const unfinished = ["waiting", "reply_failed", "stopped"].includes(talk.phase.kind);
   const empty = talk.messages.length === 0;
   const lastDeleted = talk.messages.findLast((m) => m.speakerId && !byId.has(m.speakerId));
   const last = talk.messages.at(-1);
@@ -223,7 +243,7 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
     setSheet(name);
   };
   const controls = (message: TalkMessage) =>
-    message === last && byId.has(message.speakerId ?? "") && !waiting ? (
+    message === last && byId.has(message.speakerId ?? "") && !unfinished ? (
       <ReplyControls
         variants={talk.variants?.turn === message.turn ? talk.variants : null}
         onChoose={(index) =>
@@ -287,7 +307,8 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
       {readOnly ? (
         <Closed />
       ) : (
-        <footer className="v2-group-talk-footer">
+        <footer className="v2-group-talk-footer" data-open={trayOpen}>
+          {trayOpen && <span aria-hidden="true" className="v2-group-talk-grabber" />}
           {trayOpen && (
             <GroupTray
               mood={mood}
@@ -314,6 +335,7 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
           )}
           {draft.rewriting && <RewriteBar onCancel={draft.cancel} />}
           <Composer
+            handedness={handedness}
             input={draft.input}
             onInput={draft.change}
             trayOpen={trayOpen}
@@ -340,5 +362,13 @@ const Conversation = ({ groupId, view }: { groupId: string; view: GroupView }) =
   );
 };
 
-export const GroupTalk = ({ groupId, view }: { groupId: string; view: GroupView | null }) =>
-  view ? <Conversation groupId={groupId} view={view} /> : <NotFound />;
+export const GroupTalk = ({
+  groupId,
+  view,
+  handedness = "right",
+}: {
+  groupId: string;
+  view: GroupView | null;
+  handedness?: Handedness;
+}) =>
+  view ? <Conversation groupId={groupId} view={view} handedness={handedness} /> : <NotFound />;

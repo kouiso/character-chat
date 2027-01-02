@@ -13,6 +13,7 @@ import {
   GroupReplyActionSheet,
   GroupSceneSheet,
 } from "./group-talk-sheet";
+import { messageLayers } from "../lib/message-layers";
 
 import type { GroupMood } from "../lib/groups";
 import type { TalkMessage } from "../hook/use-group-talk";
@@ -87,6 +88,13 @@ const RoleSheet = ({
   />
 );
 
+// 画面に出していない心の声は、コピーにも入れない
+const copyText = (content: string, showInner: boolean) =>
+  messageLayers(content, false)
+    .filter((layer) => showInner || layer.kind !== "inner")
+    .map((layer) => layer.text.trim())
+    .join("\n");
+
 const SHEETS: Record<Exclude<SheetName, null>, (props: SheetProps) => React.ReactNode> = {
   menu: ({ view, setSheet }) => (
     <GroupMenuSheet
@@ -122,11 +130,11 @@ const SHEETS: Record<Exclude<SheetName, null>, (props: SheetProps) => React.Reac
         onClose={() => setSheet(null)}
       />
     ),
-  reply: ({ target, setSheet }) =>
+  reply: ({ target, settings, setSheet }) =>
     target && (
       <GroupReplyActionSheet
         onCopy={() => {
-          void navigator.clipboard.writeText(target.content.replace(/<[^>]*>/g, ""));
+          void navigator.clipboard.writeText(copyText(target.content, settings.setting.showInner));
           setSheet(null);
         }}
         onClose={() => setSheet(null)}

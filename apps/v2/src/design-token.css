@@ -271,6 +271,13 @@
   --width-versions-skel-second: 120px;
   --width-versions-skel-third: 140px;
 
+  /* グループの会話（板 GroupTalk） */
+  --color-divider: rgba(255, 255, 255, 0.16);
+  --height-group-top: 204px;
+  --space-group-lineup-top: 104px;
+  --size-group-face: 40px;
+  --space-group-empty-top: 72px;
+
   /* 図像（KIT 7）。太さは SVG の stroke-width へ使う */
   --icon-size: 24px;
   --icon-stroke: 1.75;

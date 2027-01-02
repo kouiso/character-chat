@@ -1,4 +1,7 @@
 // 板 GroupTalk の 19 状態を、板の状態名で 1 つずつ出して確かめる。
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import {
   createMemoryHistory,
   createRootRoute,
@@ -17,6 +20,7 @@ import { describeBoard } from "../test/board";
 import { renderAt } from "../test/render-at";
 
 import { getGroupView } from "../server/groups";
+import { getUserSettings } from "../server/settings";
 
 import { GroupTalk } from "./group-talk";
 import { ToastHost } from "./toast";
@@ -24,6 +28,7 @@ import { ToastHost } from "./toast";
 import type { GroupView } from "../server/api-group";
 
 vi.mock("../server/groups", () => ({ getGroupView: vi.fn(async () => null) }));
+vi.mock("../server/settings", () => ({ getUserSettings: vi.fn(async () => null) }));
 
 afterEach(() => {
   cleanup();
@@ -147,12 +152,12 @@ const rinReplied: GroupEvent[] = [
   { type: "speaker", characterId: "hinata" },
 ];
 
-const failSending = async (reply: unknown = failed()) => {
+const failSending = async (reply: unknown = failed(), extra: Routes = []) => {
   const fetchMock = await open(
     makeView({
       messages: [message(1, "hinata", "「おかえりなさい。\n先に、あなたの分ついであります」")],
     }),
-    [["POST /api/groups/g1/messages", reply]],
+    [["POST /api/groups/g1/messages", reply], ...extra],
   );
   send("この部屋、落ち着くね。");
   return fetchMock;
@@ -200,7 +205,9 @@ describe("絵の帯と顔", () => {
     await startSending(rinReplied, { open: true });
     const dots = await screen.findByRole("status", { name: "ひなたが書いています" });
 
-    expect(dots.parentElement?.querySelector(".v2-make-face")).toHaveTextContent("ひ");
+    expect(dots.closest(".v2-group-talk-reply")?.querySelector(".v2-make-face")).toHaveTextContent(
+      "ひ",
+    );
   });
 });
 
@@ -337,7 +344,9 @@ const sent = (fetchMock: ReturnType<typeof stubApi>, index: number) =>
 
 describe("グループの会話の操作", () => {
   it("送れなかった文は画面に残り、次を送っても消えず、入力に戻せる", async () => {
-    const fetchMock = await failSending();
+    const fetchMock = await failSending(failed(), [
+      ["GET /api/groups/g1/messages", makeView({ messages: [] })],
+    ]);
     await screen.findByRole("alert");
     expect(screen.getByText("この部屋、落ち着くね。")).toBeInTheDocument();
     fireEvent.change(input(), { target: { value: "別の文" } });
@@ -596,6 +605,97 @@ describe("グループの会話の操作", () => {
       await screen.findByText("送れたかを確かめられないため、まだ送り直していません。"),
     ).toBeInTheDocument();
     expect(posts(fetchMock)).toHaveLength(1);
+  });
+
+  it("送れず、確かめもできない時の「入力に戻す」は、戻さず知らせる", async () => {
+    const fetchMock = await failSending();
+    await screen.findByRole("alert");
+    render(<ToastHost />);
+    press("入力に戻す");
+    expect(
+      await screen.findByText("入力を戻せませんでした。再試行してください。"),
+    ).toBeInTheDocument();
+    expect(input()).toHaveValue("");
+    expect(screen.getByText("この部屋、落ち着くね。")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "入力に戻す" })).toBeInTheDocument();
+    expect(posts(fetchMock)).toHaveLength(1);
+  });
+
+  it("圏外で送っていない文は、確かめずに入力へ戻せる", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const fetchMock = await open(makeView({ messages: [] }));
+    send(HELLO);
+    press("入力に戻す");
+    await waitFor(() => expect(input()).toHaveValue(HELLO));
+    expect(fetchMock).not.toHaveBeenCalled();
+    online.mockRestore();
+  });
+
+  it("断られた文は保存されていないので、確かめられなくても入力へ戻せる", async () => {
+    await failSending(() => Response.json({ message: "保存できません" }, { status: 422 }));
+    await screen.findByRole("alert");
+    press("入力に戻す");
+    await waitFor(() => expect(input()).toHaveValue("この部屋、落ち着くね。"));
+  });
+
+  const copyReply = async (showInner: boolean, content: string) => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { onLine: true, clipboard: { writeText } });
+    const view = makeView({ messages: [message(1, "hinata", content)] });
+    await open({ ...view, group: { ...view.group, showInner } });
+    press("もっと（この返事の操作）");
+    press("コピー");
+    return writeText;
+  };
+
+  it.each([
+    ["オフ", false, HINATA_LINE, "「おつかれさまです。隣、いいですか？」"],
+    ["オフで閉じ忘れ", false, "「うん」<inner>ほっとした。", "「うん」"],
+    ["オン", true, "「うん」\n<inner>ほっとした。</inner>", "「うん」\nほっとした。"],
+  ])("心の声が%sの時のコピー", async (_, showInner, content, copied) => {
+    const writeText = await copyReply(showInner, content);
+    expect(writeText).toHaveBeenCalledWith(copied);
+  });
+
+  it.each([
+    ["left", "left"],
+    ["right", "right"],
+  ] as const)("持つ手の設定（%s）を、画面の読み込みから入力欄へ渡す", async (handedness, hand) => {
+    vi.mocked(getUserSettings).mockResolvedValue({ handedness } as Awaited<
+      ReturnType<typeof getUserSettings>
+    >);
+    vi.mocked(getGroupView).mockResolvedValue(makeView());
+    stubApi([]);
+    const root = createRootRoute();
+    const talk = createRoute({
+      getParentRoute: () => root,
+      path: "/groups/$id",
+      loader: () =>
+        (Route.options.loader as (context: object) => Promise<unknown>)({
+          params: { id: "g1" },
+          abortController: new AbortController(),
+        }),
+      component: Route.options.component,
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([talk]),
+      history: createMemoryHistory({ initialEntries: ["/groups/g1"] }),
+    });
+    render(<RouterProvider router={router} />);
+    const box = await screen.findByRole("textbox", { name: "メッセージ" });
+    expect(box.closest("form")).toHaveAttribute("data-hand", hand);
+  });
+
+  it("持つ手が左の時は、送信と止めるを左、「＋」を右に並べる", () => {
+    const css = readFileSync(resolve(__dirname, "group-talk.css"), "utf8");
+    const form = String.raw`\.v2-group-talk-composer\[data-hand="left"\]`;
+    expect(css).toMatch(new RegExp(String.raw`${form} input \{\s+order: 2;`));
+    expect(css).toMatch(
+      new RegExp(
+        String.raw`${form} button\[type="submit"\],\s+${form} \.v2-turn-stop \{\s+order: 1;`,
+      ),
+    );
+    expect(css).toMatch(new RegExp(String.raw`${form} \.v2-group-talk-plus \{\s+order: 3;`));
   });
 
   it("止めた後の確かめが返らなくても、時間切れで送れるようになる", async () => {

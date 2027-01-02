@@ -14,6 +14,7 @@ const Row = ({
   name,
   disabled,
   pressed,
+  className = "",
   onClick,
 }: {
   label: string;
@@ -22,11 +23,12 @@ const Row = ({
   name?: string;
   disabled?: boolean;
   pressed?: boolean;
+  className?: string;
   onClick?: () => void;
 }) => (
   <button
     type="button"
-    className="v2-group-talk-row"
+    className={`v2-group-talk-row ${className}`.trim()}
     aria-label={name}
     aria-pressed={pressed}
     disabled={disabled}
@@ -69,43 +71,62 @@ export const GroupTray = ({
     <section className="v2-group-talk-tray" aria-label="トークの操作">
       <p className="v2-group-talk-caption">よく使う</p>
       {/* 画像・しおりはグループの保存先がまだ無いので押せない */}
-      <div className="v2-group-talk-card">
-        <Row label="画像をもらう" disabled />
-      </div>
-      <p className="v2-group-talk-caption">この会話</p>
-      <div className="v2-group-talk-card">
-        <Row label="雰囲気" value={mood} name={`雰囲気を動かす いまは${mood}`} onClick={onMood} />
-        <Row
-          label="心の声"
-          value={onOff(showInner)}
-          name="心の声を表示"
-          pressed={showInner}
-          onClick={onInner}
-        />
-        <Row label="返事の候補" value={onOff(suggestOn)} pressed={suggestOn} onClick={onSuggest} />
-        <Row
-          label="返事の数"
-          value={String(replyCount)}
-          name={`返事の数を変える いまは ${replyCount}`}
-          onClick={onCount}
-        />
-      </div>
-      <p className="v2-group-talk-caption">場面</p>
-      <div className="v2-group-talk-card">
-        <Row
-          label="いまの場面"
-          value={place}
-          name={`いまの場面を開く ${place}`.trim()}
-          onClick={onScene}
-        />
-        <Row
-          label="あなたの立場"
-          value={userRole || "おまかせ"}
-          name={`あなたの立場を決める いまは${userRole || "おまかせ"}`}
-          onClick={onRole}
-        />
-        <Row label="しおり" value="戻りたい所に印" disabled />
-        <Row label="もらう画像の設定" disabled />
+      <button type="button" className="v2-group-talk-image" disabled>
+        <TalkIcon name="image" />
+        <span>画像をもらう</span>
+      </button>
+      <div className="v2-group-talk-columns">
+        <div>
+          <p className="v2-group-talk-caption">この会話</p>
+          <div className="v2-group-talk-card">
+            <Row
+              label="雰囲気"
+              value={mood}
+              name={`雰囲気を動かす いまは${mood}`}
+              onClick={onMood}
+            />
+            <Row
+              label="心の声"
+              value={onOff(showInner)}
+              name="心の声を表示"
+              pressed={showInner}
+              className="toggle"
+              onClick={onInner}
+            />
+            <Row
+              label="返事の候補"
+              value={onOff(suggestOn)}
+              pressed={suggestOn}
+              className="toggle"
+              onClick={onSuggest}
+            />
+            <Row
+              label="返事の数"
+              value={String(replyCount)}
+              name={`返事の数を変える いまは ${replyCount}`}
+              onClick={onCount}
+            />
+          </div>
+        </div>
+        <div>
+          <p className="v2-group-talk-caption">場面</p>
+          <div className="v2-group-talk-card">
+            <Row
+              label="いまの場面"
+              value={place}
+              name={`いまの場面を開く ${place}`.trim()}
+              onClick={onScene}
+            />
+            <Row
+              label="あなたの立場"
+              value={userRole || "おまかせ"}
+              name={`あなたの立場を決める いまは${userRole || "おまかせ"}`}
+              onClick={onRole}
+            />
+            <Row label="しおり" value="戻りたい所に印" disabled />
+            <Row label="もらう画像の設定" disabled />
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -123,7 +144,7 @@ export const GroupMenuSheet = ({
   onClose: () => void;
 }) => (
   <Sheet title="メニュー" closeLabel="メニューを閉じる" onClose={onClose}>
-    <div className="v2-group-talk-card">
+    <div className="v2-group-talk-card menu">
       <div className="v2-group-talk-row">
         <span>グループの題</span>
         <span className="v2-group-talk-value">{title}</span>
@@ -135,9 +156,10 @@ export const GroupMenuSheet = ({
         </span>
       </div>
     </div>
-    <div className="v2-group-talk-card">
-      <Row label="グループを削除" onClick={onDelete} />
-    </div>
+    <button type="button" className="v2-group-talk-delete" onClick={onDelete}>
+      <TalkIcon name="trash" />
+      <span>グループを削除</span>
+    </button>
   </Sheet>
 );
 
@@ -232,7 +254,7 @@ export const GroupReplyActionSheet = ({
 );
 
 export const RetryLine = ({ onClick }: { onClick: () => void }) => (
-  <button type="button" className="v2-group-talk-chip" onClick={onClick}>
+  <button type="button" className="v2-group-talk-retry" onClick={onClick}>
     <TalkIcon name="retry" />
     <span>再生成</span>
   </button>

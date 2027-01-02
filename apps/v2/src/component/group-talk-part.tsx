@@ -6,7 +6,12 @@ import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
 import { shortCharacterName } from "../lib/character-name";
 
 import type { GroupMood } from "../lib/groups";
-import { TurnFailureBox, TurnMarker, type FailureAction } from "./chat-turn-failure";
+import {
+  TurnFailureBox,
+  TurnMarker,
+  TurnStopButton,
+  type FailureAction,
+} from "./chat-turn-failure";
 import { RetryLine } from "./group-talk-sheet";
 import { Face } from "./make-screen";
 import { TalkIcon } from "./talk-icon";
@@ -20,23 +25,29 @@ import type { GroupViewMember } from "../server/api-group";
 const OPENERS = ["ただいま", "乾杯する", "おじゃまします"];
 const FOLLOWERS = ["隣に座る", "話を聞く", "今日のこと話す"];
 
-const Lineup = ({ members }: { members: GroupViewMember[] }) => (
-  <div
-    role="img"
-    aria-label={`顔ぶれ あなたと ${members.length} 人 ${members.map((m) => m.name).join("・")}`}
-    className="v2-group-talk-lineup"
-  >
-    {members.map((member) => (
-      <Face
-        key={member.characterId}
-        id={member.characterId}
-        name={shortCharacterName(member.name)}
-        avatar={member.avatar}
-      />
-    ))}
-    <span className="v2-group-talk-you">あなた</span>
-  </div>
-);
+// 板の顔ぶれは「あなた」を真ん中に置き、両側へ子を分ける
+const Lineup = ({ members }: { members: GroupViewMember[] }) => {
+  const half = Math.ceil(members.length / 2);
+  const faces = members.map((member) => (
+    <Face
+      key={member.characterId}
+      id={member.characterId}
+      name={shortCharacterName(member.name)}
+      avatar={member.avatar}
+    />
+  ));
+  return (
+    <div
+      role="img"
+      aria-label={`顔ぶれ あなたと ${members.length} 人 ${members.map((m) => m.name).join("・")}`}
+      className="v2-group-talk-lineup"
+    >
+      {faces.slice(0, half)}
+      <span className="v2-group-talk-you">あなた</span>
+      {faces.slice(half)}
+    </div>
+  );
+};
 
 const Band = ({ members }: { members: GroupViewMember[] }) => (
   <div className="v2-group-talk-band-pictures">
@@ -66,18 +77,20 @@ const Waiting = ({
       {member && <Face id={member.characterId} name={name} avatar={member.avatar} />}
       {name}
     </div>
-    <div
-      role="status"
-      aria-label={
-        slow ? `少し時間がかかっています。${name}が書いています` : `${name}が書いています`
-      }
-      className="v2-group-talk-dots"
-    >
-      <span />
-      <span />
-      <span />
+    <div className="v2-group-talk-writing">
+      <div
+        role="status"
+        aria-label={
+          slow ? `少し時間がかかっています。${name}が書いています` : `${name}が書いています`
+        }
+        className="v2-group-talk-dots"
+      >
+        <span />
+        <span />
+        <span />
+      </div>
+      {slow && <span className="v2-group-talk-caption">少し時間がかかっています</span>}
     </div>
-    {slow && <div className="v2-group-talk-caption">少し時間がかかっています</div>}
   </div>
 );
 
@@ -88,8 +101,9 @@ const retryAction = (retry: () => void): FailureAction => ({
 });
 
 const StoppedNotice = ({ name }: { name: string | null }) => (
-  <div role="status" className="v2-group-talk-notice">
-    ここで止めました。{name && `${name}の返事は、まだです。`}
+  <div role="status" className="v2-group-talk-stopped">
+    <TalkIcon name="stop" />
+    <span>ここで止めました。{name && `${name}の返事は、まだです。`}</span>
   </div>
 );
 
@@ -144,6 +158,38 @@ const SendFailure = ({
   );
 };
 
+const PartialFailure = ({
+  phase,
+  nameOf,
+  memberOf,
+  onRetry,
+}: {
+  phase: Extract<TalkPhase, { kind: "reply_failed" }>;
+  nameOf: (id: string) => string;
+  memberOf: (id: string) => GroupViewMember | undefined;
+  onRetry: () => void;
+}) => {
+  const failed = [...new Set(phase.failed)];
+  // 1 人だけ届かなかった時は、板どおりその子の名前の下に知らせる
+  const only = failed.length === 1 && phase.arrived.length > 0 ? failed[0] : undefined;
+  const member = only ? memberOf(only) : undefined;
+  return (
+    <div className="v2-group-talk-reply">
+      {member && (
+        <div className="v2-group-talk-name">
+          <Face id={member.characterId} name={nameOf(member.characterId)} avatar={member.avatar} />
+          {nameOf(member.characterId)}
+        </div>
+      )}
+      <ReplyFailure
+        failed={failed.map(nameOf)}
+        arrived={[...new Set(phase.arrived)].map(nameOf)}
+        onRetry={onRetry}
+      />
+    </div>
+  );
+};
+
 export const PhaseNotice = ({
   phase,
   slow,
@@ -169,13 +215,7 @@ export const PhaseNotice = ({
     case "stopped":
       return <StoppedNotice name={phase.speakerId ? nameOf(phase.speakerId) : null} />;
     case "reply_failed":
-      return (
-        <ReplyFailure
-          failed={[...new Set(phase.failed)].map(nameOf)}
-          arrived={[...new Set(phase.arrived)].map(nameOf)}
-          onRetry={onRetry}
-        />
-      );
+      return <PartialFailure phase={phase} nameOf={nameOf} memberOf={memberOf} onRetry={onRetry} />;
     default:
       return <SendFailure phase={phase} onRetry={onRetry} onWithdraw={onWithdraw} />;
   }
@@ -194,7 +234,7 @@ export const ReplyControls = ({
 }) => (
   <div className="v2-group-talk-controls">
     {variants && (
-      <>
+      <div className="v2-group-talk-variants">
         <button
           type="button"
           className="v2-group-talk-icon"
@@ -204,8 +244,8 @@ export const ReplyControls = ({
         >
           <TalkIcon name="back" />
         </button>
-        <span>別の返事</span>
-        <span>
+        <span className="v2-group-talk-variant-label">別の返事</span>
+        <span className="v2-group-talk-variant-count">
           {variants.index + 1}/{variants.list.length}
         </span>
         <button
@@ -217,7 +257,7 @@ export const ReplyControls = ({
         >
           <TalkIcon name="next" />
         </button>
-      </>
+      </div>
     )}
     <RetryLine onClick={onRegenerate} />
     <button
@@ -237,10 +277,14 @@ const Header = ({ title, count, onMenu }: { title: string; count: number; onMenu
       <Link to="/groups" aria-label="戻る" className="v2-make-icon-button">
         <TalkIcon name="back" />
       </Link>
-      <div className="v2-group-talk-title">
-        {count > 0 && <span>あなたと {count} 人</span>}
+      {count > 0 ? (
+        <>
+          <h1>あなたと {count} 人</h1>
+          <span className="v2-group-talk-title">{title}</span>
+        </>
+      ) : (
         <h1>{title}</h1>
-      </div>
+      )}
     </div>
     <button type="button" className="v2-make-icon-button" aria-label="メニュー" onClick={onMenu}>
       <TalkIcon name="menu" />
@@ -259,14 +303,14 @@ export const Top = ({
   onMenu: () => void;
 }) => {
   const band = members.length === 2 && members.every((m) => m.avatar);
+  const lineup = !band && members.length > 1;
+  const kind = band ? "band" : lineup ? "crowd" : "plain";
   return (
-    <>
-      <div className={band ? "v2-group-talk-band" : "v2-group-talk-top"}>
-        {band && <Band members={members} />}
-        <Header title={title} count={members.length} onMenu={onMenu} />
-      </div>
-      {members.length > 1 && !band && <Lineup members={members} />}
-    </>
+    <div className={`v2-group-talk-top ${kind}`}>
+      {band && <Band members={members} />}
+      {lineup && <Lineup members={members} />}
+      <Header title={title} count={members.length} onMenu={onMenu} />
+    </div>
   );
 };
 
@@ -287,15 +331,19 @@ export const SceneChips = ({
   onScene: () => void;
   onMood: () => void;
 }) => (
-  <>
-    <div role="group" aria-label="次に話す子" className="v2-group-talk-chips">
+  <div className="v2-group-talk-stage">
+    <div
+      role="group"
+      aria-label="次に話す子"
+      className={`v2-group-talk-speakers ${members.length === 2 ? "pair" : ""}`}
+    >
       {members.map((member) => {
         const name = shortCharacterName(member.name);
         return (
           <button
             key={member.characterId}
             type="button"
-            className="v2-group-talk-chip"
+            className="v2-group-talk-speaker"
             aria-label={`${name}に、すぐ話してもらう`}
             disabled={blocked}
             onClick={() => onSpeak(member.characterId)}
@@ -305,26 +353,29 @@ export const SceneChips = ({
         );
       })}
     </div>
-    <div className="v2-group-talk-chips">
+    <div className="v2-group-talk-scene">
       <button
         type="button"
-        className="v2-group-talk-chip"
+        className="v2-group-talk-place"
         aria-label={`いまの場面を開く ${scene}`.trim()}
         onClick={onScene}
       >
         <TalkIcon name="pin" />
         <span>{scene || "いまの場面"}</span>
       </button>
+      <span aria-hidden="true" className="v2-group-talk-divider" />
       <button
         type="button"
-        className="v2-group-talk-chip"
+        className="v2-group-talk-mood"
         aria-label={`雰囲気を動かす いまは${mood}`}
         onClick={onMood}
       >
-        {mood}
+        <span aria-hidden="true" className="v2-group-talk-mood-dot" />
+        <span>{mood}</span>
+        <TalkIcon name="down" />
       </button>
     </div>
-  </>
+  </div>
 );
 
 export const Suggestions = ({
@@ -363,6 +414,7 @@ export const Suggestions = ({
 );
 
 export const Composer = ({
+  handedness,
   input,
   onInput,
   trayOpen,
@@ -372,6 +424,7 @@ export const Composer = ({
   onSend,
   onStop,
 }: {
+  handedness: "right" | "left";
   input: string;
   onInput: (value: string) => void;
   trayOpen: boolean;
@@ -383,6 +436,7 @@ export const Composer = ({
 }) => (
   <form
     className="v2-group-talk-composer"
+    data-hand={handedness}
     onSubmit={(event) => {
       event.preventDefault();
       onSend();
@@ -390,7 +444,7 @@ export const Composer = ({
   >
     <button
       type="button"
-      className="v2-make-icon-button"
+      className="v2-make-icon-button v2-group-talk-plus"
       aria-label={trayOpen ? "閉じる" : "ひらく（画像・しおり・場面）"}
       aria-expanded={trayOpen}
       onClick={onTray}
@@ -405,9 +459,7 @@ export const Composer = ({
       onChange={(event) => onInput(event.target.value)}
     />
     {waiting ? (
-      <button type="button" className="v2-turn-stop" aria-label="返事を止める" onClick={onStop}>
-        止める
-      </button>
+      <TurnStopButton disabled={false} onClick={onStop} />
     ) : (
       <button
         type="submit"
@@ -440,7 +492,7 @@ export const Closed = () => (
         <span>みんな削除されたグループです。</span>
         <span className="v2-group-talk-closed-note">これまでの会話は、このまま読めます。</span>
       </p>
-      <Link to="/groups" className="v2-group-talk-chip">
+      <Link to="/groups" className="v2-group-talk-go">
         一覧へ
         <TalkIcon name="arrow" />
       </Link>

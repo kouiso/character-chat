@@ -27,6 +27,7 @@ vi.mock("../server/characters", () => ({
   listCharacters: vi.fn(),
   listSavedConversations: vi.fn(),
 }));
+vi.mock("../server/settings", () => ({ getUserSettings: vi.fn(async () => null) }));
 vi.mock("../server/groups", () => ({
   getGroupView: vi.fn(),
   listUserGroups: vi.fn(),
@@ -229,7 +230,7 @@ describe("削除した子がいる会話の画面", () => {
     const route = createRoute({
       getParentRoute: (): AnyRootRoute => root,
       path: "/groups/$id",
-      loader: () => getGroupView({ data: "g1" }),
+      loader: async () => ({ view: await getGroupView({ data: "g1" }), handedness: "right" }),
       component: GroupChatRoute.options.component as RouteComponent,
     });
     // 会話の画面は戻り先とルートの引数を読むので、一覧も並べる
