@@ -34,7 +34,11 @@ const SKELETON_ROWS = [
 ] as const;
 
 const Loading = () => (
-  <div role="status" aria-label="読み込んでいます" className="v2-history-list v2-skel-anim">
+  <div
+    role="status"
+    aria-label="読み込んでいます"
+    className="v2-history-list v2-history-loading v2-skel-anim"
+  >
     <div className="v2-history-skel-day">
       <Skel width={48} height={12} hi />
     </div>
