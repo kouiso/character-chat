@@ -241,6 +241,7 @@ export const SaveBar = ({
         type="button"
         className="v2-make-primary v2-story-save"
         disabled={disabled || save === "busy"}
+        data-busy={save === "busy" || undefined}
         onClick={onSave}
       >
         <span>{saveLabels[save]}</span>

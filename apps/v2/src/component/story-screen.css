@@ -76,6 +76,42 @@
   margin-top: var(--space-4);
 }
 
+/* シートの左右は板の 16px。文の類はその内側へ 4px 下げる */
+.v2-story-sheet,
+.v2-make-sheet:has(> .v2-story-new) {
+  padding-inline: var(--space-4);
+}
+
+.v2-story-new > .v2-make-label,
+.v2-story-new > .v2-make-note {
+  padding-inline: var(--space-1);
+}
+
+.v2-story-new > .v2-make-error {
+  margin-inline: var(--space-1);
+}
+
+.v2-story-new .v2-make-choice[aria-checked="true"] .v2-make-choice-name {
+  font-weight: 700;
+}
+
+.v2-story-new .v2-make-choice-check svg {
+  width: var(--space-5);
+  height: var(--space-5);
+}
+
+/* 作る前と送っている間の主ボタンは平らな面（板 Stories・StoryEdit）。長すぎる時の保存は面の段のまま */
+.v2-story-new > .v2-make-primary:disabled,
+.v2-story-save[data-busy]:disabled {
+  padding: 0 var(--space-5);
+  background: var(--color-surface-to);
+}
+
+.v2-story-save:not([data-busy]):disabled {
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+}
+
 /* 入力欄は親の字間を受け継がないので、板の字間を足す */
 .v2-story-new .v2-make-input,
 .v2-story-fields .v2-make-input,
