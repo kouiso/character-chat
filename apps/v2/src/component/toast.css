@@ -49,6 +49,7 @@ body:has(.v2-tabbar) .v2-toast {
   color: var(--color-peach);
   font-family: inherit;
   font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
   font-weight: 700;
   letter-spacing: var(--text-tracking-strong);
 }
