@@ -1582,20 +1582,6 @@
 }
 
 /* 「この返事」「自分の発言」のシート（板 TalkMore・TalkRewrite）。 */
-.v2-talk-sheet:has(.v2-message-sheet) header {
-  padding: 0 0 0 var(--space-1);
-  margin-bottom: var(--space-1);
-}
-
-.v2-talk-sheet:has(.v2-message-sheet) header button {
-  color: var(--color-text-sub);
-}
-
-.v2-talk-sheet:has(.v2-message-sheet) header button svg {
-  width: 20px;
-  height: 20px;
-}
-
 .v2-message-sheet .v2-talk-action-list button {
   font-size: var(--text-body-size);
   line-height: var(--text-body-line);
@@ -1637,11 +1623,6 @@
   margin-top: var(--space-2);
 }
 
-.v2-talk-sheet:has(.v2-message-sheet) .v2-talk-handle {
-  margin-bottom: var(--space-1);
-  background: var(--color-grabber);
-}
-
 .v2-message-sheet .v2-talk-feedback button svg {
   color: var(--color-peach);
 }
@@ -1672,7 +1653,6 @@
   stroke-width: 1.75;
 }
 
-.v2-talk-sheet:has(.v2-message-sheet) header button svg,
 .v2-message-sheet button > svg {
   stroke-width: 2;
 }

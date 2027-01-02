@@ -16,6 +16,17 @@ export type BranchSibling = {
   createdAt: number;
 };
 
+// 表示中の発言より前に作った返事は、書き直す前や戻す前の発言への返事なので数えない。
+// 表示中の返事は、書き直した後の再生成が失敗すると古いまま残るので常に数える。
+// 発言の無い turn（挨拶・画像）は絞らない。
+const answersShownUser = (conversationId: string, turn: number) => sql`(
+  ${v2MessageTable.active} = 1 or ${v2MessageTable.createdAt} >= coalesce((
+    select u.created_at from v2_message u
+    where u.conversation_id = ${conversationId} and u.turn = ${turn}
+      and u.role = 'user' and u.active = 1
+  ), 0)
+)`;
+
 // 同じ (turn, role) の代替系列を branch_no 順で返す。UI の「◀ 2/3 ▶」表示用。
 export const listBranchSiblings = async (
   db: V2Db,
@@ -37,6 +48,7 @@ export const listBranchSiblings = async (
         eq(v2MessageTable.conversationId, conversationId),
         eq(v2MessageTable.turn, turn),
         eq(v2MessageTable.role, role),
+        role === "assistant" ? answersShownUser(conversationId, turn) : undefined,
       ),
     )
     .orderBy(asc(v2MessageTable.branchNo));
