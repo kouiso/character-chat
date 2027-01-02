@@ -21,6 +21,7 @@ vi.mock("./server/characters", () => ({
   listCharacters: async () => [
     { id: "synthetic-character", name: "合成の一覧項目", avatar: null, tags: [] },
   ],
+  getPinnedCharacterId: async () => null,
   listSavedConversations: async () => [
     {
       id: "synthetic-talk",
