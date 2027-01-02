@@ -293,10 +293,10 @@ const writeRow = (
   conversationId: string | null = null,
   // 覚え元の発言。巻き戻されていたら書かない
   messageId: string | null = null,
-) => {
+) =>
   // 戻す前や空にする前の発言の抽出が後から終わっても覚え直さん。抽出の間にアカウントや会話が
   // 消えた時も書かん。判定と書き込みの間に変わらんよう 1 文で行う。
-  return d1
+  d1
     .prepare(
       'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
         "SELECT ?, ?, ?, ?, ? WHERE (? = 0 OR NOT EXISTS (" +
@@ -325,7 +325,6 @@ const writeRow = (
       userId,
       messageId,
     );
-};
 
 // よく選ぶ札の空の行は「ここより後だけ数える」目印。過去の履歴から札が戻らんため。
 const likedTagsMarker = (
@@ -357,8 +356,7 @@ const undoEditKey = (key: LearnedKey) => `undo-edit:${key}` as const;
 const SAME_EDIT_SQL =
   "EXISTS (SELECT 1 FROM v2_learned_preference " +
   'WHERE user_id = ?1 AND "key" = ?4 AND value = ?5)';
-const ITEM_UNDO_KEYS_SQL =
-  `"key" IN ('${UNDO_PREFIX}' || ?2, '${UNDO_PREFIX}' || ?3, ` + `'${UNDO_TEXT_PREFIX}' || ?2, ?4)`;
+const ITEM_UNDO_KEYS_SQL = `"key" IN ('${UNDO_PREFIX}' || ?2, '${UNDO_PREFIX}' || ?3, '${UNDO_TEXT_PREFIX}' || ?2, ?4)`;
 
 const undoStatement =
   (d1: D1Database, userId: string, key: LearnedKey, editId: string) =>
