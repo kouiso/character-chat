@@ -14,6 +14,8 @@ disable-model-invocation: true
 **消えずに残る物（知った上で使う）:**
 
 - 旧アプリ（v1）の `conversation.rolling_summary`（会話の行の中の要約列）。行ごと消す `history` / `all` なら消えるが、`learning` では残る。列だけ空にするのは UPDATE になり、DELETE しか通さん柵とぶつかるので扱わない（v1 は凍結済み）。
+- 手で書いた人物像（`v2_user_settings.user_persona`）。利用者の設定なので触らない。
+- おぼえた好みの「よく選ぶ札」の数え始めと「最初に戻す」の区切り。`v2_learned_preference` の行ごと消えるので、残った会話やとっておいた子から札が数え直されて戻る事がある。
 - Durable Object の中身。`ChatRoom` は送信の受付控え（送った文を含む）、`ProactiveScheduler` は話しかけの予定を持つ。どちらも生成の材料にはしない（返事は D1 の履歴と記憶から作る）ので学習ではないが、CLI からは消せない。
 - R2 の画像・動画（会話中に生成した物）。D1 の行だけ消す。
 
@@ -29,11 +31,11 @@ disable-model-invocation: true
 
 `--what` の違い:
 
-- `learning`: 記憶・要約・抽出ジョブだけ消す。会話の本文は残るので、続きから話せるが、キャラは覚えた事を忘れる。旧アプリ（v1）の `conversation.rolling_summary` は会話の行の中の列なので、行を消さん限り残る（v1 は凍結済み）。
+- `learning`: 記憶・要約・抽出ジョブ・おぼえた好みだけ消す。会話の本文は残るので、続きから話せるが、キャラは覚えた事を忘れる。旧アプリ（v1）の `conversation.rolling_summary` は会話の行の中の列なので、行を消さん限り残る（v1 は凍結済み）。
 - `history`: 会話そのものを消す。会話にぶら下がる記憶・要約は外部キーで残せんので一緒に消える。会話に紐づかん旧 `memory_note`（出どころの無い手書きメモ）だけは残る。
 - `all`: 両方。
 
-キャラ単位（`--character`）では、複数キャラが同じ場にいるグループ会話の表（場・メンバー・発言）と、キャラの列を持たん `streaming_chunk` は消さない（dry-run に「対象外」と出る）。ただし `--what learning` か `all` なら、グループの場で**そのキャラが覚えた事**（`v2_group_memory` の、そのキャラの行）は学習として消す。場と他のキャラの記憶は残る。
+キャラ単位（`--character`）では、複数キャラが同じ場にいるグループ会話の表（場・メンバー・発言）と、キャラの列を持たん `streaming_chunk` は消さない（dry-run に「対象外」と出る）。ただし `--what learning` か `all` なら、グループの場で**そのキャラが覚えた事**（`v2_group_memory` の、そのキャラの行）は学習として消す。場と他のキャラの記憶は残る。おぼえた好み（`v2_learned_preference`）は利用者ごとの行なので、キャラ単位では消さない。
 
 ## 手順
 
@@ -71,7 +73,7 @@ disable-model-invocation: true
 
 消す（会話の履歴）: `v2_conversation` `v2_message` `v2_chunk` `v2_generation` `v2_ledger` `v2_message_mark` `v2_image_generation` `v2_video_generation` `v2_group` `v2_group_member` `v2_group_message` `conversation` `message` `message_feedback` `scene_bookmark` `comic` `conversation_share` `conversation_scene_state` `conversation_scene_body_fluid` `quality_report_dedup` `chat_group` `group_message` `streaming_chunk`
 
-消す（学習した内容）: `v2_memory` `v2_memory_source` `v2_memory_job` `v2_memory_use` `v2_memory_tombstone` `v2_generation_memory` `v2_summary` `v2_group_memory` `memory_note`、および Vectorize の記憶ベクトル
+消す（学習した内容）: `v2_memory` `v2_memory_source` `v2_memory_job` `v2_memory_use` `v2_memory_tombstone` `v2_generation_memory` `v2_summary` `v2_group_memory` `v2_learned_preference` `memory_note`、および Vectorize の記憶ベクトル
 
 消さない（前後で件数を突き合わせる）: `user` `character` `character_version` `character_revision` `character_visual` `character_distinctive_mark` `character_default_outfit_tag` `character_undress_progression` `character_sub_image` `character_scene_default` `wardrobe_outfit` `wardrobe_outfit_tag` `wardrobe_outfit_occasion` `v2_character_publish` `v2_character_voice` `v2_character_keep` `v2_character_preference` `v2_character_document` `v2_character_document_chunk` `v2_lore_entry` `rag_chunk`
 

@@ -44,9 +44,15 @@ const LEGACY_CONV_SUB = "SELECT id FROM conversation WHERE character_id = ?";
 
 // `?` の数だけ同じ値を束縛する。副問合せを入れ子にすると同じ `?` が文の中に
 // 複数回現れるので、個数を数えて機械的に束縛し、数え間違いを入り込ませない
-const bindForEachMark = (d1: D1Database, sql: string, value: string): D1PreparedStatement => {
+const bindForEachMark = (d1: D1Database, sql: string, value: string): D1PreparedStatement =>
+  bindRepeated(d1, sql, [value]);
+
+// `?` の並びが values の繰り返しになっている文へ束縛する。名義が複数あっても数え間違えない
+const bindRepeated = (d1: D1Database, sql: string, values: string[]): D1PreparedStatement => {
   const count = (sql.match(/\?/g) ?? []).length;
-  return d1.prepare(sql).bind(...new Array<string>(count).fill(value));
+  return d1
+    .prepare(sql)
+    .bind(...Array.from({ length: count }, (_, i) => values[i % values.length]));
 };
 
 const bindValues = (d1: D1Database, sql: string, values: string[]): D1PreparedStatement =>
@@ -142,6 +148,28 @@ const characterWorkStatements = [
   `DELETE FROM v2_clip WHERE character_id = ?`,
 ];
 
+// おぼえた好みの会話から写した行は、value に記憶の id を改行で並べている。キャラの欄が
+// 無いので、消える記憶の id だけを抜く。手で書いた行は触らない。「元に戻す」の控え（undo:）も
+// 同じ形なので、消した物が戻らないよう同じに扱う。
+const TALK_PREFERENCE =
+  "source = 'talk' AND \"key\" IN ('persona', 'scenes', 'undo:persona', 'undo:scenes')";
+const learnedPreferenceStatements = [
+  "UPDATE v2_learned_preference SET value = coalesce((" +
+    "SELECT group_concat(line.value, char(10)) " +
+    `FROM json_each('["' || replace(v2_learned_preference.value, char(10), '","') || '"]') AS line ` +
+    `WHERE line.value NOT IN (${MEM_SUB})), '') WHERE ${TALK_PREFERENCE}`,
+  `DELETE FROM v2_learned_preference WHERE ${TALK_PREFERENCE} AND value = ''`,
+];
+
+// 会話から覚えた呼び名は「名前\n覚え元の発言の id」で持ち、発言が巻き戻されている間だけ隠れる。
+// 発言の行が先に消えると巻き戻したと分からなくなり、隠した呼び名が戻るので、消える発言のうち
+// 巻き戻した物から覚えた行を先に消す。巻き戻していない発言の呼び名は、会話を消しても残す。
+const hiddenCallNameStatement = (messageIds: string) =>
+  "DELETE FROM v2_learned_preference " +
+  "WHERE source = 'talk' AND \"key\" IN ('callName', 'undo:callName') " +
+  "AND instr(value, char(10)) > 0 AND substr(value, instr(value, char(10)) + 1) IN " +
+  `(SELECT id FROM v2_message WHERE active = 0 AND id IN (${messageIds}))`;
+
 // 削除する全文の並び。上が先に実行される。参照されている側を後にする順:
 // 会話木の葉（chunk・generation・記憶の連結）→ 会話 → キャラ直結 → 版管理 → キャラ本体
 const characterDeleteStatements = (
@@ -153,6 +181,9 @@ const characterDeleteStatements = (
     `DELETE FROM v2_chunk WHERE message_id IN (${MSG_SUB})`,
     `DELETE FROM v2_generation_memory WHERE generation_id IN (${GEN_SUB}) OR memory_id IN (${MEM_SUB})`,
     `DELETE FROM v2_memory_source WHERE memory_id IN (${MEM_SUB})`,
+    // 記憶と会話の行が在るうちに引く
+    ...learnedPreferenceStatements,
+    hiddenCallNameStatement(MSG_SUB),
     `DELETE FROM v2_memory_use WHERE conversation_id IN (${CONV_SUB})`,
     `DELETE FROM v2_memory_tombstone WHERE conversation_id IN (${CONV_SUB})`,
     `DELETE FROM v2_foreshadow_unlock WHERE conversation_id IN (${CONV_SUB})`,
@@ -198,87 +229,103 @@ const characterDeleteStatements = (
   return sqls.map((sql) => bindForEachMark(d1, sql, characterId));
 };
 
-// 会話 1 件の削除。会話 id だけを束縛し、件数で束縛変数が増えない形はキャラ削除と同じ。
-const ONE_MSG_SUB = "SELECT id FROM v2_message WHERE conversation_id = ?";
-const ONE_GEN_SUB = "SELECT id FROM v2_generation WHERE conversation_id = ?";
-const ONE_MEM_SUB = "SELECT id FROM v2_memory WHERE conversation_id = ?";
+// 消す会話の範囲。match は会話 id の列の右に続ける条件で、会話 1 件と、ある人の会話の全部を
+// 同じ文で扱う。別々に書くと、表を足した時に片方だけ消し残る。
+type ConversationScope = { match: string; values: string[] };
+
+const oneConversation = (conversationId: string): ConversationScope => ({
+  match: "= ?",
+  values: [conversationId],
+});
+
+// 名義で引くので、相手が公式キャラでも本人の会話だけに当たり、ほかの利用者の会話には当たらない。
+// まだ移していない旧表の会話も本人の会話なので含める。
+const conversationsOf = (userIds: string[]): ConversationScope => {
+  const marks = userIds.map(() => "?").join(",");
+  return {
+    match:
+      `IN (SELECT id FROM v2_conversation WHERE user_id IN (${marks}) ` +
+      `UNION SELECT id FROM conversation WHERE user_id IN (${marks}))`,
+    values: userIds,
+  };
+};
 
 // 削除は会話木の葉から本体へ。story・foreshadow・clip は会話の所有物ではないので残す。
 const conversationDeleteStatements = (
   d1: D1Database,
-  conversationId: string,
+  { match, values }: ConversationScope,
 ): D1PreparedStatement[] => {
+  const msgSub = `SELECT id FROM v2_message WHERE conversation_id ${match}`;
+  const genSub = `SELECT id FROM v2_generation WHERE conversation_id ${match}`;
+  const memSub = `SELECT id FROM v2_memory WHERE conversation_id ${match}`;
   const sqls = [
-    `DELETE FROM v2_chunk WHERE message_id IN (${ONE_MSG_SUB})`,
-    `DELETE FROM v2_generation_memory WHERE generation_id IN (${ONE_GEN_SUB}) OR memory_id IN (${ONE_MEM_SUB})`,
-    `DELETE FROM v2_memory_source WHERE memory_id IN (${ONE_MEM_SUB})`,
-    `DELETE FROM v2_memory_use WHERE conversation_id = ?`,
-    `DELETE FROM v2_memory_tombstone WHERE conversation_id = ?`,
-    `DELETE FROM v2_foreshadow_unlock WHERE conversation_id = ?`,
-    `DELETE FROM v2_message_mark WHERE conversation_id = ?`,
-    `DELETE FROM v2_summary WHERE conversation_id = ?`,
-    `DELETE FROM v2_ledger WHERE conversation_id = ?`,
-    `DELETE FROM v2_image_generation WHERE conversation_id = ?`,
-    `DELETE FROM v2_video_generation WHERE conversation_id = ?`,
-    `DELETE FROM v2_memory_job WHERE conversation_id = ?`,
-    `DELETE FROM v2_message WHERE conversation_id = ?`,
-    `DELETE FROM v2_generation WHERE conversation_id = ?`,
-    `DELETE FROM v2_memory WHERE conversation_id = ?`,
+    `DELETE FROM v2_chunk WHERE message_id IN (${msgSub})`,
+    `DELETE FROM v2_generation_memory WHERE generation_id IN (${genSub}) OR memory_id IN (${memSub})`,
+    `DELETE FROM v2_memory_source WHERE memory_id IN (${memSub})`,
+    `DELETE FROM v2_memory_use WHERE conversation_id ${match}`,
+    `DELETE FROM v2_memory_tombstone WHERE conversation_id ${match}`,
+    `DELETE FROM v2_foreshadow_unlock WHERE conversation_id ${match}`,
+    `DELETE FROM v2_message_mark WHERE conversation_id ${match}`,
+    `DELETE FROM v2_summary WHERE conversation_id ${match}`,
+    `DELETE FROM v2_ledger WHERE conversation_id ${match}`,
+    `DELETE FROM v2_image_generation WHERE conversation_id ${match}`,
+    `DELETE FROM v2_video_generation WHERE conversation_id ${match}`,
+    `DELETE FROM v2_memory_job WHERE conversation_id ${match}`,
+    hiddenCallNameStatement(msgSub),
+    `DELETE FROM v2_message WHERE conversation_id ${match}`,
+    `DELETE FROM v2_generation WHERE conversation_id ${match}`,
+    `DELETE FROM v2_memory WHERE conversation_id ${match}`,
     // 移行済み会話の旧表は監査用に残る設計だが、利用者がその会話を消した時まで
     // 原本の本文を残すと削除にならない。台帳 v2_legacy_import だけは残し、
     // 同じ id の旧本文・旧会話と、本文を写した旧い付帯行は消す。D1 の FK 連鎖に
     // 頼らず明示するのは、enforce されない場面があるため。
-    `DELETE FROM memory_note WHERE source_message_id IN (SELECT id FROM message WHERE conversation_id = ?)`,
-    `DELETE FROM message_feedback WHERE conversation_id = ?`,
-    `DELETE FROM conversation_scene_body_fluid WHERE conversation_id = ?`,
-    `DELETE FROM conversation_scene_state WHERE conversation_id = ?`,
-    `DELETE FROM scene_bookmark WHERE conversation_id = ?`,
-    `DELETE FROM conversation_share WHERE conversation_id = ?`,
-    `DELETE FROM message WHERE conversation_id = ?`,
-    `DELETE FROM conversation WHERE id = ?`,
-    `DELETE FROM v2_conversation WHERE id = ?`,
+    `DELETE FROM memory_note WHERE source_message_id IN (SELECT id FROM message WHERE conversation_id ${match})`,
+    `DELETE FROM message_feedback WHERE conversation_id ${match}`,
+    `DELETE FROM conversation_scene_body_fluid WHERE conversation_id ${match}`,
+    `DELETE FROM conversation_scene_state WHERE conversation_id ${match}`,
+    `DELETE FROM scene_bookmark WHERE conversation_id ${match}`,
+    `DELETE FROM conversation_share WHERE conversation_id ${match}`,
+    `DELETE FROM message WHERE conversation_id ${match}`,
+    `DELETE FROM conversation WHERE id ${match}`,
+    `DELETE FROM v2_conversation WHERE id ${match}`,
   ];
-  return sqls.map((sql) => bindForEachMark(d1, sql, conversationId));
+  return sqls.map((sql) => bindRepeated(d1, sql, values));
 };
 
 const collectConversationR2Keys = async (
   d1: D1Database,
-  conversationId: string,
+  { match, values }: ConversationScope,
 ): Promise<string[]> => {
   const keys: string[] = [];
   const messageRows = await selectAll<{ image_key: string | null }>(
-    bindForEachMark(
-      d1,
-      "SELECT image_key FROM v2_message WHERE conversation_id = ?",
-      conversationId,
-    ),
+    bindRepeated(d1, `SELECT image_key FROM v2_message WHERE conversation_id ${match}`, values),
   );
   for (const row of messageRows) pushIf(keys, row.image_key);
   const legacyRows = await selectAll<{ image_key: string | null }>(
-    bindForEachMark(d1, "SELECT image_key FROM message WHERE conversation_id = ?", conversationId),
+    bindRepeated(d1, `SELECT image_key FROM message WHERE conversation_id ${match}`, values),
   );
   for (const row of legacyRows) pushIf(keys, row.image_key);
   const imageRows = await selectAll<{ image_key: string | null }>(
-    bindForEachMark(
+    bindRepeated(
       d1,
-      "SELECT image_key FROM v2_image_generation WHERE conversation_id = ?",
-      conversationId,
+      `SELECT image_key FROM v2_image_generation WHERE conversation_id ${match}`,
+      values,
     ),
   );
   for (const row of imageRows) pushIf(keys, row.image_key);
   const videoRows = await selectAll<{ video_key: string | null }>(
-    bindForEachMark(
+    bindRepeated(
       d1,
-      "SELECT video_key FROM v2_video_generation WHERE conversation_id = ?",
-      conversationId,
+      `SELECT video_key FROM v2_video_generation WHERE conversation_id ${match}`,
+      values,
     ),
   );
   for (const row of videoRows) pushIf(keys, row.video_key);
   const reservationRows = await selectAll<{ object_key: string }>(
-    bindForEachMark(
+    bindRepeated(
       d1,
-      "SELECT object_key FROM v2_r2_object_reservation WHERE conversation_id = ?",
-      conversationId,
+      `SELECT object_key FROM v2_r2_object_reservation WHERE conversation_id ${match}`,
+      values,
     ),
   );
   for (const row of reservationRows) pushIf(keys, row.object_key);
@@ -309,7 +356,7 @@ export const deleteConversationCascade = async (
     if (!tombstone) return { ok: false, reason: "not-found" };
     // D1 は消えたあとも、途中生成を追う予約行は残す。やり直しではその行から
     // 遅れてできた R2 の実体を回収する。所有の確認は API 側が部屋の墓標で済ませる。
-    const r2Keys = await collectConversationR2Keys(d1, conversationId);
+    const r2Keys = await collectConversationR2Keys(d1, oneConversation(conversationId));
     const memories = (await loadMemoryVectorCleanup(d1, conversationId)).map((row) => ({
       id: row.memory_id,
       contentHash: row.content_hash,
@@ -335,7 +382,7 @@ export const deleteConversationCascade = async (
     ),
   );
   await storeMemoryVectorCleanup(d1, memoryRows, conversationId);
-  const r2Keys = await collectConversationR2Keys(d1, conversationId);
+  const r2Keys = await collectConversationR2Keys(d1, oneConversation(conversationId));
   const payload = {
     r2Keys,
     memories: await mergeMemoryCleanupRows(d1, conversationId, memoryRows),
@@ -351,7 +398,7 @@ export const deleteConversationCascade = async (
       .run();
     throw error;
   }
-  await d1.batch(conversationDeleteStatements(d1, conversationId));
+  await d1.batch(conversationDeleteStatements(d1, oneConversation(conversationId)));
   return { ok: true, ...payload };
 };
 
@@ -531,6 +578,66 @@ export const deleteCharacterCascade = async (
   return { ok: true, ...payload };
 };
 
+// 外部の削除は 1 回に渡す件数を抑える。Vectorize は 1 回で消せる id の数に上限がある
+const EXTERNAL_DELETE_CHUNK = 100;
+
+const deleteExternalInChunks = async (
+  { r2Keys, memories }: CascadeDeletePayload,
+  beforeDelete?: (payload: CascadeDeletePayload) => Promise<void>,
+): Promise<void> => {
+  if (!beforeDelete) return;
+  const total = Math.max(r2Keys.length, memories.length);
+  for (let offset = 0; offset < total; offset += EXTERNAL_DELETE_CHUNK) {
+    const end = offset + EXTERNAL_DELETE_CHUNK;
+    await beforeDelete({
+      r2Keys: r2Keys.slice(offset, end),
+      memories: memories.slice(offset, end),
+    });
+  }
+};
+
+// 本人の名義の会話に残る R2 と Vectorize の実体を消す。行は呼び出し側が最後の batch で消す。
+// 自分のキャラとの会話はキャラと一緒に消えているので、残るのは公式キャラなどとの会話。
+const deleteOwnConversationCopies = async (
+  d1: D1Database,
+  userIds: string[],
+  beforeDelete?: (payload: CascadeDeletePayload) => Promise<void>,
+): Promise<CascadeDeletePayload> => {
+  const ownedBy = `FROM v2_conversation WHERE user_id IN (${userIds.map(() => "?").join(",")})`;
+  // 会話 1 件の削除と同じく、集めている間に終わった生成が会話へ書き戻る隙間を先に塞ぐ
+  await d1
+    .prepare(
+      `INSERT OR IGNORE INTO v2_conversation_tombstone (id, created_at) SELECT id, ? ${ownedBy}`,
+    )
+    .bind(Date.now(), ...userIds)
+    .run();
+  const scope = conversationsOf(userIds);
+  const memoryRows = await selectAll<CollectedMemoryRow>(
+    bindRepeated(
+      d1,
+      `SELECT id, content, conversation_id, embedding IS NULL AS needs_cleanup FROM v2_memory WHERE conversation_id ${scope.match}`,
+      scope.values,
+    ),
+  );
+  await storeMemoryVectorCleanup(d1, memoryRows);
+  const payload = {
+    r2Keys: await collectConversationR2Keys(d1, scope),
+    memories: memoryRows.map(({ id, content }) => ({ id, content })),
+  };
+  try {
+    await deleteExternalInChunks(payload, beforeDelete);
+  } catch (error) {
+    // 会話は残るので、墓標だけ残して書き込みを塞がない
+    await bindValues(
+      d1,
+      `DELETE FROM v2_conversation_tombstone WHERE id IN (SELECT id ${ownedBy})`,
+      userIds,
+    ).run();
+    throw error;
+  }
+  return payload;
+};
+
 // アカウント単位の削除。userIds には本人の名義の全部（local と旧名義）を渡す。
 // 旧名義のキャラもマイ画面に本人の物として並ぶ以上、消えずに残ると
 // 「アカウント削除後に再ログインしても残らない」を満たさない。
@@ -543,7 +650,13 @@ export const deleteAccountCascade = async (
   const marks = userIds.map(() => "?").join(",");
 
   const characterRows = await selectAll<{ id: string }>(
-    bindValues(d1, `SELECT id FROM character WHERE user_id IN (${marks})`, userIds),
+    // 公式キャラは取り込んだ時の名義のまま残り、それが本人の旧名義に入る事がある。
+    // みんなの物なので、名義が当たっても消さない
+    bindValues(
+      d1,
+      `SELECT id FROM character WHERE user_id IN (${marks}) AND is_official = 0`,
+      userIds,
+    ),
   );
 
   const r2Keys: string[] = [];
@@ -570,6 +683,10 @@ export const deleteAccountCascade = async (
   if (beforeDelete && workKeys.length > 0) await beforeDelete({ r2Keys: workKeys, memories: [] });
   r2Keys.push(...workKeys);
 
+  const conversationCopies = await deleteOwnConversationCopies(d1, userIds, beforeDelete);
+  r2Keys.push(...conversationCopies.r2Keys);
+  memories.push(...conversationCopies.memories);
+
   // ユーザーに直接紐づく行を消す。グループの中身（所属・発言・記憶）は
   // FK の連鎖に頼らず、グループ本体より先に明示的に消す
   const groupSub = `SELECT id FROM v2_group WHERE user_id IN (${marks})`;
@@ -584,19 +701,21 @@ export const deleteAccountCascade = async (
     `DELETE FROM v2_group_member WHERE group_id IN (${groupSub})`,
     `DELETE FROM v2_group WHERE user_id IN (${marks})`,
     `DELETE FROM v2_user_settings WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_learned_preference WHERE user_id IN (${marks})`,
     `DELETE FROM v2_push_subscription WHERE user_id IN (${marks})`,
     `DELETE FROM v2_follow WHERE user_id IN (${marks})`,
     `DELETE FROM v2_board_post WHERE user_id IN (${marks})`,
     `DELETE FROM v2_character_preference WHERE user_id IN (${marks})`,
+    `DELETE FROM v2_character_keep WHERE user_id IN (${marks})`,
+    // 出どころの発言を持たない旧記憶は、会話からは辿れない
+    `DELETE FROM memory_note WHERE user_id IN (${marks})`,
   ];
-  const statements = perUserSqls.map((sql) => {
-    const count = (sql.match(/\?/g) ?? []).length;
-    // `?` は userIds の並びの繰り返し。副問合せの中でも同じ並びで束縛する
-    const values: string[] = [];
-    for (let i = 0; i < count; i += 1) values.push(userIds[i % userIds.length]);
-    return bindValues(d1, sql, values);
-  });
-  await d1.batch(statements);
+  // 会話と好みととっておくを 1 回の batch で消す。別々に消すと、その間に終わった抽出や札の
+  // 集計が、残っている会話やとっておくを見て好みの行を書き戻す
+  await d1.batch([
+    ...conversationDeleteStatements(d1, conversationsOf(userIds)),
+    ...perUserSqls.map((sql) => bindRepeated(d1, sql, userIds)),
+  ]);
 
   return { r2Keys: [...new Set(r2Keys)], memories };
 };

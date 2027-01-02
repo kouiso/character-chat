@@ -4,6 +4,7 @@ import {
   createD1SummaryStore,
   createD1TurnStore,
   createDb,
+  describeError,
   listLoreEntries,
   readConversationMeta,
   matchLoreEntries,
@@ -14,6 +15,7 @@ import {
   readDisplayHistoryPage,
   readD1StoredTurn,
   readForeshadowPromptContext,
+  readLearnedForPrompt,
   updateGenerationProvider,
   type CharacterContent,
   type CharacterSheet,
@@ -37,6 +39,7 @@ import { PROMPT_VERSION } from "@v2/prompt";
 import { readCharacter } from "./character-data.server";
 import { fakeModelCandidates } from "./fake-model";
 import { retrieveDocumentChunks } from "./document-rag";
+import { reportFailure } from "./log";
 import { listOwnerIds, LOCAL_USER_ID } from "./identity";
 import { retrieveMemories } from "./memory-rag";
 import { memoryVectorReady } from "./memory-vector";
@@ -282,6 +285,22 @@ const readRelationForPrompt = async (
   return meta?.relation || undefined;
 };
 
+// 呼ばれ方と人物像。おぼえた好みは返答の足しなので、読めない時は手書きの人物像だけで続ける。
+const readPersonaBlock = async (database: D1Database | undefined): Promise<string | undefined> => {
+  if (database) {
+    try {
+      return await readLearnedForPrompt(database, LOCAL_USER_ID);
+    } catch (error) {
+      // 下の手書きの人物像へ倒す
+      reportFailure(
+        {},
+        { event: "preference_read_failed", level: "warn", reason: describeError(error) },
+      );
+    }
+  }
+  return readUserPersonaForPrompt(database, LOCAL_USER_ID);
+};
+
 // キー未設定・character 不在はストリームを開く前に throw して、呼び出し側が
 // ステータスコード（503/404/422）を確定できるようにする。
 export const startTurn = async (
@@ -292,7 +311,7 @@ export const startTurn = async (
   const { safeMode, chatMode, chatStyle, narrationPov, replyStyle } = await readTurnSettings(
     modelEnv.DB,
   );
-  const userPersona = await readUserPersonaForPrompt(modelEnv.DB, LOCAL_USER_ID);
+  const userPersona = await readPersonaBlock(modelEnv.DB);
   const models = await getModels(safeMode, chatMode, input.expectedTurn);
   const db = await getDb();
   const conversationId = input.conversationId ?? crypto.randomUUID();

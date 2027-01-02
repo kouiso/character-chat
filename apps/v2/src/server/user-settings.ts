@@ -1,6 +1,8 @@
 // ユーザー設定（RIT-199）。今はセーフモード1本だけやけど、設定が増えても
 // このテーブルへ列を足せばよい。drizzle 二重版の型衝突を避けて生 D1 で読み書きする。
 // 読み出しの実体は @v2/db（engine の要約係も使うので層を揃えた、RIT-72）。
+import { forgetPreferenceUndo } from "@v2/db";
+
 export { readSafeMode } from "@v2/db";
 
 export const setSafeMode = async (
@@ -349,11 +351,13 @@ export const setUserPersona = async (
   now: number,
 ): Promise<void> => {
   const trimmed = persona.slice(0, USER_PERSONA_MAX_CHARS);
-  await db
-    .prepare(
-      "INSERT INTO v2_user_settings (user_id, user_persona, updated_at) VALUES (?, ?, ?) " +
-        "ON CONFLICT(user_id) DO UPDATE SET user_persona = excluded.user_persona, updated_at = excluded.updated_at",
-    )
-    .bind(userId, trimmed.length > 0 ? trimmed : null, now)
-    .run();
+  await db.batch([
+    forgetPreferenceUndo(db, userId, "persona"),
+    db
+      .prepare(
+        "INSERT INTO v2_user_settings (user_id, user_persona, updated_at) VALUES (?, ?, ?) " +
+          "ON CONFLICT(user_id) DO UPDATE SET user_persona = excluded.user_persona, updated_at = excluded.updated_at",
+      )
+      .bind(userId, trimmed.length > 0 ? trimmed : null, now),
+  ]);
 };

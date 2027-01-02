@@ -152,6 +152,18 @@ export const CLEARABLE_TABLES: readonly TableSpec[] = [
     },
     skipReason: GROUP_SKIP,
   },
+  {
+    table: "v2_learned_preference",
+    kind: "learning",
+    // 会話にもキャラにも紐づかん利用者の行。
+    where: (c) =>
+      c.what === "history" || c.scope.characterId
+        ? null
+        : c.scope.userId
+          ? `user_id = ${q(c.scope.userId)}`
+          : "1=1",
+    skipReason: "利用者ごとの行なので、履歴だけやキャラ単位では消さん",
+  },
   // ── 学習した内容（v1） ──
   {
     table: "memory_note",

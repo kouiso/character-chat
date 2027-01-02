@@ -1,10 +1,13 @@
 // 出会う（板 Meet・MeetList・MeetEmpty）: 会える子の一覧と「とっておく」の印。
 // 一覧の正は character（local・公式・移行元名義）。公開カタログ（v2_character_publish）は
 // 仕様書でも「あとで足す」なのでここには混ぜん（板は「公式と自作のキャラ」だけを描く）。
+import { describeError, readLearnedPreference, refreshLikedTags } from "@v2/db";
 import { z } from "zod";
 
 import { canAccessCharacter } from "./character-access";
 import { LOCAL_USER_ID } from "./identity";
+import { sortByTaste } from "../lib/meet-taste";
+import { reportFailure } from "./log";
 import { getPlatform } from "./platform";
 
 const json = (status: number, body: Record<string, unknown>): Response =>
@@ -22,6 +25,12 @@ export type MeetCharacter = {
   // 会話があれば最後に話した時刻（板の「話したことがある」札）
   lastTalkedAt: number | null;
   keptAt: number | null;
+  // おぼえた「あまり選ばない札」の子。画面が端末の札で並べ直しても後ろに置く
+  avoided?: boolean;
+  // 利用者が手で選んだ「よく選ぶ札」に合う数。画面が端末の札で並べ直しても先に置く
+  liked?: number;
+  // その札を選んだ時刻。端末の札と、後で選んだ方を先にするために返す
+  likedAt?: number;
 };
 
 type MeetRow = {
@@ -48,8 +57,9 @@ const parseTags = (raw: string | null): string[] => {
   }
 };
 
-// 会える子 = local・移行元名義・公式。並びは板どおり「公式の子 → つくった子」
+// 会える子 = local・移行元名義・公式。元の並びは板どおり「公式の子 → つくった子」
 // （MeetList は公式カードが先、つくった子の札つきカードが後に並ぶ）。
+// おぼえた好みの札があれば、その上で orderByLearnedTags が並べ替える。
 export const listMeetCharacters = async (
   db: D1Database,
   userId: string = LOCAL_USER_ID,
@@ -72,7 +82,7 @@ export const listMeetCharacters = async (
     )
     .bind(userId, userId, userId, userId)
     .all<MeetRow>();
-  return (results ?? []).map((row) => ({
+  const characters = (results ?? []).map((row) => ({
     id: row.id,
     name: row.name,
     avatar: row.avatar,
@@ -83,6 +93,52 @@ export const listMeetCharacters = async (
     lastTalkedAt: row.last_talked_at,
     keptAt: row.kept_at,
   }));
+  return orderByLearnedTags(db, userId, characters);
+};
+
+// おぼえた好みで並べ替える。よく選ぶ札の子を先に、あまり選ばない札の子を後に。
+const orderByLearnedTags = async (
+  db: D1Database,
+  userId: string,
+  characters: MeetCharacter[],
+): Promise<MeetCharacter[]> => {
+  try {
+    const { likedTags, avoidedTags } = await readLearnedPreference(db, userId);
+    const sorted = sortByTaste(characters, likedTags?.value.split("・") ?? []);
+    const avoided = avoidedTags?.value.split("・") ?? [];
+    const matches = (item: MeetCharacter, chips: string[]) =>
+      chips.filter((chip) => item.tags.some((tag) => tag.includes(chip))).length;
+    const chosen = likedTags?.source === "manual" ? likedTags.value.split("・") : [];
+    const marked = sorted.map((item) => {
+      const liked = matches(item, chosen);
+      return liked > 0 ? { ...item, liked, likedAt: likedTags?.updatedAt ?? undefined } : item;
+    });
+    const isAvoided = (item: MeetCharacter) => matches(item, avoided) > 0;
+    return [
+      ...marked.filter((item) => !isAvoided(item)),
+      ...marked.filter(isAvoided).map((item) => ({ ...item, avoided: true })),
+    ];
+  } catch (error) {
+    // 並びは足しなので、好みが読めない時は元の順で出す
+    reportFailure(
+      {},
+      { event: "preference_read_failed", level: "warn", reason: describeError(error) },
+    );
+    return characters;
+  }
+};
+
+const tryRefreshLikedTags = async (env: Cloudflare.Env): Promise<void> => {
+  try {
+    await refreshLikedTags(env.DB, LOCAL_USER_ID);
+  } catch (error) {
+    // とっておくの印は付いているので、集計の失敗では応答を落とさん
+    reportFailure(env, {
+      event: "preference_learn_failed",
+      level: "warn",
+      reason: describeError(error),
+    });
+  }
 };
 
 // PUT /api/characters/:id/keep — とっておく（冪等 upsert）
@@ -96,6 +152,7 @@ export const handleKeepSet = async (characterId: string): Promise<Response> => {
   )
     .bind(characterId, LOCAL_USER_ID, Date.now())
     .run();
+  await tryRefreshLikedTags(env);
   return json(200, { kept: true });
 };
 
@@ -105,5 +162,6 @@ export const handleKeepUnset = async (characterId: string): Promise<Response> =>
   await env.DB.prepare("DELETE FROM v2_character_keep WHERE character_id = ? AND user_id = ?")
     .bind(characterId, LOCAL_USER_ID)
     .run();
+  await tryRefreshLikedTags(env);
   return json(200, { kept: false });
 };

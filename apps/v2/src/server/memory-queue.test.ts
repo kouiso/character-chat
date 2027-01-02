@@ -9,9 +9,13 @@ import {
   characterTable,
   completeMemoryExtraction,
   createCharacterWithVersion,
+  deleteAccountCascade,
   listRedactPendingSummaries,
   loadMemoryExtractionSource,
+  readLearnedPreference,
+  saveLearnedPreference,
   userTable,
+  v2CharacterKeepTable,
   v2ConversationTable,
   v2MemoryJobTable,
   v2MemoryTombstoneTable,
@@ -299,6 +303,353 @@ describe("memory queue publisher", () => {
       await local.d1.prepare("DELETE FROM character WHERE id = ?").bind(created.id).run();
     }
   });
+
+  it("好みの保存が一度だけ失敗しても、その場でやり直しておぼえる", async () => {
+    const id = crypto.randomUUID();
+    await local.db.batch([
+      local.db.insert(v2MessageTable).values({
+        id,
+        conversationId,
+        turn: 91,
+        role: "user",
+        content: "俺のことはハルって呼んで。",
+        createdAt: now,
+      }),
+      local.db.insert(v2MemoryJobTable).values({
+        id,
+        sourceMessageId: id,
+        sourceTurn: 91,
+        conversationId,
+        userId,
+        characterId,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ]);
+    let failures = 1;
+    const flaky = new Proxy(local.d1, {
+      get: (target, name) => {
+        if (name === "prepare") {
+          return (sql: string) => {
+            if (failures > 0 && sql.includes("INSERT INTO v2_learned_preference")) {
+              failures -= 1;
+              throw new Error("一時的な失敗");
+            }
+            return target.prepare(sql);
+          };
+        }
+        const member = Reflect.get(target, name);
+        return typeof member === "function" ? member.bind(target) : member;
+      },
+    });
+    await consumeMemoryJobs(
+      {
+        queue: "local-memory",
+        ackAll: vi.fn(),
+        retryAll: vi.fn(),
+        metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+        messages: [
+          {
+            id: "preference-flaky",
+            timestamp: new Date(),
+            body: { jobId: id },
+            attempts: 1,
+            ack: vi.fn(),
+            retry: vi.fn(),
+          },
+        ],
+      },
+      {
+        DB: flaky,
+        APP_ENV: "test",
+        V2_FAKE_MODEL: "1",
+        V2_MODEL: "unused",
+        OPENROUTER_API_KEY: "",
+        V2_RAG_ENABLED: "0",
+      },
+    );
+    expect(failures).toBe(0);
+    // 保存する値には覚え元の発言の id も付くので、画面と同じ読み方で確かめる
+    const { callName } = await readLearnedPreference(local.d1, userId);
+    expect(callName?.value).toBe("ハル");
+  });
+
+  it("好みの保存が失敗しても記憶の配送は ack される", async () => {
+    const id = crypto.randomUUID();
+    await local.db.batch([
+      local.db.insert(v2MessageTable).values({
+        id,
+        conversationId,
+        turn: 90,
+        role: "user",
+        content: "俺のことはユウって呼んで。",
+        createdAt: now,
+      }),
+      local.db.insert(v2MemoryJobTable).values({
+        id,
+        sourceMessageId: id,
+        sourceTurn: 90,
+        conversationId,
+        userId,
+        characterId,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ]);
+    const ack = vi.fn();
+    const retry = vi.fn();
+    // 好みの表だけを一時的に無くして、覚える側の書き込みを失敗させる
+    await local.d1.exec("ALTER TABLE v2_learned_preference RENAME TO v2_learned_preference_off");
+    try {
+      await consumeMemoryJobs(
+        {
+          queue: "local-memory",
+          ackAll: vi.fn(),
+          retryAll: vi.fn(),
+          metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+          messages: [
+            {
+              id: "preference-failure",
+              timestamp: new Date(),
+              body: { jobId: id },
+              attempts: 1,
+              ack,
+              retry,
+            },
+          ],
+        },
+        {
+          DB: local.d1,
+          APP_ENV: "test",
+          V2_FAKE_MODEL: "1",
+          V2_MODEL: "unused",
+          OPENROUTER_API_KEY: "",
+          V2_RAG_ENABLED: "0",
+        },
+      );
+    } finally {
+      await local.d1.exec("ALTER TABLE v2_learned_preference_off RENAME TO v2_learned_preference");
+    }
+    expect(ack).toHaveBeenCalledOnce();
+    expect(retry).not.toHaveBeenCalled();
+  });
+
+  const addTalk = (id: string, turn: number, content: string) =>
+    local.db.batch([
+      local.db
+        .insert(v2MessageTable)
+        .values({ id, conversationId, turn, role: "user", content, createdAt: now + turn }),
+      local.db.insert(v2MemoryJobTable).values({
+        id,
+        sourceMessageId: id,
+        sourceTurn: turn,
+        conversationId,
+        userId,
+        characterId,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ]);
+  const fakeEnv = {
+    APP_ENV: "test",
+    V2_FAKE_MODEL: "1",
+    V2_MODEL: "unused",
+    OPENROUTER_API_KEY: "",
+    V2_RAG_ENABLED: "0",
+  } as const;
+  const deliver = async (id: string, attempts: number, DB = local.d1) => {
+    const ack = vi.fn();
+    const retry = vi.fn();
+    await consumeMemoryJobs(
+      {
+        queue: "local-memory",
+        ackAll: vi.fn(),
+        retryAll: vi.fn(),
+        metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+        messages: [
+          { id: "delivery", timestamp: new Date(), body: { jobId: id }, attempts, ack, retry },
+        ],
+      },
+      { ...fakeEnv, DB },
+    );
+    return { ack, retry };
+  };
+
+  it("好みの保存が 3 回とも失敗したら、そこでやめて 1 回だけ知らせる", async () => {
+    const id = crypto.randomUUID();
+    await addTalk(id, 92, "俺のことはアキって呼んで。");
+    let tries = 0;
+    const broken = new Proxy(local.d1, {
+      get: (target, name) => {
+        if (name === "prepare") {
+          return (sql: string) => {
+            if (sql.includes("INSERT INTO v2_learned_preference")) {
+              tries += 1;
+              throw new Error("続く失敗");
+            }
+            return target.prepare(sql);
+          };
+        }
+        const member = Reflect.get(target, name);
+        return typeof member === "function" ? member.bind(target) : member;
+      },
+    });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const { ack, retry } = await deliver(id, 1, broken);
+      expect(tries).toBe(3);
+      const reports = errorLog.mock.calls.filter(([line]) =>
+        String(line).includes("preference_learn_failed"),
+      );
+      expect(reports).toHaveLength(1);
+      expect(String(reports[0][0])).toContain(id);
+      expect(ack).toHaveBeenCalledOnce();
+      expect(retry).not.toHaveBeenCalled();
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
+  it("発言を受け取ると、期限の過ぎた「元に戻す」の控えを消す", async () => {
+    const id = crypto.randomUUID();
+    await addTalk(id, 94, "x");
+    await saveLearnedPreference(local.d1, userId, "callName", "見本", 1);
+    await saveLearnedPreference(local.d1, userId, "callName", "", 2);
+    await deliver(id, 1);
+    const { results } = await local.d1
+      .prepare("SELECT value FROM v2_learned_preference WHERE user_id = ? AND \"key\" LIKE 'undo%'")
+      .bind(userId)
+      .all();
+    expect(results).toEqual([]);
+  });
+
+  it("記憶を保存した後に落ちても、再配送で好みだけを覚える", async () => {
+    const id = crypto.randomUUID();
+    await addTalk(id, 93, "俺のことはナツって呼んで。");
+    const source = await loadMemoryExtractionSource(local.db, id);
+    if (!source) throw new Error("抜き出す発言が無い");
+    // 記憶の保存まで終えて、好みを覚える前に落ちた所
+    await runMemoryExtraction(local.db, { ...fakeEnv, DB: local.d1 }, source);
+    const callName = async () => (await readLearnedPreference(local.d1, userId)).callName?.value;
+    await expect(callName()).resolves.not.toBe("ナツ");
+
+    const { ack } = await deliver(id, 2);
+    expect(ack).toHaveBeenCalledOnce();
+    await expect(callName()).resolves.toBe("ナツ");
+  });
+
+  it.each([
+    { name: "保存の前", savedFirst: false },
+    { name: "保存の後", savedFirst: true },
+  ])(
+    "公式キャラの抽出中（$name）にアカウントが消えても、記憶と好みを書き戻さない",
+    async ({ savedFirst }) => {
+      const leavingUserId = `leaving-${crypto.randomUUID()}`;
+      const officialId = crypto.randomUUID();
+      const talkId = crypto.randomUUID();
+      const id = crypto.randomUUID();
+      await local.db.batch([
+        local.db.insert(characterTable).values({
+          id: officialId,
+          userId,
+          name: "公式の子",
+          systemPrompt: "テスト用です。",
+          greeting: "",
+          tags: ["職場"],
+          isOfficial: true,
+          createdAt: now,
+        }),
+        local.db.insert(v2ConversationTable).values({
+          id: talkId,
+          userId: leavingUserId,
+          characterId: officialId,
+          threadId: talkId,
+          promptVersion: "test",
+          createdAt: now,
+          updatedAt: now,
+        }),
+        local.db
+          .insert(v2CharacterKeepTable)
+          .values({ characterId: officialId, userId: leavingUserId, keptAt: now }),
+        local.db.insert(v2MessageTable).values({
+          id,
+          conversationId: talkId,
+          turn: 1,
+          role: "user",
+          content: "俺のことはハルって呼んで。",
+          createdAt: now,
+        }),
+        local.db.insert(v2MemoryJobTable).values({
+          id,
+          conversationId: talkId,
+          userId: leavingUserId,
+          characterId: officialId,
+          sourceMessageId: id,
+          sourceTurn: 1,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      ]);
+      const countRows = async (sql: string, value: string) =>
+        (await local.d1.prepare(sql).bind(value).first<{ n: number }>())?.n;
+      const memories = "SELECT COUNT(*) AS n FROM v2_memory WHERE id LIKE ? || ':%'";
+      let savedAtDelete: number | undefined;
+      const deleteAccount = async () => {
+        savedAtDelete = await countRows(memories, id);
+        await deleteAccountCascade(local.d1, [leavingUserId]);
+      };
+      // 抽出の結果は batch 1 回で保存されるので、その前か後ろでアカウントを消す
+      const racing = new Proxy(local.d1, {
+        get: (target, name) => {
+          if (name === "batch" && savedAtDelete === undefined) {
+            return async (statements: D1PreparedStatement[]) => {
+              if (!savedFirst) await deleteAccount();
+              const result = await target.batch(statements);
+              if (savedFirst) await deleteAccount();
+              return result;
+            };
+          }
+          const member = Reflect.get(target, name);
+          return typeof member === "function" ? member.bind(target) : member;
+        },
+      });
+      await consumeMemoryJobs(
+        {
+          queue: "local-memory",
+          ackAll: vi.fn(),
+          retryAll: vi.fn(),
+          metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+          messages: [
+            {
+              id: "leaving",
+              timestamp: new Date(),
+              body: { jobId: id },
+              attempts: 1,
+              ack: vi.fn(),
+              retry: vi.fn(),
+            },
+          ],
+        },
+        {
+          DB: racing,
+          APP_ENV: "test",
+          V2_FAKE_MODEL: "1",
+          V2_MODEL: "unused",
+          OPENROUTER_API_KEY: "",
+          V2_RAG_ENABLED: "0",
+        },
+      );
+      expect(savedAtDelete).toBe(savedFirst ? 1 : 0);
+      expect(await countRows(memories, id)).toBe(0);
+      expect(
+        await countRows(
+          "SELECT COUNT(*) AS n FROM v2_learned_preference WHERE user_id = ?",
+          leavingUserId,
+        ),
+      ).toBe(0);
+      await local.d1.prepare("DELETE FROM character WHERE id = ?").bind(officialId).run();
+    },
+  );
 
   it("覚える種類が空の版ではモデルを 1 回も呼ばず、記憶 0 件で仕事を完了にする", async () => {
     const content = characterContentSchema.parse({

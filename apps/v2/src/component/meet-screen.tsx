@@ -22,7 +22,7 @@ import {
 } from "./meet-list-tool";
 import { OptionSheet } from "./option-sheet";
 import { setCharacterKept } from "../lib/meet";
-import { readMeetTaste, sortByTaste, writeMeetTaste } from "../lib/meet-taste";
+import { type MeetTaste, readMeetTaste, sortByTaste, writeMeetTaste } from "../lib/meet-taste";
 import { MeetTasteSheet } from "./meet-taste-sheet";
 
 import "./make-screen.css";
@@ -700,7 +700,7 @@ export const MeetScreen = ({
   const [want, setWant] = useState<WantFilter>("all");
   const [listKind, setListKind] = useState<ListKind>("meet");
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
-  const [taste, setTaste] = useState({ answered: true, tags: [] as string[] });
+  const [taste, setTaste] = useState<MeetTaste>({ answered: true, tags: [] });
   const [tasteOpen, setTasteOpen] = useState(false);
   const [tasteError, setTasteError] = useState<string | null>(null);
   useEffect(() => {
@@ -708,7 +708,10 @@ export const MeetScreen = ({
     setTaste(stored);
     setTasteOpen(!stored.answered);
   }, []);
-  const ordered = useMemo(() => [...sortByTaste(items, taste.tags)], [items, taste.tags]);
+  const ordered = useMemo(
+    () => [...sortByTaste(items, taste.tags, taste.chosenAt)],
+    [items, taste.tags, taste.chosenAt],
+  );
 
   // 知らせは 6 秒で消す（板は消え方を書いていないので、次の操作まで残り過ぎない程度）
   useEffect(() => {
@@ -769,8 +772,9 @@ export const MeetScreen = ({
           initial={taste.tags}
           error={tasteError}
           onDecide={(tags) => {
-            const saved = writeMeetTaste(tags);
-            setTaste({ answered: true, tags });
+            const chosenAt = Date.now();
+            const saved = writeMeetTaste(tags, chosenAt);
+            setTaste({ answered: true, tags, chosenAt });
             if (saved) {
               setTasteError(null);
               setTasteOpen(false);

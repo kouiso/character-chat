@@ -103,6 +103,7 @@ const isMySubScreen = (path: string) =>
   startsWithSegment(path, "/settings") ||
   startsWithSegment(path, "/notifications") ||
   startsWithSegment(path, "/history") ||
+  startsWithSegment(path, "/preferences") ||
   /^\/characters\/[^/]+\/(versions|edit|voice|settings)/.test(path);
 
 // プロフィール（板 Profile）は下に自分の帯を持つので、タブの帯を重ねない

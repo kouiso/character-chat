@@ -567,6 +567,12 @@ const seed = (db: DatabaseSync) => {
     insert(db, "v2_story", { id: `story-${u}`, user_id: u, character_id: "c1" });
     insert(db, "v2_clip", { id: `clip-${u}`, user_id: u, character_id: "c1", status: "ok" });
     insert(db, "v2_user_settings", { user_id: u });
+    insert(db, "v2_learned_preference", {
+      user_id: u,
+      key: "callName",
+      value: "ユウ",
+      source: "talk",
+    });
     insert(db, "v2_character_preference", { user_id: u, character_id: "c1", updated_at: 1 });
   }
 };
@@ -701,5 +707,19 @@ describe.skipIf(!DatabaseSyncCtor)("本物のスキーマで消す", () => {
     expect(count(db, "v2_message", "conversation_id LIKE 'v2c-u1-%'")).toBe(2);
     expect(count(db, "message", "user_id = 'u1'")).toBe(2);
     expect(count(db, "v2_memory", "conversation_id LIKE 'v2c-u2-%'")).toBe(2);
+  });
+
+  it("おぼえた好みは利用者の行なので、学習を利用者単位か全部で消す時だけ消える", () => {
+    const left = (what: What, scope: Scope) => {
+      const db = migratedDb();
+      seed(db);
+      apply(db, what, scope);
+      return count(db, "v2_learned_preference");
+    };
+    expect(left("learning", { userId: "u1" })).toBe(1);
+    expect(left("all", {})).toBe(0);
+    expect(left("history", {})).toBe(2);
+    expect(left("all", { characterId: "c1" })).toBe(2);
+    expect(left("learning", { userId: "u1", characterId: "c1" })).toBe(2);
   });
 });

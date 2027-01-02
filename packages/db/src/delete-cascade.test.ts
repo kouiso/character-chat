@@ -946,4 +946,228 @@ describe("deleteCharacterCascade", () => {
       ),
     ).toBe(0);
   });
+
+  describe("公式キャラと話した人のアカウント削除", () => {
+    const ownerId = "legacy-official-owner";
+    const otherUserId = "other-user";
+
+    // 公式キャラの行は、取り込んだ時の名義（本人の旧名義に入る事がある）で持たれている
+    const seedOfficial = async (name: string) => {
+      const now = Date.now();
+      await local.db
+        .insert(userTable)
+        .values([
+          { id: ownerId, email: "owner@example.invalid", createdAt: now },
+          { id: otherUserId, email: "other@example.invalid", createdAt: now },
+        ])
+        .onConflictDoNothing();
+      const official = await createCharacterWithVersion(local.db, ownerId, content(name));
+      await local.db
+        .update(characterTable)
+        .set({ isOfficial: true })
+        .where(eq(characterTable.id, official.id));
+      const conversationId = `conv-${official.id}`;
+      await seedCharacterTree(official.id, conversationId);
+      // 出どころの発言を持たない旧記憶は、会話からは辿れない
+      await local.db.insert(memoryNoteTable).values({
+        id: `loose-note-${official.id}`,
+        userId: "local",
+        characterId: official.id,
+        content: "出どころの無い旧記憶",
+        createdAt: now,
+      });
+      return { id: official.id, conversationId };
+    };
+
+    // 同じ公式キャラと話した別の人の行。v2 と旧表の両方に置く
+    const seedOtherUser = async (characterId: string) => {
+      const now = Date.now();
+      const conversationId = `other-${characterId}`;
+      const owned = { characterId, userId: otherUserId, createdAt: now };
+      await local.db.insert(v2ConversationTable).values({
+        ...owned,
+        id: conversationId,
+        threadId: conversationId,
+        promptVersion: "test",
+        updatedAt: now,
+      });
+      await local.db.insert(v2MessageTable).values({
+        id: `msg-${conversationId}`,
+        conversationId,
+        turn: 1,
+        role: "user",
+        content: "別の人の本文",
+        imageKey: `images/${conversationId}.png`,
+        createdAt: now,
+      });
+      await local.db.insert(v2MemoryTable).values({
+        id: `mem-${conversationId}`,
+        conversationId,
+        kind: "fact",
+        content: "別の人の記憶",
+        createdAt: now,
+      });
+      await local.db
+        .insert(v2CharacterKeepTable)
+        .values({ characterId, userId: otherUserId, keptAt: now });
+      await local.db
+        .insert(conversationTable)
+        .values({ ...owned, id: `legacy-${conversationId}`, title: "別の人", updatedAt: now });
+      await local.db.insert(messageTable).values({
+        ...owned,
+        id: `legacy-msg-${conversationId}`,
+        conversationId: `legacy-${conversationId}`,
+        role: "user",
+        content: "別の人の旧本文",
+        imageKey: `images/legacy-${conversationId}.png`,
+      });
+      await local.db
+        .insert(memoryNoteTable)
+        .values({ ...owned, id: `note-${conversationId}`, content: "別の人の旧記憶" });
+      return conversationId;
+    };
+
+    // 会話と記憶にぶら下がる表。公式キャラの持ち物（版・資料・声・公開）は入れない
+    const TALK_TABLES = [
+      "v2_conversation",
+      "v2_message",
+      "v2_chunk",
+      "v2_summary",
+      "v2_ledger",
+      "v2_generation",
+      "v2_memory",
+      "v2_generation_memory",
+      "v2_memory_use",
+      "v2_memory_job",
+      "v2_memory_source",
+      "v2_memory_tombstone",
+      "v2_image_generation",
+      "v2_video_generation",
+      "v2_foreshadow_unlock",
+      "v2_message_mark",
+      "v2_character_keep",
+      "legacy_conversation",
+      "legacy_message",
+      "legacy_message_feedback",
+      "legacy_scene_state",
+      "legacy_scene_body_fluid",
+      "legacy_scene_bookmark",
+      "legacy_share",
+      "legacy_memory_note",
+    ];
+
+    it("本人の会話・記憶・とっておくは v2 も旧表も消え、R2 の鍵と記憶も渡す", async () => {
+      const { id, conversationId } = await seedOfficial("公式の子");
+      const seeded = await remainingForCharacter(local, id);
+      for (const label of TALK_TABLES) expect(seeded[label], label).toBeGreaterThan(0);
+
+      const payloads: CascadeDeletePayload[] = [];
+      const result = await deleteAccountCascade(local.d1, ["local"], async (payload) => {
+        payloads.push(payload);
+      });
+
+      const after = await remainingForCharacter(local, id);
+      for (const label of TALK_TABLES) expect(after[label], `${label} が残っている`).toBe(0);
+      // 子から親を辿る数え方では、親が消えた後の消し残りが見えないので、会話の id でも数える
+      for (const table of ["v2_message", "v2_memory", "v2_summary", "v2_generation", "v2_ledger"]) {
+        const sql = `SELECT COUNT(*) n FROM ${table} WHERE conversation_id = ?`;
+        expect(await countByCharacter(local, sql, conversationId), table).toBe(0);
+      }
+      const sent = payloads.flatMap((payload) => payload.r2Keys);
+      for (const keys of [sent, result.r2Keys]) {
+        expect(keys).toEqual(
+          expect.arrayContaining([
+            `images/${id}-msg.png`,
+            `images/${id}-gen.png`,
+            `videos/${id}-gen.mp4`,
+            `images/${id}-legacy.png`,
+          ]),
+        );
+      }
+      expect(payloads.flatMap((payload) => payload.memories)).toContainEqual({
+        id: `mem-${conversationId}`,
+        content: "記憶",
+      });
+    });
+
+    it("公式キャラその物・ほかの利用者の行・公式の資料の R2 は消さない", async () => {
+      const { id } = await seedOfficial("残る公式の子");
+      const otherConversationId = await seedOtherUser(id);
+
+      const result = await deleteAccountCascade(local.d1, ["local", ownerId]);
+
+      const after = await remainingForCharacter(local, id);
+      for (const label of ["character", "character_version", "character_revision"]) {
+        expect(after[label], label).toBe(1);
+      }
+      for (const label of ["v2_character_document", "v2_character_voice", "v2_character_publish"]) {
+        expect(after[label], label).toBe(1);
+      }
+      // 本人の分が消えて、別の人の分だけが残る
+      for (const label of [
+        "v2_conversation",
+        "v2_message",
+        "v2_memory",
+        "v2_character_keep",
+        "legacy_conversation",
+        "legacy_message",
+        "legacy_memory_note",
+      ]) {
+        expect(after[label], label).toBe(1);
+      }
+      expect(result.r2Keys).not.toContain(`docs/${id}.txt`);
+      expect(result.r2Keys).not.toContain(`images/${otherConversationId}.png`);
+      expect(result.r2Keys).not.toContain(`images/legacy-${otherConversationId}.png`);
+    });
+
+    it("外部の実体を消せない時は会話を残し、書ける状態に戻して、やり直しで消える", async () => {
+      const { id, conversationId } = await seedOfficial("外部で失敗する公式の子");
+      await expect(
+        deleteAccountCascade(local.d1, ["local"], async (payload) => {
+          if (payload.r2Keys.includes(`images/${id}-msg.png`)) throw new Error("r2 failure");
+        }),
+      ).rejects.toThrow("r2 failure");
+
+      const held = await remainingForCharacter(local, id);
+      for (const label of TALK_TABLES) expect(held[label], label).toBeGreaterThan(0);
+      const tombstones = "SELECT COUNT(*) n FROM v2_conversation_tombstone WHERE id = ?";
+      expect(await countByCharacter(local, tombstones, conversationId)).toBe(0);
+
+      await deleteAccountCascade(local.d1, ["local"]);
+      const after = await remainingForCharacter(local, id);
+      for (const label of TALK_TABLES) expect(after[label], label).toBe(0);
+      expect(await countByCharacter(local, tombstones, conversationId)).toBe(1);
+    });
+
+    it("鍵と記憶が多くても、外部の削除へは 100 件ずつ渡す", async () => {
+      const { conversationId } = await seedOfficial("記憶の多い公式の子");
+      await local.db.batch([
+        local.db.insert(v2MemoryTable).values({
+          id: `many-${conversationId}`,
+          conversationId,
+          kind: "fact",
+          content: "多い記憶",
+          createdAt: 1,
+        }),
+        ...Array.from({ length: 120 }, (_, index) =>
+          local.db.insert(v2MemoryTable).values({
+            id: `many-${conversationId}-${index}`,
+            conversationId,
+            kind: "fact",
+            content: `多い記憶${index}`,
+            createdAt: 1,
+          }),
+        ),
+      ]);
+      const sizes: number[] = [];
+      const ids = new Set<string>();
+      await deleteAccountCascade(local.d1, ["local"], async (payload) => {
+        sizes.push(payload.memories.length, payload.r2Keys.length);
+        for (const memory of payload.memories) ids.add(memory.id);
+      });
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(100);
+      // seed の 1 件と、ここで足した 121 件
+      expect(ids.size).toBe(122);
+    });
+  });
 });

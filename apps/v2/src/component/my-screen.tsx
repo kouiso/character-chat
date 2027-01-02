@@ -203,7 +203,7 @@ const NavRow = ({
 }: {
   label: string;
   value?: string;
-  to?: "/history" | "/catalog" | "/settings" | "/notifications";
+  to?: "/history" | "/catalog" | "/preferences" | "/settings" | "/notifications";
 }) => {
   // まだ行き先の画面が無い項目は、見た目だけ揃えて押せないまま置く
   const inner = (
@@ -374,7 +374,7 @@ export const MyScreen = ({ characters }: { characters: MyCharacter[] }) => {
             <NavRow label="履歴" to="/history" />
           </div>
           <div className="v2-my-card">
-            <NavRow label="AI がおぼえた好み" />
+            <NavRow label="AI がおぼえた好み" to="/preferences" />
             <NavRow label="設定" to="/settings" />
             <NavRow label="通知の設定" to="/notifications" />
           </div>

@@ -24,6 +24,9 @@ const MEMORY_READERS: Record<string, "scoped" | "writer" | "bench" | "schema" | 
   // 解除・アカウント削除のカスケードの消し手。区切りは通さない（消すのが仕事なので）
   "packages/db/src/delete-cascade.ts": "writer",
   "packages/bench/src/memory-adversarial-check.ts": "bench",
+  // おぼえた好み。人物像だけは利用者の中で子をまたぐ例外で、memory-scope の
+  // userWideMemoryConditions と isAboutUserOnly を通して読む。画面にだけ出る場面は前者だけ。
+  "packages/db/src/learned-preference-store.ts": "scoped",
   "packages/db/src/legacy-memory-migration.ts": "writer",
   "packages/db/src/memory-crud-store.ts": "scoped",
   "packages/db/src/memory-extraction-store.ts": "scoped",

@@ -7,12 +7,15 @@ import {
   dropSummary,
   failMemoryExtraction,
   failMemoryIndex,
+  learnPreferenceFromTalk,
   listForgottenContents,
   listPendingMemoryJobs,
   listRedactPendingSummaries,
   loadMemoryExtractionSource,
+  loadSavedMemorySource,
   markMemoryJobsQueued,
   markMemoryPublishFailure,
+  refreshLikedTags,
   memoryQueueBodySchema,
   type ExtractionScope,
   type MemoryExtractionSource,
@@ -28,7 +31,7 @@ import {
 import { buildSummaryRedactInstruction } from "@v2/prompt";
 
 import { indexMemoryJob } from "./memory-rag";
-import { purgeExpiredMemories } from "./memory-purge";
+import { purgeExpiredMemories, tryPurgePreferenceUndo } from "./memory-purge";
 import { memoryVectorReady, type MemoryVectorBindings } from "./memory-vector";
 import { reportFailure } from "./log";
 import { readSafeMode } from "./user-settings";
@@ -244,6 +247,32 @@ const tryPurgeExpiredMemories = async (
   }
 };
 
+// 覚え直しは同じ結果になるので、その場で数回やり直せる
+const LEARN_ATTEMPTS = 3;
+
+// 抽出のあとに好みを覚える。失敗しても記憶の配送はやり直さん（記憶はもう保存できている）。
+// 失敗だけでは再配送が起きないので、一時的な失敗はここでやり直す。
+const tryLearnPreference = async (
+  env: Pick<Cloudflare.Env, "DB">,
+  source: MemoryExtractionSource,
+): Promise<void> => {
+  for (let attempt = 1; attempt <= LEARN_ATTEMPTS; attempt += 1) {
+    try {
+      await learnPreferenceFromTalk(env.DB, source);
+      await refreshLikedTags(env.DB, source.userId);
+      return;
+    } catch (error) {
+      if (attempt < LEARN_ATTEMPTS) continue;
+      reportFailure(env, {
+        event: "preference_learn_failed",
+        level: "error",
+        jobId: source.id,
+        reason: describeError(error),
+      });
+    }
+  }
+};
+
 // 抜き出し job 1 件の配送。索引の失敗は job ごとに数える（RIT-74 FR-5）。
 // 抜き出しの失敗は terminal だけ failed にする — 抜き出し済みの再配送で数を混ぜんため。
 const consumeOneMemoryJob = async (
@@ -257,7 +286,14 @@ const consumeOneMemoryJob = async (
     const source = await loadMemoryExtractionSource(db, jobId);
     if (source) {
       await tryPurgeExpiredMemories(db, env, source.conversationId);
+      await tryPurgePreferenceUndo(env, source.userId);
       await runMemoryExtraction(db, env, source);
+      await tryLearnPreference(env, source);
+    } else if (message.attempts > 1) {
+      // 記憶の保存と覚える所の間で前の配送が落ちると、保存済みの仕事として届く。
+      // 覚え直しは同じ結果になるので、どこで落ちたかは見分けずに覚える所だけやり直す
+      const saved = await loadSavedMemorySource(db, jobId);
+      if (saved) await tryLearnPreference(env, saved);
     }
     if (memoryVectorReady(env)) {
       indexing = true;

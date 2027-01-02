@@ -13,6 +13,7 @@ const RELOAD_KEY = "v2-toast-after-reload";
 let current: Toast | null = null;
 let nextKey = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
+let held = false;
 const listeners = new Set<() => void>();
 
 const set = (toast: Toast | null) => {
@@ -20,17 +21,36 @@ const set = (toast: Toast | null) => {
   for (const listener of listeners) listener();
 };
 
-export const dismissToast = () => {
+const stopTimer = () => {
   if (timer !== null) clearTimeout(timer);
   timer = null;
+};
+
+const startTimer = () => {
+  stopTimer();
+  if (!held) timer = setTimeout(dismissToast, TOAST_MS);
+};
+
+export const dismissToast = () => {
+  stopTimer();
   set(null);
+};
+
+// 画面がシートを開いている間、知らせは裏に隠れて押せない。消える秒読みを止めて、閉じてから数え直す
+export const holdToast = () => {
+  held = true;
+  stopTimer();
+  return () => {
+    held = false;
+    if (current) startTimer();
+  };
 };
 
 export const showToast = (input: ToastInput) => {
   dismissToast();
   nextKey += 1;
   set({ ...input, key: nextKey });
-  timer = setTimeout(dismissToast, TOAST_MS);
+  startTimer();
 };
 
 // 全読み直しで移る時はメモリが消えるので、次の画面へ 1 回だけ渡す。

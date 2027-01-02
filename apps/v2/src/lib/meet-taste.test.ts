@@ -30,6 +30,37 @@ describe("sortByTaste", () => {
     expect(sortByTaste([a, b, c], [])).toEqual([a, b, c]);
   });
 
+  it("あまり選ばない子は、端末の札に合っても後ろのまま", () => {
+    const avoided = { id: "d", tags: ["職場", "再会"], avoided: true };
+    expect(sortByTaste([a, c, avoided], ["職場", "再会"]).map((i) => i.id)).toEqual([
+      "c",
+      "a",
+      "d",
+    ]);
+  });
+
+  it("手で選んだ札に合う数は、端末の札より先に効く", () => {
+    const chosen = { id: "e", tags: ["甘々"], liked: 1 };
+    const avoided = { id: "f", tags: ["職場"], liked: 1, avoided: true };
+    expect(sortByTaste([c, avoided, chosen], ["職場", "再会"]).map((i) => i.id)).toEqual([
+      "e",
+      "c",
+      "f",
+    ]);
+  });
+
+  // 札を両方で選べるので、利用者が後に選んだ方を先にする
+  it.each([
+    { name: "端末の札を後で選ぶと、端末の札", chosenAt: 200, expected: ["c", "e", "f"] },
+    { name: "手の札を後で選ぶと、手の札", chosenAt: 50, expected: ["e", "c", "f"] },
+    { name: "端末の札に時刻が無いと、手の札", chosenAt: undefined, expected: ["e", "c", "f"] },
+  ])("$nameが先に効き、あまり選ばない子は後ろのまま", ({ chosenAt, expected }) => {
+    const chosen = { id: "e", tags: ["甘々"], liked: 1, likedAt: 100 };
+    const avoided = { id: "f", tags: ["職場", "再会"], liked: 1, likedAt: 100, avoided: true };
+    const sorted = sortByTaste([avoided, chosen, c], ["職場", "再会"], chosenAt);
+    expect(sorted.map((i) => i.id)).toEqual(expected);
+  });
+
   it("合う札が多い順に先へ寄せ、同点は元の順を保つ", () => {
     expect(sortByTaste([a, b, c], ["職場", "再会"]).map((i) => i.id)).toEqual(["c", "b", "a"]);
     expect(sortByTaste([b, a, c], ["強気"]).map((i) => i.id)).toEqual(["b", "c", "a"]);
@@ -53,6 +84,13 @@ describe("readMeetTaste / writeMeetTaste", () => {
     expect(readMeetTaste()).toEqual({ answered: true, tags: ["職場"] });
     writeMeetTaste([]);
     expect(readMeetTaste()).toEqual({ answered: true, tags: [] });
+  });
+
+  it("選んだ時刻も残し、数でない時刻は時刻なしとして読む", () => {
+    writeMeetTaste(["職場"], 100);
+    expect(readMeetTaste()).toEqual({ answered: true, tags: ["職場"], chosenAt: 100 });
+    localStorage.setItem("v2-meet-taste", JSON.stringify({ tags: ["職場"], chosenAt: "100" }));
+    expect(readMeetTaste()).toEqual({ answered: true, tags: ["職場"] });
   });
 
   it("壊れた値や知らない札は捨て、壊れた値は未回答に戻す", () => {

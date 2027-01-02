@@ -2,7 +2,7 @@
 // 登録→ポーリング完了→R2 mp4・ok 記録が揃うこと、起動/ポーリング失敗で理由つき行が
 // 残ること、再生数加算・他人のクリップを読めんことを見る。会話には紐付かん。
 // @vitest-environment node
-import { v2ConversationTable } from "@v2/db";
+import { ensureLocalUser, v2ConversationTable } from "@v2/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
@@ -126,8 +126,18 @@ describe("クリップ生成", () => {
 
   beforeAll(async () => {
     local = await openLocalD1();
-    const chars = await local.db.select({ id: characterTable.id }).from(characterTable).limit(1);
-    charId = chars[0].id;
+    // store は同じ実行枠の他のファイルと共有で、他人名義の子が残り得るので、自分の子を作る
+    await ensureLocalUser(local.db);
+    charId = crypto.randomUUID();
+    await local.db.insert(characterTable).values({
+      id: charId,
+      userId: "local",
+      name: "クリップ役",
+      systemPrompt: "テスト用です。",
+      greeting: "こんにちは。",
+      tags: [],
+      createdAt: NOW,
+    });
     // conversation_id は NOT NULL なので素材画像の親として会話を1本立てる。
     // （クリップ自体は会話に紐付かん。素材の記録は会話内生成が前提。）
     await local.db.insert(v2ConversationTable).values({
@@ -170,6 +180,7 @@ describe("クリップ生成", () => {
       local.d1.prepare("DELETE FROM v2_clip WHERE user_id = 'local'"),
       local.d1.prepare("DELETE FROM v2_image_generation WHERE id = ?").bind("clip-src-gen"),
       local.d1.prepare("DELETE FROM v2_conversation WHERE id = ?").bind("clip-conv"),
+      local.d1.prepare("DELETE FROM character WHERE id = ?").bind(charId),
     ]);
     await local.dispose();
   });
