@@ -223,7 +223,7 @@ button.v2-ts-row:not([role="switch"]),
   color: var(--color-text);
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
-  gap: 2px;
+  gap: var(--space-versions-tight);
   text-decoration: none;
 }
 

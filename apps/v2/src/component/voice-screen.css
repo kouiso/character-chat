@@ -1,5 +1,7 @@
 /* 声の画面（RIT-210・板 Voice）。色・寸法は doc/design/v2/tokens.md の値に揃える。 */
 .v2-voice-page {
+  /* つまみの影。板 Voice の値で、design-token.css の段には無い */
+  --v2-voice-thumb-shadow: 0 2px 8px rgba(4, 6, 14, 0.5);
   min-height: 100dvh;
   background: var(--gradient-ground);
   color: var(--color-text);
@@ -17,8 +19,8 @@
   height: var(--height-header);
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: var(--safe-top) 8px 0;
+  gap: var(--space-1);
+  padding: var(--safe-top) var(--space-2) 0;
 }
 
 .v2-voice-icon-button {
@@ -194,7 +196,7 @@
   margin-top: -10px;
   border-radius: var(--radius-pill);
   background: var(--color-text);
-  box-shadow: 0 2px 8px rgba(4, 6, 14, 0.5);
+  box-shadow: var(--v2-voice-thumb-shadow);
 }
 
 .v2-voice-slider input[type="range"]::-moz-range-thumb {
@@ -203,7 +205,7 @@
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--color-text);
-  box-shadow: 0 2px 8px rgba(4, 6, 14, 0.5);
+  box-shadow: var(--v2-voice-thumb-shadow);
 }
 
 .v2-voice-slider input[type="range"]:focus-visible {
@@ -289,7 +291,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-icon-label);
   white-space: nowrap;
   cursor: pointer;
   font-weight: 700;
@@ -307,8 +309,8 @@
 }
 
 .v2-voice-button svg {
-  width: 18px;
-  height: 18px;
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
 }
 
 .v2-voice-save {
