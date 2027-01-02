@@ -1,4 +1,4 @@
-/* プロフィール（板 Profile）。絵の頭 → シート → 編集。値は design-token.css の変数だけ。 */
+/* プロフィール（板 Profile）。絵の頭 → シート → 下の帯。値は design-token.css の変数だけ。 */
 .v2-profile-page {
   min-height: 100dvh;
   background: var(--gradient-sheet);
@@ -13,18 +13,37 @@
 .v2-profile-hero {
   position: relative;
   width: 100%;
-  height: 420px;
+  height: var(--height-image-home);
   overflow: hidden;
   background: var(--color-ground-low);
 }
 
-.v2-profile-hero img {
+/* 絵が無い子は板どおり低くする */
+.v2-profile-hero--plain {
+  height: var(--height-image-talk);
+}
+
+.v2-profile-hero img,
+.v2-profile-hero-initial {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.v2-profile-hero-initial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-display-size);
+  line-height: var(--text-display-line);
+  font-weight: 700;
+}
+
+.v2-profile-hero--skel {
+  background: var(--color-surface-to);
 }
 
 .v2-profile-hero-edge {
@@ -37,34 +56,53 @@
 }
 
 /* 絵の上の札（板 6.3・不透明の濃い札＋影） */
-.v2-profile-plate {
+.v2-profile-plate,
+.v2-profile-menu-plate {
   position: absolute;
-  left: 12px;
-  top: calc(12px + var(--safe-top));
-  height: 44px;
+  top: calc(var(--space-3) + var(--safe-top));
+  height: var(--height-touch);
   border-radius: var(--radius-pill);
   background: var(--color-plate);
   box-shadow: var(--shadow-plate);
   display: flex;
   align-items: center;
-  padding: 0 16px 0 0;
   z-index: 2;
 }
 
-.v2-profile-plate a {
-  width: 44px;
-  height: 44px;
+.v2-profile-plate {
+  left: var(--space-3);
+  padding: 0 var(--space-4) 0 0;
+}
+
+.v2-profile-menu-plate {
+  right: var(--space-3);
+}
+
+.v2-profile-back,
+.v2-profile-menu-plate button {
+  flex: none;
+  width: var(--height-touch);
+  height: var(--height-touch);
   padding: 0;
+  border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-text);
   display: flex;
   align-items: center;
   justify-content: center;
-  text-decoration: none;
+  cursor: pointer;
 }
 
-.v2-profile-plate span {
+.v2-profile-back svg {
+  width: 20px;
+  height: 20px;
+}
+
+.v2-profile-plate span,
+.v2-profile-plate h1,
+.v2-profile-plain-head h1 {
+  margin: 0;
   font-size: var(--text-title-size);
   line-height: var(--text-title-line);
   font-weight: 700;
@@ -72,60 +110,36 @@
   white-space: nowrap;
 }
 
-/* 絵が無い子はふつうの頭 */
+/* 消した子・編集の画面の頭 */
 .v2-profile-plain-head {
-  height: 56px;
+  height: var(--height-header);
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-}
-
-.v2-profile-plain-head a {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-pill);
-  color: var(--color-text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-}
-
-.v2-profile-plain-head h1 {
-  margin: 0;
-  flex: 1;
-  min-width: 0;
-  font-size: var(--text-title-size);
-  line-height: var(--text-title-line);
-  font-weight: 700;
-  letter-spacing: var(--text-tracking-title);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
 }
 
 .v2-profile-sheet {
   display: flex;
   flex-direction: column;
-  /* #root は高さ 100% 固定で、はみ出した本文の後ろには帯の分の余白が付かん。末尾のボイス設定が
-     下の帯に隠れんよう、帯の高さをこの面の下に足す */
-  padding: 0 var(--space-gutter) calc(var(--tab-bar-total) + 32px);
+  /* 固定の下の帯（2 段＋知らせ）に末尾が隠れんように空ける */
+  padding: 0 var(--space-gutter) calc(168px + var(--safe-bottom));
 }
 
 .v2-profile-name {
   margin: 0;
-  min-height: 44px;
+  min-height: var(--height-touch);
   display: flex;
   align-items: center;
   font-family: var(--font-display);
-  font-size: 32px;
-  line-height: 40px;
+  font-size: var(--text-display-size);
+  line-height: var(--text-display-line);
   font-weight: 900;
-  letter-spacing: 0.03em;
+  /* 長い名前は板どおり区切りで折る */
+  word-break: keep-all;
   overflow-wrap: anywhere;
+  letter-spacing: 0.03em;
 }
 
 .v2-profile-meta {
@@ -134,11 +148,16 @@
   line-height: var(--text-note-line);
 }
 
+/* nowrap にすると長い肩書きがはみ出すので、まとまりで折り返せる形にする */
+.v2-profile-meta span {
+  display: inline-block;
+}
+
 .v2-profile-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 16px;
-  margin-top: 8px;
+  gap: 0 var(--space-4);
+  margin-top: var(--space-2);
   color: var(--color-text-sub);
   font-size: var(--text-note-size);
   line-height: var(--text-note-line);
@@ -150,8 +169,8 @@
 }
 
 .v2-profile-section {
-  margin: 0;
-  height: 44px;
+  margin: var(--space-3) 0 0;
+  height: var(--height-touch);
   display: flex;
   align-items: center;
   font-size: var(--text-title-size);
@@ -160,34 +179,196 @@
   letter-spacing: var(--text-tracking-strong);
 }
 
+.v2-profile-intro {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .v2-profile-greeting {
   align-self: flex-start;
   max-width: 100%;
   box-sizing: border-box;
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-bubble-other);
   background: var(--gradient-surface);
   box-shadow: var(--shadow-surface);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.v2-profile-spacer-12 {
-  flex: none;
-  height: 12px;
-}
-.v2-profile-spacer-16 {
-  flex: none;
-  height: 16px;
-}
-.v2-profile-spacer-24 {
-  flex: none;
-  height: 24px;
+.v2-profile-openings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* 始まり方への導線（板の主ボタン。話す→トークへ） */
+.v2-profile-openings li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+
+.v2-profile-openings li > span:first-child {
+  flex: none;
+  height: var(--text-body-line);
+  display: flex;
+  align-items: center;
+  color: var(--color-text-sub);
+}
+
+.v2-profile-life {
+  margin-top: var(--space-1);
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-profile-life a {
+  height: var(--height-setting-row);
+  padding: 0 var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.v2-profile-life a + a {
+  box-shadow: var(--edge-top);
+}
+
+.v2-profile-life span {
+  flex: 1;
+}
+
+/* 下の帯。知らせは帯のすぐ上に積む */
+.v2-profile-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 39;
+}
+
+.v2-profile-dock .v2-screen-band {
+  position: static;
+}
+
+.v2-profile-actions {
+  padding: 0 var(--space-edge) calc(var(--space-4) + var(--safe-bottom));
+  background: var(--color-bar);
+  box-shadow: var(--edge-top);
+}
+
+.v2-profile-actions--first {
+  padding-top: var(--space-3);
+  padding-bottom: calc(var(--space-1) + var(--safe-bottom));
+}
+
+.v2-profile-actions-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2-profile-actions.v2-profile-actions-main {
+  padding-top: var(--space-3);
+}
+
+/* 読み込み中の右の丸い帯は板どおり残りの幅いっぱい。吹き出しの角も板の形 */
+.v2-profile-actions-main > .v2-skel:last-child {
+  flex: 1;
+}
+
+.v2-profile-skel > .v2-skel:last-child {
+  border-radius: var(--radius-bubble-other);
+}
+
+.v2-profile-latest {
+  height: var(--height-touch);
+  padding: 0 var(--space-1);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.v2-profile-latest-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-profile-latest-text span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.v2-profile-latest-text span:last-child {
+  flex: none;
+  white-space: pre;
+}
+
+.v2-profile-restart {
+  flex: none;
+  height: var(--height-touch);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-profile-restart);
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.v2-profile-restart--center {
+  width: max-content;
+  margin: 0 auto;
+}
+
+.v2-profile-pin {
+  flex: none;
+  height: var(--height-fill-button);
+  padding: 0 var(--space-5) 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  gap: var(--space-icon-label);
+  font-family: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.v2-profile-pin[aria-pressed="true"] {
+  background: var(--gradient-selected);
+  box-shadow: var(--edge-selected);
+}
+
+.v2-profile-pin[aria-pressed="true"] svg {
+  color: var(--color-peach);
+}
+
 .v2-profile-cta {
-  margin: 24px 0 8px;
-  height: 56px;
+  flex: 1;
+  min-width: 0;
+  height: var(--height-fill-button);
   border-radius: var(--radius-pill);
   background: var(--gradient-peach);
   box-shadow: var(--shadow-peach);
@@ -195,12 +376,107 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: var(--text-title-size);
   line-height: var(--text-title-line);
   font-weight: 700;
   letter-spacing: var(--text-tracking-title);
   text-decoration: none;
+}
+
+.v2-profile-cta svg {
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
+}
+
+/* 「…」の中身（板: 行をまとめた面が 2 つ） */
+.v2-profile-menu-group {
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-profile-menu-group + .v2-profile-menu-group {
+  margin-top: var(--space-3);
+}
+
+.v2-profile-menu-group > * {
+  height: var(--height-setting-row);
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.v2-profile-menu-group > * + * {
+  box-shadow: var(--edge-top);
+}
+
+.v2-profile-menu-group > * > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-profile-menu-group .v2-profile-danger {
+  color: var(--color-danger);
+}
+
+.v2-profile-count {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+}
+
+/* 知らせ（KIT 6.30）は下の帯の上に出す */
+body:has(.v2-profile-dock) .v2-toast {
+  bottom: calc(var(--space-profile-toast) + var(--safe-bottom));
+}
+
+.v2-profile-skel {
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-profile-skel-head,
+.v2-profile-skel-meta,
+.v2-profile-skel-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.v2-profile-skel-head {
+  height: var(--height-touch);
+}
+
+.v2-profile-skel-meta {
+  height: var(--text-note-line);
+}
+
+.v2-profile-skel-line {
+  height: var(--text-body-line);
+}
+
+.v2-profile-skel-tags {
+  margin-top: var(--space-2);
+}
+
+.v2-profile-skel-intro {
+  margin-top: var(--space-4);
+}
+
+.v2-profile-skel-greeting {
+  margin-top: var(--space-3);
 }
 
 /* #354: 解除・アカウント削除の確認。やめるを主、消すを抑えた危険色に */
@@ -209,13 +485,13 @@
   background: none;
   border: 1px solid currentColor;
   border-radius: 8px;
-  padding: 8px 14px;
+  padding: var(--space-2) 14px;
   font-size: 14px;
 }
 .v2-profile-delete-confirm {
   border: 1px solid var(--v2-danger, #b3452e);
   border-radius: 8px;
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   display: grid;
   gap: 10px;
 }
@@ -235,7 +511,7 @@
   border: none;
   background: var(--v2-accent, #5a7a5a);
   color: #fff;
-  font-size: 15px;
+  font-size: var(--text-row-size);
 }
 .v2-profile-delete-run {
   padding: 10px 14px;

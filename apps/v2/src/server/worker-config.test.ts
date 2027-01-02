@@ -77,6 +77,18 @@ const migrationClasses = (config: ResolvedConfig): string[] =>
     ...(migration.new_sqlite_classes ?? []),
   ]);
 
+describe("上流の向き先の差し替え", () => {
+  const KEYS = ["RUNWARE_API_BASE", "MOCK_API_BASE"];
+
+  it("手元用にだけ空で宣言する。宣言が無いと .dev.vars の指定が読まれない", () => {
+    for (const key of KEYS) expect(resolve().vars[key]).toBe("");
+  });
+
+  it.each(DEPLOYED)("出す環境 env.$env には置かない", ({ env }) => {
+    for (const key of KEYS) expect(resolve(env).vars).not.toHaveProperty(key);
+  });
+});
+
 describe.each(DEPLOYED)("出す環境 env.$env の束ね", ({ env, name, appEnv }) => {
   const config = resolve(env);
 

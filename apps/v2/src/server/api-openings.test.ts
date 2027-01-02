@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { OPENINGS_KEY_HEADER, OPENINGS_KNOWN_HEADER } from "../lib/openings-header";
+
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   createModelChain: vi.fn(),
@@ -44,6 +46,7 @@ vi.mock("@v2/db", async (importOriginal) => ({
 }));
 
 const { handleOpeningsRequest } = await import("./api-openings");
+const { readSafeMode } = await import("./user-settings");
 
 const post = () =>
   new Request("https://example.com/api/characters/c1/openings", { method: "POST" });
@@ -114,6 +117,23 @@ describe("POST /api/characters/:id/openings", () => {
     expect(body.openings.length).toBeGreaterThanOrEqual(2);
     expect(body.openings[0]?.scene.length).toBeGreaterThan(0);
     expect(body.openings[0]?.relation.length).toBeGreaterThan(0);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("編集で足した始まり方はそのまま返し、モデルを呼ばない", async () => {
+    mocks.readCharacterDetail.mockResolvedValue({
+      ...characterDetail,
+      content: { ...characterDetail.content, openingScenes: ["雨の駅前で", "昼の図書館で"] },
+    });
+    const response = await handleOpeningsRequest("c1", post());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      openings: [
+        { scene: "雨の駅前で", relation: "" },
+        { scene: "昼の図書館で", relation: "" },
+      ],
+    });
+    expect(mocks.createModelChain).not.toHaveBeenCalled();
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
@@ -233,5 +253,16 @@ describe("POST /api/characters/:id/openings", () => {
     await handleOpeningsRequest("c1", post());
     const [messages] = mocks.invoke.mock.calls[0] as [{ content: string }[]];
     expect(messages[0]?.content).toContain("登場人物は 18 歳未満を出さん。");
+  });
+
+  it("安全モードを切り替えた後は、前の鍵を送っても作り直す", async () => {
+    const first = await handleOpeningsRequest("c1", post());
+    const key = first.headers.get(OPENINGS_KEY_HEADER) ?? "";
+    vi.mocked(readSafeMode).mockResolvedValueOnce(true);
+    const request = post();
+    request.headers.set(OPENINGS_KNOWN_HEADER, key);
+    const second = await handleOpeningsRequest("c1", request);
+    expect(second.headers.get(OPENINGS_KEY_HEADER)).not.toBe(key);
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
   });
 });

@@ -19,11 +19,6 @@
   color: var(--color-text-sub);
 }
 
-.v2-story-gone {
-  background: var(--gradient-surface);
-  color: var(--color-text-sub);
-}
-
 .v2-story-sheet-head h2 {
   white-space: nowrap;
   overflow: hidden;

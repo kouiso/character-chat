@@ -106,7 +106,7 @@ const show = async (cid = "ch2") => {
     routeTree: root.addChildren([
       ChapterRoute,
       stub("/stories/$id", "ストーリーの編集の画面"),
-      stub("/characters/$id", "キャラの画面"),
+      stub("/characters/$id/edit", "キャラの画面"),
     ]),
     history: createMemoryHistory({ initialEntries: [`/stories/story-1/chapters/${cid}`] }),
   });
@@ -350,7 +350,7 @@ describe("章の編集（板 ChapterEdit）", () => {
     none("挿絵を描く");
     none("4コマを描く");
     expect(screen.getByRole("link", { name: "キャラの編集へ" }).getAttribute("href")).toBe(
-      "/characters/char-1",
+      "/characters/char-1/edit",
     );
   });
 

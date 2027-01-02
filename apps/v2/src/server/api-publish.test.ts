@@ -29,6 +29,18 @@ const visibleCharacter = (id: unknown, userId: unknown) => {
   return visible ? { ok: 1 } : null;
 };
 
+const officialRow = (id: unknown) => {
+  const c = state.characters.get(id as string);
+  if (c?.is_official !== 1) return null;
+  return {
+    name: c.name,
+    system_prompt: "案内役です。",
+    greeting: c.greeting,
+    tags: JSON.stringify(c.tags ?? []),
+    avatar: c.avatar,
+  };
+};
+
 // 公開の前に中身を見る時の読み出し
 const characterFields = (id: unknown) => {
   const c = state.characters.get(String(id));
@@ -39,6 +51,12 @@ const characterFields = (id: unknown) => {
     greeting: c.greeting,
     tags: JSON.stringify(c.tags ?? []),
   };
+};
+
+// どちらも "SELECT name, system_prompt" で始まるので、公式に絞る問いを先に見分ける
+const contentRow = (sql: string, id: unknown) => {
+  if (sql.includes("AND is_official = 1")) return officialRow(id);
+  return characterFields(id);
 };
 
 vi.mock("@v2/db", async (importOriginal) => ({
@@ -71,7 +89,7 @@ vi.mock("./platform", () => ({
           }),
           bind: (...args: unknown[]) => ({
             first: async () => {
-              if (sql.startsWith("SELECT name, system_prompt")) return characterFields(args[0]);
+              if (sql.startsWith("SELECT name, system_prompt")) return contentRow(sql, args[0]);
               if (sql.includes("FROM character WHERE id"))
                 return visibleCharacter(args[0], args[1]);
               if (sql.includes("FROM v2_character_publish")) {
@@ -258,6 +276,22 @@ describe("api-publish", () => {
   it("非公開キャラはフォークできない（404）", async () => {
     expect((await handleCatalogFork("mine")).status).toBe(404);
     expect(state.created).not.toHaveBeenCalled();
+  });
+
+  it("公式の子は公開の行が無くてもコピーできる", async () => {
+    state.characters.set("official", {
+      user_id: "seed",
+      is_official: 1,
+      name: "案内役",
+      avatar: null,
+      greeting: "こんにちは。",
+    });
+    expect((await handleCatalogFork("official")).status).toBe(201);
+    expect(state.created).toHaveBeenCalledWith(
+      {},
+      "local",
+      expect.objectContaining({ name: "案内役", personality: "案内役です。" }),
+    );
   });
 
   it("過長 summary は 422", async () => {

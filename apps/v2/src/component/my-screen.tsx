@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { characterInitial } from "../lib/character-name";
 import { jstDateKey } from "../server/jst-date";
 import type { CharacterListItem } from "../server/characters";
 
@@ -154,7 +155,7 @@ const CharRow = ({
       className="v2-my-char-link"
     >
       <span className={`v2-my-char-face plate-${(index % 4) + 1}`} aria-hidden="true">
-        {!character.avatar && character.name.slice(0, 1)}
+        {!character.avatar && characterInitial(character.name)}
         {character.avatar && (
           <img
             src={avatarUrl(character.id, character.avatar) ?? undefined}
@@ -174,7 +175,7 @@ const CharRow = ({
     </Link>
     {character.canEdit && (
       <Link
-        to="/characters/$id"
+        to="/characters/$id/edit"
         params={{ id: character.id }}
         aria-label={`${character.name}を編集`}
         className="v2-my-char-edit"

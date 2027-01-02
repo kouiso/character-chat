@@ -1,0 +1,88 @@
+/* 失敗の札と読み込みの骨組み。色・寸法は design-token.css の値だけを使う。 */
+.v2-notice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--gradient-surface);
+  box-shadow: var(--shadow-surface);
+}
+
+.v2-notice-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.v2-notice-card-head svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: var(--space-1);
+  color: var(--color-danger);
+}
+
+.v2-notice-card-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-notice-card-note {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-notice-card-retry {
+  height: var(--height-touch);
+  margin: 0;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-icon-label);
+  cursor: pointer;
+}
+
+.v2-notice-card-retry svg {
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
+}
+
+.v2-notice-card-retry:focus-visible {
+  outline: 2px solid var(--color-peach);
+  outline-offset: 2px;
+}
+
+.v2-row-skeleton > div {
+  height: var(--height-setting-row);
+  padding: 0 var(--space-1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.v2-row-skeleton > div + div {
+  box-shadow: var(--edge-top);
+}
+
+.v2-row-skeleton span {
+  height: 12px;
+  border-radius: 8px;
+  background: var(--color-skeleton-hi);
+}
+
+.v2-row-skeleton span:last-child {
+  background: var(--color-skeleton-lo);
+}

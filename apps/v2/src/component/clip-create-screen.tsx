@@ -142,7 +142,7 @@ const ImagePicker = (props: {
         </div>
       );
     return (
-      <ul className="v2-make-tiles">
+      <ul className="v2-make-tiles" aria-label="もとにする画像">
         {props.images.map((image) => {
           const day = dayLabel(image.createdAt);
           const selected = props.selected === image.imageGenerationId;
@@ -207,7 +207,9 @@ const Subject = ({
 );
 
 const ToList = ({ primary, disabled }: { primary?: boolean; disabled?: boolean }) => {
-  const className = primary ? "v2-make-primary v2-clip-grow" : "v2-make-surface-button";
+  const className = primary
+    ? "v2-make-primary v2-clip-grow"
+    : "v2-make-surface-button v2-clip-to-list";
   if (disabled) {
     return (
       <button type="button" disabled className={className}>
@@ -266,7 +268,7 @@ const ClipProgressView = ({
 }) => (
   <main className="v2-make">
     <ClipHeader />
-    <div className="v2-clip-body form">
+    <div className={phase.kind === "done" ? "v2-clip-body done" : "v2-clip-body"}>
       {phase.kind === "done" && <h2 className="v2-clip-done-title">できました</h2>}
       <Subject character={character} instruction={instruction}>
         {phase.kind === "done" ? (

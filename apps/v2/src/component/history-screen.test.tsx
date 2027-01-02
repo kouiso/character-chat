@@ -1,4 +1,7 @@
 // 履歴（板 History の 19 状態）。状態ごとに出る文と操作を確かめる。
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import {
   createMemoryHistory,
   createRootRoute,
@@ -8,10 +11,11 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { dismissToast } from "../lib/toast";
 import type { HistoryItem } from "../server/api-history";
+import { boardTexts, expectBoardCopy } from "../test/board";
 
 import { HistoryScreen } from "./history-screen";
 import { ToastHost } from "./toast";
@@ -121,6 +125,9 @@ const openRename = async () => {
 const searchBox = () => screen.findByRole("textbox", { name: "会話を探す" });
 const type = async (value: string) => fireEvent.change(await searchBox(), { target: { value } });
 const listCalls = () => calls.filter((call) => call.url === "/api/history").length;
+// 一覧の行は見本なので外し、その状態で増える文だけを板と比べる
+const expectAddedCopy = (label: string, sample: RegExp[] = []) =>
+  expectBoardCopy("History", label, [...boardTexts("History", "ふだん"), ...sample]);
 
 describe("履歴", () => {
   it("ふだん: 日付の束と会話・グループの行を出し、つづきへ行ける", async () => {
@@ -145,6 +152,7 @@ describe("履歴", () => {
     mount();
     fireEvent.click(await rowMenu());
     const sheet = screen.getByRole("dialog", { name: "さくら ・ 閉店まぎわのカフェで" });
+    expectAddedCopy("行の「…」を押した時");
     expect(within(sheet).getByRole("button", { name: "会話の名前を変える" })).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: "会話を削除" })).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole("button", { name: "操作を閉じる" }));
@@ -169,6 +177,22 @@ describe("履歴", () => {
     expect(await openRename()).toHaveValue("閉店まぎわのカフェで");
     expect(screen.getByText("空にして保存すると「無題の会話」になります。")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "名前を変えるのをやめる" })).toBeInTheDocument();
+    expectAddedCopy("会話の名前を変える");
+  });
+
+  it("名付けていない会話: 自動の名前を出し、そのまま保存しても名前を固定しない", async () => {
+    list = { body: { items: [item({ title: "さくら 12月1日", storedTitle: "" })] } };
+    mount();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "さくら「さくら 12月1日」の操作（名前を変える・削除）",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "会話の名前を変える" }));
+    expect(screen.getByRole("textbox", { name: "会話の名前" })).toHaveValue("さくら 12月1日");
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
   });
 
   it("名前を保存している間: 押せない「保存しています」になる", async () => {
@@ -177,6 +201,7 @@ describe("履歴", () => {
     fireEvent.change(await openRename(), { target: { value: "雨の夜のカフェで" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(screen.getByRole("button", { name: "保存しています" })).toBeDisabled();
+    expectAddedCopy("名前を保存している間");
   });
 
   it("名前を保存できなかった時: 入れた内容を残して、もう一度送れる", async () => {
@@ -187,7 +212,12 @@ describe("履歴", () => {
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(await screen.findByText("名前を保存できませんでした。")).toBeInTheDocument();
     expect(screen.getByText("入れた内容は残っています。")).toBeInTheDocument();
+    // 欄の下の案内は、失敗の札に席を譲る
+    expect(
+      screen.queryByText("空にして保存すると「無題の会話」になります。"),
+    ).not.toBeInTheDocument();
     expect(input).toHaveValue("雨の夜のカフェで");
+    expectAddedCopy("名前を保存できなかった時");
     write = { body: {} };
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     expect(await screen.findByText("会話の名前を変えました")).toBeInTheDocument();
@@ -203,6 +233,7 @@ describe("履歴", () => {
     expect(await screen.findByText("会話の名前を変えました")).toBeInTheDocument();
     expect(await screen.findByText("雨の夜のカフェで")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expectAddedCopy("名前を変えたあと", [/雨の夜のカフェで/]);
     list = { body: { items: [item()] } };
     fireEvent.click(screen.getByRole("button", { name: "元に戻す" }));
     expect(await screen.findByText("閉店まぎわのカフェで")).toBeInTheDocument();
@@ -265,6 +296,24 @@ describe("履歴", () => {
     expect(calls.some((c) => c.url === "/api/conversations" && c.method === "DELETE")).toBe(true);
   });
 
+  it("すべて削除しても、グループの会話は一覧に残る", async () => {
+    write = { body: { deleted: 1, failed: [], pending: 0 } };
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "もっと（履歴をすべて削除）" }));
+    fireEvent.click(screen.getByRole("button", { name: "履歴をすべて削除" }));
+    // 取り直しが落ちても、手元で外すのは 1 対 1 だけ
+    list = { status: 500, body: {} };
+    fireEvent.click(screen.getByRole("button", { name: "すべて削除する" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("link", { name: "さくら「閉店まぎわのカフェで」のつづきを話す" }),
+      ).toBeNull(),
+    );
+    expect(
+      screen.getByRole("link", { name: "ひなた・さくら「夜勤明けの朝ごはん」のつづきを話す" }),
+    ).toBeInTheDocument();
+  });
+
   it("グループだけの時は、消す物の無い「履歴をすべて削除」を出さない", async () => {
     list = { body: { items: [room] } };
     mount();
@@ -309,6 +358,18 @@ describe("履歴", () => {
     search = { body: { hits: [{ item: room, before: "", match: "カフェ", after: "" }] } };
     fireEvent.click(screen.getByRole("button", { name: "もう一度" }));
     expect(await screen.findByText("ひなた・さくら ・ 夜勤明けの朝ごはん")).toBeInTheDocument();
+  });
+
+  it("失敗した言葉を打ち直した時: 古い失敗の札を残さず、探している間の形にする", async () => {
+    search = { status: 500 };
+    mount();
+    await type("カフェ");
+    expect(await screen.findByText("本文の中を探せませんでした。")).toBeInTheDocument();
+    search = "pending";
+    await type("");
+    await type("カフェ");
+    expect(screen.queryByText("本文の中を探せませんでした。")).toBeNull();
+    expect(screen.getByRole("status", { name: "本文の中を探しています" })).toBeInTheDocument();
   });
 
   it("検索して見つからない時: 何を探したかを伝える", async () => {
@@ -376,6 +437,7 @@ describe("履歴", () => {
     const link = await screen.findByRole("link", { name: `${names}「${title}」のつづきを話す` });
     expect(within(link).getByText(title)).toHaveClass("v2-history-title");
     expect(within(link).getByText(names)).toHaveClass("v2-history-name");
+    expect(within(link).getByText(names)).not.toHaveClass("v2-history-name--gone");
   });
 
   it("グループの子が削除された時: 抜けた子は出さず、全員なら読み返すだけにする", async () => {
@@ -388,12 +450,61 @@ describe("履歴", () => {
       },
     };
     mount();
-    expect(await screen.findByText("みんな削除されました")).toBeInTheDocument();
+    expect(await screen.findByText("みんな削除されました")).toHaveClass("v2-history-name--gone");
     expect(
       screen.getByRole("link", { name: "みんな削除されました「終電のあとのベンチ」を読み返す" }),
     ).toHaveAttribute("href", "/groups/gone");
     expect(
       screen.getByRole("link", { name: "ひなた「夜勤明けの朝ごはん」のつづきを話す" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("履歴の見た目の決まり", () => {
+  // 画面が読む CSS を画面と同じ順で全部入れる。jsdom は指定の強さを比べないので、
+  // 先に読むファイルの強い指定による上書きは見つけられない
+  const screenCss = [
+    "../design-token.css",
+    "../style.css",
+    "app-tab-bar.css",
+    "screen-state.css",
+    "toast.css",
+    "gone-face.css",
+    "home-screen.css",
+    "confirm-sheet.css",
+    "make-screen.css",
+    "char-count.css",
+    "talk-screen.css",
+    "talk-menu.css",
+    "history-screen.css",
+  ];
+  const useScreenCss = () => {
+    for (const file of screenCss) {
+      const style = document.createElement("style");
+      style.textContent = readFileSync(path.join(import.meta.dirname, file), "utf8");
+      document.head.appendChild(style);
+      onTestFinished(() => {
+        style.remove();
+      });
+    }
+  };
+
+  it("見つからない時の説明は、控えめな色にする", async () => {
+    useScreenCss();
+    mount();
+    await type("プラネタリウム");
+    const note = await screen.findByText("名前・会話の名前・本文から探しました。");
+    expect(getComputedStyle(note.closest("p") as Element).color).toBe("var(--color-text-sub)");
+  });
+
+  it("共通のシートは、頭の高さと閉じるの色を板の値にする", async () => {
+    useScreenCss();
+    mount();
+    await openRename();
+    const close = screen.getByRole("button", { name: "名前を変えるのをやめる" });
+    expect(getComputedStyle(close).color).toBe("var(--color-text-sub)");
+    expect(getComputedStyle(close.closest("header") as Element).minHeight).toBe(
+      "var(--height-setting-row)",
+    );
   });
 });

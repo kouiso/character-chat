@@ -1,0 +1,22 @@
+// 画面の数えと API の検査が同じ数を使う（WORDING「文字数の上限」）。
+export const CHARACTER_LIMIT = {
+  name: 40,
+  tagline: 60,
+  bio: 500,
+  personality: 2000,
+  speechStyle: 500,
+  greeting: 1000,
+  openingScene: 500,
+  openingCount: 5,
+  prologue: 2000,
+  appearance: 2000,
+  look: 100,
+  background: 2000,
+  worldSetting: 2000,
+  privateNotes: 2000,
+  memoryInstruction: 1000,
+  tag: 50,
+  tagCount: 20,
+  userCallName: 30,
+  userRelationship: 500,
+} as const;

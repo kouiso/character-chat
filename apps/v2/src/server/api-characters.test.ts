@@ -117,6 +117,22 @@ describe("character REST handlers", () => {
     expect(mocks.cleanupUnreferencedAvatarObjects).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [40, 201, 1],
+    [41, 422, 0],
+  ])("名前が %i 文字の作成は %i を返す", async (length, status, calls) => {
+    mocks.createCharacterWithVersion.mockResolvedValue({
+      id: "character-1",
+      revision: 1,
+      versionId: "version-1",
+    });
+    const response = await handleCharactersRequest(
+      jsonRequest("POST", validContent("あ".repeat(length))),
+    );
+    expect(response.status).toBe(status);
+    expect(mocks.createCharacterWithVersion).toHaveBeenCalledTimes(calls);
+  });
+
   it("rejects cross-site and non-JSON mutations", async () => {
     const crossOrigin = new Request("https://example.test/api/characters", {
       method: "POST",
@@ -430,6 +446,18 @@ describe("public character display DTO", () => {
   it("18 歳未満の内容の保存は 422 と理由を返す", async () => {
     mocks.createCharacterWithVersion.mockRejectedValue(new MinorContentError("17歳"));
     const response = await handleCharactersRequest(jsonRequest("POST", validContent()));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      message: "未成年を思わせる表現「17歳」が含まれているため保存できません",
+    });
+  });
+
+  it("18 歳未満の版へ戻すと 422 と理由を返す", async () => {
+    mocks.restoreCharacterVersion.mockRejectedValue(new MinorContentError("17歳"));
+    const response = await handleCharacterRestoreRequest(
+      "character-1",
+      jsonRequest("POST", { versionId: "v1", expectedRevision: 1 }),
+    );
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
       message: "未成年を思わせる表現「17歳」が含まれているため保存できません",

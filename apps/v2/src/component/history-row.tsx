@@ -1,6 +1,8 @@
 // 履歴の 1 行（板 History）。会話とグループを同じ形で並べる。
 import { Link } from "@tanstack/react-router";
 
+import { EVERYONE_DELETED } from "../lib/group-face";
+import { GoneFace } from "./gone-face";
 import { FaceTile } from "./home-screen";
 
 import type { HistoryItem } from "../server/api-history";
@@ -13,15 +15,6 @@ export const MoreIcon = () => (
   </svg>
 );
 
-const PersonIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <circle cx="12" cy="8.5" r="3.5" />
-    <path d="M5 20a7 7 0 0 1 14 0" />
-  </svg>
-);
-
-export const EVERYONE_DELETED = "みんな削除されました";
-
 const Faces = ({ item }: { item: HistoryItem }) => {
   if (item.faces.length > 1) {
     return (
@@ -32,11 +25,7 @@ const Faces = ({ item }: { item: HistoryItem }) => {
     );
   }
   if (item.faces[0]) return <FaceTile character={item.faces[0]} className="v2-history-face" />;
-  return (
-    <span className="v2-history-face v2-history-face--gone" aria-hidden="true">
-      <PersonIcon />
-    </span>
-  );
+  return <GoneFace className="v2-history-face" />;
 };
 
 const RowLink = ({
@@ -88,7 +77,9 @@ export const HistoryRow = ({
         <Faces item={item} />
         <span className="v2-history-body">
           <span className="v2-history-head">
-            <span className="v2-history-name">{names}</span>
+            <span className={`v2-history-name${item.names ? "" : " v2-history-name--gone"}`}>
+              {names}
+            </span>
             <span className="v2-history-when">{when}</span>
           </span>
           <span className="v2-history-subject">

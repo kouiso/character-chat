@@ -36,13 +36,14 @@ import { messageLayers } from "../lib/message-layers";
 import { splitVoiceSegments } from "../lib/voice-segments";
 import {
   isCreationNoticePhase,
+  hasMessageAction,
   isFailurePhase,
   isWaitingPhase,
   type TurnPhase,
 } from "../lib/turn-phase";
 import { followTurn } from "../lib/turn-stream";
 import { playVoiceText, type VoicePlayback, type VoiceResult } from "../lib/tts";
-import { shortCharacterName } from "../lib/character-name";
+import { characterInitial, shortCharacterName } from "../lib/character-name";
 import { saveConversationMeta } from "../lib/conversation-meta-client";
 
 import { BranchControls } from "./branch-controls";
@@ -67,7 +68,7 @@ import {
   type FailureAction,
 } from "./chat-turn-failure";
 import { ChatWaiting, TypingDots } from "./chat-waiting";
-import { VoiceErrorCard } from "./voice-error-card";
+import { InnerVoiceErrorCard, VoiceErrorCard } from "./voice-error-card";
 import { VoiceStatusBar } from "./voice-status-bar";
 import { CallScreen, type CallScreenProps } from "./call-screen";
 import { TalkIcon } from "./talk-icon";
@@ -111,6 +112,9 @@ const isPlayableAssistant = (bubble: ChatBubble): boolean =>
   bubble.role === "assistant" && !bubble.pending && Boolean(bubble.text);
 
 const hasSpokenLine = (text: string): boolean => splitVoiceSegments(text).length > 0;
+
+const hasInnerVoice = (bubble: ChatBubble): boolean =>
+  messageLayers(bubble.text, false).some((layer) => layer.kind === "inner");
 
 export type ChatViewProps = {
   backSlot?: React.ReactNode;
@@ -326,17 +330,29 @@ const resumeActionFor = (request: TurnStateRequest | null): "attach" | "stopped"
     : "no_reply";
 };
 
-// 部品 C（発言の左の操作）を出す行の番号。「送れなかった」系の時、
-// pending と文が一致する本人の発言の行だけ。-1 は「出さん」。
+// 発言の操作を出す行の番号。失敗の時の、pending と文が一致するいちばん後ろの本人の発言だけ
+//（同じ文を前にも送っていると、前の行に当たる）。-1 は「出さん」。
 const actionIndexFor = (
   phase: TurnPhase,
   pending: PendingTurn | null,
   bubbles: ChatBubble[],
 ): number => {
   if (pending === null) return -1;
-  if (phase !== "send_failed" && phase !== "resending" && phase !== "rejected") return -1;
-  return bubbles.findIndex((bubble) => bubble.role === "user" && bubble.text === pending.text);
+  if (!hasMessageAction(phase) && !hasUnsavedMenu(phase)) return -1;
+  return bubbles.findLastIndex((bubble) => bubble.role === "user" && bubble.text === pending.text);
 };
+
+// 返事が届かなかった・途中で止まった発言は、受付は済んでいて行の番号がまだ無い。
+const hasUnsavedMenu = (phase: TurnPhase): boolean => phase === "no_reply" || phase === "cut_off";
+
+// まだ保存されていない発言の操作。書き直す先の行が無いので、取り下げて入力欄へ戻す。
+const UnsavedMessageActions = ({ text, onRewrite }: { text: string; onRewrite: () => void }) => (
+  <MessageActions role="user" text={text} marks={[]} onToggle={() => {}}>
+    <button type="button" onClick={onRewrite}>
+      書き直す
+    </button>
+  </MessageActions>
+);
 
 type ChatErrorBarProps = {
   error: string;
@@ -520,17 +536,29 @@ const ChatTray = ({
 const TalkCounter = ({ count }: { count: number }) => {
   if (count <= MAX_MESSAGE_LENGTH * 0.8) return null;
   const overLimit = count > MAX_MESSAGE_LENGTH;
+  const current = count.toLocaleString("ja-JP");
+  const max = MAX_MESSAGE_LENGTH.toLocaleString("ja-JP");
   return (
     <div className={overLimit ? "v2-talk-counter over" : "v2-talk-counter"}>
       {overLimit && (
         <span className="v2-talk-counter-text">
-          <span aria-hidden="true">!</span>
-          メッセージは {MAX_MESSAGE_LENGTH.toLocaleString("ja-JP")} 文字までです。 いま{" "}
-          {count.toLocaleString("ja-JP")} 文字です。
+          <span className="v2-talk-counter-mark">
+            <TalkIcon name="alert" />
+          </span>
+          <span>
+            <span>メッセージは {max} 文字までです。</span>
+            <span>いま {current} 文字です。</span>
+          </span>
         </span>
       )}
-      <span className="v2-talk-counter-num">
-        {count.toLocaleString("ja-JP")} / {MAX_MESSAGE_LENGTH.toLocaleString("ja-JP")}
+      <span
+        className="v2-talk-counter-num"
+        {...(overLimit
+          ? { role: "img", "aria-label": `${current} 文字。上限は ${max} 文字。超えています` }
+          : {})}
+      >
+        {overLimit && <TalkIcon name="alert" />}
+        {current} / {max}
       </span>
     </div>
   );
@@ -940,7 +968,7 @@ const GreetingRow = ({
   !text ? null : (
     <div className="v2-turn-row assistant">
       <span className="v2-avatar" aria-hidden>
-        {name.slice(0, 1)}
+        {characterInitial(name)}
         {avatar && <img src={avatar} alt="" onError={(e) => e.currentTarget.remove()} />}
       </span>
       <div className="v2-bubble v2-message-turn assistant">
@@ -958,7 +986,7 @@ const GreetingRow = ({
 //（公式キャラは /avatars/ で配信）。
 const AssistantAvatar = ({ name, avatar }: { name: string; avatar?: string | null }) => (
   <span className="v2-avatar" aria-hidden>
-    {name.slice(0, 1)}
+    {characterInitial(name)}
     {avatar && <img src={avatar} alt="" onError={(e) => e.currentTarget.remove()} />}
   </span>
 );
@@ -992,10 +1020,25 @@ const i2iLocked = (busy: boolean, imageBusy: boolean, pending: PendingTurn | nul
   busy || imageBusy || pending !== null;
 
 // 失敗の状態では空の「作成中」吹き出しは出さん（返事は来てへん）。
-const bubblesForPhase = (bubbles: ChatBubble[], phase: TurnPhase): ChatBubble[] =>
-  isFailurePhase(phase)
-    ? bubbles.filter((bubble) => !(bubble.pending && bubble.role === "assistant"))
-    : bubbles;
+// 途中で止まった時は、届いた分を見せるだけの吹き出しを足す。保存されていないので
+// 画面の state（bubbles）へは入れず、再試行・取り下げの土台を汚さん。
+const bubblesForPhase = (
+  bubbles: ChatBubble[],
+  phase: TurnPhase,
+  cutOffText: string,
+): ChatBubble[] => {
+  if (!isFailurePhase(phase)) return bubbles;
+  const shown = bubbles.filter((bubble) => !(bubble.pending && bubble.role === "assistant"));
+  return phase === "cut_off" && cutOffText
+    ? [...shown, { role: "assistant", text: cutOffText, pending: true }]
+    : shown;
+};
+
+const joinChunks = (chunks: Map<number, string>): string =>
+  [...chunks.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, value]) => value)
+    .join("");
 
 // いまの返事が画面に出たか。小出しの返事は複数の泡に分かれるので、
 // 直近の利用者の文より後ろにある返事を全部見る。
@@ -1142,6 +1185,8 @@ const ChatViewInner = ({
   // 1 日の上限（429）の時だけ、部品 B の副の文をサーバの文へ差し替える。
   const [dailyLimitMessage, setDailyLimitMessage] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
+  // 返事が途中で止まった時に、そこまで届いていた文。
+  const [cutOffText, setCutOffText] = useState("");
   const [revealActive, setRevealActive] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   // RIT-202: 「ここから戻る」で眠らせた末尾を「進む」で起こせるよう、戻したターンを覚える。
@@ -1256,7 +1301,7 @@ const ChatViewInner = ({
   // 送信文を入力欄へ戻し、保留・吹き出し・枠を消す（板 TalkError 6）。
   // 打ちかけの文が在る時は「送信文・半角空白・打ちかけの文」の順につなぐ（FR-3）。
   const restoreSentText = useCallback(
-    (turn: PendingTurn, bubbles: ChatBubble[]) => {
+    (turn: PendingTurn, bubbles: ChatBubble[], keepText = false) => {
       // 入力へ戻したら書き直せる形にする。下の帯を出すため読み込みの札は畳む。
       setLoadPhase("idle");
       clearPendingTurn(turn.characterId, turn);
@@ -1264,7 +1309,13 @@ const ChatViewInner = ({
       setBubbles(bubbles);
       // 受け付けられた用意のはじまりは利用者が打った物ではないので、入力欄へは入れない。
       // 「自分で決める」は選んだ立場を畳んだだけで利用者の入力なので、届いたあとでも戻す。
-      if (turn.opening === undefined || turn.opening.custom === true || turn.accepted !== true) {
+      // ただし途中で止まった返事の「書き直す」は、用意のはじまりでも文を戻す。
+      if (
+        keepText ||
+        turn.opening === undefined ||
+        turn.opening.custom === true ||
+        turn.accepted !== true
+      ) {
         setInput((previous) => (previous.trim() ? `${turn.text} ${previous}` : turn.text));
       }
       setPhase("idle");
@@ -1422,6 +1473,7 @@ const ChatViewInner = ({
         }
         if (event.type === "error") {
           lastFailure.current = "event";
+          setCutOffText(joinChunks(chunks));
           setPhase(failurePhaseFor(event, chunks.size));
           return "exit";
         }
@@ -1485,6 +1537,12 @@ const ChatViewInner = ({
         enterPhase("send_failed", "connect");
       };
 
+      // 終わりの印が来ないまま追いかけを終える時。塊が届いていれば「途中で止まった」。
+      const enterUnfinished = (chunks: Map<number, string>) => {
+        setCutOffText(joinChunks(chunks));
+        enterPhase(chunks.size > 0 ? "cut_off" : "no_reply", "connect");
+      };
+
       // 出来事の流れを最後まで追いかける。"done" を確かめたら仕上げへ。
       const followLoop = async (chunks: Map<number, string>) => {
         let sendAt: number[] | undefined;
@@ -1501,7 +1559,7 @@ const ChatViewInner = ({
             signal,
           })) {
             if (item.type === "gave_up") {
-              enterPhase("no_reply", "connect");
+              enterUnfinished(chunks);
               return;
             }
             if (item.type === "reconnecting") {
@@ -1522,7 +1580,7 @@ const ChatViewInner = ({
         }
         if (signal.aborted) return;
         if (!done) {
-          enterPhase("no_reply", "connect");
+          enterUnfinished(chunks);
           return;
         }
         await finishDone(chunks, sendAt, baseAt);
@@ -1748,7 +1806,9 @@ const ChatViewInner = ({
     // resending の間も部品 C から呼べるように、follow の busy とは別の印で守る。
     if (!pending || withdrawing) return;
     const turn = pending;
+    const cutOff = phase === "cut_off";
     setWithdrawing(true);
+    setError(null);
     controller.current?.abort();
     const abort = new AbortController();
     controller.current = abort;
@@ -1776,7 +1836,7 @@ const ChatViewInner = ({
         setPhase("idle");
         return;
       }
-      restoreSentText(turn, result.bubbles);
+      restoreSentText(turn, result.bubbles, cutOff);
       nextTurn.current = result.nextTurn;
     };
 
@@ -1805,12 +1865,11 @@ const ChatViewInner = ({
         }
         if (cause instanceof ChatRequestRejectedError) {
           // 会話もキャラも読めんので、保存されたかは確かめようがない。手元の情報だけで戻す。
-          restoreSentText(turn, withoutPending(bubblesRef.current, turn));
+          restoreSentText(turn, withoutPending(bubblesRef.current, turn), cutOff);
           return;
         }
-        // 通信切れは取り下げが届いとらん。失敗の枠のままにして出口を残す。
-        if (!(cause instanceof ChatConnectionError))
-          setError("入力を戻せませんでした。再試行してください。");
+        // 失敗の枠と保留は残して出口を保つ。黙ると押しても何も起きないように見える。
+        setError("入力を戻せませんでした。再試行してください。");
       } finally {
         setWithdrawing(false);
         if (!abort.signal.aborted) setBusy(false);
@@ -2384,9 +2443,8 @@ const ChatViewInner = ({
     })();
   };
 
-  const keys = bubbleKeys(bubbles);
-  // 失敗の状態では空の「作成中」吹き出しは出さん（返事は来てへん）。
-  const visibleBubbles = bubblesForPhase(bubbles, phase);
+  const visibleBubbles = bubblesForPhase(bubbles, phase, cutOffText);
+  const keys = bubbleKeys(visibleBubbles);
   const currentReplyVisible = hasVisibleCurrentReply(visibleBubbles, showInner);
   const openingFailed = isOpeningFailed(phase, pending);
   const { marker, failure } = failureViewFor(phase, openingFailed, dailyLimitMessage);
@@ -2539,7 +2597,7 @@ const ChatViewInner = ({
             {bubble.role === "assistant" && (
               <AssistantAvatar name={characterName} avatar={characterAvatar} />
             )}
-            {index === actionBubbleIndex && (
+            {index === actionBubbleIndex && hasMessageAction(phase) && (
               // 部品 C: 発言の左の操作ボタン。押すと「入力に戻す」と同じ動き。
               <TurnMessageAction onWithdraw={withdrawPending} />
             )}
@@ -2570,8 +2628,14 @@ const ChatViewInner = ({
                 <StoppedMarker />
               </ShowWhen>
             </div>
+            <ShowWhen when={showInner && index === lastAssistantIndex && hasInnerVoice(bubble)}>
+              <InnerVoiceErrorCard />
+            </ShowWhen>
             <div className="v2-talk-bubble-controls">
               {bubbleControls(bubble, index === lastAssistantIndex)}
+              <ShowWhen when={index === actionBubbleIndex && hasUnsavedMenu(phase) && !bubble.id}>
+                <UnsavedMessageActions text={bubble.text} onRewrite={withdrawPending} />
+              </ShowWhen>
             </div>
             {voiceCardWhen(index === failedCardIndex)}
           </div>
@@ -2658,6 +2722,7 @@ const ChatViewInner = ({
                 <LedgerPanel
                   characterId={characterId}
                   getConversationId={() => conversationId.current}
+                  onSaved={() => setSceneReload((count) => count + 1)}
                   trigger={
                     <>
                       <span>いまの場面</span>

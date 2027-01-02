@@ -1,8 +1,11 @@
 // ホーム（板 Main・HomeEmpty・HomeStates）。「いつもの子」（留めた子）か
 // 「さいきん話した子」が迎え、つづきから（会話＋グループ）を時系列で並べる。
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 
 import { avatarUrl } from "../lib/avatar-url";
+import { characterInitial } from "../lib/character-name";
+import { EVERYONE_DELETED } from "../lib/group-face";
+import { GoneFace } from "./gone-face";
 import { conversationDisplayTitle } from "../lib/conversation-meta";
 
 import {
@@ -44,6 +47,13 @@ export const formatHomeTime = (time: number) => {
   const d = new Date(time);
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
+
+// サーバ（UTC）で日時の文字を組むと端末の時刻帯と食い違い、React が画面を作り直す。
+// 文字は端末で画面が出てから入れる。
+export const LocalStamp = ({ text }: { text: () => string }) => (useHydrated() ? text() : null);
+
+// 「新しい会話」の行き先の id は描くたびに作るので、サーバと端末で違ってよい。
+// その 2 つのリンクは食い違いの知らせを止める。
 
 // セリフの吹き出しと行のプレビューは板どおり「」で包む。本文に既に括弧があればそのまま
 const quoteLine = (text: string) => (text.startsWith("「") ? text : `「${text}」`);
@@ -105,7 +115,7 @@ export const FaceTile = ({
       style={face ? undefined : { background: initialColor(character.id) }}
       aria-hidden="true"
     >
-      {face ? <img src={face} alt="" loading="lazy" /> : character.name.slice(0, 1)}
+      {face ? <img src={face} alt="" loading="lazy" /> : characterInitial(character.name)}
     </span>
   );
 };
@@ -166,12 +176,15 @@ const ChatContinuationRow = ({
             : conversationDisplayTitle(conversation.title, character.name, conversation.createdAt)}
         </span>
       </span>
-      <span className="v2-home-continuation-day">{formatHomeDay(conversation.updatedAt)}</span>
+      <span className="v2-home-continuation-day">
+        <LocalStamp text={() => formatHomeDay(conversation.updatedAt)} />
+      </span>
     </Link>
     <Link
       to="/chat/$id"
       params={{ id: character.id }}
       search={{ newChat: crypto.randomUUID() }}
+      suppressHydrationWarning
       className="v2-home-continuation-new"
       aria-label={`${character.name}と新しい会話を始める`}
     >
@@ -195,48 +208,52 @@ const GroupContinuationRow = ({
   group: GroupContinuationRow;
   speaker: CharacterListItem | undefined;
   faces: CharacterListItem[];
-}) => (
-  <li className="v2-home-continuation-item">
-    <Link
-      to="/groups/$id"
-      params={{ id: group.id }}
-      className="v2-home-continuation"
-      aria-label={`${group.title}との会話をつづきから話す`}
-    >
-      {faces.length > 1 ? (
-        <span className="v2-home-continuation-faces" aria-hidden="true">
-          <FaceTile character={faces[0]} className="v2-home-continuation-faces-back" />
-          <FaceTile character={faces[1]} className="v2-home-continuation-faces-front" />
+}) => {
+  // 全員削除のグループは読み返すだけ。履歴と同じく、名前の所に「みんな削除されました」を出す
+  const gone = faces.length === 0;
+  let preview = group.title;
+  if (!gone && group.lastMessage) {
+    preview = `${speakerName(group, speaker)}${quoteLine(group.lastMessage)}`;
+  }
+  return (
+    <li className="v2-home-continuation-item">
+      <Link
+        to="/groups/$id"
+        params={{ id: group.id }}
+        className="v2-home-continuation"
+        aria-label={
+          gone
+            ? `${EVERYONE_DELETED}「${group.title}」を読み返す`
+            : `${group.title}との会話をつづきから話す`
+        }
+      >
+        {faces.length > 1 ? (
+          <span className="v2-home-continuation-faces" aria-hidden="true">
+            <FaceTile character={faces[0]} className="v2-home-continuation-faces-back" />
+            <FaceTile character={faces[1]} className="v2-home-continuation-faces-front" />
+          </span>
+        ) : faces[0] ? (
+          <FaceTile character={faces[0]} className="v2-home-continuation-face" />
+        ) : (
+          <GoneFace className="v2-home-continuation-face" />
+        )}
+        <span className="v2-home-continuation-body">
+          <span className="v2-home-continuation-name">{gone ? EVERYONE_DELETED : group.title}</span>
+          <span className="v2-home-continuation-preview">{preview}</span>
         </span>
-      ) : faces[0] ? (
-        <FaceTile character={faces[0]} className="v2-home-continuation-face" />
-      ) : (
-        <span
-          className="v2-home-continuation-face"
-          style={{ background: initialColor(group.id) }}
-          aria-hidden="true"
-        >
-          {group.title.slice(0, 1)}
+        <span className="v2-home-continuation-day">
+          <LocalStamp text={() => formatHomeDay(group.updatedAt)} />
         </span>
-      )}
-      <span className="v2-home-continuation-body">
-        <span className="v2-home-continuation-name">{group.title}</span>
-        <span className="v2-home-continuation-preview">
-          {group.lastMessage
-            ? `${speakerName(group, speaker)}${quoteLine(group.lastMessage)}`
-            : group.title}
-        </span>
-      </span>
-      <span className="v2-home-continuation-day">{formatHomeDay(group.updatedAt)}</span>
-    </Link>
-  </li>
-);
+      </Link>
+    </li>
+  );
+};
 
 export type HomeHeroData = {
   character: CharacterListItem;
-  // 「いつもの子」に留める枠はまだ無い（Profile 板の「いつもの子にする」が着いたら繋ぐ）。
   pinned: boolean;
-  latest: ConversationSummaryRow;
+  // まだ話していない子をいつもの子にした時は会話が無い
+  latest: ConversationSummaryRow | undefined;
 };
 
 // 板のホームに無い入口。段組みを板とそろえるため、右上に浮かせて場所を取らせない
@@ -260,7 +277,7 @@ const HomeHeroSection = ({ hero }: { hero: HomeHeroData }) => {
           style={{ background: initialColor(character.id) }}
           aria-hidden="true"
         >
-          {character.name.slice(0, 1)}
+          {characterInitial(character.name)}
         </span>
       )}
       <div className="v2-home-hero-edge" aria-hidden="true" />
@@ -273,25 +290,30 @@ const HomeHeroSection = ({ hero }: { hero: HomeHeroData }) => {
 const HomeHeroSheetTop = ({ hero }: { hero: HomeHeroData }) => {
   const { character, latest } = hero;
   const subtitle = character.tags?.[0];
-  const bubble = latest.lastMessage ? quoteLine(latest.lastMessage) : null;
+  const bubble = latest?.lastMessage ? quoteLine(latest.lastMessage) : null;
   return (
     <>
-      <div className="v2-home-arrival">
-        <span className="v2-home-arrival-dot" aria-hidden="true" />
-        <span className="v2-home-arrival-new">新着</span>
-        <span>
-          {formatHomeDay(latest.updatedAt)} {formatHomeTime(latest.updatedAt)}
-        </span>
-        <Link
-          to="/chat/$id"
-          params={{ id: character.id }}
-          search={{ newChat: crypto.randomUUID() }}
-          className="v2-home-secondary"
-          aria-label={`${character.name}と新しい会話を始める`}
-        >
-          新しい会話
-        </Link>
-      </div>
+      {latest && (
+        <div className="v2-home-arrival">
+          <span className="v2-home-arrival-dot" aria-hidden="true" />
+          <span className="v2-home-arrival-new">新着</span>
+          <span>
+            <LocalStamp
+              text={() => `${formatHomeDay(latest.updatedAt)} ${formatHomeTime(latest.updatedAt)}`}
+            />
+          </span>
+          <Link
+            to="/chat/$id"
+            params={{ id: character.id }}
+            search={{ newChat: crypto.randomUUID() }}
+            suppressHydrationWarning
+            className="v2-home-secondary"
+            aria-label={`${character.name}と新しい会話を始める`}
+          >
+            新しい会話
+          </Link>
+        </div>
+      )}
       <div className="v2-home-name">
         <h1>{character.name}</h1>
         {subtitle && <span className="v2-home-name-sub">{subtitle}</span>}
@@ -301,16 +323,28 @@ const HomeHeroSheetTop = ({ hero }: { hero: HomeHeroData }) => {
           <span className="v2-home-bubble-text">{bubble}</span>
         </div>
       )}
-      <Link
-        to="/chat/$id"
-        params={{ id: character.id }}
-        search={{ conversationId: latest.id }}
-        className="v2-fill-btn v2-home-primary"
-        aria-label={`${character.name}と、ゆうべのつづきを話す`}
-      >
-        <span>ゆうべのつづき</span>
-        <ArrowRightIcon />
-      </Link>
+      {latest ? (
+        <Link
+          to="/chat/$id"
+          params={{ id: character.id }}
+          search={{ conversationId: latest.id }}
+          className="v2-fill-btn v2-home-primary"
+          aria-label={`${character.name}と、ゆうべのつづきを話す`}
+        >
+          <span>ゆうべのつづき</span>
+          <ArrowRightIcon />
+        </Link>
+      ) : (
+        <Link
+          to="/chat/$id"
+          params={{ id: character.id }}
+          className="v2-fill-btn v2-home-primary"
+          aria-label={`${character.name}と、すぐ話しはじめる`}
+        >
+          <span>話す</span>
+          <ArrowRightIcon />
+        </Link>
+      )}
     </>
   );
 };

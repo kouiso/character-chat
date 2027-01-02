@@ -23,7 +23,7 @@
 .v2-action-sheet-content {
   display: flex;
   flex-direction: column;
-  padding: 8px var(--space-edge) calc(24px + var(--safe-bottom));
+  padding: var(--space-2) var(--space-edge) calc(var(--space-6) + var(--safe-bottom));
 }
 
 .v2-action-sheet svg {
@@ -36,18 +36,31 @@
   stroke-linejoin: round;
 }
 
-.v2-action-sheet-row {
+/* 角丸と面は器が持ち、中の行は角を持たない（板 Clips「…」を開いた時） */
+.v2-action-sheet-card {
   flex: none;
-  height: var(--height-setting-row);
-  padding: 0 12px 0 16px;
+  overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--gradient-surface);
   box-shadow: var(--shadow-surface);
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-action-sheet-row {
+  flex: none;
+  height: var(--height-setting-row);
+  padding: 0 var(--space-3) 0 var(--space-4);
   color: var(--color-text);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   text-decoration: none;
+}
+
+/* 器からはみ出る輪は切れるので内側に出す */
+.v2-action-sheet-row:focus-visible {
+  outline-offset: -2px;
 }
 
 .v2-action-sheet-row > span:first-child {
@@ -66,18 +79,29 @@
 .v2-action-sheet-delete {
   align-self: flex-start;
   height: var(--height-touch);
-  margin: 8px 0 0;
-  padding: 0 16px;
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-4);
   border: 0;
   background: transparent;
   color: var(--color-danger);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   font: inherit;
   font-size: var(--text-row-size);
   line-height: var(--text-row-line);
   font-weight: 700;
   letter-spacing: var(--text-tracking-strong);
   cursor: pointer;
+}
+
+/* 行の矢羽と「削除」の図像は 18、閉じる印の線は太い方（板 Clips） */
+.v2-action-sheet .v2-action-sheet-arrow svg,
+.v2-action-sheet .v2-action-sheet-delete svg {
+  width: var(--size-button-icon);
+  height: var(--size-button-icon);
+}
+
+.v2-action-sheet .v2-make-icon-button svg {
+  stroke-width: var(--icon-stroke-strong);
 }

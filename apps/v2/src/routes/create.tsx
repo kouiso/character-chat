@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 
 import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/react-router";
 
+import { GoneFace } from "../component/gone-face";
 import { NewCharacterCard } from "../component/new-character-card";
 import {
   ChevronIcon,
   EmptyState,
   ErrorCard,
   Face,
+  GroupFace,
   MoreLink,
   PencilIcon,
   RootHeader,
@@ -18,6 +20,7 @@ import {
 } from "../component/make-screen";
 import { characterDraftKey, readCharacterDraft } from "../lib/character-draft";
 import { dayLabel } from "../lib/day-label";
+import { EVERYONE_DELETED, presentMembers } from "../lib/group-face";
 import { readCharacterEditorIdentity } from "../server/character-editor-identity";
 import { listCharacters } from "../server/characters";
 import { listClips } from "../server/clips";
@@ -119,7 +122,7 @@ const OwnCharacters = ({ characters }: { characters: CharacterListItem[] }) => (
             </span>
           </Link>
           <Link
-            to="/characters/$id"
+            to="/characters/$id/edit"
             params={{ id: character.id }}
             aria-label={`${character.name}を編集`}
             className="v2-make-row-action"
@@ -182,7 +185,15 @@ const MadeThings = ({ characters, stories, clips, groups }: MadeLists) => {
                     aria-label={`ストーリー ${story.title} を開く`}
                     className="v2-make-row-link"
                   >
-                    <Face id={story.characterId} name={characterName} avatar={character?.avatar} />
+                    {story.characterName ? (
+                      <Face
+                        id={story.characterId}
+                        name={characterName}
+                        avatar={character?.avatar}
+                      />
+                    ) : (
+                      <GoneFace className="v2-make-face" />
+                    )}
                     <span className="v2-make-row-text">
                       <span className="v2-make-row-name">{story.title}</span>
                       <span className="v2-make-row-note">
@@ -232,10 +243,7 @@ const MadeThings = ({ characters, stories, clips, groups }: MadeLists) => {
           </SectionHead>
           <ul className="v2-make-list">
             {groups.slice(0, SHOWN.groups).map((group) => {
-              const lead = byId.get(group.memberIds[0] ?? "");
-              const names = group.memberIds
-                .map((id) => byId.get(id)?.name)
-                .filter((name): name is string => Boolean(name));
+              const members = presentMembers(group.memberIds, byId);
               return (
                 <li key={group.id} className="v2-make-row">
                   <Link
@@ -244,14 +252,12 @@ const MadeThings = ({ characters, stories, clips, groups }: MadeLists) => {
                     aria-label={`グループ ${group.title} を開く`}
                     className="v2-make-row-link"
                   >
-                    <Face
-                      id={lead?.id ?? group.id}
-                      name={lead?.name ?? group.title}
-                      avatar={lead?.avatar}
-                    />
+                    <GroupFace lead={members[0]} />
                     <span className="v2-make-row-text">
                       <span className="v2-make-row-name">{group.title}</span>
-                      <span className="v2-make-row-note">{names.join("・")}</span>
+                      <span className="v2-make-row-note">
+                        {members.map((member) => member.name).join("・") || EVERYONE_DELETED}
+                      </span>
                     </span>
                     <span className="v2-make-row-date">{dayLabel(group.createdAt)}</span>
                   </Link>

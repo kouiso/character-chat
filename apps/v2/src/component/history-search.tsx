@@ -99,7 +99,7 @@ export const HistoryResults = ({
     );
   }
   return (
-    <div className="v2-history-list">
+    <div className="v2-history-list v2-history-results">
       {named.length > 0 && (
         <>
           <h2>会話</h2>

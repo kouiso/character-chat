@@ -6,7 +6,7 @@ import { STORY_TITLE_MAX, STORY_WORLDVIEW_MAX } from "../lib/story-limits";
 import { CharCount } from "./char-count";
 import { AlertIcon, ChevronIcon, ErrorCard, Face, PlusIcon } from "./make-screen";
 import { StoryChapterList } from "./story-chapter-list";
-import { GoneFace } from "./story-icon";
+import { GoneFace } from "./gone-face";
 
 import type { SaveState, useStoryChapters, useStoryForm } from "./story-edit-state";
 import type { StoryDetail } from "../lib/stories";
@@ -20,7 +20,7 @@ export const StoryFace = ({
   character: CharacterListItem | undefined;
 }) =>
   story.characterName === null ? (
-    <GoneFace />
+    <GoneFace className="v2-make-face" />
   ) : (
     <Face id={story.characterId} name={story.characterName} avatar={character?.avatar} />
   );
