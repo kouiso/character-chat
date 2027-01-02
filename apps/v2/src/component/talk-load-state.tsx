@@ -4,7 +4,7 @@ import { Skel, useSlowFlag } from "./screen-state";
 import { TalkNoticeCard } from "./talk-notice-card";
 import "./talk-load-state.css";
 
-export type TalkLoadPhase = "idle" | "loading" | "failed" | "offline";
+export type TalkLoadPhase = "idle" | "loading" | "failed" | "offline" | "missing";
 
 // 返事の候補が来る場所の形（板 TalkFirst 3・6）。
 export const TalkChipSkeleton = () => (
@@ -48,6 +48,9 @@ export const TalkLoadState = ({
 }) => {
   if (phase === "idle") return null;
   if (phase === "loading") return <LoadingShape onRetry={onRetry} />;
+  if (phase === "missing") {
+    return <TalkNoticeCard kind="alert" title="この会話が見つかりませんでした。" homeLink />;
+  }
   if (phase === "offline") {
     return (
       <TalkNoticeCard

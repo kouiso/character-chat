@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
+import { COMIC_LABEL_HEAD, IMAGE_PLACEHOLDER, VIDEO_PLACEHOLDER } from "../lib/media-row";
 
 import { startTurn } from "./engine";
 import { LOCAL_USER_ID } from "./identity";
@@ -39,6 +40,35 @@ const activeUserText = async (d1: D1Database, conversationId: string, turn: numb
     .bind(conversationId, turn)
     .first<{ content: string }>();
   return row?.content ?? null;
+};
+
+// lib/media-row.ts の isMediaRow と同じ判定を SQL で持つ。
+const MEDIA_ROW_SQL =
+  "image_key IS NOT NULL AND " +
+  `(content IN ('', '${IMAGE_PLACEHOLDER}', '${VIDEO_PLACEHOLDER}') OR content LIKE '${COMIC_LABEL_HEAD}%')`;
+
+// 画像・動画の行だけの turn を指されたら、手前の返事の turn へ読み替える。
+// 発言の無い返事（挨拶など）はそれ自体が返事なので、飛ばして遡らない。
+const turnBeforeMedia = async (d1: D1Database, conversationId: string, turn: number) => {
+  const row = await d1
+    .prepare(
+      "SELECT MAX(turn) AS turn FROM v2_message WHERE conversation_id = ?1 AND turn < ?2 AND active = 1 " +
+        `AND NOT (${MEDIA_ROW_SQL}) AND EXISTS (SELECT 1 FROM v2_message WHERE conversation_id = ?1 ` +
+        `AND turn = ?2 AND active = 1) AND NOT EXISTS (SELECT 1 FROM v2_message WHERE conversation_id = ?1 ` +
+        `AND turn = ?2 AND active = 1 AND NOT (${MEDIA_ROW_SQL}))`,
+    )
+    .bind(conversationId, turn)
+    .first<{ turn: number | null }>();
+  return row?.turn ?? null;
+};
+
+const regenerationTarget = async (d1: D1Database, conversationId: string, turn: number) => {
+  const text = await activeUserText(d1, conversationId, turn);
+  if (text !== null) return { turn, text };
+  const before = await turnBeforeMedia(d1, conversationId, turn);
+  if (before === null) return null;
+  const beforeText = await activeUserText(d1, conversationId, before);
+  return beforeText === null ? null : { turn: before, text: beforeText };
 };
 
 const listSchema = z.object({
@@ -144,12 +174,13 @@ const runRegeneration = async (
 const regenerate = async (
   characterId: string,
   conversationId: string,
-  turn: number,
+  requestedTurn: number,
   requestId?: string,
 ): Promise<Response> => {
   const { env } = await getPlatform();
-  const text = await activeUserText(env.DB, conversationId, turn);
-  if (text === null) return notFound();
+  const target = await regenerationTarget(env.DB, conversationId, requestedTurn);
+  if (target === null) return notFound();
+  const { turn, text } = target;
   const stop = await watchStop(env, conversationId, requestId);
   const input = { characterId, conversationId, text, expectedTurn: turn, branch: true };
   const outcome = await runRegeneration({ ...input, signal: stop.signal }).finally(stop.done);
@@ -173,7 +204,7 @@ export const handleBranchAction = async (
   if (!(await ownerGuard(env.DB, input.conversationId))) return notFound();
   switch (input.action) {
     case "activate":
-      return (await activateBranch(db, input.messageId)) === "ok"
+      return (await activateBranch(db, input.conversationId, input.messageId)) === "ok"
         ? json(200, { ok: true })
         : notFound();
     case "truncate":

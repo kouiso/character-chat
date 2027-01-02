@@ -46,7 +46,12 @@ type LayerState = {
 const append = (state: LayerState, end: number) => {
   const content = state.source.slice(state.cursor, end);
   if (content.trim()) {
-    const layer: MessageLayer = { kind: state.kind, text: state.pendingWhitespace + content };
+    const text = state.pendingWhitespace + content;
+    // 札の間の改行が台詞の頭に付くと、吹き出しの上に空行が出る。字下げは残す。
+    const layer: MessageLayer = {
+      kind: state.kind,
+      text: state.kind === "dialogue" ? text.replace(/^(?:[^\S\n]*\n)+/, "") : text,
+    };
     // しるしは直後の 1 つの台詞にだけ効く。間に描写などが挟まったら効く先が無いので捨てる。
     if (state.pendingTone && state.kind === "dialogue") layer.tone = state.pendingTone;
     state.pendingTone = null;

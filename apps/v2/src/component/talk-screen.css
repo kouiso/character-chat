@@ -763,6 +763,14 @@
   color: var(--color-peach);
 }
 
+.v2-talk-action-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-1) var(--space-4);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
 /* 発言の「…」の中身は、札の行や枝の操作向けの指定に負けて 44px の角丸が重なるので、
    板 TalkMore・TalkRewrite の行へ戻す */
 .v2-message-actions .v2-talk-sheet .v2-talk-action-list button {
@@ -780,18 +788,70 @@
   color: var(--color-text);
 }
 
-.v2-branch-controls[data-embedded="true"] > .v2-branch-close {
-  display: none;
+.v2-talk-feedback {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) 0 0 var(--space-1);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
 }
 
-.v2-chat .v2-branch-controls[data-embedded="true"] {
+.v2-talk-feedback > span {
+  flex: 1;
+}
+
+.v2-talk-feedback button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+}
+
+.v2-talk-feedback button[aria-pressed="true"] {
+  box-shadow: var(--edge-selected);
+  color: var(--color-peach);
+}
+
+.v2-talk-feedback button svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 印が付いた行の確かめの印は、板どおり右の端に置く。 */
+.v2-message-sheet .v2-talk-action-list button > svg {
+  margin-left: auto;
+  color: var(--color-peach);
+}
+
+.v2-chat .v2-branch-controls > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.v2-chat .v2-branch-controls > button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.v2-chat .v2-branch-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
+}
+
+.v2-chat .v2-branch-label {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  margin-right: var(--space-1);
 }
 
 .v2-chat .v2-branch-nav {
@@ -823,7 +883,6 @@
 }
 
 .v2-chat .v2-message-actions > button,
-.v2-chat .v2-branch-toggle,
 .v2-chat .v2-branch-controls button {
   min-height: 44px;
   min-width: 44px;
@@ -1448,4 +1507,157 @@
 /* 札の「ホームへ」は印が無いので左右を同じにする */
 .v2-scene a.v2-surface-btn {
   padding: 0 var(--space-4);
+}
+
+/* 「声を止める」は鳴らしている返事だけ色を変える。 */
+.v2-talk-listen[aria-pressed="true"] {
+  color: var(--color-peach);
+}
+
+/* 返事の操作は、左に別の返事、右に再生成と「…」（板 TalkMore）。 */
+.v2-talk-bubble-controls:empty {
+  min-height: 0;
+}
+
+.v2-talk-bubble-controls:has(.v2-branch-controls) {
+  gap: var(--space-1);
+}
+
+.v2-chat .v2-talk-bubble-controls .v2-branch-controls {
+  flex: 1;
+  gap: var(--space-1);
+}
+
+.v2-chat .v2-branch-nav {
+  margin-right: auto;
+}
+
+.v2-chat .v2-branch-controls > button {
+  margin-left: auto;
+  padding: 0 var(--space-3);
+  gap: 6px;
+  color: var(--color-text);
+  line-height: var(--text-row-line);
+  font-weight: 500;
+}
+
+.v2-chat .v2-branch-controls > button svg {
+  color: var(--color-text-sub);
+}
+
+.v2-chat .v2-branch-nav button {
+  padding: 0;
+  color: var(--color-text);
+}
+
+.v2-chat .v2-branch-nav button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.v2-chat .v2-branch-nav button:disabled {
+  opacity: 0.35;
+}
+
+.v2-chat .v2-branch-label {
+  margin: 0;
+  line-height: var(--text-note-line);
+}
+
+.v2-chat .v2-branch-label + span {
+  padding-left: var(--space-2);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-talk-listen[aria-pressed="true"] svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* 吹き出しの中に置いても、シートの文は本文の改行の扱いを継がない。 */
+.v2-chat .v2-message-actions {
+  white-space: normal;
+}
+
+/* 「この返事」「自分の発言」のシート（板 TalkMore・TalkRewrite）。 */
+.v2-message-sheet .v2-talk-action-list button {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line);
+  font-weight: 500;
+  text-align: left;
+}
+
+.v2-message-sheet .v2-talk-action-list button[aria-pressed="true"],
+/* 印だけの行（コピーした直後）も太くする。取り込んだ行の指定に勝つ強さが要る。 */
+.v2-message-actions .v2-message-sheet .v2-talk-action-list button:has(> svg) {
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.v2-message-sheet .v2-talk-action-list button > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.v2-message-sheet .v2-talk-feedback > span {
+  line-height: var(--text-note-line);
+}
+
+.v2-message-sheet .v2-talk-feedback button {
+  line-height: var(--text-row-line);
+  font-size: var(--text-row-size);
+  font-weight: 500;
+}
+
+.v2-message-sheet .v2-talk-feedback button[aria-pressed="true"] {
+  padding-left: var(--space-3);
+  background: var(--gradient-selected);
+  color: var(--color-text);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+/* 吹き出しと下の行の間は 8px（板 TalkMore）。 */
+.v2-chat .v2-turn-row.assistant > .v2-talk-bubble-controls:not(:empty) {
+  margin-top: var(--space-2);
+}
+
+.v2-message-sheet .v2-talk-feedback button svg {
+  color: var(--color-peach);
+}
+
+.v2-message-sheet .v2-talk-feedback > span,
+.v2-chat .v2-branch-label {
+  letter-spacing: var(--text-tracking);
+}
+
+/* 心の声の下の行は 4px（板 TalkRewrite「ここから戻ったあと」）。 */
+.v2-chat
+  .v2-turn-row.assistant:has(.v2-message-layer--inner)
+  > .v2-talk-bubble-controls:not(:empty) {
+  margin-top: var(--space-1);
+}
+
+/* ボタンの中の図像を上下の中央に置く。 */
+.v2-chat .v2-branch-nav button,
+.v2-chat .v2-message-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 返事の操作の図像の線の太さは板の値にする。 */
+.v2-talk-listen svg,
+.v2-chat .v2-branch-controls button svg {
+  stroke-width: 1.75;
+}
+
+.v2-message-sheet button > svg {
+  stroke-width: 2;
+}
+
+.v2-message-sheet .v2-talk-feedback button[aria-pressed="true"] {
+  gap: 6px;
 }

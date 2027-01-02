@@ -29,7 +29,7 @@ describe("MessageActions の外へ出す文（RIT-212）", () => {
   it("コピーする文に tone・whisper の文字が無い", async () => {
     renderActions();
     fireEvent.click(screen.getByLabelText(/の操作/));
-    fireEvent.click(screen.getByLabelText("メッセージをコピー"));
+    fireEvent.click(screen.getByRole("button", { name: "コピー" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     const copied = writeText.mock.calls[0]?.[0] ?? "";
     expect(copied).toContain("あ");
@@ -41,7 +41,7 @@ describe("MessageActions の外へ出す文（RIT-212）", () => {
     Object.defineProperty(navigator, "share", { value: share, configurable: true });
     renderActions();
     fireEvent.click(screen.getByLabelText(/の操作/));
-    fireEvent.click(screen.getByLabelText("メッセージを共有"));
+    fireEvent.click(screen.getByRole("button", { name: "ほかのアプリに送る" }));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const shared = share.mock.calls[0]?.[0]?.text ?? "";
     expect(shared).toContain("あ");
@@ -52,7 +52,7 @@ describe("MessageActions の外へ出す文（RIT-212）", () => {
   it("共有が使えない端末で写した文にも残らん", async () => {
     renderActions();
     fireEvent.click(screen.getByLabelText(/の操作/));
-    fireEvent.click(screen.getByLabelText("メッセージを共有"));
+    fireEvent.click(screen.getByRole("button", { name: "ほかのアプリに送る" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0]?.[0]).not.toContain("whisper");
   });

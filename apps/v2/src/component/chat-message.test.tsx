@@ -39,7 +39,8 @@ describe("ChatMessage", () => {
     await flushSettings();
     expect(
       [...container.querySelectorAll(".v2-message-layer")].map((el) => el.textContent).join(""),
-    ).toBe(" \n手を振る。\n\n「こんにちは」 \t");
+      // 台詞の頭の改行だけは落とす。吹き出しの上に空行が出るため。
+    ).toBe(" \n手を振る。「こんにちは」 \t");
     expect(screen.queryByRole("group", { name: "心の声" })).not.toBeInTheDocument();
   });
 
@@ -321,5 +322,21 @@ describe("ChatMessage の心の声の開閉", () => {
   it("全体の入切がオフの時は、返事ごとの心の声の層も見えない（CSS の隠し条件が data-hide-inner に掛かる）", () => {
     const css = readFileSync(resolve(__dirname, "../style.css"), "utf8");
     expect(css).toContain('.v2-chat[data-hide-inner="true"] .v2-message-layer--inner');
+  });
+});
+
+describe("返事の操作の置き場", () => {
+  it("渡した操作は最後の台詞の吹き出しの中に置く", () => {
+    render(
+      <ChatMessage
+        role="assistant"
+        characterName="案内役"
+        text="<dialogue>「一つ目」</dialogue><dialogue>「二つ目」</dialogue><action>手を振る。</action>"
+        trailing={<button type="button">声</button>}
+      />,
+    );
+    const [first, last] = screen.getAllByRole("group", { name: "台詞" });
+    expect(last).toContainElement(screen.getByRole("button", { name: "声" }));
+    expect(first).not.toContainElement(screen.getByRole("button", { name: "声" }));
   });
 });

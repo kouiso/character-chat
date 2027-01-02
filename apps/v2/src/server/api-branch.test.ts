@@ -103,7 +103,7 @@ describe("POST /api/chat/:id/branch", () => {
       post({ action: "activate", conversationId: "conv", messageId: "m9" }),
     );
     expect(response.status).toBe(200);
-    expect(mocks.activateBranch).toHaveBeenCalledWith(expect.anything(), "m9");
+    expect(mocks.activateBranch).toHaveBeenCalledWith(expect.anything(), "conv", "m9");
   });
 
   it("activate の対象が無ければ 404", async () => {

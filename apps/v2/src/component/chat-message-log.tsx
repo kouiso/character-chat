@@ -16,6 +16,7 @@ export type ChatMessageLogProps = {
 
 export type ChatMessageLogHandle = {
   suspendFollowLatest: () => void;
+  resumeFollowLatest: () => void;
 };
 
 export const ChatMessageLog = forwardRef<ChatMessageLogHandle, ChatMessageLogProps>(
@@ -31,17 +32,23 @@ export const ChatMessageLog = forwardRef<ChatMessageLogHandle, ChatMessageLogPro
       if (!log) return;
       if (followLatestRef.current) log.scrollTop = log.scrollHeight - log.clientHeight;
     }, []);
-    const pauseFollowLatest = useCallback(() => {
-      if (logRef.current && logRef.current.scrollTop > 0) followLatestRef.current = false;
-    }, []);
     // 全体が収まる短い会話では移動が起きないため、追従を止めると次の返信だけが
     // 見えにくくなる。動ける長さがある時だけ、利用者が選んだ移動として追従を止める。
+    // 位置では判定せん。ブラウザは操作の通知より先に送り終えることがあり、
+    // 一気に先頭まで送ると 0 を見て追従が残り、下へ引き戻してしまう。
     const suspendFollowLatest = useCallback(() => {
       const log = logRef.current;
       if (!log || log.scrollHeight <= log.clientHeight) return;
       followLatestRef.current = false;
     }, []);
-    useImperativeHandle(ref, () => ({ suspendFollowLatest }), [suspendFollowLatest]);
+    const resumeFollowLatest = useCallback(() => {
+      followLatestRef.current = true;
+      syncPosition();
+    }, [syncPosition]);
+    useImperativeHandle(ref, () => ({ suspendFollowLatest, resumeFollowLatest }), [
+      suspendFollowLatest,
+      resumeFollowLatest,
+    ]);
 
     useLayoutEffect(syncPosition, [children, syncPosition]);
 
@@ -62,11 +69,11 @@ export const ChatMessageLog = forwardRef<ChatMessageLogHandle, ChatMessageLogPro
           ["ArrowUp", "PageUp", "Home"].includes(event.key) ||
           (event.key === " " && event.shiftKey)
         )
-          pauseFollowLatest();
+          suspendFollowLatest();
       };
       log.addEventListener("keydown", onKeyDown);
       return () => log.removeEventListener("keydown", onKeyDown);
-    }, [pauseFollowLatest]);
+    }, [suspendFollowLatest]);
 
     const updateFollowLatest = () => {
       const log = logRef.current;
@@ -89,7 +96,7 @@ export const ChatMessageLog = forwardRef<ChatMessageLogHandle, ChatMessageLogPro
         tabIndex={0}
         onScroll={updateFollowLatest}
         onWheel={(event) => {
-          if (event.deltaY < 0) pauseFollowLatest();
+          if (event.deltaY < 0) suspendFollowLatest();
         }}
         onTouchStart={(event) => {
           touchYRef.current = event.touches[0]?.clientY ?? null;
@@ -97,7 +104,7 @@ export const ChatMessageLog = forwardRef<ChatMessageLogHandle, ChatMessageLogPro
         onTouchMove={(event) => {
           const y = event.touches[0]?.clientY ?? null;
           if (y !== null && touchYRef.current !== null && y > touchYRef.current)
-            pauseFollowLatest();
+            suspendFollowLatest();
           touchYRef.current = y;
         }}
         onTouchEnd={() => {

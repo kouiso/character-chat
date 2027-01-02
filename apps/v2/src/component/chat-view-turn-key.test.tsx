@@ -109,23 +109,19 @@ const openUserActions = async () => {
   fireEvent.click(within(row as HTMLElement).getByRole("button", { name: /自分の発言の操作/ }));
 };
 
-const closeUserActions = () =>
-  fireEvent.click(
-    within(screen.getByRole("dialog", { name: "この発言" })).getByRole("button", {
-      name: "閉じる",
-    }),
-  );
-
 const openRewrite = async () => {
   await openUserActions();
   fireEvent.click(await screen.findByRole("button", { name: "書き直す" }));
-  return screen.findByRole("textbox", { name: "メッセージの書き直し" });
+  return screen.findByRole("textbox", { name: "発言を書き直す" });
 };
 
 const turnRowOf = (element: HTMLElement) => element.closest<HTMLElement>(".v2-turn-row");
 
+// 欄がどの発言の場所に出ているかは、吹き出しの番号で見る。
+const editedMessageId = (editor: HTMLElement) =>
+  editor.closest("[data-message-id]")?.getAttribute("data-message-id");
+
 const removeFirstImage = async () => {
-  closeUserActions();
   fireEvent.click(screen.getByRole("button", { name: "メニュー" }));
   fireEvent.click(screen.getByRole("button", { name: "画像履歴" }));
   fireEvent.click(await screen.findByRole("button", { name: "削除" }));
@@ -138,7 +134,6 @@ const removeFirstImage = async () => {
       name: "メニューを閉じる",
     }),
   );
-  await openUserActions();
 };
 
 describe("ChatView の会話メニュー", () => {
@@ -216,14 +211,14 @@ describe("ChatView の発言の識別子", () => {
     render(<ChatView characterId="a" characterName="案内役" initialConversationId="conv" />);
     const editor = await openRewrite();
     fireEvent.change(editor, { target: { value: "書きかけの下書き" } });
-    expect(turnRowOf(editor)).toHaveTextContent("二番目の発言");
+    expect(editedMessageId(editor)).toBe("m-user");
 
     await removeFirstImage();
 
-    const after = screen.getByRole("textbox", { name: "メッセージの書き直し" });
+    const after = screen.getByRole("textbox", { name: "発言を書き直す" });
     expect(after).toHaveValue("書きかけの下書き");
+    expect(editedMessageId(after)).toBe("m-user");
     const row = turnRowOf(after);
-    expect(row).toHaveTextContent("二番目の発言");
     expect(row).not.toHaveTextContent("その返事");
     expect(
       within(row as HTMLElement).getByRole("button", { name: "書き直す" }),
@@ -237,10 +232,8 @@ describe("ChatView の発言の識別子", () => {
     await openRewrite();
 
     await removeFirstImage();
-
-    const row = turnRowOf(screen.getByRole("textbox", { name: "メッセージの書き直し" }));
-    expect(row).toHaveTextContent("二番目の発言");
-    fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "ここから戻る" }));
+    await openUserActions();
+    fireEvent.click(screen.getByRole("button", { name: "ここから戻る" }));
     await waitFor(() => {
       expect(state.truncated).toEqual([
         { conversationId: "conv", action: "truncate", fromTurn: 2 },
@@ -258,14 +251,12 @@ describe("ChatView の発言の識別子", () => {
     const editor = await openRewrite();
     fireEvent.change(editor, { target: { value: "書きかけの下書き" } });
 
-    closeUserActions();
-    fireEvent.click(await screen.findByRole("button", { name: "次の枝" }));
+    fireEvent.click(await screen.findByRole("button", { name: "次の返事" }));
     await screen.findByText("別の枝の返事");
-    await openUserActions();
 
-    const after = screen.getByRole("textbox", { name: "メッセージの書き直し" });
+    const after = screen.getByRole("textbox", { name: "発言を書き直す" });
     expect(after).toHaveValue("書きかけの下書き");
-    expect(turnRowOf(after)).toHaveTextContent("二番目の発言");
+    expect(editedMessageId(after)).toBe("m-user");
   });
 
   it("新しい返信が届いて仮の発言が保存済みに置き換わっても、開いた書き直しは動かない", async () => {
@@ -274,29 +265,27 @@ describe("ChatView の発言の識別子", () => {
     render(<ChatView characterId="a" characterName="案内役" initialConversationId="conv" />);
     const editor = await openRewrite();
     fireEvent.change(editor, { target: { value: "書きかけの下書き" } });
-    closeUserActions();
 
     fireEvent.change(screen.getByRole("textbox", { name: "メッセージ" }), {
       target: { value: "届いた質問" },
     });
     fireEvent.click(screen.getByRole("button", { name: "送信" }));
     await screen.findByText("届いた返事");
-    await openUserActions();
 
-    const after = screen.getByRole("textbox", { name: "メッセージの書き直し" });
+    const after = screen.getByRole("textbox", { name: "発言を書き直す" });
     expect(after).toHaveValue("書きかけの下書き");
-    expect(turnRowOf(after)).toHaveTextContent("二番目の発言");
+    expect(editedMessageId(after)).toBe("m-user");
   });
 
   it("枝を切り替えた発言自身の枝操作欄は、切り替え後も開いたまま次の枝を押せる", async () => {
     const state = newState();
     stubBackend(state);
     render(<ChatView characterId="a" characterName="案内役" initialConversationId="conv" />);
-    fireEvent.click(await screen.findByRole("button", { name: "次の枝" }));
+    fireEvent.click(await screen.findByRole("button", { name: "次の返事" }));
     await screen.findByText("別の枝の返事");
 
-    expect(screen.getByRole("button", { name: "次の枝" })).toBeInTheDocument();
-    expect(screen.getByText("2/3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "次の返事" })).toBeInTheDocument();
+    expect(await screen.findByText("2/3")).toBeInTheDocument();
   });
 
   it("枝を切り替えると伏線一覧を読み直す", async () => {
@@ -330,7 +319,7 @@ describe("ChatView の発言の識別子", () => {
     await screen.findByText("未解放");
     expect(foreshadowLoads).toBe(1);
 
-    fireEvent.click(await screen.findByRole("button", { name: "次の枝" }));
+    fireEvent.click(await screen.findByRole("button", { name: "次の返事" }));
     await screen.findByText("別の枝の返事");
 
     await waitFor(() => expect(foreshadowLoads).toBe(2));

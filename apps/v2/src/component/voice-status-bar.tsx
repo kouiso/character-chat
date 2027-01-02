@@ -31,25 +31,36 @@ export const VoiceStatusBar = ({
   state: VoicePlayerState;
   // 短い名前（shortCharacterName の戻り値）。
   name: string;
-  onStop: () => void;
+  // 吹き出しの側に「声を止める」が出ている時は、帯にボタンを重ねない。
+  onStop?: () => void;
 }) => {
   const slow = useSlow(state.status === "preparing" ? state.key : null);
   if (state.status !== "preparing" && state.status !== "playing") return null;
   const preparing = state.status === "preparing";
-  const text = preparing
-    ? `${name}の声を用意しています${slow ? " 少し時間がかかっています" : ""}`
-    : `${name}の声で聞いています`;
+
   return (
-    <div className="v2-voice-bar" role="status">
-      <span className="v2-voice-bar-text">{text}</span>
-      <button
-        type="button"
-        className="v2-voice-bar-stop"
-        aria-label={preparing ? "声で聞くのを止める" : "声を止める"}
-        onClick={onStop}
-      >
-        止める
-      </button>
+    <div className="v2-voice-status" role="status">
+      <div className="v2-voice-bar">
+        <span className="v2-voice-bar-text">
+          {preparing ? `${name}の声を用意しています` : `${name}の声で聞いています`}
+        </span>
+        {slow && (
+          <>
+            {" "}
+            <span className="v2-voice-bar-slow">少し時間がかかっています</span>
+          </>
+        )}
+        {onStop && (
+          <button
+            type="button"
+            className="v2-voice-bar-stop"
+            aria-label={preparing ? "声で聞くのを止める" : "声を止める"}
+            onClick={onStop}
+          >
+            止める
+          </button>
+        )}
+      </div>
     </div>
   );
 };

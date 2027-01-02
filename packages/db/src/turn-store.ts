@@ -13,10 +13,12 @@ import { recomputeSupersessionStatements } from "./memory-supersession";
 import { generationMemoryStatements } from "./memory-use-store";
 import { invalidateSummariesFromStatement } from "./summary-store";
 import { compareStoredTurnRows, splitDeadTurns, type StoredTurnRow } from "./turn-dead-split";
-import { deadTurnExclusionSql, JS_TRIM_CODEPOINTS } from "./turn-dead-sql";
+import { shownUnlockSql } from "./foreshadow-store";
+import { deadTurnExclusionSql, JS_TRIM_CODEPOINTS, shownTurnSql } from "./turn-dead-sql";
 import {
   v2ChunkTable,
   v2ConversationTable,
+  v2ConversationTombstoneTable,
   v2ForeshadowTable,
   v2ForeshadowUnlockTable,
   v2GenerationTable,
@@ -28,6 +30,7 @@ import {
   v2MessageTable,
   v2StoryTable,
 } from "./v2-schema";
+import { dropRewoundMarks } from "./branch-store";
 
 import type { V2Db } from "./client";
 import type { JudgeResult } from "@v2/judge";
@@ -306,6 +309,14 @@ const assertConversationOwner = async (db: V2Db, opts: D1TurnStoreOptions, id: s
   }
 };
 
+const assertConversationNotDeleted = async (db: V2Db, id: string) => {
+  const [tombstone] = await db
+    .select({ id: v2ConversationTombstoneTable.id })
+    .from(v2ConversationTombstoneTable)
+    .where(eq(v2ConversationTombstoneTable.id, id));
+  if (tombstone) throw new ConversationAccessError();
+};
+
 // 移行済み会話には挨拶や連続するassistant発言があるため、配列位置でターンを推測しない。
 export const readD1StoredTurn = async (
   db: V2Db,
@@ -440,6 +451,13 @@ const pickLedger = (
 // role の並びは 'assistant' < 'user' の辞書順やと逆になるので、明示的に user を先にする。
 const userFirst = sql`case ${v2MessageTable.role} when 'user' then 0 else 1 end`;
 
+// 読む側と手直しする側が同じ行を見るよう、対象の台帳の条件を 1 箇所にまとめる。
+const shownLedgerWhere = (conversationId: string) =>
+  and(
+    eq(v2LedgerTable.conversationId, conversationId),
+    shownTurnSql(conversationId, v2LedgerTable.turn),
+  );
+
 /**
  * 手直し用: 会話の最新台帳行をまるごと差し替える（RIT-118）。
  * load は最新台帳を拾うので、直した値がそのまま次のターンの指示文に入る。
@@ -455,7 +473,7 @@ export const updateLatestLedger = async (
   const [latest] = await db
     .select({ turn: v2LedgerTable.turn })
     .from(v2LedgerTable)
-    .where(eq(v2LedgerTable.conversationId, conversationId))
+    .where(shownLedgerWhere(conversationId))
     .orderBy(desc(v2LedgerTable.turn))
     .limit(1);
   if (!latest) return null;
@@ -495,7 +513,7 @@ export const updateLatestLedgerPhase = async (
         eq(v2LedgerTable.conversationId, conversationId),
         eq(
           v2LedgerTable.turn,
-          sql`(select max(${v2LedgerTable.turn}) from ${v2LedgerTable} where ${v2LedgerTable.conversationId} = ${conversationId})`,
+          sql`(select max(${v2LedgerTable.turn}) from ${v2LedgerTable} where ${shownLedgerWhere(conversationId)})`,
         ),
       ),
     )
@@ -517,7 +535,7 @@ export const loadLatestLedger = async (
   const rows = await db
     .select({ turn: v2LedgerTable.turn, ledgerJson: v2LedgerTable.ledgerJson })
     .from(v2LedgerTable)
-    .where(eq(v2LedgerTable.conversationId, conversationId))
+    .where(shownLedgerWhere(conversationId))
     .orderBy(desc(v2LedgerTable.turn))
     .limit(3);
   if (rows.length === 0) return null;
@@ -588,6 +606,8 @@ export type DisplayHistoryPage = {
   history: DisplayHistoryRow[];
   hasMore: boolean;
   nextBeforeTurn: number | null;
+  // 「ここから戻る」で戻した位置。戻していなければ null。
+  rewoundFrom: number | null;
 };
 
 export type DisplayHistoryQuery = {
@@ -726,6 +746,13 @@ export const readDisplayHistoryPage = async (
 ): Promise<DisplayHistoryPage> => {
   await assertConversationOwner(db, opts, conversationId);
   const nextTurn = await readDisplayNextTurn(db, conversationId);
+  const [conversation] = await db
+    .select({ rewoundFrom: v2ConversationTable.rewoundFrom })
+    .from(v2ConversationTable)
+    .where(eq(v2ConversationTable.id, conversationId));
+  // 行が無いのは「まだ話していない」か「消した」かのどちらか。消した会話は空で返さん。
+  if (!conversation) await assertConversationNotDeleted(db, conversationId);
+  const rewoundFrom = conversation?.rewoundFrom ?? null;
   if (query.fromTurn !== undefined) {
     const rows = await readDisplayRows(
       db,
@@ -739,6 +766,7 @@ export const readDisplayHistoryPage = async (
     });
     return {
       turn: nextTurn,
+      rewoundFrom,
       history: live,
       hasMore: olderTurns.length > 0,
       nextBeforeTurn: olderTurns.length > 0 ? query.fromTurn : null,
@@ -751,12 +779,13 @@ export const readDisplayHistoryPage = async (
   });
   const pageTurns = liveTurns.slice(0, DISPLAY_HISTORY_PAGE_TURNS);
   if (pageTurns.length === 0) {
-    return { turn: nextTurn, history: [], hasMore: false, nextBeforeTurn: null };
+    return { turn: nextTurn, history: [], hasMore: false, nextBeforeTurn: null, rewoundFrom };
   }
   const rows = await readDisplayRows(db, conversationId, inArray(v2MessageTable.turn, pageTurns));
   const oldestPageTurn = pageTurns.at(-1)!;
   return {
     turn: nextTurn,
+    rewoundFrom,
     history: rows,
     hasMore: liveTurns.length > pageTurns.length,
     nextBeforeTurn: liveTurns.length > pageTurns.length ? oldestPageTurn : null,
@@ -975,7 +1004,12 @@ const insertForeshadowUnlockRows = (db: V2Db, input: SaveTurnInput, now: number)
         unlockedBy: "model",
         createdAt: now,
       })
-      .onConflictDoNothing(),
+      // 戻して眠った解放は指示文で未解放に戻るので、次の解放で付け直す。効いている解放は動かさん。
+      .onConflictDoUpdate({
+        target: [v2ForeshadowUnlockTable.conversationId, v2ForeshadowUnlockTable.foreshadowId],
+        set: { unlockedTurn: input.turn, unlockedBy: "model", createdAt: now },
+        setWhere: sql`${v2ForeshadowUnlockTable.unlockedTurn} >= ${input.turn} or not ${shownUnlockSql(input.conversationId)}`,
+      }),
   );
 
 // 同じ turn の user/assistant それぞれで、既存系列の最大 branch_no を返す（RIT-202）。
@@ -1129,8 +1163,10 @@ const saveTurnMainLine = async (args: {
       })
       .onConflictDoUpdate({
         target: v2ConversationTable.id,
-        set: { updatedAt: now, threadId },
+        // 受付時の消去が落ちても、発言が保存される時には必ず戻した位置を消す。
+        set: { updatedAt: now, threadId, rewoundFrom: null },
       }),
+    dropRewoundMarks(db, input.conversationId),
     db.delete(v2MemoryTable).where(
       inArray(
         v2MemoryTable.id,
@@ -1315,7 +1351,7 @@ const selectRecentLedgerRows = (db: V2Db, opts: D1TurnStoreOptions, conversation
     .from(v2LedgerTable)
     .where(
       and(
-        eq(v2LedgerTable.conversationId, conversationId),
+        shownLedgerWhere(conversationId),
         opts.beforeTurn === undefined ? undefined : lt(v2LedgerTable.turn, opts.beforeTurn),
       ),
     )
@@ -1334,9 +1370,7 @@ const resolveLedgerRows = async (
   return db
     .select({ turn: v2LedgerTable.turn, ledgerJson: v2LedgerTable.ledgerJson })
     .from(v2LedgerTable)
-    .where(
-      and(eq(v2LedgerTable.conversationId, conversationId), lte(v2LedgerTable.turn, lastLiveTurn)),
-    )
+    .where(and(shownLedgerWhere(conversationId), lte(v2LedgerTable.turn, lastLiveTurn)))
     .orderBy(desc(v2LedgerTable.turn))
     .limit(3);
 };

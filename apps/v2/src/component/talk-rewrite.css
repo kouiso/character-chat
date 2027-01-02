@@ -1,0 +1,222 @@
+/* 発言の書き直し・分かれ目・戻した後の行（板 TalkRewrite）。 */
+/* 欄は吹き出しの中ではなく、会話の幅いっぱいに置く。 */
+.v2-chat .v2-bubble.v2-message-turn.user:has(.v2-rewrite) {
+  flex: 1;
+  max-width: 100%;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* 板は、書き直している発言の横に操作のボタンを出さない。 */
+.v2-chat .v2-turn-row.user:has(.v2-rewrite) > .v2-talk-bubble-controls {
+  display: none;
+}
+
+.v2-rewrite {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.v2-rewrite label {
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-rewrite textarea {
+  width: 100%;
+  height: 136px;
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-well-border);
+  border-radius: var(--radius-control);
+  background: var(--color-well);
+  color: var(--color-text);
+  font: inherit;
+  letter-spacing: var(--text-tracking);
+  resize: none;
+}
+
+.v2-rewrite textarea[aria-invalid="true"] {
+  border-color: var(--color-error-border);
+}
+
+/* 長さ以外の失敗では、数えは失敗の色にしない。 */
+.v2-rewrite textarea:not([data-over]) + .v2-char-count .v2-char-count-num {
+  color: var(--color-text-sub);
+}
+
+.v2-rewrite .v2-char-count.over .v2-char-count-text {
+  gap: 6px;
+}
+
+/* 長すぎる時は、文の下の行の右に数えを置く。 */
+.v2-rewrite textarea[data-over] + .v2-char-count {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
+.v2-rewrite textarea[data-over] + .v2-char-count .v2-char-count-num {
+  align-self: flex-end;
+}
+
+.v2-rewrite-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.v2-chat .v2-rewrite-actions button {
+  min-height: var(--height-fill-button);
+  padding: 0 var(--space-5) 0 var(--space-1);
+  line-height: var(--text-row-line);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-chat .v2-rewrite-actions .v2-rewrite-submit {
+  flex: 1;
+  padding: 0;
+  font-size: var(--text-title-size);
+  line-height: var(--text-title-line);
+  letter-spacing: var(--text-tracking-title);
+  background: var(--gradient-peach);
+  box-shadow: var(--shadow-peach);
+  color: var(--color-on-peach);
+}
+
+.v2-chat .v2-rewrite-actions .v2-rewrite-submit:disabled {
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+  color: var(--color-text-sub);
+}
+
+.v2-rewrite-fork {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-1);
+  min-height: 56px;
+  margin-top: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--text-row-size);
+  line-height: var(--text-row-line);
+  font-weight: 500;
+  letter-spacing: var(--text-tracking);
+  text-align: left;
+}
+
+.v2-rewrite-fork > [role="status"] {
+  color: var(--color-text-sub);
+}
+
+.v2-rewrite-fork-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-rewrite-fork svg {
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-sub);
+}
+
+.v2-rewrite-fork-note {
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+/* 分けている間は「このまま再生成」も押せない面にする。 */
+.v2-confirm:has(.v2-rewrite-fork) .v2-confirm-keep:disabled {
+  background: var(--gradient-press);
+  box-shadow: var(--shadow-press);
+}
+
+.v2-flow-marker,
+.v2-rewound {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-sub);
+  font-size: var(--text-note-size);
+  line-height: var(--text-note-line);
+}
+
+.v2-flow-marker::before,
+.v2-flow-marker::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  box-shadow: var(--edge-top);
+}
+
+.v2-rewound {
+  min-height: 44px;
+  padding: 0 var(--space-1) 0 var(--space-5);
+  color: var(--color-text);
+  font-size: var(--text-row-size);
+}
+
+.v2-rewound span {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2-flow-marker span {
+  letter-spacing: var(--text-tracking);
+}
+
+.v2-chat .v2-flow-marker button {
+  padding: 0 var(--space-2);
+}
+
+.v2-chat .v2-rewound button {
+  padding: 0 var(--space-4);
+}
+
+.v2-chat .v2-flow-marker button,
+.v2-chat .v2-rewound button {
+  min-height: 44px;
+  line-height: var(--text-row-line);
+  border: 0;
+  background: none;
+  color: var(--color-peach);
+  font-size: var(--text-row-size);
+  font-weight: 700;
+  letter-spacing: var(--text-tracking-strong);
+}
+
+.v2-rewrite {
+  margin-bottom: var(--space-2);
+}
+
+.v2-confirm:has(.v2-rewrite-fork) .v2-confirm-actions {
+  padding-top: var(--space-4);
+}
+
+.v2-rewrite-fork-note,
+.v2-rewound span {
+  letter-spacing: var(--text-tracking);
+}
+
+/* 板は注意の印を字の高さの中ほどに置く。 */
+.v2-rewrite .v2-char-count.over .v2-char-count-text svg {
+  margin-top: 2px;
+}

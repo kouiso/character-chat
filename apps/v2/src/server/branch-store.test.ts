@@ -86,10 +86,10 @@ describe("branch store", () => {
   it("activateBranch で古い枝へ戻せる", async () => {
     const siblings = await listBranchSiblings(db(), CONV, 1, "assistant");
     const first = siblings.find((s) => s.branchNo === 0);
-    expect(await activateBranch(db(), first!.id)).toBe("ok");
+    expect(await activateBranch(db(), CONV, first!.id)).toBe("ok");
     const after = await listBranchSiblings(db(), CONV, 1, "assistant");
     expect(after.find((s) => s.active)?.id).toBe(first!.id);
-    expect(await activateBranch(db(), "no-such-id")).toBe("not-found");
+    expect(await activateBranch(db(), CONV, "no-such-id")).toBe("not-found");
   });
 
   it("truncateFromTurn で turn 以降が眠り、restoreFromTurn で最新枝が起きる", async () => {

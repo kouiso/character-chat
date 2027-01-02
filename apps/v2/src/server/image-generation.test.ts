@@ -2,7 +2,14 @@
 // 成功時に画像が R2 へ入り image_key 付きメッセージと生成記録が残ること、
 // 失敗時に理由つき記録だけが残ることを見る。
 // @vitest-environment node
-import { createDb, deleteConversationImage, v2ConversationTable, v2MessageTable } from "@v2/db";
+import {
+  createDb,
+  deleteConversationImage,
+  restoreFromTurn,
+  truncateFromTurn,
+  v2ConversationTable,
+  v2MessageTable,
+} from "@v2/db";
 import { PROMPT_VERSION } from "@v2/prompt";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -216,6 +223,47 @@ describe("generateConversationImage", () => {
       .bind(messages[0].image_key)
       .first<{ n: number }>();
     expect(Number(reservation?.n ?? 0)).toBe(0);
+  });
+
+  it("戻して画像を作り、さらに手前へ戻して続けると、元の返事と画像の両方が出る", async () => {
+    const db = createDb(local.d1);
+    for (const turn of [2, 3]) {
+      await local.db.insert(v2MessageTable).values({
+        id: `rit182-turn-${turn}`,
+        conversationId: "rit182-conv",
+        turn,
+        role: "assistant",
+        content: `返事${turn}`,
+        createdAt: NOW + turn,
+      });
+    }
+    try {
+      await truncateFromTurn(db, "rit182-conv", 3);
+      const result = await generateConversationImage({
+        env: env(bucketOf()),
+        characterId: charId,
+        conversationId: "rit182-conv",
+        fetchImpl: novitaFetch("TASK_STATUS_SUCCEED"),
+      });
+      expect(result.ok).toBe(true);
+      await truncateFromTurn(db, "rit182-conv", 2);
+      await restoreFromTurn(db, "rit182-conv", 2);
+      const shown = await local.d1
+        .prepare(
+          "SELECT turn, content FROM v2_message WHERE conversation_id = 'rit182-conv' AND active = 1 ORDER BY turn",
+        )
+        .all<{ turn: number; content: string }>();
+      expect(shown.results.map((row) => [row.turn, row.content])).toEqual([
+        [1, expect.any(String)],
+        [2, "返事2"],
+        [3, "返事3"],
+        [4, "（画像を生成した）"],
+      ]);
+    } finally {
+      await local.d1
+        .prepare("DELETE FROM v2_message WHERE id IN ('rit182-turn-2', 'rit182-turn-3')")
+        .run();
+    }
   });
 
   it("削除と並走した時は DB 保存に失敗した画像を R2 へ残さない", async () => {

@@ -412,6 +412,51 @@ describe("ChatRoom", () => {
     return conversationId;
   };
 
+  it("戻した後に履歴を読み、次を送ると、戻した位置が消えて新しい返事が載る", async () => {
+    const room = newRoom();
+    const conversationId = await seedConversation(3);
+    const history = async () => {
+      const response = await handleHistoryRequest(
+        characterId,
+        new Request(`https://example.com/api/chat/c/history?conversationId=${conversationId}`),
+      );
+      return z
+        .object({
+          turn: z.number(),
+          rewoundFrom: z.number().nullable(),
+          history: z.array(z.object({ content: z.string() })),
+        })
+        .parse(await response.json());
+    };
+    const truncated = await handleBranchAction(
+      characterId,
+      new Request("https://example.com/api/chat/c/branch", {
+        method: "POST",
+        body: JSON.stringify({ action: "truncate", conversationId, fromTurn: 2 }),
+      }),
+    );
+    expect(truncated.status).toBe(200);
+    expect(await history()).toMatchObject({ turn: 2, rewoundFrom: 2 });
+
+    replies.queue.push([VALID_REPLY]);
+    platform.env = { ...platform.env, CHAT_ROOMS: { getByName: () => room } };
+    const sent = await handleChatRequest(
+      characterId,
+      new Request(`https://example.com/api/chat/${characterId}`, {
+        method: "POST",
+        body: JSON.stringify({ conversationId, requestId: "req-rewound", text: "つづき" }),
+      }),
+    );
+    expect(sent.status).toBe(200);
+    await room.alarm();
+    await sent.body?.cancel();
+
+    const after = await history();
+    expect(after).toMatchObject({ turn: 3, rewoundFrom: null });
+    expect(after.history.map((row) => row.content)).toContain("つづき");
+    expect(after.history.map((row) => row.content)).not.toContain("user 3");
+  });
+
   it("storyId 付きの受付は jobs を通って会話の story_id まで届く", async () => {
     const storyId = `story-room-${crypto.randomUUID()}`;
     await local.d1

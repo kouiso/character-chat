@@ -1,227 +1,80 @@
+// いちばん新しい返事の下の行。別の返事の行き来と作り直し（板 TalkMore）。
 import { useEffect, useState } from "react";
+
+import { listBranchSiblings, type BranchSibling } from "../lib/branch";
+
 import { TalkIcon } from "./talk-icon";
 
-import {
-  listBranchSiblings,
-  regenerateBranch,
-  runBranchAction,
-  type BranchSibling,
-} from "../lib/branch";
-
-// トークの操作行では別の返事を先に表示し、単独の入口では開くまで系列の取得を待つ。
-
-export type BranchControlsProps = {
-  embedded?: boolean;
-  characterId: string;
-  conversationId: string;
-  role: "user" | "assistant";
-  turn: number;
-  busy: boolean;
-  onChanged: () => Promise<void>;
-  // 作り直しを親が持つ（待ちの表示と「止める」のため）。止めた時は null。
-  onRegenerate?: (turn: number) => Promise<BranchSibling[] | null>;
-  onRewound: (fromTurn: number) => void;
-};
-
-const AssistantControls = ({
+export const BranchControls = ({
   characterId,
   conversationId,
   turn,
   busy,
-  siblings,
-  onChanged,
+  version,
+  include,
+  onActivate,
   onRegenerate,
-  onError,
-  onSiblings,
-}: BranchControlsProps & {
-  siblings: BranchSibling[];
-  onError: (e: Error) => void;
-  onSiblings: (siblings: BranchSibling[]) => void;
+}: {
+  characterId: string;
+  conversationId: string;
+  turn: number;
+  busy: boolean;
+  // 履歴を読み直すたびに変わる番号。返事の並びを取り直す合図。
+  version: number;
+  // 流れを分けた後は、今居る流れの返事だけを数える。
+  include?: (id: string) => boolean;
+  onActivate: (messageId: string) => void;
+  onRegenerate: () => void;
 }) => {
-  const activeIndex = siblings.findIndex((sibling) => sibling.active);
-  const refresh = async () => {
-    onSiblings(await listBranchSiblings(characterId, conversationId, turn, "assistant"));
-  };
-  const activate = async (index: number) => {
-    const target = siblings[index];
-    if (!target || target.active) return;
-    try {
-      await runBranchAction(characterId, conversationId, {
-        action: "activate",
-        messageId: target.id,
-      });
-      await Promise.all([refresh(), onChanged()]);
-    } catch (error) {
-      onError(error as Error);
-    }
-  };
-  const regenerate = async () => {
-    try {
-      const next = onRegenerate
-        ? await onRegenerate(turn)
-        : await regenerateBranch(characterId, conversationId, turn);
-      if (next) onSiblings(next);
-      await onChanged();
-    } catch (error) {
-      onError(error as Error);
-    }
-  };
-  return (
-    <>
-      {siblings.length > 1 && (
-        <span className="v2-branch-nav">
-          <button
-            type="button"
-            aria-label="前の枝"
-            disabled={busy || activeIndex <= 0}
-            onClick={() => void activate(activeIndex - 1)}
-          >
-            <TalkIcon name="back" />
-          </button>
-          {activeIndex + 1}/{siblings.length}
-          <button
-            type="button"
-            aria-label="次の枝"
-            disabled={busy || activeIndex < 0 || activeIndex >= siblings.length - 1}
-            onClick={() => void activate(activeIndex + 1)}
-          >
-            <TalkIcon name="next" />
-          </button>
-        </span>
-      )}
-      <button type="button" onClick={() => void regenerate()} disabled={busy}>
-        再生成
-      </button>
-    </>
-  );
-};
-
-const BranchClose = ({ embedded, onClose }: { embedded?: boolean; onClose: () => void }) =>
-  embedded ? null : (
-    <button type="button" className="v2-branch-close" aria-label="閉じる" onClick={onClose}>
-      <TalkIcon name="close" />
-    </button>
-  );
-
-export const BranchControls = (props: BranchControlsProps) => {
-  const { characterId, conversationId, role, turn, busy, onChanged, onRewound } = props;
-  const [open, setOpen] = useState(props.embedded === true);
-  const [siblings, setSiblings] = useState<BranchSibling[]>([]);
+  const [all, setAll] = useState<BranchSibling[]>([]);
   useEffect(() => {
-    if (!props.embedded) return;
     let active = true;
-    void listBranchSiblings(characterId, conversationId, turn, role)
+    void listBranchSiblings(characterId, conversationId, turn, "assistant")
       .then((items) => {
-        if (active) setSiblings(items);
+        if (active) setAll(items);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [props.embedded, characterId, conversationId, turn, role]);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  }, [characterId, conversationId, turn, version]);
 
-  const toggle = async () => {
-    if (open) {
-      setOpen(false);
-      setEditing(false);
-      return;
-    }
-    setOpen(true);
-    try {
-      setSiblings(await listBranchSiblings(characterId, conversationId, turn, role));
-    } catch {
-      setSiblings([]);
-    }
+  const siblings = include ? all.filter((item) => item.active || include(item.id)) : all;
+  const activeIndex = siblings.findIndex((sibling) => sibling.active);
+  const activate = (index: number) => {
+    const target = siblings[index];
+    if (target && !target.active) onActivate(target.id);
   };
-
-  const rewrite = async () => {
-    const content = draft.trim();
-    if (!content) return;
-    try {
-      await runBranchAction(characterId, conversationId, { action: "rewrite", turn, content });
-      setEditing(false);
-      setOpen(false);
-      await onChanged();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-
-  const rewind = async () => {
-    try {
-      await runBranchAction(characterId, conversationId, { action: "truncate", fromTurn: turn });
-      setOpen(false);
-      onRewound(turn);
-      await onChanged();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        className="v2-branch-toggle"
-        aria-label="枝操作"
-        aria-expanded={false}
-        disabled={busy}
-        onClick={() => void toggle()}
-      >
-        <TalkIcon name="more" />
-      </button>
-    );
-  }
-
   return (
-    <div className="v2-branch-controls" data-embedded={props.embedded}>
-      {role === "assistant" && (
-        <AssistantControls
-          {...props}
-          siblings={siblings}
-          onError={(e) => setError(e.message)}
-          onSiblings={setSiblings}
-        />
-      )}
-      {role === "user" && (
-        <>
-          {editing ? (
-            <>
-              <textarea
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                aria-label="メッセージの書き直し"
-                rows={3}
-              />
-              <button type="button" onClick={() => void rewrite()} disabled={busy || !draft.trim()}>
-                書き直す
-              </button>
-              <button type="button" onClick={() => setEditing(false)}>
-                やめる
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setEditing(true);
-                setDraft(siblings.find((sibling) => sibling.active)?.content ?? "");
-              }}
-              disabled={busy}
-            >
-              書き直す
-            </button>
-          )}
-          <button type="button" onClick={() => void rewind()} disabled={busy}>
-            ここから戻る
+    <div className="v2-branch-controls">
+      {siblings.length > 1 && (
+        <span className="v2-branch-nav">
+          <button
+            type="button"
+            aria-label="前の返事"
+            disabled={busy || activeIndex <= 0}
+            onClick={() => activate(activeIndex - 1)}
+          >
+            <TalkIcon name="back" />
           </button>
-        </>
+          <span className="v2-branch-label">別の返事</span>
+          <span role="img" aria-label={`${siblings.length}つのうち${activeIndex + 1}つめ`}>
+            {activeIndex + 1}/{siblings.length}
+          </span>
+          <button
+            type="button"
+            aria-label="次の返事"
+            disabled={busy || activeIndex < 0 || activeIndex >= siblings.length - 1}
+            onClick={() => activate(activeIndex + 1)}
+          >
+            <TalkIcon name="next" />
+          </button>
+        </span>
       )}
-      <BranchClose embedded={props.embedded} onClose={() => setOpen(false)} />
-      {error && <div className="v2-branch-error">{error}</div>}
+      <button type="button" onClick={onRegenerate} disabled={busy}>
+        <TalkIcon name="retry" />
+        再生成
+      </button>
     </div>
   );
 };

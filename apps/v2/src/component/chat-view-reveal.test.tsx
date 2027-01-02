@@ -277,7 +277,7 @@ describe("「ここで止めました」の行", () => {
 
   it("枝を切り替えると消える", async () => {
     await stopped();
-    const next = await screen.findByRole("button", { name: "次の枝" });
+    const next = await screen.findByRole("button", { name: "次の返事" });
     await waitFor(() => expect(next).toBeEnabled());
     fireEvent.click(next);
     await screen.findByText("別の返事。");

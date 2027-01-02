@@ -106,3 +106,24 @@ describe("messageLayers の声の調子のしるし（RIT-212）", () => {
     ]);
   });
 });
+
+describe("messageLayers の台詞の頭の改行", () => {
+  it("札の間の改行は次の台詞の頭に付けない（吹き出しの上に空行を出さない）", () => {
+    expect(
+      messageLayers(
+        "<response><action>鈴は顔を上げた。</action>\n<dialogue>\n「ん。\nおかえり」</dialogue></response>",
+        false,
+      ),
+    ).toEqual([
+      { kind: "action", text: "鈴は顔を上げた。" },
+      { kind: "dialogue", text: "「ん。\nおかえり」" },
+    ]);
+  });
+
+  it("札の無い地の台詞は、行頭の字下げを残して空行だけ落とす", () => {
+    expect(messageLayers("<action>頷く。</action>\n \n　うん。", false)[1]).toEqual({
+      kind: "dialogue",
+      text: "　うん。",
+    });
+  });
+});

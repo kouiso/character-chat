@@ -2,7 +2,13 @@
 // 依頼登録→ポーリング完了→R2 mp4・動画メッセージ・生成記録が揃うこと、
 // 起動失敗・ポーリング失敗で理由つき行が残ることを見る。
 // @vitest-environment node
-import { v2ConversationTable, v2MessageTable } from "@v2/db";
+import {
+  createDb,
+  restoreFromTurn,
+  truncateFromTurn,
+  v2ConversationTable,
+  v2MessageTable,
+} from "@v2/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { openLocalD1, type LocalD1 } from "../../../../packages/db/src/test/local-d1";
@@ -284,6 +290,50 @@ describe("画像→動画変換", () => {
       .bind(rows[0].video_key)
       .first<{ n: number }>();
     expect(Number(reservation?.n ?? 0)).toBe(0);
+  });
+
+  it("戻して動画を作り、さらに手前へ戻して続けると、元の返事と動画の両方が出る", async () => {
+    const db = createDb(local.d1);
+    await local.db.insert(v2MessageTable).values({
+      id: "rit190-turn-3",
+      conversationId: "rit190-conv",
+      turn: 3,
+      role: "assistant",
+      content: "返事3",
+      createdAt: NOW + 3,
+    });
+    try {
+      await truncateFromTurn(db, "rit190-conv", 3);
+      const bucket = bucketOf();
+      const started = await startVideoGeneration({
+        env: env(bucket),
+        characterId: charId,
+        conversationId: "rit190-conv",
+        sourceMessageId: "rit190-src",
+        fetchImpl: runwareFetch("succeed"),
+      });
+      const finished = await pollVideoGeneration({
+        env: env(bucket),
+        characterId: charId,
+        generationId: started.generationId,
+        fetchImpl: runwareFetch("succeed"),
+      });
+      expect(finished.status).toBe("ok");
+      await truncateFromTurn(db, "rit190-conv", 2);
+      await restoreFromTurn(db, "rit190-conv", 2);
+      const shown = await local.d1
+        .prepare(
+          "SELECT turn, content FROM v2_message WHERE conversation_id = 'rit190-conv' AND active = 1 ORDER BY turn",
+        )
+        .all<{ turn: number; content: string }>();
+      expect(shown.results.map((row) => [row.turn, row.content])).toEqual([
+        [2, "（画像を生成した）"],
+        [3, "返事3"],
+        [4, "（動画を生成した）"],
+      ]);
+    } finally {
+      await local.d1.prepare("DELETE FROM v2_message WHERE id = 'rit190-turn-3'").run();
+    }
   });
 
   it("削除と並走した時は完了した mp4 を R2 へ残さない", async () => {

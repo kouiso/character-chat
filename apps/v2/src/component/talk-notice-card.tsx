@@ -7,12 +7,15 @@ export const TalkNoticeCard = ({
   title,
   note,
   onRetry,
+  homeLink = false,
 }: {
   // status は長引き（印なし）、alert は失敗
   kind: "status" | "alert";
   title: string;
   note?: string;
-  onRetry: () => void;
+  onRetry?: () => void;
+  // 直しようが無い失敗は、やり直しの代わりにホームへ案内する。
+  homeLink?: boolean;
 }) => (
   <div role={kind} className="v2-talk-notice">
     <div className="v2-talk-notice-body">
@@ -27,7 +30,12 @@ export const TalkNoticeCard = ({
       </span>
     </div>
     <div>
-      <RetrySurfaceButton onRetry={onRetry} />
+      {onRetry && <RetrySurfaceButton onRetry={onRetry} />}
+      {homeLink && (
+        <a className="v2-surface-btn" href="/">
+          ホームへ
+        </a>
+      )}
     </div>
   </div>
 );

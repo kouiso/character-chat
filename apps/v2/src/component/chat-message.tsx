@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 
 import { useSafeMode } from "../hook/use-safe-mode";
 import { LAYER_LABELS, messageLayers } from "../lib/message-layers";
+import { TalkIcon } from "./talk-icon";
 
 import "./chat-message.css";
 
@@ -10,6 +11,8 @@ export type ChatMessageProps = {
   text: string;
   characterName: string;
   streaming?: boolean;
+  // 返事の操作。板は最後の台詞の吹き出しの右隣に置く。
+  trailing?: ReactNode;
 };
 
 const MAX_UNBROKEN_EMOJI_CODE_POINTS = 16;
@@ -71,6 +74,9 @@ const InnerLayer = ({ text }: { text: string }) => {
         aria-label={open ? "心の声をたたむ" : "心の声を開く"}
         onClick={() => setOpen((previous) => !previous)}
       />
+      <span className="v2-inner-label">
+        <TalkIcon name="heart" />
+      </span>
       {open ? (
         <p className="v2-message-text">
           <ChatMessageText text={text} />
@@ -80,7 +86,13 @@ const InnerLayer = ({ text }: { text: string }) => {
   );
 };
 
-export const ChatMessage = ({ role, text, characterName, streaming = false }: ChatMessageProps) => {
+export const ChatMessage = ({
+  role,
+  text,
+  characterName,
+  streaming = false,
+  trailing,
+}: ChatMessageProps) => {
   if (role === "user") {
     return (
       <div className="v2-message v2-message--user" role="group" aria-label="あなたのメッセージ">
@@ -91,6 +103,9 @@ export const ChatMessage = ({ role, text, characterName, streaming = false }: Ch
     );
   }
 
+  const layers = messageLayers(text, streaming);
+  const lastDialogue = layers.findLastIndex((layer) => layer.kind === "dialogue");
+
   return (
     <div
       className="v2-message v2-message--assistant"
@@ -100,7 +115,7 @@ export const ChatMessage = ({ role, text, characterName, streaming = false }: Ch
       <p className="v2-message-name">
         <ChatMessageText text={characterName} />
       </p>
-      {messageLayers(text, streaming).map((layer, index) =>
+      {layers.map((layer, index) =>
         layer.kind === "inner" ? (
           <InnerLayer key={index} text={layer.text} />
         ) : (
@@ -113,6 +128,7 @@ export const ChatMessage = ({ role, text, characterName, streaming = false }: Ch
             <p className="v2-message-text">
               <ChatMessageText text={layer.text} />
             </p>
+            {index === lastDialogue && trailing}
           </div>
         ),
       )}

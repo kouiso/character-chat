@@ -1,6 +1,7 @@
 // 伏線の定義のストア（#372）。全操作をストーリーの持ち主で絞り、他人のストーリーの伏線は読めず、直せず、消せん。
-import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm";
 
+import { shownTurnSql } from "./turn-dead-sql";
 import { splitDeadTurns } from "./turn-dead-split";
 import {
   FORESHADOW_CONDITION_MAX,
@@ -219,6 +220,18 @@ export const deleteForeshadow = async (
   return false;
 };
 
+// 行が 1 つも無い番号は効かせたままにする。会話が始まる前の解放（turn 0）や、
+// 画像の番号へ手で解放した後に画像を消した場合で、戻して眠った番号には行が残る。
+export const shownUnlockSql = (conversationId: string) =>
+  sql`(${or(
+    shownTurnSql(conversationId, v2ForeshadowUnlockTable.unlockedTurn),
+    sql`not exists (
+      select 1 from v2_message any_scope
+      where any_scope.conversation_id = ${conversationId}
+        and any_scope.turn = ${v2ForeshadowUnlockTable.unlockedTurn}
+    )`,
+  )})`;
+
 const readOwnedConversationStory = async (
   db: V2Db,
   {
@@ -301,6 +314,7 @@ export const readForeshadowPromptContext = async (
         eq(v2ForeshadowUnlockTable.conversationId, conversationId),
         // 過去のターンを書き直す時は未来の解放を見せない。reveal は解放ターンの次から出す。
         lt(v2ForeshadowUnlockTable.unlockedTurn, beforeTurn),
+        shownUnlockSql(conversationId),
       ),
     )
     .where(eq(v2ForeshadowTable.storyId, conversation.storyId))
@@ -369,6 +383,7 @@ export const listConversationForeshadows = async (
         // 巻き戻した会話では未来の解放を出さない。生成の絞り込みと同じく、
         // 今の履歴から見た次ターンより前の解放だけを画面へ返す。
         lt(v2ForeshadowUnlockTable.unlockedTurn, nextTurn),
+        shownUnlockSql(conversationId),
       ),
     )
     .where(eq(v2ForeshadowTable.storyId, conversation.storyId))
@@ -450,11 +465,12 @@ export const unlockConversationForeshadow = async (
       and(
         eq(v2ForeshadowUnlockTable.conversationId, conversationId),
         eq(v2ForeshadowUnlockTable.foreshadowId, foreshadowId),
+        shownUnlockSql(conversationId),
       ),
     )
     .limit(1);
   // 既に表示位置から効いている解放を押し直しても、効き始めを今の末尾へ遅らせない。
-  // 巻き戻しで隠れた未来の解放だけ、今の位置へ付け直す。
+  // 巻き戻しで隠れた解放だけ、今の位置へ付け直す。
   if (existing && existing.unlockedTurn < nextTurn) return true;
   await db
     .insert(v2ForeshadowUnlockTable)

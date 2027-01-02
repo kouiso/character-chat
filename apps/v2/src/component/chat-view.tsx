@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { ComponentProps, Dispatch, RefObject, SetStateAction } from "react";
 
 import { useMessageMarks } from "../hook/use-message-marks";
@@ -6,6 +6,8 @@ import { bubbleReplyKey, useChatVoice } from "../hook/use-chat-voice";
 import { useTalkFooterHeight } from "../hook/use-talk-footer-height";
 import { useRegenerate } from "../hook/use-regenerate";
 import type { SendOutcome } from "../hook/use-voice-call";
+import type { useRewrite } from "../hook/use-rewrite";
+import { useTalkAction } from "../hook/use-talk-action";
 import { runBranchAction } from "../lib/branch";
 import { MAX_MESSAGE_LENGTH } from "../lib/chat-limits";
 import {
@@ -32,6 +34,7 @@ import {
 } from "../lib/chat-session";
 import { revealBaseAt, revealChunk, scheduleReveal } from "../lib/chunk-reveal";
 import { useChatOnline } from "../lib/chat-online";
+import { isMediaRow, isPlaceholderRow } from "../lib/media-row";
 import { messageLayers } from "../lib/message-layers";
 import { splitVoiceSegments } from "../lib/voice-segments";
 import {
@@ -47,6 +50,8 @@ import { characterInitial, shortCharacterName } from "../lib/character-name";
 import { saveConversationMeta } from "../lib/conversation-meta-client";
 
 import { BranchControls } from "./branch-controls";
+import { TalkFailureCards, useTalkFailure } from "./talk-action-failure";
+import { FlowMarker, RewriteConfirmSheet, RewriteEditor } from "./talk-rewrite";
 import { BookmarkPanel } from "./bookmark-panel";
 import { showToastAfterReload } from "../lib/toast";
 import { ConversationForeshadowPanel } from "./chat-foreshadow";
@@ -109,7 +114,10 @@ import type { ReplyStyle } from "../server/user-settings";
 
 // 直近の確定アシスタント発話（自動再生・通話ループの発話対象）。
 const isPlayableAssistant = (bubble: ChatBubble): boolean =>
-  bubble.role === "assistant" && !bubble.pending && Boolean(bubble.text);
+  bubble.role === "assistant" && !bubble.pending && Boolean(bubble.text) && !isMediaRow(bubble);
+
+// コピーや共有で外へ出す文。仮の本文は返事ではないので空にし、その操作を出さない。
+const outwardText = (bubble: ChatBubble): string => (isPlaceholderRow(bubble) ? "" : bubble.text);
 
 const hasSpokenLine = (text: string): boolean => splitVoiceSegments(text).length > 0;
 
@@ -347,11 +355,7 @@ const hasUnsavedMenu = (phase: TurnPhase): boolean => phase === "no_reply" || ph
 
 // まだ保存されていない発言の操作。書き直す先の行が無いので、取り下げて入力欄へ戻す。
 const UnsavedMessageActions = ({ text, onRewrite }: { text: string; onRewrite: () => void }) => (
-  <MessageActions role="user" text={text} marks={[]} onToggle={() => {}}>
-    <button type="button" onClick={onRewrite}>
-      書き直す
-    </button>
-  </MessageActions>
+  <MessageActions role="user" text={text} marks={[]} onToggle={() => {}} onRewrite={onRewrite} />
 );
 
 type ChatErrorBarProps = {
@@ -721,13 +725,6 @@ const ChatFooter = ({
   const footerRef = useTalkFooterHeight();
   return (
     <div className="v2-talk-footer" ref={footerRef}>
-      {rewoundFrom !== null && (
-        <div className="v2-branch-restore">
-          <button type="button" onClick={() => void onRestoreRewound()} disabled={busy}>
-            戻した会話を進む（復元）
-          </button>
-        </div>
-      )}
       {error && (
         <ChatErrorBar
           error={error}
@@ -750,18 +747,20 @@ const ChatFooter = ({
           onListenLatest={onListenLatest}
         />
       )}
-      <TalkChoiceSlot
-        skeleton={chipsPending === true}
-        characterId={characterId}
-        conversationId={getConversationId()}
-        // 小出し中はまだ返事が確定していないので、候補も分かれ道も取りに行かせない。
-        disabled={busy || pending !== null || revealing}
-        version={historyVersion}
-        choicesReady={choicesReady}
-        suggestOn={suggestOn}
-        replyStyle={replyStyle}
-        onPick={(text) => void onPick(text)}
-      />
+      <RewoundSlot rewound={rewoundFrom !== null} busy={busy} onRestore={onRestoreRewound}>
+        <TalkChoiceSlot
+          skeleton={chipsPending === true}
+          characterId={characterId}
+          conversationId={getConversationId()}
+          // 小出し中はまだ返事が確定していないので、候補も分かれ道も取りに行かせない。
+          disabled={busy || pending !== null || revealing}
+          version={historyVersion}
+          choicesReady={choicesReady}
+          suggestOn={suggestOn}
+          replyStyle={replyStyle}
+          onPick={(text) => void onPick(text)}
+        />
+      </RewoundSlot>
       <TalkCounter count={input.length} />
       <form
         className="v2-chat-form"
@@ -938,8 +937,18 @@ const startScheduledReveal = (
 };
 
 // 吹き出しごとの声のボタン（板の読み上げ「この返事を声で聞く」）。鳴らせない返事には出さない。
-const ListenButton = ({ onListen }: { onListen?: () => void }) =>
-  onListen ? (
+const ListenButton = ({ onListen, onStop }: { onListen?: () => void; onStop?: () => void }) =>
+  onStop ? (
+    <button
+      type="button"
+      className="v2-talk-listen"
+      aria-label="声を止める"
+      aria-pressed="true"
+      onClick={onStop}
+    >
+      <TalkIcon name="stop" />
+    </button>
+  ) : onListen ? (
     <button
       type="button"
       className="v2-talk-listen"
@@ -950,6 +959,131 @@ const ListenButton = ({ onListen }: { onListen?: () => void }) =>
     </button>
   ) : null;
 
+const whenTrue = <T,>(condition: boolean, value: T): T | undefined =>
+  condition ? value : undefined;
+
+// 書き直す・戻るは、自分の発言で今は送れる時だけ渡す。
+const ownActions = (editable: boolean, actions: { onRewrite: () => void; onRewind: () => void }) =>
+  editable ? actions : {};
+
+// 吹き出しに「声を止める」が出せない時だけ、帯の側に止めるを残す。
+const stopForBar = (
+  greetingSpeaking: boolean,
+  speaking: ChatBubble | undefined,
+  stop: () => void,
+) => (greetingSpeaking || (speaking?.id !== undefined && !speaking.pending) ? undefined : stop);
+
+// 発言の中身。書き直している発言は欄に替え、確かめている間は書き直した後の文を見せる。
+const BubbleBody = ({
+  bubble,
+  characterName,
+  rewrite,
+  disabled,
+  trailing,
+}: {
+  bubble: ChatBubble;
+  characterName: string;
+  rewrite: ReturnType<typeof useRewrite>;
+  disabled: boolean;
+  trailing?: React.ReactNode;
+}) => {
+  const edit = bubble.role === "user" && bubble.turn === rewrite.edit?.turn ? rewrite.edit : null;
+  if (isPlaceholderRow(bubble)) return null;
+  if (edit?.stage === "editing") {
+    return (
+      <RewriteEditor
+        draft={edit.draft}
+        empty={edit.empty}
+        disabled={disabled}
+        onChange={rewrite.change}
+        onCancel={rewrite.cancel}
+        onSubmit={rewrite.submit}
+      />
+    );
+  }
+  return (
+    <ChatMessage
+      role={bubble.role}
+      text={edit?.draft ?? bubble.text}
+      characterName={characterName}
+      streaming={bubble.pending}
+      trailing={trailing}
+    />
+  );
+};
+
+// 台詞のある返事は、声と操作を吹き出しの右隣に置く。台詞が無ければ下の行に残す。
+const hasDialogueBubble = (bubble: ChatBubble) =>
+  bubble.role === "assistant" &&
+  !isPlaceholderRow(bubble) &&
+  messageLayers(bubble.text, bubble.pending === true).some((layer) => layer.kind === "dialogue");
+
+// 最新の返事の「もっと」は「再生成」の行に残し、それ以外は声の隣に並べる。
+const placeControls = (
+  bubble: ChatBubble,
+  {
+    listen,
+    actions,
+    branch,
+  }: { listen: React.ReactNode; actions: React.ReactNode; branch: React.ReactNode },
+): { row: React.ReactNode; trailing: React.ReactNode } => {
+  if (!hasDialogueBubble(bubble)) {
+    return {
+      row: (
+        <>
+          {listen}
+          {branch}
+          {actions}
+        </>
+      ),
+      trailing: null,
+    };
+  }
+  if (branch) {
+    return {
+      row: (
+        <>
+          {branch}
+          {actions}
+        </>
+      ),
+      trailing: listen,
+    };
+  }
+  return {
+    row: null,
+    trailing: (
+      <>
+        {listen}
+        {actions}
+      </>
+    ),
+  };
+};
+
+// 戻した直後は、続けるかどうかが先。返事の候補の場所に出す。
+const RewoundSlot = ({
+  rewound,
+  busy,
+  onRestore,
+  children,
+}: {
+  rewound: boolean;
+  busy: boolean;
+  onRestore: () => Promise<void>;
+  children: React.ReactNode;
+}) =>
+  rewound ? (
+    <div className="v2-rewound" role="status">
+      <span>ここから先を戻しました</span>
+      <button type="button" onClick={() => void onRestore()} disabled={busy}>
+        ここから続ける
+      </button>
+    </div>
+  ) : (
+    <>{children}</>
+  );
+
 // 「初回のひとこと」の冒頭バブル。履歴に無い表示専用なので id/turn・枝操作は付けん。
 const GREETING_ROLE = "assistant";
 const GreetingRow = ({
@@ -957,30 +1091,50 @@ const GreetingRow = ({
   avatar,
   text,
   onListen,
+  onStop,
   voiceCard,
 }: {
   name: string;
   avatar?: string | null;
   text: string | null;
   onListen: (text: string) => void;
+  onStop?: () => void;
   voiceCard: React.ReactNode;
-}) =>
-  !text ? null : (
+}) => {
+  if (!text) return null;
+  // 地の文だけの挨拶は台詞の吹き出しが無いので、返事と同じ置き場所の判定を通す。
+  const controls = placeControls(
+    { role: GREETING_ROLE, text },
+    {
+      listen: (
+        <ListenButton
+          onStop={onStop}
+          onListen={hasSpokenLine(text) ? () => onListen(text) : undefined}
+        />
+      ),
+      actions: <MessageActions role="assistant" text={text} marks={[]} onToggle={() => {}} />,
+      branch: null,
+    },
+  );
+  return (
     <div className="v2-turn-row assistant">
       <span className="v2-avatar" aria-hidden>
         {characterInitial(name)}
         {avatar && <img src={avatar} alt="" onError={(e) => e.currentTarget.remove()} />}
       </span>
       <div className="v2-bubble v2-message-turn assistant">
-        <ChatMessage role={GREETING_ROLE} text={text} characterName={name} />
+        <ChatMessage
+          role={GREETING_ROLE}
+          text={text}
+          characterName={name}
+          trailing={controls.trailing}
+        />
       </div>
-      <div className="v2-talk-bubble-controls">
-        <ListenButton onListen={hasSpokenLine(text) ? () => onListen(text) : undefined} />
-        <MessageActions role="assistant" text={text} marks={[]} onToggle={() => {}} />
-      </div>
+      <div className="v2-talk-bubble-controls">{controls.row}</div>
       {voiceCard}
     </div>
   );
+};
 
 // 相手の発言の左の顔。画像が無い・404 の時は外して頭文字へ戻す
 //（公式キャラは /avatars/ で配信）。
@@ -1232,6 +1386,8 @@ const ChatViewInner = ({
   const [hasOlderHistory, setHasOlderHistory] = useState(false);
   const [loadingOlderHistory, setLoadingOlderHistory] = useState(false);
   const loadingOlderHistoryRef = useRef(false);
+  // 返事と発言の操作の失敗は、何ができなかったかを会話の中の札に残す。
+  const talkFailure = useTalkFailure();
   const nextBeforeTurnRef = useRef<number | null>(null);
   // 履歴全体の読み直しごとに進める。遅れて届いた古いページが、新しいページ状態を
   // 上書きするのを防ぐ。
@@ -1244,6 +1400,7 @@ const ChatViewInner = ({
     setBubbles(history.bubbles);
     setHasOlderHistory(history.hasMore);
     nextBeforeTurnRef.current = history.nextBeforeTurn;
+    setRewoundFrom(history.rewoundFrom);
   }, []);
 
   const loadVisibleHistory = useCallback(
@@ -1441,6 +1598,8 @@ const ChatViewInner = ({
 
       // 出来事が流れ始めたら受付は確実に在る。開き直しの自動再接続に使う印を書く。
       const markAccepted = () => {
+        // 受け付けられた発言があると、戻す前の会話へはもう進めない。
+        setRewoundFrom(null);
         if (turn.accepted === true) return;
         turn.accepted = true;
         // 別のタブが同じ会話へ入れ直した保留を消さんよう、枠が空か自分の受付の時だけ書き戻す。
@@ -1721,70 +1880,100 @@ const ChatViewInner = ({
   // 台詞の在る返事だけ「声で聞く」を出す（台詞が無ければ鳴らす物が無い）。
   const listenFor = (bubble: ChatBubble, targetConversationId: string) => {
     const replyKey = bubbleReplyKey(targetConversationId, bubble);
-    if (bubble.role !== "assistant" || replyKey === null || !hasSpokenLine(bubble.text)) {
+    if (!isPlayableAssistant(bubble) || replyKey === null || !hasSpokenLine(bubble.text)) {
       return undefined;
     }
     return () => voice.listen(replyKey, bubble.text);
   };
 
-  // RIT-202: 枝操作は永続行（id/turn あり・送信完了済み）にだけ出す。
-  const bubbleControls = (bubble: ChatBubble, latestAssistant: boolean) => {
+  const reloadAfterAction = async () => {
+    // 作り直し・戻すで返事が差し替わるので、鳴っている声は止める。
+    voice.stop();
+    try {
+      await reloadHistory();
+    } catch (cause) {
+      setError(failureMessage(cause));
+    }
+  };
+
+  const { regenerateReply, activateReply, rewindFrom, toggleMessage, rewrite } = useTalkAction({
+    characterId,
+    conversationId,
+    bubbles: bubblesRef,
+    failure: talkFailure,
+    reload: reloadAfterAction,
+    regenerate: regeneration.regenerate,
+    stopVoice: voice.stop,
+    toggleMark: toggleMessageMark,
+    onRewound: setRewoundFrom,
+  });
+
+  // 欄を閉じたら、作り直しの返事が見えるように追従へ戻す。
+  const rewriting = rewrite.edit !== null;
+  const wasRewriting = useRef(false);
+  useEffect(() => {
+    if (wasRewriting.current && !rewriting) chatLogRef.current?.resumeFollowLatest();
+    wasRewriting.current = rewriting;
+  }, [rewriting]);
+
+  const reportCopyFailure = (retry: () => void) => talkFailure.report("copy", retry);
+
+  // 吹き出しの操作は永続行（id/turn あり・送信完了済み）にだけ出す。
+  const bubbleControls = (bubble: ChatBubble, latestAssistant: boolean, speaking: boolean) => {
     const targetConversationId = conversationId.current;
-    if (
-      bubble.id === undefined ||
-      bubble.turn === undefined ||
-      bubble.pending ||
-      !targetConversationId
-    )
-      return null;
+    const { id, turn, role } = bubble;
+    if (id === undefined || turn === undefined || bubble.pending || !targetConversationId)
+      return { row: null, trailing: null };
     const { inRow, muted } = replyActionState(
       latestAssistant,
       pending,
-      bubble.id === stoppedNotice?.replyId,
+      id === stoppedNotice?.replyId,
     );
-    const listen = muted ? undefined : listenFor(bubble, targetConversationId);
-    const branch = (
-      <BranchControls
-        embedded
-        characterId={characterId}
-        conversationId={targetConversationId}
-        role={bubble.role}
-        turn={bubble.turn}
-        busy={isTurnLocked(busy, pending, regeneration.running)}
-        onRegenerate={(turn) => regeneration.regenerate(targetConversationId, turn)}
-        onChanged={() => {
-          // 作り直し・戻すで返事が差し替わるので、鳴っている声は止める。
-          voice.stop();
-          return reloadHistory();
-        }}
-        onRewound={setRewoundFrom}
+    const locked = isTurnLocked(busy, pending, regeneration.running);
+    const own = ownActions(role === "user" && !locked, {
+      onRewrite: () => {
+        // 末尾への追従を止めないと、開いた欄がすぐ画面の外へ送られる。
+        chatLogRef.current?.suspendFollowLatest();
+        rewrite.start(turn, bubble.text);
+      },
+      onRewind: () => void rewindFrom(turn),
+    });
+    const listen = (
+      <ListenButton
+        onStop={whenTrue(speaking, voice.stop)}
+        onListen={muted ? undefined : listenFor(bubble, targetConversationId)}
       />
     );
-    return (
-      <>
-        <ListenButton onListen={listen} />
-        {inRow && branch}
-        <MessageActions
-          inRow={inRow}
-          messageId={bubble.id}
-          role={bubble.role}
-          text={bubble.text}
-          marks={marks}
-          onListen={listenFor(bubble, targetConversationId)}
-          onToggle={(kind, value) =>
-            toggleMessageMark({ messageId: bubble.id, kind, value }, (cause) =>
-              setError((cause as Error).message),
-            )
-          }
-        >
-          {bubble.role === "user" && branch}
-        </MessageActions>
-      </>
+    const actions = (
+      <MessageActions
+        inRow={inRow}
+        messageId={id}
+        role={role}
+        text={outwardText(bubble)}
+        marks={marks}
+        onToggle={(kind, value, onFailed) => toggleMessage(id, kind, value, onFailed)}
+        onCopyFailed={reportCopyFailure}
+        {...own}
+      />
     );
+    const branch = inRow && role === "assistant" && (
+      <BranchControls
+        characterId={characterId}
+        conversationId={targetConversationId}
+        turn={turn}
+        busy={locked}
+        version={historyNonce}
+        include={rewrite.replyFilter(turn)}
+        onActivate={(messageId) => void activateReply(messageId)}
+        onRegenerate={() => void regenerateReply(turn)}
+      />
+    );
+    return placeControls(bubble, { listen, actions, branch });
   };
 
   const restoreRewound = async () => {
     if (rewoundFrom === null || !conversationId.current) return;
+    talkFailure.clear("restore");
     setBusy(true);
     try {
       await runBranchAction(characterId, conversationId.current, {
@@ -1792,9 +1981,9 @@ const ChatViewInner = ({
         fromTurn: rewoundFrom,
       });
       setRewoundFrom(null);
-      await reloadHistory();
-    } catch (cause) {
-      setError((cause as Error).message);
+      await reloadAfterAction();
+    } catch {
+      talkFailure.report("restore", () => void restoreRewound());
     } finally {
       setBusy(false);
     }
@@ -2074,6 +2263,7 @@ const ChatViewInner = ({
         nextTurn.current = history.nextTurn;
         setHasOlderHistory(history.hasMore);
         nextBeforeTurnRef.current = history.nextBeforeTurn;
+        setRewoundFrom(history.rewoundFrom);
         // 確定済みの発言が残る会話へ「初回のひとこと」を足すと、あとから挨拶が混ざる。
         setGreeting((previous) => (history.bubbles.length === 0 ? previous : null));
         bubblesRef.current = history.bubbles;
@@ -2088,9 +2278,9 @@ const ChatViewInner = ({
           setPhase("idle");
         }
         void reloadMarks();
-      } catch {
+      } catch (cause) {
         if (!abort.signal.aborted) {
-          setLoadPhase(failedLoadPhase());
+          setLoadPhase(failedLoadPhase(cause));
           // 送りかけの文がある時だけ、入力へ戻す道を下に残す。
           if (saved.pending) setError("会話を再開できませんでした。再試行してください。");
           setBusy(false);
@@ -2133,6 +2323,8 @@ const ChatViewInner = ({
       return "offline";
     }
     setStoppedNotice(null);
+    talkFailure.clearAll();
+    rewrite.dropFlow();
     const turn: PendingTurn = {
       characterId,
       conversationId: conversationId.current ?? crypto.randomUUID(),
@@ -2302,7 +2494,7 @@ const ChatViewInner = ({
     else await sendText(text);
   };
 
-  // 画像が足されると直近の返事が変わるので、読み直せた所で止めた印を消す。
+  // 画像をもらった後は止めた所の続きではないので、読み直せた所で止めた印を消す。
   const reloadForImage = async (targetConversationId: string, signal: AbortSignal) => {
     await loadVisibleHistory(targetConversationId, signal);
     setStoppedNotice(null);
@@ -2456,7 +2648,12 @@ const ChatViewInner = ({
   // リンクごと作り直して問い直させる。index は描画に使う visibleBubbles の番号。
   const lastAssistantIndex = visibleBubbles.reduce(
     (last, bubble, index) =>
-      bubble.role === "assistant" && !bubble.pending && bubble.turn !== undefined ? index : last,
+      bubble.role === "assistant" &&
+      !bubble.pending &&
+      bubble.turn !== undefined &&
+      !isMediaRow(bubble)
+        ? index
+        : last,
     -1,
   );
   const latestAssistantTurn =
@@ -2492,10 +2689,9 @@ const ChatViewInner = ({
   };
   const replyKeyOfBubble = (bubble: ChatBubble) =>
     conversationId.current === null ? null : bubbleReplyKey(conversationId.current, bubble);
-  const failedCardIndex = voice.failedCardIndex(
-    visibleBubbles.map(replyKeyOfBubble),
-    lastSpokenIndex,
-  );
+  const replyKeys = visibleBubbles.map(replyKeyOfBubble);
+  const failedCardIndex = voice.failedCardIndex(replyKeys, lastSpokenIndex);
+  const speakingIndex = voice.speakingIndex(replyKeys, lastSpokenIndex);
   const voiceCard = () => (
     <VoiceErrorCard
       afterStart={voice.state.status === "failed" && voice.state.failedAfterStart}
@@ -2506,6 +2702,7 @@ const ChatViewInner = ({
   // 初回のひとことは履歴の吹き出しに居ないので、鳴らした鍵で見分ける。
   // 鳴らし手は鍵の先頭 3 区切りを返事の鍵にするので、同じ形にする。
   const greetingKey = `greeting:${characterId}:first`;
+  const greetingSpeaking = voice.isSpeaking(greetingKey);
   const greetingVoiceCard = () =>
     voiceCardWhen(voice.state.status === "failed" && voice.state.failedReplyKey === greetingKey);
 
@@ -2589,57 +2786,76 @@ const ChatViewInner = ({
           avatar={characterAvatar}
           text={greetingWhenLoaded(loadPhase, greeting)}
           onListen={(text) => voice.listen(greetingKey, text)}
+          onStop={whenTrue(greetingSpeaking, voice.stop)}
           voiceCard={greetingVoiceCard()}
         />
-        {visibleBubbles.map((bubble, index) => (
-          // LINE 型の見た目に寄せるため、相手の発言はアイコン付きの行にする（本人専用の顔出し）。
-          <div key={keys[index]} className={`v2-turn-row ${bubble.role}`}>
-            {bubble.role === "assistant" && (
-              <AssistantAvatar name={characterName} avatar={characterAvatar} />
-            )}
-            {index === actionBubbleIndex && hasMessageAction(phase) && (
-              // 部品 C: 発言の左の操作ボタン。押すと「入力に戻す」と同じ動き。
-              <TurnMessageAction onWithdraw={withdrawPending} />
-            )}
-            <div
-              className={`v2-bubble v2-message-turn ${bubble.role} ${bubble.pending ? "pending" : ""}`}
-              {...bubbleDataAttrs(bubble)}
-            >
-              <BubbleMedia bubble={bubble} />
-              <I2iSlot
+        {visibleBubbles.map((bubble, index) => {
+          const controls = bubbleControls(
+            bubble,
+            index === lastAssistantIndex,
+            index === speakingIndex,
+          );
+          return (
+            <Fragment key={keys[index]}>
+              <FlowMarker
+                flow={rewrite.flow}
                 bubble={bubble}
-                open={i2iTarget}
-                instruction={i2iInstruction}
-                disabled={i2iDisabled}
-                onOpen={setI2iTarget}
-                onInstruction={setI2iInstruction}
-                onSubmit={requestI2i}
+                disabled={isTurnLocked(busy, pending, regeneration.running)}
+                onSwitch={() => void rewrite.switchFlow()}
               />
-              <ChatMessage
-                role={bubble.role}
-                text={bubble.text}
-                characterName={characterName}
-                streaming={bubble.pending}
-              />
-              <RevealDots bubble={bubble} visible={currentReplyVisible} />
-              {learnedLinkFor(bubble, index)}
-              {/* 板は「ここで止めました」を「再生成」の行より上、止めた返事の下に置く。 */}
-              <ShowWhen when={index === stopped.markerIndex}>
-                <StoppedMarker />
-              </ShowWhen>
-            </div>
-            <ShowWhen when={showInner && index === lastAssistantIndex && hasInnerVoice(bubble)}>
-              <InnerVoiceErrorCard />
-            </ShowWhen>
-            <div className="v2-talk-bubble-controls">
-              {bubbleControls(bubble, index === lastAssistantIndex)}
-              <ShowWhen when={index === actionBubbleIndex && hasUnsavedMenu(phase) && !bubble.id}>
-                <UnsavedMessageActions text={bubble.text} onRewrite={withdrawPending} />
-              </ShowWhen>
-            </div>
-            {voiceCardWhen(index === failedCardIndex)}
-          </div>
-        ))}
+              {/* LINE 型の見た目に寄せるため、相手の発言はアイコン付きの行にする（本人専用の顔出し）。 */}
+              <div className={`v2-turn-row ${bubble.role}`}>
+                {bubble.role === "assistant" && (
+                  <AssistantAvatar name={characterName} avatar={characterAvatar} />
+                )}
+                {index === actionBubbleIndex && hasMessageAction(phase) && (
+                  // 部品 C: 発言の左の操作ボタン。押すと「入力に戻す」と同じ動き。
+                  <TurnMessageAction onWithdraw={withdrawPending} />
+                )}
+                <div
+                  className={`v2-bubble v2-message-turn ${bubble.role} ${bubble.pending ? "pending" : ""}`}
+                  {...bubbleDataAttrs(bubble)}
+                >
+                  <BubbleMedia bubble={bubble} />
+                  <I2iSlot
+                    bubble={bubble}
+                    open={i2iTarget}
+                    instruction={i2iInstruction}
+                    disabled={i2iDisabled}
+                    onOpen={setI2iTarget}
+                    onInstruction={setI2iInstruction}
+                    onSubmit={requestI2i}
+                  />
+                  <BubbleBody
+                    bubble={bubble}
+                    characterName={characterName}
+                    rewrite={rewrite}
+                    disabled={isTurnLocked(busy, pending, regeneration.running)}
+                    trailing={controls.trailing}
+                  />
+                  <RevealDots bubble={bubble} visible={currentReplyVisible} />
+                  {learnedLinkFor(bubble, index)}
+                  {/* 板は「ここで止めました」を「再生成」の行より上、止めた返事の下に置く。 */}
+                  <ShowWhen when={index === stopped.markerIndex}>
+                    <StoppedMarker />
+                  </ShowWhen>
+                </div>
+                <ShowWhen when={showInner && index === lastAssistantIndex && hasInnerVoice(bubble)}>
+                  <InnerVoiceErrorCard />
+                </ShowWhen>
+                <div className="v2-talk-bubble-controls">
+                  {controls.row}
+                  <ShowWhen
+                    when={index === actionBubbleIndex && hasUnsavedMenu(phase) && !bubble.id}
+                  >
+                    <UnsavedMessageActions text={bubble.text} onRewrite={withdrawPending} />
+                  </ShowWhen>
+                </div>
+                {voiceCardWhen(index === failedCardIndex)}
+              </div>
+            </Fragment>
+          );
+        })}
         <ShowWhen when={marker !== null}>
           <TurnMarker text={marker ?? ""} icon={phase !== "resending"} />
         </ShowWhen>
@@ -2663,12 +2879,18 @@ const ChatViewInner = ({
           <StoppedMarker />
         </ShowWhen>
         {talkRestart.card}
+        <TalkFailureCards failures={talkFailure.failures} onDismiss={talkFailure.clear} />
       </ChatMessageLog>
       {talkRestart.sheet}
+      <RewriteConfirmSheet
+        edit={rewrite.edit}
+        onCommit={(fork) => void rewrite.commit(fork)}
+        onCancel={rewrite.back}
+      />
       <VoiceStatusBar
         state={voice.state}
         name={shortCharacterName(characterName)}
-        onStop={voice.stop}
+        onStop={stopForBar(greetingSpeaking, visibleBubbles[speakingIndex], voice.stop)}
       />
       <ShowWhen when={showsFooter(loadPhase, pending)}>
         <ChatFooter

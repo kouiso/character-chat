@@ -18,6 +18,18 @@ describe("ChatView", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
+  it.each([
+    ["台詞のある挨拶", "<dialogue>こんにちは。</dialogue>"],
+    ["地の文だけの挨拶", "<action>手を振った。</action>"],
+  ])("%sにも返事の操作が出る", async (_name, greeting) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ turn: 1, history: [] })),
+    );
+    render(<ChatView characterId="a" characterName="霜月 鈴" characterGreeting={greeting} />);
+    expect(await screen.findByRole("button", { name: /この返事の操作/ })).toBeInTheDocument();
+  });
+
   it("返事の本文が末尾へ出るまでは、届いた扱いにしない", () => {
     expect(
       hasVisibleCurrentReply([
