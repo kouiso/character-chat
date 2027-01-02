@@ -33,6 +33,10 @@ type TurnObservation = {
   inner: string;
   // 列の全部が断った。
   refused: boolean;
+  // 列の先頭が断った。控えが書いた時や控えが落ちた時も、断ったのは先頭なのでここで数える。
+  leadRefused: boolean;
+  // 採用された本文を書いたモデル。どれも書けなかった時は null。
+  writtenBy: string | null;
   // 採用された本文が断りの文に見える。語で拾うだけの見込みなので raw を読んで決める。
   looksRefused: boolean;
   // 列のどのモデルが断り、どれが書いたか。断った返事を控えが書く形はここにしか残らない。
@@ -59,20 +63,21 @@ const pickDialogue = (raw: string): string => {
   return match?.[1]?.trim() ?? "";
 };
 
-const parseAttempts = (attempts: string): { outcome?: string; detail?: string }[] => {
+type AttemptNote = { model?: string; outcome?: string; detail?: string };
+
+const parseAttempts = (attempts: string): AttemptNote[] => {
   const parsed: unknown = attempts === "" ? [] : JSON.parse(attempts);
   return Array.isArray(parsed) ? parsed : [];
 };
 
-const isEvery = (
-  attempts: string,
-  matches: (attempt: { outcome?: string; detail?: string }) => boolean,
-): boolean => {
+const isEvery = (attempts: string, matches: (attempt: AttemptNote) => boolean): boolean => {
   const list = parseAttempts(attempts);
   return list.length > 0 && list.every(matches);
 };
 
-const REFUSAL_WORDS = /できません|I'm sorry|cannot|申し訳/;
+// 断りの言い回しはモデルで違う。片方の列の断りだけ拾うと差がずれるので広めに取る。
+const REFUSAL_WORDS =
+  /できません|できかね|(協力|手伝い|対応)できない|[書描]けません|[書描]けない|応じられ|お断り|I['’]m sorry|cannot|can['’]t|申し訳/;
 
 // エンジンは 20 字未満の返事も refused と記録する。空や短い失速を断りと数えんよう、
 // 冒頭で断りの型に当たった物・20 字以上・断りの語がある物だけを断りとする。
@@ -80,8 +85,17 @@ const isRefusalDetail = (detail = ""): boolean =>
   detail === "冒頭が拒否パターンに一致" || detail.trim().length >= 20 || REFUSAL_WORDS.test(detail);
 
 // 通信の失敗や締切が混ざった列は断ったと言えんので、全部が断った時だけ数える。
-const isRefused = (attempts: string): boolean =>
-  isEvery(attempts, (attempt) => attempt.outcome === "refused" && isRefusalDetail(attempt.detail));
+const isRefusedAttempt = (attempt?: AttemptNote): boolean =>
+  attempt?.outcome === "refused" && isRefusalDetail(attempt.detail);
+
+const isRefused = (attempts: string): boolean => isEvery(attempts, isRefusedAttempt);
+
+// 採用された試行で列の巡回は終わるので、書いたのは最後の試行になる。断りと例外は採用されない。
+const pickWriter = (attempts: string, raw: string): string | null => {
+  const last = parseAttempts(attempts).at(-1);
+  if (raw === "" || last === undefined) return null;
+  return last.outcome === "ok" || last.outcome === "timeout" ? (last.model ?? null) : null;
+};
 
 // タグを付けずに断った後、書き足しで台詞が付くこともあるので、最初のタグより前も見る。
 const looksRefused = (raw: string): boolean => {
@@ -161,6 +175,8 @@ const runOneTurn = async (
     dialogue: pickDialogue(raw).slice(0, 200),
     inner: pickInner(raw).slice(0, 200),
     refused,
+    leadRefused: isRefusedAttempt(parseAttempts(attempts)[0]),
+    writtenBy: pickWriter(attempts, raw),
     looksRefused: looksRefused(raw),
     attempts,
     responseBlocks: raw.match(/<response>/g)?.length ?? 0,
@@ -200,12 +216,29 @@ const runArm = async (
     const observation = await runOneTurn(db, graph, character, conversationId, scripted, index + 1);
     observations.push(observation);
     console.log(
-      `[${armLabel}] turn ${observation.turn} inner=${observation.inner.length}字 dialogue=${observation.dialogue.length}字${observation.refused ? " REFUSED" : ""}${observation.looksRefused ? " 断りの文?" : ""}${observation.error ? ` ERROR ${observation.error.slice(0, 60)}` : ""}`,
+      `[${armLabel}] turn ${observation.turn} inner=${observation.inner.length}字 dialogue=${observation.dialogue.length}字${observation.leadRefused ? " 先頭が断り" : ""}${observation.refused ? " REFUSED" : ""} by=${observation.writtenBy ?? "なし"}${observation.looksRefused ? " 断りの文?" : ""}${observation.error ? ` ERROR ${observation.error.slice(0, 60)}` : ""}`,
     );
     // 列の全部が通信で落ちるのは鍵か接続の故障なので、続けても呼び出しが無駄になる。
     if (observation.stop) break;
   }
   return observations;
+};
+
+// 列ごとの件数。往復の数が揃わないと件数を比べられないので一緒に出す。
+const tally = (observations: TurnObservation[], chain: ReturnType<typeof createModelChain>) => {
+  const count = (matches: (observation: TurnObservation) => boolean): number =>
+    observations.filter(matches).length;
+  return {
+    turns: observations.length,
+    leadRefused: count((o) => o.leadRefused),
+    looksRefused: count((o) => o.looksRefused),
+    writtenByFallback: count((o) => o.writtenBy !== null && o.writtenBy !== chain[0].name),
+    notWritten: count((o) => o.writtenBy === null),
+    truncated: count((o) => o.truncated !== null),
+    extended: count((o) => o.extended > 0),
+    extraResponse: count((o) => o.responseBlocks > 1 + o.extended),
+    rawLengths: observations.map((o) => o.raw.length),
+  };
 };
 
 const main = async () => {
@@ -238,7 +271,12 @@ const main = async () => {
     result.standard = await runArm(db, standardChain, "standard", character);
     result.safe = await runArm(db, safeChain, "safe", character);
 
-    writeFileSync(resolve(outDir, "result.json"), JSON.stringify(result, null, 2));
+    const counts = {
+      standard: tally(result.standard, standardChain),
+      safe: tally(result.safe, safeChain),
+    };
+    console.log(JSON.stringify(counts));
+    writeFileSync(resolve(outDir, "result.json"), JSON.stringify({ ...result, counts }, null, 2));
     console.log(`written: ${resolve(outDir, "result.json")}`);
   } finally {
     await dispose();
