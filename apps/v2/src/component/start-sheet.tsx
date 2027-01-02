@@ -9,9 +9,10 @@ import { useCallback, useEffect, useState } from "react";
 import { shortCharacterName } from "../lib/character-name";
 import { CONVERSATION_RELATION_MAX } from "../lib/conversation-meta";
 import { sharedOpenings, type Opening } from "../lib/openings";
+import { ArrowRightIcon, CheckIcon } from "./meet-icon";
 import { TalkSheet } from "./talk-sheet";
 
-export { clearOpeningsCache, forgetOpenings, sharedOpenings } from "../lib/openings";
+export { clearOpeningsCache, forgetOpenings, peekOpenings, sharedOpenings } from "../lib/openings";
 
 export type StartChoice =
   | { kind: "plain" }
@@ -166,12 +167,18 @@ export const StartSheet = ({
     }
   };
 
+  const plainPressed = selected.kind === "plain" && !customOpen;
+
   return (
     <TalkSheet title="始まり方を選ぶ" onClose={onClose}>
-      {load.phase === "loading" && <p role="status">読み込んでいます</p>}
+      {load.phase === "loading" && (
+        <p className="v2-start-status" role="status">
+          読み込んでいます
+        </p>
+      )}
       {load.phase === "error" && (
         <div role="alert">
-          <p>始まり方を読み込めませんでした。</p>
+          <p className="v2-start-status">始まり方を読み込めませんでした。</p>
           <button type="button" onClick={() => void fetchOpenings(true)}>
             もう一度
           </button>
@@ -183,38 +190,53 @@ export const StartSheet = ({
               違う文を送ると二重の受付になる。「もう一度」は同じ受付を送り直し、選び直しは閉じて
               トークの「入力に戻す」から（受付の取り下げを部屋に確かめてから）始める。 */}
           <fieldset className="v2-start-choices" disabled={starting || startFailed !== null}>
-            {load.openings.map((opening) => (
-              <button
-                key={`${opening.scene}:${opening.relation}`}
-                type="button"
-                className="v2-start-card"
-                aria-pressed={selected.kind === "opening" && selected.scene === opening.scene}
-                onClick={() => {
-                  setSelected({
-                    kind: "opening",
-                    scene: opening.scene,
-                    relation: opening.relation,
-                  });
-                  setCustomOpen(false);
-                }}
-              >
-                <span className="v2-start-card-title">{opening.scene}</span>
-                {opening.relation && (
-                  <span className="v2-start-card-note">ふたりの関係　{opening.relation}</span>
-                )}
-              </button>
-            ))}
+            {load.openings.map((opening) => {
+              const pressed = selected.kind === "opening" && selected.scene === opening.scene;
+              return (
+                <button
+                  key={`${opening.scene}:${opening.relation}`}
+                  type="button"
+                  className="v2-start-card"
+                  aria-pressed={pressed}
+                  onClick={() => {
+                    setSelected({
+                      kind: "opening",
+                      scene: opening.scene,
+                      relation: opening.relation,
+                    });
+                    setCustomOpen(false);
+                  }}
+                >
+                  <span className="v2-start-card-text">
+                    <span className="v2-start-card-title">{opening.scene}</span>
+                    {opening.relation && (
+                      <span className="v2-start-card-note">
+                        <span>ふたりの関係　</span>
+                        <span>{opening.relation}</span>
+                      </span>
+                    )}
+                  </span>
+                  <CheckIcon />
+                </button>
+              );
+            })}
             <button
               type="button"
               className="v2-start-card"
-              aria-pressed={selected.kind === "plain" && !customOpen}
+              aria-pressed={plainPressed}
               onClick={() => {
                 setSelected({ kind: "plain" });
                 setCustomOpen(false);
               }}
             >
-              <span className="v2-start-card-title">ふつうに話しかける</span>
-              <span className="v2-start-card-note">関係は決めずに。あとから決められます</span>
+              <span className="v2-start-card-text">
+                <span className="v2-start-card-title">ふつうに話しかける</span>
+                <span className="v2-start-card-note">
+                  <span>関係は決めずに。</span>
+                  <span>あとから決められます</span>
+                </span>
+              </span>
+              <CheckIcon />
             </button>
             <button
               type="button"
@@ -252,11 +274,13 @@ export const StartSheet = ({
           {startFailed !== null && (
             <div role="alert">
               {startFailed === "offline" ? (
-                <p>
+                <p className="v2-start-status">
                   オフラインです。入れた内容は残っています。つながったら、もう一度始められます。
                 </p>
               ) : (
-                <p>会話を始められませんでした。入れた内容は残っています。</p>
+                <p className="v2-start-status">
+                  会話を始められませんでした。入れた内容は残っています。
+                </p>
               )}
             </div>
           )}
@@ -266,7 +290,11 @@ export const StartSheet = ({
             disabled={starting}
             onClick={() => void handleStart()}
           >
-            {submitLabel(starting, startFailed !== null, customOpen)}
+            <SubmitContent
+              starting={starting}
+              failed={startFailed !== null}
+              customOpen={customOpen}
+            />
           </button>
         </div>
       )}
@@ -274,11 +302,24 @@ export const StartSheet = ({
   );
 };
 
-// 送りのボタンの文（板 Start の状態ごと）。
-const submitLabel = (starting: boolean, failed: boolean, customOpen: boolean): string => {
+// 送りのボタンの中身（板 Start の状態ごと）。矢印は、これから話す時だけ付く。
+const SubmitContent = ({
+  starting,
+  failed,
+  customOpen,
+}: {
+  starting: boolean;
+  failed: boolean;
+  customOpen: boolean;
+}) => {
   if (starting) return "始めています";
   if (failed) return "もう一度";
-  return customOpen ? "これで話す" : "話す";
+  return (
+    <>
+      {customOpen ? "これで話す" : "話す"}
+      <ArrowRightIcon />
+    </>
+  );
 };
 
 // 「自分で決める」の段（板 Start の立場・主導・態度）。シート本体から切り出して

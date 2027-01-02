@@ -23,7 +23,8 @@ import {
   Skel,
   useSlowFlag,
 } from "./screen-state";
-import { sharedOpenings } from "./start-sheet";
+import { peekOpenings } from "./start-sheet";
+import { READY_LIFE_PATHS } from "./unfinished-features";
 
 import type { ProfileCharacter } from "../server/characters";
 import type { ConversationListItem } from "../server/conversation-list";
@@ -143,11 +144,7 @@ const ProfileHero = ({
       {image ? (
         <img src={image} alt={character.name} />
       ) : (
-        // 板の頭文字は名のほう（氷室 玲 は「玲」）
-        <FaceTile
-          character={{ ...character, name: character.name.split(/\s+/).at(-1) ?? character.name }}
-          className="v2-profile-hero-initial"
-        />
+        <FaceTile character={character} className="v2-profile-hero-initial" />
       )}
       <div className="v2-profile-hero-edge" aria-hidden="true" />
       <div className="v2-profile-plate">
@@ -168,12 +165,12 @@ const ProfileHero = ({
   );
 };
 
-// 始まり方は model が組み立てる物なので、画面は待たせず後から足す。読めない時は節ごと出さん
+// 始まり方は後から足す。開いただけでは model を呼ばないので、まだ作っていない子と読めない時は節ごと出さん
 const Openings = ({ characterId }: { characterId: string }) => {
   const [scenes, setScenes] = useState<string[]>([]);
   useEffect(() => {
     let shown = true;
-    sharedOpenings(characterId)
+    peekOpenings(characterId)
       .then((openings) => {
         if (shown) setScenes(openings.map((opening) => opening.scene));
       })
@@ -208,19 +205,25 @@ const LIFE_ROWS = [
   { path: "anniversary", label: "おぼえている日", beforeTalk: false },
 ] as const;
 
-const Life = ({ character, talked }: { character: ProfileCharacter; talked: boolean }) => (
-  <>
-    <h2 className="v2-profile-section">この子の暮らし</h2>
-    <nav className="v2-profile-life" aria-label={`${character.name}の暮らし`}>
-      {LIFE_ROWS.filter((row) => talked || row.beforeTalk).map((row) => (
-        <a key={row.path} href={`/characters/${encodeURIComponent(character.id)}/${row.path}`}>
-          <span>{row.label}</span>
-          <ChevronIcon />
-        </a>
-      ))}
-    </nav>
-  </>
-);
+const Life = ({ character, talked }: { character: ProfileCharacter; talked: boolean }) => {
+  const rows = LIFE_ROWS.filter(
+    (row) => READY_LIFE_PATHS.has(row.path) && (talked || row.beforeTalk),
+  );
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <h2 className="v2-profile-section">この子の暮らし</h2>
+      <nav className="v2-profile-life" aria-label={`${character.name}の暮らし`}>
+        {rows.map((row) => (
+          <a key={row.path} href={`/characters/${encodeURIComponent(character.id)}/${row.path}`}>
+            <span>{row.label}</span>
+            <ChevronIcon />
+          </a>
+        ))}
+      </nav>
+    </>
+  );
+};
 
 // 板は肩書きの最後の語と「公式」などを行で割らない
 const ProfileMeta = ({ headline, official }: { headline: string; official: boolean }) => {

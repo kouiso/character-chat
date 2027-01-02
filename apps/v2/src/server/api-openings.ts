@@ -1,6 +1,7 @@
 // 始まり方を選ぶ API（板 Start）。その子に合う始まり方を 2〜3 個、場面とふたりの関係の組で返す。
 // 編集で足した始まり方がある子は、それをそのまま返す。無い子はその子の今の内容から組み立てる
-// （板の「始まり方を読み込んでいる時」）。作った物は端末が持ち、指示文の鍵が同じなら作り直さない。
+// （板の「始まり方を読み込んでいる時」）。作った物は端末が持ち、指示文・安全モード・会話モードから作る鍵が同じなら作り直さない。
+// プロフィールを開いただけの要求は作らせない印を付けて来るので、model を呼ばない。
 // 用意できる物が無ければ空を返し、画面は「ふつうに話しかける」だけにする。
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { createModelChain } from "@v2/engine";
@@ -173,17 +174,25 @@ const askModel = async (
 const isFake = (env: Cloudflare.Env): boolean =>
   env.APP_ENV === "test" && env.V2_FAKE_MODEL === "1";
 
-// キャラの設定が変わったかを見分ける鍵。model へ渡す資料が同じなら同じ値
-const openingsKey = async (prompt: string): Promise<string> => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(prompt));
+type ModelMode = {
+  safeMode: Awaited<ReturnType<typeof readSafeMode>>;
+  chatMode: Awaited<ReturnType<typeof readChatMode>>;
+};
+
+// 作り直すかを見分ける鍵。安全モードと会話モードでも model が変わるので、資料と一緒に混ぜる
+const openingsKey = async (prompt: string, mode: ModelMode): Promise<string> => {
+  const source = JSON.stringify([prompt, mode.safeMode, mode.chatMode]);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-const generate = async (env: Cloudflare.Env, prompt: string): Promise<Response> => {
+const generate = async (
+  env: Cloudflare.Env,
+  prompt: string,
+  mode: ModelMode,
+): Promise<Response> => {
   // テストの固定経路（interview API と同じ守り）。
   if (isFake(env)) return fakeOpenings();
-  const safeMode = await readSafeMode(env.DB, LOCAL_USER_ID);
-  const chatMode = await readChatMode(env.DB, LOCAL_USER_ID);
   let candidates: ReturnType<typeof createModelChain>;
   try {
     candidates = createModelChain(
@@ -196,7 +205,7 @@ const generate = async (env: Cloudflare.Env, prompt: string): Promise<Response> 
         V2_QUALITY_MODEL_CHAIN: env.V2_QUALITY_MODEL_CHAIN,
         V2_LIGHT_MODEL_CHAIN: env.V2_LIGHT_MODEL_CHAIN,
       },
-      { safeMode, chatMode },
+      mode,
     );
   } catch {
     return json(502, { message: FAIL_MESSAGE });
@@ -219,12 +228,16 @@ export const handleOpeningsRequest = async (id: string, request: Request): Promi
   const minor = rejectMinorInput([prompt], minorGenerationMessage);
   if (minor) return minor;
 
-  const key = await openingsKey(prompt);
+  const mode = {
+    safeMode: await readSafeMode(env.DB, LOCAL_USER_ID),
+    chatMode: await readChatMode(env.DB, LOCAL_USER_ID),
+  };
+  const key = await openingsKey(prompt, mode);
   const known = request.headers.get(OPENINGS_KNOWN_HEADER);
   const response =
     known === key || known === OPENINGS_HOLD
       ? json(200, { unchanged: true })
-      : await generate(env, prompt);
+      : await generate(env, prompt, mode);
   response.headers.set(OPENINGS_KEY_HEADER, key);
   return response;
 };

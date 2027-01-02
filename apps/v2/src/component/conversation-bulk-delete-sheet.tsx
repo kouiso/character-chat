@@ -1,6 +1,7 @@
 // #309 板 DeleteConfirm「この子との会話をすべて」「履歴をすべて」「一部が残った時」。
 import { useRef } from "react";
 
+import { forgetActiveConversation } from "../lib/chat-session";
 import { deleteConversations } from "../lib/delete-request";
 
 import { DeleteConfirmSheet } from "./delete-confirm-sheet";
@@ -93,7 +94,12 @@ export const ConversationBulkDeleteSheet = ({
       failure={{ message: "会話を削除できませんでした。", note: "会話は残っています。" }}
       onConfirm={async () => {
         const attemptedIds = remaining.current;
-        remaining.current = await deleteConversations(url, attemptedIds);
+        try {
+          remaining.current = await deleteConversations(url, attemptedIds);
+        } finally {
+          // 区切りの途中で失敗しても、前の区切りの会話はもう消えている
+          forgetActiveConversation(scope.kind === "character" ? scope.characterId : undefined);
+        }
         writeFailedIds(url, attemptedIds, remaining.current);
         const count = remaining.current.length;
         if (count === 0) return;

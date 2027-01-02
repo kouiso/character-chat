@@ -117,7 +117,7 @@ export const ConversationNameForm = ({
 
   return (
     <form
-      className="v2-talk-form"
+      className="v2-talk-form v2-talk-form--name"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -135,7 +135,12 @@ export const ConversationNameForm = ({
       <label htmlFor="v2-talk-name">会話の名前</label>
       <input id="v2-talk-name" value={value} onChange={(event) => setValue(event.target.value)} />
       <CharCount label="会話の名前" count={value.length} max={CONVERSATION_TITLE_MAX} />
-      <p className="v2-talk-form-note">空にして保存すると「無題の会話」になります。</p>
+      {/* 保存できなかった時は、失敗の札に席を譲る（板 History） */}
+      {status !== "failed" && (
+        <p className="v2-talk-form-note v2-talk-form-note--name">
+          空にして保存すると「無題の会話」になります。
+        </p>
+      )}
       <SaveFooter status={status} over={over} failed="名前を保存できませんでした。" />
     </form>
   );

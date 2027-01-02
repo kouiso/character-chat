@@ -20,6 +20,7 @@ import { AlertIcon, RefreshIcon } from "./screen-state";
 import { NoticeCard, RowSkeleton } from "./setting-state";
 import { TalkIcon } from "./talk-icon";
 import { TalkSheet } from "./talk-sheet";
+import { IMAGE_SETTINGS_READY } from "./unfinished-features";
 
 import "./talk-screen.css";
 import "./talk-settings-screen.css";
@@ -592,7 +593,7 @@ const Body = ({
         </Link>
       </div>
       <NotificationCard editor={editor} />
-      <Images editor={editor} preference={preference} />
+      {IMAGE_SETTINGS_READY && <Images editor={editor} preference={preference} />}
     </>
   );
 };

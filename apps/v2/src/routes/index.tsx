@@ -10,8 +10,8 @@ import {
 } from "../component/home-screen";
 import { ScreenBand, useSlowFlag } from "../component/screen-state";
 import { useChatOnline } from "../lib/chat-online";
-import { getPinnedCharacterId, listCharacters, listSavedConversations } from "../server/characters";
 import { presentMembers } from "../lib/group-face";
+import { getPinnedCharacterId, listCharacters, listSavedConversations } from "../server/characters";
 import { listSavedGroups } from "../server/groups";
 
 import "../component/home-screen.css";

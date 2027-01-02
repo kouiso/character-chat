@@ -240,6 +240,28 @@ describe("始まり方の使い回し", () => {
     expect(mocks.invoke).toHaveBeenCalledTimes(3);
   });
 
+  it.each([
+    ["通信が切れた", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["鍵の無い 5xx が返った", () => Promise.resolve(new Response("{}", { status: 503 }))],
+  ])("手で足した分を読んだ後の取得で%s時、前に作った場面を出さない", async (_name, after) => {
+    await scenes();
+    reload();
+    mocks.openingScenes = ["図書館の窓ぎわで"];
+    expect(await scenes()).toEqual(["図書館の窓ぎわで"]);
+    const real = fetch;
+    vi.stubGlobal("fetch", vi.fn(after));
+    for (let count = 0; count < 2; count += 1) {
+      reload();
+      await expect(scenes()).rejects.toThrow();
+    }
+    vi.stubGlobal("fetch", real);
+    // 手で足した分を消せば、残してあった答えをそのまま使う
+    reload();
+    mocks.openingScenes = [];
+    expect(await scenes()).toEqual(["雨の駅前で"]);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
   it("返事が届かなくても、資料が同じなら前に読めた物を出し続ける", async () => {
     await scenes();
     reload();

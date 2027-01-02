@@ -9,6 +9,21 @@ import { PlayIcon } from "./reader-media";
 
 import "./clip-screen.css";
 
+// 大きな再生の印は板の形（読み物の画面の印とは形が違う）
+const StartIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M8.5 5.5v13l10-6.5-10-6.5z" />
+  </svg>
+);
+
 const Controls = ({
   label,
   playing,
@@ -104,7 +119,7 @@ export const ClipPlayer = ({
             aria-label={`${label}を再生`}
             onClick={toggle}
           >
-            <PlayIcon playing={false} />
+            <StartIcon />
           </button>
         )}
       </div>
