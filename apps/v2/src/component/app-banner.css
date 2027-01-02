@@ -20,6 +20,11 @@
   gap: 8px;
 }
 
+/* 帯は画面の上に重なるので、下の端の操作へ送って届くだけの余白を足す。 */
+body:has(.v2-update-banner) #root {
+  padding-bottom: calc(52px + var(--space-4));
+}
+
 .v2-update-banner.is-bottom {
   bottom: calc(var(--safe-bottom) + var(--space-4));
 }
