@@ -1,0 +1,68 @@
+# 使い捨て。PR 555 のビルドと署名を確かめる。確かめ終わったら枝ごと消す。
+# secret は読まない。Google の認証と配布はしない。
+name: Verify 555 Sign
+
+on:
+  push:
+    branches: [verify/cc-555-android-sign]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Build, sign, verify (no upload)
+    runs-on: ${{ vars.RUNNER_LINUX_4VCPU || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Throwaway key
+        run: |
+          set -euo pipefail
+          umask 077
+          KP=$(openssl rand -hex 16)
+          echo "::add-mask::$KP"
+          export KP
+          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.keystore" -storepass:env KP -keypass:env KP \
+            -alias characterchat -keyalg RSA -keysize 2048 -validity 2 -dname CN=throwaway
+          echo "KP=$KP" >> "$GITHUB_ENV"
+      - name: cap sync, Gradle build, sign, verify, dry run
+        run: |
+          set -euo pipefail
+          want=$(sed -n 's/^ALLOWED_TESTER_SHA256="\([0-9a-f]*\)"$/\1/p' script/native/fad-distribute.sh)
+          tester=""
+          while read -r a; do
+            l=$(printf '%s' "$a" | tr '[:upper:]' '[:lower:]')
+            if [ "$(printf '%s' "$l" | openssl dgst -sha256 -r | cut -d' ' -f1)" = "$want" ]; then tester=$l; break; fi
+          done < <(git log --all --format=%ae | sort -u)
+          [ -n "$tester" ] || { echo "::error::no address matches the allowed hash"; exit 1; }
+          echo "::add-mask::$tester"
+          rc=0
+          FAD_DRY_RUN=1 FAD_APP_ID="$(sed -n 's/^  FAD_APP_ID: //p' .github/workflows/native-deliver.yml)" \
+            FIREBASE_TOKEN=dummy FAD_TESTERS="$tester" \
+            ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/throwaway.keystore" ANDROID_KEYSTORE_PASSWORD="$KP" \
+            script/native/fad-distribute.sh || rc=$?
+          echo "fad-distribute.sh exit=$rc"
+          exit "$rc"
+      - name: apksigner verify
+        run: |
+          set -euo pipefail
+          bt=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          rc=0
+          "$ANDROID_HOME/build-tools/$bt/apksigner" verify --verbose apps/v2/android/app/build/outputs/apk/release/app-release.apk || rc=$?
+          echo "apksigner verify exit=$rc"
+          exit "$rc"
