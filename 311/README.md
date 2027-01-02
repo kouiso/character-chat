@@ -53,8 +53,15 @@
 3. **返事の後に画像があると「別の返事」が消え、「再生成」が失敗する**（extra-*.png）。画像の行が次の turn になり、`component/chat-view.tsx:2643` がそれを最新の返事と数える。`server/api-branch.ts:152` は発言の無い turn を 404 にする。「（画像を生成した）」の吹き出しも出る（`server/image-generation.ts:704` の文がそのまま表示される）。直し方: 最新の返事を数える時に画像・動画の行を外し、本文がこの札だけの行は吹き出しを出さない。板 TalkMore-01 は画像と「別の返事 2/3」が一緒に出る形。
 4. **長すぎる文で「書き直す」が画面の外に残る**（TalkRewrite-03）。`component/talk-rewrite.tsx:33` の寄せ直しが `[empty]` だけ。直し方: `[empty, over]`（`over` の宣言を上へ移す）。
 5. **入力欄が 2 段**（全画面）。板は「＋・入力欄・送る」が 1 行。`component/talk-screen.css:244-268` の意図した作り（#444）。合わせるならこの media query を外す。
-6. **空の時の送るボタンが灰色**。板は桃色。`component/talk-screen.css:207`。
-7. **心の声の札に「▾」がある**。板には無い。`component/chat-message.css:134-136`。
+6. **空の時の送るボタンが灰色**。板は桃色。`component/talk-screen.css:207`。直し方: `:disabled` の色を板の桃色（薄め）にする。
+7. **心の声の札に「▾」がある**。板には無い。`component/chat-message.css:134-136`。直し方: 板に合わせるなら `.v2-inner-toggle::after` を消す。
+
+指した行が PR 557 より前からあるか（`git blame` で base `71a7a35` と比較）:
+
+- 前からある行: 1（`message-layers.ts` は PR の差分に無い）、2、3（画像の行を新しい turn に置く作りも前から。PR は番号の選び方を変えた）、5、6、7
+- この PR の行: 4（`talk-rewrite.tsx:33`）
+
+行が古くても、この PR の画面で初めて見える形になった可能性までは確かめていない。
 
 そのほか気づいた点（板の外）:
 
