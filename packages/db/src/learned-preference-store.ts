@@ -291,9 +291,9 @@ type Slot = "" | typeof UNDO_PREFIX;
 const UNDO_TEXT_PREFIX = "undo-text:";
 // どの書き換えの控えかを残す行。別の端末の書き換えを、前の書き換えの「元に戻す」で消さんため
 const undoEditKey = (key: LearnedKey) => `undo-edit:${key}` as const;
-// 控えを掃除した書き換えの番号だけを残す行。同じ書き換えが送り直された時に、途中で覚えた分を
-// 書き換える前の値と取り違えんため。本文は持たず、次の書き換えで消える
-const PURGED_EDIT_PREFIX = "purged-edit:";
+// もう戻せない書き換えの番号だけを残す行。同じ書き換えが送り直された時に、途中で覚えた分を
+// 消したり、書き換える前の値と取り違えたりせんため。本文は持たず、次の書き換えで消える
+const APPLIED_EDIT_PREFIX = "applied-edit:";
 
 const STORED_VALUE_SQL =
   '(SELECT value FROM v2_learned_preference WHERE user_id = ? AND "key" = ?)';
@@ -393,11 +393,11 @@ const UNDOABLE_SQL =
   'WHERE user_id = ?1 AND "key" = ?4 AND value = ?5 AND updated_at >= ?6)';
 const ITEM_UNDO_KEYS_SQL = `"key" IN ('${UNDO_PREFIX}' || ?2, '${UNDO_PREFIX}' || ?3, '${UNDO_TEXT_PREFIX}' || ?2, ?4)`;
 
-const PURGED_EDIT_SQL = `user_id = ?1 AND "key" = '${PURGED_EDIT_PREFIX}' || ?2`;
+const APPLIED_EDIT_SQL = `user_id = ?1 AND "key" = '${APPLIED_EDIT_PREFIX}' || ?2`;
 
 const undoStatement =
   (d1: D1Database, userId: string, key: LearnedKey, editId: string) =>
-  (sql: string, ...rest: number[]) =>
+  (sql: string, ...rest: (number | string)[]) =>
     d1.prepare(sql).bind(userId, key, clearKey(key), undoEditKey(key), editId, ...rest);
 
 // 別の画面が人物像を書き換える時に、同じ batch で控えを消す。残すと前の「元に戻す」で上書きされる
@@ -405,9 +405,25 @@ export const forgetPreferenceUndo = (d1: D1Database, userId: string, key: Learne
   d1
     .prepare(
       `DELETE FROM v2_learned_preference WHERE (user_id = ?1 AND ${ITEM_UNDO_KEYS_SQL}) ` +
-        `OR (${PURGED_EDIT_SQL})`,
+        `OR (${APPLIED_EDIT_SQL})`,
     )
     .bind(userId, key, clearKey(key), undoEditKey(key));
+
+// 控えを捨てる時は、番号だけを残す
+const keepEditIdSql = (condition: string) =>
+  "UPDATE OR REPLACE v2_learned_preference " +
+  `SET "key" = '${APPLIED_EDIT_PREFIX}' || substr("key", 11) ` +
+  `WHERE user_id = ?1 AND "key" LIKE 'undo-edit:%' AND ${condition}`;
+// 番号だけになった書き換えの本文を消す
+const dropRetiredCopies = (d1: D1Database, userId: string) =>
+  d1
+    .prepare(
+      'DELETE FROM v2_learned_preference WHERE user_id = ?1 AND "key" IN (' +
+        `SELECT prefix.value || substr(applied."key", ${APPLIED_EDIT_PREFIX.length + 1}) ` +
+        "FROM v2_learned_preference AS applied, json_each(?2) AS prefix " +
+        `WHERE applied.user_id = ?1 AND applied."key" LIKE '${APPLIED_EDIT_PREFIX}%')`,
+    )
+    .bind(userId, JSON.stringify([UNDO_PREFIX, `${UNDO_PREFIX}${RESET_KEY}:`, UNDO_TEXT_PREFIX]));
 
 const rowSql = (keySql: string) =>
   "(SELECT json_array(value, source) FROM v2_learned_preference " +
@@ -434,7 +450,7 @@ const keepForUndo = (
       `DELETE FROM v2_learned_preference WHERE user_id = ?1 AND ${ITEM_UNDO_KEYS_SQL} ` +
         `AND NOT ${SAME_EDIT_SQL}`,
     ),
-    statement(`DELETE FROM v2_learned_preference WHERE ${PURGED_EDIT_SQL} AND value <> ?5`),
+    statement(`DELETE FROM v2_learned_preference WHERE ${APPLIED_EDIT_SQL} AND value <> ?5`),
     statement(
       'INSERT INTO v2_learned_preference (user_id, "key", value, source, updated_at) ' +
         `SELECT user_id, '${UNDO_PREFIX}' || "key", value, source, updated_at ` +
@@ -503,22 +519,10 @@ export const purgeExpiredPreferenceUndo = async (
 ): Promise<void> => {
   // 番号を先に付け替える。間で止まっても「元に戻す」は断られ、残った本文は次の掃除で消える
   await d1
-    .prepare(
-      "UPDATE OR REPLACE v2_learned_preference " +
-        `SET "key" = '${PURGED_EDIT_PREFIX}' || substr("key", 11) ` +
-        "WHERE user_id = ?1 AND \"key\" LIKE 'undo-edit:%' AND updated_at < ?2",
-    )
+    .prepare(keepEditIdSql("updated_at < ?2"))
     .bind(userId, now - MEMORY_RESTORE_WINDOW_MS)
     .run();
-  await d1
-    .prepare(
-      'DELETE FROM v2_learned_preference WHERE user_id = ?1 AND "key" IN (' +
-        `SELECT prefix.value || substr(purged."key", ${PURGED_EDIT_PREFIX.length + 1}) ` +
-        "FROM v2_learned_preference AS purged, json_each(?2) AS prefix " +
-        `WHERE purged.user_id = ?1 AND purged."key" LIKE '${PURGED_EDIT_PREFIX}%')`,
-    )
-    .bind(userId, JSON.stringify([UNDO_PREFIX, `${UNDO_PREFIX}${RESET_KEY}:`, UNDO_TEXT_PREFIX]))
-    .run();
+  await dropRetiredCopies(d1, userId).run();
 };
 
 const userRowStatement = (
@@ -535,6 +539,32 @@ const userRowStatement = (
   return writeRow(d1, userId, key, value, "manual", now, "overwrite");
 };
 
+// 送り直された書き換えが既に当たっていて、欄が今もその文のままなら true を返す。空にした欄へ
+// 後から覚えた分は手書きでないので、空のままと見る。手書きは覚えた分で上書きされん。
+// 送り直した後も「元に戻す」を押せるよう、控えがある時は期限を測り直す。
+const isAlreadyApplied = async (
+  d1: D1Database,
+  userId: string,
+  key: LearnedKey,
+  value: string,
+  now: number,
+  editId: string,
+): Promise<boolean> => {
+  const statement = undoStatement(d1, userId, key, editId);
+  const { meta } = await statement(
+    "UPDATE v2_learned_preference " +
+      'SET updated_at = CASE WHEN "key" = ?4 THEN ?6 ELSE updated_at END ' +
+      `WHERE user_id = ?1 AND "key" IN (?4, '${APPLIED_EDIT_PREFIX}' || ?2) AND value = ?5 ` +
+      "AND COALESCE(" +
+      "(SELECT NULLIF(user_persona, '') FROM v2_user_settings WHERE user_id = ?1 AND ?2 = 'persona'), " +
+      '(SELECT value FROM v2_learned_preference WHERE user_id = ?1 AND "key" = ?2 ' +
+      "AND source = 'manual'), '') = ?7",
+    now,
+    value,
+  ).run();
+  return meta.changes > 0;
+};
+
 // 利用者の書き換え。空は行を消す。editId は「元に戻す」で指す、書き換え 1 回ごとの番号。
 export const saveLearnedPreference = async (
   d1: D1Database,
@@ -545,6 +575,7 @@ export const saveLearnedPreference = async (
   editId: string = crypto.randomUUID(),
 ): Promise<void> => {
   assertAdultOnly([value]);
+  if (await isAlreadyApplied(d1, userId, key, value, now, editId)) return;
   const statements = [
     ...keepForUndo(d1, userId, key, editId, now),
     userRowStatement(d1, userId, key, value, now),
@@ -563,10 +594,12 @@ export const saveLearnedPreference = async (
   const statement = undoStatement(d1, userId, key, editId);
   statements.push(
     statement(
-      `DELETE FROM v2_learned_preference WHERE user_id = ?1 AND ${ITEM_UNDO_KEYS_SQL} AND (` +
-        `(${NOTHING_TO_UNDO_SQL}) OR EXISTS (` +
-        `SELECT 1 FROM v2_learned_preference WHERE ${PURGED_EDIT_SQL} AND value = ?5))`,
+      keepEditIdSql(
+        `"key" = ?4 AND ((${NOTHING_TO_UNDO_SQL}) OR EXISTS (` +
+          `SELECT 1 FROM v2_learned_preference WHERE ${APPLIED_EDIT_SQL} AND value = ?5))`,
+      ),
     ),
+    dropRetiredCopies(d1, userId),
   );
   await d1.batch(statements);
 };
@@ -586,13 +619,14 @@ export const upsertLearnedPreference = async (
 };
 
 // 会話と記憶は消さん。手で書いた項目は AI がおぼえた物でないので残す。
-// 「元に戻す」の控えは、消した内容が残らんよう全部消す
+// 「元に戻す」の控えは、消した内容が残らんよう番号だけにする
 export const resetLearnedPreference = async (
   d1: D1Database,
   userId: string,
   now: number,
 ): Promise<void> => {
   await d1.batch([
+    d1.prepare(keepEditIdSql("TRUE")).bind(userId),
     d1
       .prepare(
         "DELETE FROM v2_learned_preference WHERE user_id = ? " +

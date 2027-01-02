@@ -32,6 +32,7 @@ const PREFS = {
   scenes: entry("夜の店・帰り道"),
   voice: null,
 };
+const SAVED = { ...PREFS, callName: entry("ユウ", "manual") };
 const NONE = {
   callName: null,
   persona: null,
@@ -120,7 +121,7 @@ describeBoard("LearnedPrefs", {
   },
   保存できた時: {
     show: async () => {
-      await saveName({});
+      await saveName(SAVED);
       await screen.findByRole("button", { name: "元に戻す" });
     },
   },
@@ -172,7 +173,7 @@ describeBoard("LearnedPrefs", {
 describe("書き換えのシート", () => {
   // 前の値はサーバーが持つので、書き換えの上限より長くても戻せる
   it("前の値が上限より長くても「元に戻す」を出す", async () => {
-    await ready([["PATCH /api/preferences", {}]], {
+    await ready([["PATCH /api/preferences", SAVED]], {
       ...PREFS,
       persona: entry("あ".repeat(501), "manual"),
     });
@@ -217,7 +218,7 @@ describe("やり直しと取り消し", () => {
   };
   const saveAndUndo = async (undone: unknown) => {
     const fetchMock = await openWith([
-      ["PATCH /api/preferences", {}],
+      ["PATCH /api/preferences", SAVED],
       ["POST /api/preferences", undone],
       ["GET /api/preferences", PREFS],
     ]);
@@ -332,7 +333,7 @@ describe("やり直しと取り消し", () => {
 
   it("保存の「もう一度」は、前と同じ番号で送る", async () => {
     const fetchMock = await openWith([
-      ["PATCH /api/preferences", failOnce({})],
+      ["PATCH /api/preferences", failOnce(SAVED)],
       ["GET /api/preferences", PREFS],
     ]);
     fireEvent.click(await screen.findByRole("button", { name: "呼ばれ方を書き換える" }));
@@ -345,6 +346,15 @@ describe("やり直しと取り消し", () => {
     expect(ids).toEqual([expect.any(String), ids[0]]);
   });
 
+  // 送り直すまでに会話から覚えた分は、サーバーが消さずに返す
+  it("空にして保存した後は、空でなくサーバーが返した値を出す", async () => {
+    await openCallName([["PATCH /api/preferences", { ...PREFS, callName: entry("タケ") }]]);
+    type("呼ばれ方", "");
+    click("保存");
+    await screen.findByRole("button", { name: "元に戻す" });
+    expect(screen.getByText("タケ")).toBeInTheDocument();
+  });
+
   // 記憶を消した後などは、送った文とサーバーに残る値が食い違う
   it("「元に戻す」の後は、前の値でなくサーバーが返した値を出す", async () => {
     await saveAndUndo({ ...PREFS, callName: entry("ハル") });
@@ -355,7 +365,7 @@ describe("やり直しと取り消し", () => {
   it("もう戻せない時はそう知らせて、今の好みを読み直す", async () => {
     let reads = 0;
     await openWith([
-      ["PATCH /api/preferences", {}],
+      ["PATCH /api/preferences", SAVED],
       ["POST /api/preferences", failed(409)],
       [
         "GET /api/preferences",

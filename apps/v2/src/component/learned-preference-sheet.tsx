@@ -5,6 +5,7 @@ import {
   learnedMaxChars,
   patchPreference,
   PreferenceRejectedError,
+  type LearnedEntry,
   type LearnedKey,
 } from "../lib/learned-preference";
 
@@ -170,7 +171,10 @@ const saveLabel = (saving: boolean, failure: Failure) => {
 };
 
 // 二重に送らず、失敗しても打った内容を残す保存
-const useSave = (field: LearnedKey, onDone: (value: string, editId: string) => void) => {
+const useSave = (
+  field: LearnedKey,
+  onDone: (entry: LearnedEntry | null, editId: string) => void,
+) => {
   // 送り直しも同じ書き換えとして数え、「元に戻す」で書き換える前へ戻せるようにする
   const [editId] = useState(() => crypto.randomUUID());
   const [saving, setSaving] = useState(false);
@@ -182,8 +186,8 @@ const useSave = (field: LearnedKey, onDone: (value: string, editId: string) => v
     setSaving(true);
     setFailure(null);
     try {
-      await patchPreference(field, value, editId);
-      onDone(value, editId);
+      const preference = await patchPreference(field, value, editId);
+      onDone(preference[field], editId);
     } catch (error) {
       setFailure({ rejected: error instanceof PreferenceRejectedError ? error.message : null });
     } finally {
@@ -217,16 +221,16 @@ export const LearnedPreferenceSheet = ({
   field: LearnedKey;
   initial: string;
   onClose: () => void;
-  onSaved: (value: string, editId: string) => void;
+  onSaved: (entry: LearnedEntry | null, editId: string) => void;
 }) => {
   const [value, setValue] = useState(initial);
   const [confirming, setConfirming] = useState(false);
   const ref = useModalDialog();
   const titleId = useId();
   const { blocker, skip } = useUnsavedGuard(value !== initial);
-  const { saving, failure, save, clearFailure } = useSave(field, (next, editId) => {
+  const { saving, failure, save, clearFailure } = useSave(field, (entry, editId) => {
     skip();
-    onSaved(next, editId);
+    onSaved(entry, editId);
   });
   const tooLong = [...value.trim()].length > learnedMaxChars(field);
   // 送った保存は止められないので、保存中の移動は確かめを出さずに取りやめる

@@ -760,9 +760,9 @@ describe("おぼえた好みの読み書き", () => {
     await purgeExpiredPreferenceUndo(local.d1, "u1", limit + 2);
     await expect(undoRows("u1")).resolves.toEqual([]);
     // 残すのは書き換えの番号だけ
-    await expect(rows("u1", `"key" LIKE 'purged-edit:%'`)).resolves.toEqual([
-      { key: "purged-edit:callName", value: "edit" },
-      { key: "purged-edit:persona", value: "edit" },
+    await expect(rows("u1", `"key" LIKE 'applied-edit:%'`)).resolves.toEqual([
+      { key: "applied-edit:callName", value: "edit" },
+      { key: "applied-edit:persona", value: "edit" },
     ]);
     expect(JSON.stringify(await rows("u1"))).not.toContain("見本太郎");
     await expect(callName()).resolves.toBe("ユウ");
@@ -801,28 +801,64 @@ describe("おぼえた好みの読み書き", () => {
       await refreshLikedTags(local.d1, "u1");
     },
   };
-  it.each([
-    { key: "callName", resends: [40_000] },
-    { key: "callName", resends: [40_000, 80_000] },
-    { key: "persona", resends: [40_000] },
-    { key: "scenes", resends: [40_000] },
-    { key: "likedTags", resends: [40_000] },
-  ] as const)(
-    "控えの掃除の後に $key を覚えてから送り直す($resends)と、「元に戻す」は戻せたと返さない",
-    async ({ key, resends }) => {
+  const shownValue = async (key: LearnedKey) =>
+    (await readLearnedPreference(local.d1, "u1"))[key]?.value;
+  const purge = (now: number) => purgeExpiredPreferenceUndo(local.d1, "u1", now);
+  const resent = (["callName", "persona", "scenes", "likedTags"] as const).flatMap((key) => [
+    { key, how: "控えの掃除の後", before: "前", at: 40_000, between: purge, back: false },
+    {
+      key,
+      how: "最初に戻した後",
+      before: "前",
+      at: 200,
+      between: (now: number) => resetLearnedPreference(local.d1, "u1", now),
+      back: false,
+    },
+    { key, how: "控えがある間", before: "前", at: 200, between: async () => {}, back: true },
+    { key, how: "空の欄を空にした後", before: "", at: 200, between: async () => {}, back: false },
+  ]);
+  it.each(resent)(
+    "$how に $key を覚えてから同じ保存を送り直しても、覚えた分は消えず「元に戻す」は $back",
+    async ({ key, before, at, between, back }) => {
       await addConversation();
-      await saveLearnedPreference(local.d1, "u1", key, "前", 50, "first");
+      await saveLearnedPreference(local.d1, "u1", key, before, 50, "first");
       await saveLearnedPreference(local.d1, "u1", key, "", 100, "edit");
-      for (const now of resends) {
-        await purgeExpiredPreferenceUndo(local.d1, "u1", now - 2);
-        await relearn[key](now - 1);
-        expect((await readLearnedPreference(local.d1, "u1"))[key]?.value).toBeTruthy();
+      await between(at - 2);
+      await relearn[key](at - 1);
+      const learned = await shownValue(key);
+      expect(learned).toBeTruthy();
+      const stored = await storedRows();
+      for (const now of [at, at + 1]) {
         await saveLearnedPreference(local.d1, "u1", key, "", now, "edit");
+        await expect(storedRows()).resolves.toEqual(stored);
       }
-      const before = await storedRows();
-      await expect(undo(key, "edit", resends[resends.length - 1] + 1)).resolves.toBe(false);
-      await expect(storedRows()).resolves.toEqual(before);
+      await expect(undo(key, "edit", at + 2)).resolves.toBe(back);
+      await expect(shownValue(key)).resolves.toBe(back ? before : learned);
       await expect(undoRows("u1")).resolves.toEqual([]);
+    },
+  );
+
+  // 応答が届かないまま文を直して保存すると、同じ番号で別の文が届く
+  it.each([
+    { first: "", next: "後", purged: false },
+    { first: "中", next: "後", purged: false },
+    { first: "中", next: "", purged: false },
+    { first: "", next: "後", purged: true },
+    { first: "中", next: "後", purged: true },
+    { first: "中", next: "", purged: true },
+  ])(
+    "同じ番号で「$first」の次に「$next」が届くと後の文にし、「元に戻す」は控えがある時だけ最初の前へ戻す(掃除 $purged)",
+    async ({ first, next, purged }) => {
+      await addConversation();
+      await saveLearnedPreference(local.d1, "u1", "callName", "前", 50, "first");
+      await saveLearnedPreference(local.d1, "u1", "callName", first, 100, "edit");
+      if (purged) await purge(39_998);
+      await relearn.callName(purged ? 39_999 : 150);
+      const now = purged ? 40_000 : 200;
+      await saveLearnedPreference(local.d1, "u1", "callName", next, now, "edit");
+      expect((await shownValue("callName")) ?? "").toBe(next);
+      await expect(undo("callName", "edit", now + 1)).resolves.toBe(!purged);
+      expect((await shownValue("callName")) ?? "").toBe(purged ? next : "前");
     },
   );
 

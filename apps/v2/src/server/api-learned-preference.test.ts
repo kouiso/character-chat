@@ -153,24 +153,34 @@ describe("/api/preferences", () => {
     },
   );
 
-  it("掃除の後に会話から覚え、30秒を過ぎて送り直した後の「元に戻す」は 409", async () => {
-    const clock = vi.spyOn(Date, "now");
-    try {
-      const start = Date.now();
-      clock.mockReturnValue(start);
-      await patch({ key: "callName", value: "ユウ", editId: crypto.randomUUID() });
-      await patch({ key: "callName", value: "" });
-      clock.mockReturnValue(start + 40_000);
-      await read();
-      await learned("callName", "タケ", "talk");
-      await patch({ key: "callName", value: "" });
-      const response = await undo({ key: "callName" });
-      expect(response.status).toBe(409);
-      await expect(response.json()).resolves.toEqual({ message: "もう元に戻せません。" });
-    } finally {
-      clock.mockRestore();
-    }
-  });
+  it.each([
+    { how: "30秒の掃除", wait: 40_000, between: read },
+    { how: "「最初に戻す」", wait: 1_000, between: handlePreferenceResetRequest },
+  ])(
+    "$how の後に会話から覚え、同じ保存を送り直すと、覚えた分を返して「元に戻す」は 409",
+    async ({ wait, between }) => {
+      const clock = vi.spyOn(Date, "now");
+      try {
+        const start = Date.now();
+        clock.mockReturnValue(start);
+        await patch({ key: "callName", value: "ユウ", editId: crypto.randomUUID() });
+        await patch({ key: "callName", value: "" });
+        clock.mockReturnValue(start + wait);
+        await between();
+        await learned("callName", "タケ", "talk");
+        const shown = { callName: { value: "タケ", source: "talk" } };
+        await expect((await patch({ key: "callName", value: "" })).json()).resolves.toMatchObject(
+          shown,
+        );
+        const response = await undo({ key: "callName" });
+        expect(response.status).toBe(409);
+        await expect(response.json()).resolves.toEqual({ message: "もう元に戻せません。" });
+        await expect(read()).resolves.toMatchObject(shown);
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
 
   it.each([
     { key: "unknown" },

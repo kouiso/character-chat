@@ -367,8 +367,9 @@ const usePreference = () => {
     }
   };
 
-  const saved = (key: LearnedKey, value: string, editId: string) => {
-    replace(key, value ? { value, source: "manual", updatedAt: Date.now() } : null);
+  const saved = (key: LearnedKey, entry: LearnedEntry | null, editId: string) => {
+    // 送り直すまでに会話から覚えた分が残るので、送った文でなくサーバーに残った値を出す
+    replace(key, entry);
     showToast({
       text: `${PREFERENCE_NAMES[key]}を書き換えました`,
       action: { label: "元に戻す", run: () => void undo(key, editId) },
@@ -416,9 +417,9 @@ export const LearnedPreferenceScreen = () => {
           field={overlay.key}
           initial={ready[overlay.key]?.value ?? ""}
           onClose={() => setOverlay(null)}
-          onSaved={(value, editId) => {
+          onSaved={(entry, editId) => {
             setOverlay(null);
-            saved(overlay.key, value, editId);
+            saved(overlay.key, entry, editId);
           }}
         />
       )}

@@ -50,7 +50,7 @@ export const patchPreference = async (
   key: LearnedKey,
   value: string,
   editId: string,
-): Promise<void> => {
+): Promise<LearnedPreference> => {
   const response = await fetch("/api/preferences", {
     method: "PATCH",
     headers: { "content-type": "application/json" },
@@ -61,6 +61,7 @@ export const patchPreference = async (
     throw new PreferenceRejectedError(body.message);
   }
   if (!response.ok) throw new Error(`preferences ${response.status}`);
+  return parsePreference(response);
 };
 
 // 期限が過ぎたか、後から別の書き換えが入って、もう戻せない
