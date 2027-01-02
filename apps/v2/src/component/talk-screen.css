@@ -208,6 +208,13 @@
   opacity: 1;
 }
 
+/* 板は入力が空の送信も桃色にする。押せない事は影を外して色を薄めて示す。
+   字数超えなどの押せない時は板どおり灰色のまま */
+.v2-talk-footer .v2-chat-form:has(textarea:placeholder-shown) button[type="submit"]:disabled {
+  color: color-mix(in srgb, var(--color-peach) 65%, transparent);
+  box-shadow: none;
+}
+
 .v2-talk-footer .v2-chat-form .v2-talk-plus[aria-expanded="true"] {
   background: var(--gradient-peach);
   color: var(--color-on-peach);
